@@ -1,4 +1,4 @@
-import { ATLAS_POSE1_DATA_URI } from '../assets/atlas-pose1-data';
+import atlasPose1Url from '../assets/atlas-pose1.png?url';
 import atlasData from '../assets/atlas-pose1.json';
 
 /* =========================================================================
@@ -57,7 +57,7 @@ export class ArtAtlas {
       this.ready = true;
       this.bakeFlash();
     };
-    this.img.src = ATLAS_POSE1_DATA_URI;
+    this.img.src = atlasPose1Url;
   }
 
   /** 흰색 실루엣 버전 베이킹 (피격 플래시용, 로드 후 1회) */
