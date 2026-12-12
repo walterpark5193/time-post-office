@@ -22,6 +22,11 @@ export class AudioUnlock {
   private readonly cfg: AudioConfig;
   ctx: AudioContext | null = null;
   unlocked = false;
+  muted = false;
+  private bgmTimer: ReturnType<typeof setInterval> | null = null;
+  private bgmStep = 0;
+  private bgmRootHz = 0;
+  private bgmScale: readonly number[] = [];
 
   constructor(audioCfg: AudioConfig) {
     this.cfg = audioCfg;
@@ -109,8 +114,43 @@ export class AudioUnlock {
     });
   }
 
+  setMuted(muted: boolean): void {
+    this.muted = muted;
+    if (muted) this.stopBgm();
+  }
+
+  /**
+   * 스테이지 BGM — 음원 파일 없이 WebAudio 오실레이터로 절차 생성한다.
+   * 420ms 간격으로 음계를 순환하고, 4스텝마다 루트 베이스를 깐다.
+   * 음소거·일시정지·종료 시 stopBgm()으로 멈춘다.
+   */
+  startBgm(rootHz: number, scale: readonly number[]): void {
+    this.stopBgm();
+    if (this.muted || scale.length === 0) return;
+    this.bgmRootHz = rootHz;
+    this.bgmScale = scale;
+    this.bgmStep = 0;
+    const tick = (): void => {
+      const step = this.bgmStep++;
+      const ratio = this.bgmScale[step % this.bgmScale.length];
+      this.playTone(this.bgmRootHz * ratio, 0.38, 0.022, 'triangle');
+      if (step % 4 === 0) {
+        this.playTone(this.bgmRootHz * 0.5, 0.8, 0.018, 'sine');
+      }
+    };
+    tick();
+    this.bgmTimer = setInterval(tick, 420);
+  }
+
+  stopBgm(): void {
+    if (this.bgmTimer !== null) {
+      clearInterval(this.bgmTimer);
+      this.bgmTimer = null;
+    }
+  }
+
   playTone(freq: number, durationSec: number, gainLevel: number, type?: OscillatorType): void {
-    if (!this.unlocked || !this.ctx || this.ctx.state !== 'running') return;
+    if (this.muted || !this.unlocked || !this.ctx || this.ctx.state !== 'running') return;
     try {
       const now = this.ctx.currentTime;
       const osc = this.ctx.createOscillator();
