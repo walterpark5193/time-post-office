@@ -267,6 +267,8 @@ export type WeaponBehavior =
 export interface GameEnemyDef {
   id: string; name: string; hp: number; speed: number; damage: number;
   exp: number; radius: number; unlockSec: number;
+  /** 해금 후 종류 선택 가중치 (누적 가중 추첨) */
+  spawnWeight: number;
   rangedRange: number; rangedCooldownSec: number;
 }
 
@@ -294,6 +296,30 @@ export interface GameSpawnConfig {
   eliteHpMultiplier: number; eliteDamageMultiplier: number;
   eliteRadiusMultiplier: number;
   hpScalePerMinute: number; speedScalePerMinute: number;
+  ringJitterPx: number; eliteExpA: number; eliteExpB: number;
+}
+
+/** 본게임 튜닝 상수 — 코드 하드코딩 금지, 전부 engine.json game.tuning */
+export interface GameTuningConfig {
+  healAmount: number; regenPerLevel: number; minCooldownMultiplier: number;
+  initialSpawnDelaySec: number; hitParticleCount: number;
+  playerDamageFloorRatio: number;
+  playerHitToneHz: number; playerHitToneSec: number; playerHitToneGain: number;
+  endRunClearToneHz: number; endRunFailToneHz: number;
+  endRunToneSec: number; endRunToneGain: number;
+  beamLaserTtlSec: number; beamChainTtlSec: number; knockbackDistanceFactor: number;
+  bonusLevelA: number; bonusLevelB: number;
+  areaBonusPerBonusLevel: number; spreadBonusPerBonusLevel: number;
+  projectileSpreadRad: number; cartSpawnOffsetPx: number;
+  beamCritChance: number; trailDpsMultiplier: number;
+  /** 연쇄 방문 배열 상한 — 무기 chain + 보너스 2가 이를 넘으면 로드 거부 */
+  maxChainTargets: number;
+  homingSteerPerSec: number;
+  rangedMoveMultiplier: number; rangedProjectileSpeed: number;
+  rangedProjectileRadius: number; rangedProjectileTtlSec: number;
+  weaponFireGuard: number; weaponTimerDebtClampSec: number;
+  zoneTickSec: number; zoneSlowSec: number;
+  stampTierMidExp: number; stampTierHighExp: number;
 }
 
 export interface GameConfig {
@@ -309,5 +335,6 @@ export interface GameConfig {
   enemies: GameEnemyDef[];
   weapons: WeaponDef[];
   passives: PassiveDef[];
+  tuning: GameTuningConfig;
   debug: { spawnBurst: number; speeds: number[] };
 }

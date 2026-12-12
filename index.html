@@ -71,22 +71,12 @@
     <span id="game-hp-text">HP 100/100</span>
     <span id="game-kills">처치 0</span>
     <button id="btn-game-pause" type="button" class="btn">일시정지</button>
-    <button id="btn-debug-toggle" type="button" class="btn">디버그</button>
   </div>
   <div id="game-hp-track"><div id="game-hp-fill"></div></div>
   <div id="game-build" class="mono"></div>
 </div>
 
-<!-- 디버그 패널 (1단계 검증용) -->
-<div id="debug-panel" class="hud-panel hidden">
-  <div class="hud-header"><span>디버그</span><span id="debug-state" class="mono">1x</span></div>
-  <div class="debug-grid">
-    <button id="btn-debug-speed" type="button" class="btn">배속 전환</button>
-    <button id="btn-debug-levelup" type="button" class="btn">강제 레벨업</button>
-    <button id="btn-debug-spawn" type="button" class="btn">적 대량 스폰</button>
-    <button id="btn-debug-invincible" type="button" class="btn">무적 토글</button>
-  </div>
-</div>
+<!-- 디버그 패널은 ?debug=1일 때만 GameScene이 동적 생성 -->
 
 <!-- 사망/클리어 오버레이 -->
 <div id="death-overlay" class="overlay z30 hidden">

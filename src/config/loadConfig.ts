@@ -126,6 +126,7 @@ export function validateEngineConfig(raw: unknown): EngineConfig {
     str(o, 'id', 'game.enemies[' + i + ']'); str(o, 'name', 'game.enemies[' + i + ']');
     for (const k of ['hp', 'speed', 'damage', 'exp', 'radius']) num(o, k, 'game.enemies[' + i + ']', true);
     for (const k of ['unlockSec', 'rangedRange', 'rangedCooldownSec']) num(o, k, 'game.enemies[' + i + ']');
+    num(o, 'spawnWeight', 'game.enemies[' + i + ']', true);
   });
 
   const weapons = game.weapons;
@@ -160,6 +161,19 @@ export function validateEngineConfig(raw: unknown): EngineConfig {
     if (passiveIds.has(o.id as string)) fail('game.passives[' + i + '].id', '중복 없는 id');
     passiveIds.add(o.id as string);
     num(o, 'perLevel', 'game.passives[' + i + ']', true);
+  });
+
+  const tuning = section(game, 'tuning');
+  for (const k of Object.keys(tuning)) num(tuning, k, 'game.tuning');
+  for (const k of ['healAmount', 'maxChainTargets', 'weaponFireGuard', 'bonusLevelA', 'bonusLevelB']) {
+    num(tuning, k, 'game.tuning', true);
+  }
+  // 연쇄 방문 배열 상한: 무기 chain + 레벨 보너스 최대 2가 상한을 넘으면 거부
+  weapons.forEach((w, i) => {
+    const o = w as Record<string, unknown>;
+    if ((o.chain as number) + 2 > (tuning.maxChainTargets as number)) {
+      fail('game.weapons[' + i + '].chain', 'maxChainTargets - 2 이하');
+    }
   });
 
   const debug = section(game, 'debug');

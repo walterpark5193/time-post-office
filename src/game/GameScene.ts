@@ -75,7 +75,7 @@ export class GameScene {
   private readonly beamTtl = new Float32Array(MAX_BEAMS);
   private readonly beamKind = new Uint8Array(MAX_BEAMS); // 0=레이저 1=번개
   private beamCursor = 0;
-  private readonly chainVisited = new Int16Array(16);
+  private readonly chainVisited: Int16Array;
   private lastHudMs = 0;
   private hudCache = '';
 
@@ -95,6 +95,7 @@ export class GameScene {
     this.zones = new HazardZonePool(cfg.pools.hazardZones, pol.hazardZones);
     this.enemyGrid = new SpatialGrid(cfg.pools.enemies, cfg.grid.cellShift, cfg.grid.tableSize);
     this.stampGrid = new SpatialGrid(cfg.pools.stamps, cfg.grid.cellShift, cfg.grid.tableSize);
+    this.chainVisited = new Int16Array(cfg.game.tuning.maxChainTargets);
     this.weaponLevel = new Uint8Array(cfg.game.weapons.length);
     this.weaponTimer = new Float32Array(cfg.game.weapons.length);
     this.passiveLevel = new Uint8Array(cfg.game.passives.length);
@@ -182,29 +183,53 @@ export class GameScene {
       this.resetRun();
       this.paused = false; this.lastRafMs = 0; this.accumulator = 0;
     });
-    const debugPanel = document.getElementById('debug-panel')!;
+    // 디버그 버튼/패널은 ?debug=1일 때만 생성한다 (일반 플레이에는 DOM 자체가 없음)
     if (new URLSearchParams(window.location.search).get('debug') === '1') {
-      debugPanel.classList.remove('hidden');
+      this.createDebugUi();
     }
-    document.getElementById('btn-debug-toggle')!.addEventListener('click', () => {
-      debugPanel.classList.toggle('hidden');
-    });
-    document.getElementById('btn-debug-speed')!.addEventListener('click', () => {
+  }
+
+  private createDebugUi(): void {
+    const toggle = document.createElement('button');
+    toggle.id = 'btn-debug-toggle'; toggle.type = 'button'; toggle.className = 'btn';
+    toggle.textContent = '디버그';
+    document.getElementById('game-hud-row')!.appendChild(toggle);
+    const panel = document.createElement('div');
+    panel.id = 'debug-panel'; panel.className = 'hud-panel';
+    const header = document.createElement('div');
+    header.className = 'hud-header';
+    const title = document.createElement('span'); title.textContent = '디버그';
+    const state = document.createElement('span');
+    state.id = 'debug-state'; state.className = 'mono'; state.textContent = '1x';
+    header.appendChild(title); header.appendChild(state);
+    panel.appendChild(header);
+    const grid = document.createElement('div');
+    grid.className = 'debug-grid';
+    panel.appendChild(grid);
+    const mkBtn = (id: string, label: string, fn: () => void): void => {
+      const b = document.createElement('button');
+      b.id = id; b.type = 'button'; b.className = 'btn'; b.textContent = label;
+      b.addEventListener('click', fn);
+      grid.appendChild(b);
+    };
+    toggle.addEventListener('click', () => panel.classList.toggle('hidden'));
+    mkBtn('btn-debug-speed', '배속 전환', () => {
       this.speedIdx = (this.speedIdx + 1) % this.cfg.game.debug.speeds.length;
       this.updateDebugState();
     });
-    document.getElementById('btn-debug-levelup')!.addEventListener('click', () => {
+    mkBtn('btn-debug-levelup', '강제 레벨업', () => {
       if (!this.started || this.over) return;
       this.gainExp(this.expNeeded());
     });
-    document.getElementById('btn-debug-spawn')!.addEventListener('click', () => {
+    mkBtn('btn-debug-spawn', '적 대량 스폰', () => {
       for (let i = 0; i < this.cfg.game.debug.spawnBurst; i++) this.spawnEnemy(false);
       showToast('디버그: 적 ' + this.cfg.game.debug.spawnBurst + '체 스폰');
     });
-    document.getElementById('btn-debug-invincible')!.addEventListener('click', () => {
+    mkBtn('btn-debug-invincible', '무적 토글', () => {
       this.invincible = !this.invincible;
       this.updateDebugState();
     });
+    document.body.appendChild(panel);
     this.updateDebugState();
   }
 
@@ -223,7 +248,7 @@ export class GameScene {
     this.px = 0; this.py = 0; this.faceX = 1; this.faceY = 0;
     this.gameTime = 0; this.level = 1; this.exp = 0; this.kills = 0;
     this.pendingLevels = 0; this.over = false; this.iframe = 0;
-    this.spawnTimer = 0.5; this.eliteTimer = this.cfg.game.spawn.eliteFirstSec;
+    this.spawnTimer = this.cfg.game.tuning.initialSpawnDelaySec; this.eliteTimer = this.cfg.game.spawn.eliteFirstSec;
     this.eliteCount = 0; this.cartDir = 1;
     this.weaponLevel.fill(0); this.weaponTimer.fill(0); this.passiveLevel.fill(0);
     this.weaponLevel[0] = 1; // 시작 무기: 택배 상자
@@ -240,11 +265,11 @@ export class GameScene {
     const lv = this.passiveLevel;
     this.dmgMul = 1 + p[0].perLevel * lv[0];
     this.speedMul = 1 + p[1].perLevel * lv[1];
-    this.cdMul = Math.max(0.3, 1 - p[2].perLevel * lv[2]);
+    this.cdMul = Math.max(this.cfg.game.tuning.minCooldownMultiplier, 1 - p[2].perLevel * lv[2]);
     this.critChance = this.cfg.projectile.critChance + p[3].perLevel * lv[3];
     this.armor = p[4].perLevel * lv[4];
     this.magnetRadius = this.cfg.game.baseMagnetRadius * (1 + p[5].perLevel * lv[5]);
-    this.regenPerSec = 0.3 * lv[6];
+    this.regenPerSec = this.cfg.game.tuning.regenPerLevel * lv[6];
     this.blockChance = p[7].perLevel * lv[7];
     const newMax = Math.round(this.cfg.player.maxHp * (1 + p[6].perLevel * lv[6]));
     if (newMax > this.maxHp && this.maxHp > 0) this.hp += newMax - this.maxHp;
@@ -284,7 +309,9 @@ export class GameScene {
     document.getElementById('death-desc')!.textContent =
       '생존 ' + mm + '분 ' + ss + '초 · Lv.' + this.level + ' · 처치 ' + this.kills + '체';
     document.getElementById('death-overlay')!.classList.remove('hidden');
-    this.audio.playTone(cleared ? 880 : 220, 0.18, 0.05, 'triangle');
+    const t = this.cfg.game.tuning;
+    this.audio.playTone(cleared ? t.endRunClearToneHz : t.endRunFailToneHz,
+      t.endRunToneSec, t.endRunToneGain, 'triangle');
   }
 
   /* ---------------- 경험치 / 레벨업 ---------------- */
@@ -358,7 +385,7 @@ export class GameScene {
     }
     const choices = pool.slice(0, 3);
     while (choices.length < 3) {
-      choices.push({ id: 'heal', tag: '보급', name: '우체국 커피', sub: 'HP +30 회복' });
+      choices.push({ id: 'heal', tag: '보급', name: '우체국 커피', sub: 'HP +' + g.tuning.healAmount + ' 회복' });
     }
     document.getElementById('card-popup-title')!.textContent =
       '레벨 업! Lv.' + this.level + ' — 하나를 고르세요';
@@ -372,7 +399,7 @@ export class GameScene {
   private applyChoice(cardId: string): void {
     this.audio.playTone(this.cfg.audio.cardToneHz, this.cfg.audio.toneDurationSec, this.cfg.audio.toneGain, 'triangle');
     if (cardId === 'heal') {
-      this.hp = Math.min(this.maxHp, this.hp + 30);
+      this.hp = Math.min(this.maxHp, this.hp + this.cfg.game.tuning.healAmount);
     } else if (cardId.startsWith('w:')) {
       const idx = Number(cardId.slice(2));
       if (this.weaponLevel[idx] < this.cfg.game.weaponMaxLevel) this.weaponLevel[idx]++;
@@ -398,19 +425,22 @@ export class GameScene {
   private spawnEnemy(elite: boolean): void {
     const g = this.cfg.game;
     const minutes = this.gameTime / 60;
-    // 해금된 종류 중 가중 무작위 (최근 종류일수록 조금 더 자주)
+    // 해금된 종류별 spawnWeight 누적 가중 추첨 (engine.json 표)
+    let totalWeight = 0;
+    for (let i = 0; i < g.enemies.length; i++) {
+      if (this.gameTime >= g.enemies[i].unlockSec) totalWeight += g.enemies[i].spawnWeight;
+    }
     let kind = 0;
-    let roll = this.nextRand();
-    for (let i = g.enemies.length - 1; i >= 0; i--) {
+    let roll = this.nextRand() * totalWeight;
+    for (let i = 0; i < g.enemies.length; i++) {
       if (this.gameTime < g.enemies[i].unlockSec) continue;
+      roll -= g.enemies[i].spawnWeight;
       kind = i;
-      if (roll < 0.55) break;
-      roll -= 0.55;
-      kind = 0;
+      if (roll < 0) break;
     }
     const def = g.enemies[kind];
     const diag = Math.hypot(this.vp.logicalW, this.vp.logicalH) * 0.5;
-    const dist = diag + g.spawn.ringExtraPx + this.nextRand() * 40;
+    const dist = diag + g.spawn.ringExtraPx + this.nextRand() * g.spawn.ringJitterPx;
     const a = this.nextRand() * Math.PI * 2;
     const x = this.px + Math.cos(a) * dist;
     const y = this.py + Math.sin(a) * dist;
@@ -423,7 +453,8 @@ export class GameScene {
     );
     if (id < 0) return;
     this.enemies.damage[id] = def.damage * (elite ? g.spawn.eliteDamageMultiplier : 1);
-    this.enemies.expValue[id] = elite ? (this.eliteCount % 2 === 0 ? 15 : 20) : def.exp;
+    this.enemies.expValue[id] = elite
+      ? (this.eliteCount % 2 === 0 ? g.spawn.eliteExpA : g.spawn.eliteExpB) : def.exp;
     this.enemies.rangedCd[id] = def.rangedCooldownSec;
   }
 
@@ -440,7 +471,7 @@ export class GameScene {
     this.dmgNums.spawn(en.x[id], en.y[id] + this.cfg.projectile.damageNumberOffsetY,
       Math.max(1, Math.round(dmg)), isCrit);
     const ptCfg = this.cfg.particle;
-    for (let k = 0; k < 2; k++) {
+    for (let k = 0; k < this.cfg.game.tuning.hitParticleCount; k++) {
       this.particles.spawn(en.x[id], en.y[id],
         (this.nextRand() - 0.5) * ptCfg.speedSpread,
         (this.nextRand() - 0.5) * ptCfg.speedSpread,
@@ -452,7 +483,8 @@ export class GameScene {
       const expVal = en.expValue[id];
       en.release(id);
       this.kills++;
-      const tier = expVal >= 10 ? 2 : expVal >= 3 ? 2 : expVal >= 2 ? 1 : 0;
+      const tun = this.cfg.game.tuning;
+      const tier = expVal >= tun.stampTierHighExp ? 2 : expVal >= tun.stampTierMidExp ? 1 : 0;
       const sid = this.stamps.spawn(ex, ey, tier);
       if (sid >= 0) this.stamps.expValue[sid] = expVal;
     }
@@ -460,10 +492,11 @@ export class GameScene {
 
   private damagePlayer(raw: number): void {
     if (this.invincible || this.iframe > 0 || this.over) return;
-    const dmg = Math.max(Math.ceil(raw * 0.25), raw - this.armor);
+    const dmg = Math.max(Math.ceil(raw * this.cfg.game.tuning.playerDamageFloorRatio), raw - this.armor);
     this.hp -= dmg;
     this.iframe = this.cfg.game.playerIframeSec;
-    this.audio.playTone(180, 0.08, 0.05, 'sawtooth');
+    const ht = this.cfg.game.tuning;
+    this.audio.playTone(ht.playerHitToneHz, ht.playerHitToneSec, ht.playerHitToneGain, 'sawtooth');
     if (this.hp <= 0) {
       this.hp = 0;
       this.endRun(false);
@@ -476,7 +509,8 @@ export class GameScene {
     this.beamCursor = (this.beamCursor + 1) % MAX_BEAMS;
     this.beamX1[i] = x1; this.beamY1[i] = y1;
     this.beamX2[i] = x2; this.beamY2[i] = y2;
-    this.beamTtl[i] = kind === 0 ? 0.22 : 0.16;
+    const bt = this.cfg.game.tuning;
+    this.beamTtl[i] = kind === 0 ? bt.beamLaserTtlSec : bt.beamChainTtlSec;
     this.beamKind[i] = kind;
   }
 
@@ -506,7 +540,7 @@ export class GameScene {
                 en.slowFactor[j] = Math.max(en.slowFactor[j], slowFactor);
                 en.slowTimer[j] = Math.max(en.slowTimer[j], slowSec);
               }
-              this.damageEnemy(j, damage, dx / d * knockback * 0.12, dy / d * knockback * 0.12, false);
+              this.damageEnemy(j, damage, dx / d * knockback * this.cfg.game.tuning.knockbackDistanceFactor, dy / d * knockback * this.cfg.game.tuning.knockbackDistanceFactor, false);
             }
           }
           j = next;
@@ -546,8 +580,8 @@ export class GameScene {
     const w = g.weapons[idx];
     const lv = this.weaponLevel[idx];
     const dmg = w.damage * g.growthDamage[lv - 1];
-    const bonus = (lv >= 4 ? 1 : 0) + (lv >= 7 ? 1 : 0);
-    const areaMul = 1 + bonus * 0.18;
+    const bonus = (lv >= g.tuning.bonusLevelA ? 1 : 0) + (lv >= g.tuning.bonusLevelB ? 1 : 0);
+    const areaMul = 1 + bonus * g.tuning.areaBonusPerBonusLevel;
     const pr = this.projectiles;
 
     switch (w.behavior) {
@@ -557,7 +591,7 @@ export class GameScene {
         if (target < 0) return;
         const count = w.count + bonus;
         for (let n = 0; n < count; n++) {
-          const spread = (n - (count - 1) / 2) * 0.22;
+          const spread = (n - (count - 1) / 2) * g.tuning.projectileSpreadRad;
           const baseA = Math.atan2(this.enemies.y[target] - this.py, this.enemies.x[target] - this.px);
           const a = baseA + spread;
           const id = pr.spawn(this.px, this.py,
@@ -568,12 +602,15 @@ export class GameScene {
           pr.pierce[id] = w.pierce;
           pr.blastRadius[id] = w.blastRadius * areaMul;
           pr.knockback[id] = w.knockback;
-          if (w.behavior === 'homing') { pr.homing[id] = 1; pr.targetId[id] = target; }
+          if (w.behavior === 'homing') {
+            pr.homing[id] = 1; pr.targetId[id] = target;
+            pr.targetGen[id] = this.enemies.generation[target];
+          }
         }
         break;
       }
       case 'spread': {
-        const count = w.count + bonus * 2;
+        const count = w.count + bonus * g.tuning.spreadBonusPerBonusLevel;
         const offset = this.nextRand() * Math.PI * 2;
         for (let n = 0; n < count; n++) {
           const a = offset + n / count * Math.PI * 2;
@@ -587,7 +624,7 @@ export class GameScene {
       }
       case 'cart': {
         this.cartDir = -this.cartDir;
-        const startX = this.px - this.cartDir * (this.vp.logicalW * 0.5 + 50);
+        const startX = this.px - this.cartDir * (this.vp.logicalW * 0.5 + g.tuning.cartSpawnOffsetPx);
         const id = pr.spawn(startX, this.py, this.cartDir * w.projectileSpeed, 0,
           w.radius * areaMul, w.ttlSec);
         if (id >= 0) {
@@ -599,7 +636,7 @@ export class GameScene {
         let fromX = this.px; let fromY = this.py;
         let jumpRange = w.range;
         let visited = 0;
-        const maxChain = w.chain + bonus;
+        const maxChain = Math.min(w.chain + bonus, g.tuning.maxChainTargets, this.chainVisited.length);
         for (let c = 0; c < maxChain; c++) {
           const target = this.nearestUnvisited(fromX, fromY, jumpRange, visited);
           if (target < 0) break;
@@ -615,12 +652,12 @@ export class GameScene {
         const target = this.highestHpEnemy(w.range);
         if (target < 0) return;
         this.addBeam(this.px, this.py, this.enemies.x[target], this.enemies.y[target], 0);
-        this.damageEnemy(target, dmg, 0, 0, this.nextRand() < 0.35);
+        this.damageEnemy(target, dmg, 0, 0, this.nextRand() < g.tuning.beamCritChance);
         break;
       }
       case 'trail': {
         this.zones.spawnZone(this.px, this.py, w.radius * areaMul, w.ttlSec,
-          dmg * 2, w.slowFactor);
+          dmg * g.tuning.trailDpsMultiplier, w.slowFactor);
         break;
       }
       case 'radial': {
@@ -716,12 +753,14 @@ export class GameScene {
       const def = g.enemies[en.kind[i]];
       let moveMul = 1;
       if (def.rangedRange > 0 && dist < def.rangedRange) {
-        moveMul = 0.12;
+        moveMul = g.tuning.rangedMoveMultiplier;
         en.rangedCd[i] -= dt;
         if (en.rangedCd[i] <= 0 && dist > 1) {
           en.rangedCd[i] = def.rangedCooldownSec;
           const pid = this.projectiles.spawn(en.x[i], en.y[i],
-            dx / dist * 190, dy / dist * 190, 5, 3);
+            dx / dist * g.tuning.rangedProjectileSpeed,
+            dy / dist * g.tuning.rangedProjectileSpeed,
+            g.tuning.rangedProjectileRadius, g.tuning.rangedProjectileTtlSec);
           if (pid >= 0) {
             this.projectiles.hostile[pid] = 1;
             this.projectiles.damage[pid] = en.damage[i];
@@ -811,13 +850,13 @@ export class GameScene {
       if (this.weaponLevel[i] === 0) continue;
       this.weaponTimer[i] -= dt;
       let guard = 0;
-      while (this.weaponTimer[i] <= 0 && guard < 4) {
+      while (this.weaponTimer[i] <= 0 && guard < g.tuning.weaponFireGuard) {
         this.fireWeapon(i);
         const lv = this.weaponLevel[i];
         this.weaponTimer[i] += g.weapons[i].cooldownSec * g.growthCooldown[lv - 1] * this.cdMul;
         guard++;
       }
-      if (this.weaponTimer[i] < -0.5) this.weaponTimer[i] = 0;
+      if (this.weaponTimer[i] < -g.tuning.weaponTimerDebtClampSec) this.weaponTimer[i] = 0;
     }
 
     // 투사체
@@ -826,12 +865,12 @@ export class GameScene {
       if (pr.active[p] === 0) continue;
       if (pr.homing[p] === 1) {
         const t = pr.targetId[p];
-        if (t >= 0 && en.active[t] === 1) {
+        if (t >= 0 && en.active[t] === 1 && en.generation[t] === pr.targetGen[p]) {
           const dx = en.x[t] - pr.x[p];
           const dy = en.y[t] - pr.y[p];
           const d = Math.hypot(dx, dy) || 1;
           const spd = Math.hypot(pr.vx[p], pr.vy[p]) || 1;
-          const steer = 6 * dt;
+          const steer = g.tuning.homingSteerPerSec * dt;
           pr.vx[p] += (dx / d * spd - pr.vx[p]) * steer;
           pr.vy[p] += (dy / d * spd - pr.vy[p]) * steer;
           const ns = Math.hypot(pr.vx[p], pr.vy[p]) || 1;
@@ -850,9 +889,10 @@ export class GameScene {
         const minD = pRadius + pr.radius[p];
         if (dx * dx + dy * dy <= minD * minD) {
           const blocked = this.nextRand() < this.blockChance;
+          const hostileDamage = pr.damage[p];
           pr.release(p);
           if (!blocked) {
-            this.damagePlayer(pr.damage[p]);
+            this.damagePlayer(hostileDamage);
             if (this.over) return;
           }
         }
@@ -870,23 +910,27 @@ export class GameScene {
           let j = grid.getHead(cx, cy);
           while (j !== -1) {
             const next = grid.nextNode[j];
-            if (en.active[j] === 1 && en.lastHitSeq[j] !== pr.seq[p] &&
+            if (en.active[j] === 1 && !pr.hasHit(p, j) &&
               grid.entityCellX[j] === cx && grid.entityCellY[j] === cy) {
               const dx = en.x[j] - pr.x[p];
               const dy = en.y[j] - pr.y[p];
               const sumR = en.radius[j] + pr.radius[p];
               if (dx * dx + dy * dy <= sumR * sumR) {
-                en.lastHitSeq[j] = pr.seq[p];
+                pr.recordHit(p, j);
+                const projDamage = pr.damage[p];
+                const projKnockback = pr.knockback[p];
+                const projBlast = pr.blastRadius[p];
+                const projX = pr.x[p]; const projY = pr.y[p];
                 const spd = Math.hypot(pr.vx[p], pr.vy[p]) || 1;
-                const kx = pr.vx[p] / spd * pr.knockback[p] * 0.12;
-                const ky = pr.vy[p] / spd * pr.knockback[p] * 0.12;
-                if (pr.blastRadius[p] > 0) {
-                  this.aoeDamage(pr.x[p], pr.y[p], pr.blastRadius[p],
-                    pr.damage[p], pr.knockback[p], 0, 0);
+                const kx = pr.vx[p] / spd * projKnockback * g.tuning.knockbackDistanceFactor;
+                const ky = pr.vy[p] / spd * projKnockback * g.tuning.knockbackDistanceFactor;
+                if (projBlast > 0) {
                   pr.release(p);
+                  this.aoeDamage(projX, projY, projBlast,
+                    projDamage, projKnockback, 0, 0);
                   consumed = true;
                 } else {
-                  this.damageEnemy(j, pr.damage[p], kx, ky, false);
+                  this.damageEnemy(j, projDamage, kx, ky, false);
                   if (pr.pierce[p] > 0) {
                     pr.pierce[p]--;
                   } else {
@@ -911,9 +955,9 @@ export class GameScene {
       if (z.ttl[i] <= 0) { z.releaseZone(i); continue; }
       z.tickCd[i] -= dt;
       if (z.tickCd[i] <= 0) {
-        z.tickCd[i] = 0.5;
-        this.aoeDamage(z.x[i], z.y[i], z.radius[i], z.dps[i] * 0.5, 0,
-          z.slowFactor[i], 0.6);
+        z.tickCd[i] = g.tuning.zoneTickSec;
+        this.aoeDamage(z.x[i], z.y[i], z.radius[i], z.dps[i] * g.tuning.zoneTickSec, 0,
+          z.slowFactor[i], g.tuning.zoneSlowSec);
       }
     }
 
@@ -929,6 +973,21 @@ export class GameScene {
     const pickSq = this.cfg.stamp.pickupRadius * this.cfg.stamp.pickupRadius;
     const magSpd = this.cfg.stamp.magnetSpeed * dt;
     let gained = 0;
+    // 자석에 붙은 우표는 그리드 조회 범위 밖으로 밀려나도 계속 따라오도록 별도 루프
+    for (let i = 0; i < st.cap; i++) {
+      if (st.active[i] === 0 || st.magnetized[i] === 0) continue;
+      const dx = this.px - st.x[i];
+      const dy = this.py - st.y[i];
+      const dSq = dx * dx + dy * dy;
+      if (dSq <= pickSq) {
+        gained += st.expValue[i];
+        st.release(i);
+      } else {
+        const invD = 1 / (Math.sqrt(dSq) || 1);
+        st.x[i] += dx * invD * magSpd;
+        st.y[i] += dy * invD * magSpd;
+      }
+    }
     for (let oy = -magRange; oy <= magRange; oy++) {
       const cy = pCy + oy;
       for (let ox = -magRange; ox <= magRange; ox++) {
@@ -936,14 +995,15 @@ export class GameScene {
         let s = sGrid.getHead(cx, cy);
         while (s !== -1) {
           const next = sGrid.nextNode[s];
-          if (st.active[s] === 1 && sGrid.entityCellX[s] === cx && sGrid.entityCellY[s] === cy) {
+          if (st.active[s] === 1 && st.magnetized[s] === 0 &&
+            sGrid.entityCellX[s] === cx && sGrid.entityCellY[s] === cy) {
             const dx = this.px - st.x[s];
             const dy = this.py - st.y[s];
             const dSq = dx * dx + dy * dy;
             if (dSq <= pickSq) {
               gained += st.expValue[s];
               st.release(s);
-            } else if (dSq <= magSq || st.magnetized[s] === 1) {
+            } else if (dSq <= magSq) {
               st.magnetized[s] = 1;
               const invD = 1 / (Math.sqrt(dSq) || 1);
               st.x[s] += dx * invD * magSpd;
@@ -1173,7 +1233,10 @@ export class GameScene {
     const speed = this.cfg.game.debug.speeds[this.speedIdx];
     this.accumulator += clamped * speed;
     const fixedDt = 1 / this.cfg.loop.fixedHz;
-    const maxSteps = this.cfg.loop.maxSubSteps * speed * 2;
+    // 1배속은 maxSubSteps 그대로, 디버그 배속일 때만 배율 적용
+    const maxSteps = speed === 1
+      ? this.cfg.loop.maxSubSteps
+      : Math.ceil(this.cfg.loop.maxSubSteps * speed);
     let steps = 0;
     while (this.accumulator >= fixedDt && steps < maxSteps && !this.paused && !this.over) {
       this.fixedUpdate(fixedDt);

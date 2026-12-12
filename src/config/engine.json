@@ -221,7 +221,10 @@
         "eliteDamageMultiplier": 1.8,
         "eliteRadiusMultiplier": 1.7,
         "hpScalePerMinute": 0.35,
-        "speedScalePerMinute": 0.012
+        "speedScalePerMinute": 0.012,
+        "ringJitterPx": 40,
+        "eliteExpA": 15,
+        "eliteExpB": 20
       },
       "enemies": [
         {
@@ -233,6 +236,7 @@
           "exp": 1,
           "radius": 13,
           "unlockSec": 0,
+          "spawnWeight": 100,
           "rangedRange": 0,
           "rangedCooldownSec": 0
         },
@@ -245,6 +249,7 @@
           "exp": 2,
           "radius": 14,
           "unlockSec": 60,
+          "spawnWeight": 70,
           "rangedRange": 0,
           "rangedCooldownSec": 0
         },
@@ -257,6 +262,7 @@
           "exp": 3,
           "radius": 16,
           "unlockSec": 180,
+          "spawnWeight": 50,
           "rangedRange": 0,
           "rangedCooldownSec": 0
         },
@@ -269,6 +275,7 @@
           "exp": 2,
           "radius": 13,
           "unlockSec": 300,
+          "spawnWeight": 40,
           "rangedRange": 230,
           "rangedCooldownSec": 2.6
         }
@@ -515,6 +522,44 @@
           "perLevel": 0.1
         }
       ],
+      "tuning": {
+        "healAmount": 30,
+        "regenPerLevel": 0.3,
+        "minCooldownMultiplier": 0.3,
+        "initialSpawnDelaySec": 0.5,
+        "hitParticleCount": 2,
+        "playerDamageFloorRatio": 0.25,
+        "playerHitToneHz": 180,
+        "playerHitToneSec": 0.08,
+        "playerHitToneGain": 0.05,
+        "endRunClearToneHz": 880,
+        "endRunFailToneHz": 220,
+        "endRunToneSec": 0.18,
+        "endRunToneGain": 0.05,
+        "beamLaserTtlSec": 0.22,
+        "beamChainTtlSec": 0.16,
+        "knockbackDistanceFactor": 0.12,
+        "bonusLevelA": 4,
+        "bonusLevelB": 7,
+        "areaBonusPerBonusLevel": 0.18,
+        "spreadBonusPerBonusLevel": 2,
+        "projectileSpreadRad": 0.22,
+        "cartSpawnOffsetPx": 50,
+        "beamCritChance": 0.35,
+        "trailDpsMultiplier": 2,
+        "maxChainTargets": 16,
+        "homingSteerPerSec": 6,
+        "rangedMoveMultiplier": 0.12,
+        "rangedProjectileSpeed": 190,
+        "rangedProjectileRadius": 5,
+        "rangedProjectileTtlSec": 3,
+        "weaponFireGuard": 4,
+        "weaponTimerDebtClampSec": 0.5,
+        "zoneTickSec": 0.5,
+        "zoneSlowSec": 0.6,
+        "stampTierMidExp": 2,
+        "stampTierHighExp": 3
+      },
       "debug": {
         "spawnBurst": 50,
         "speeds": [

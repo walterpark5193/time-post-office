@@ -27,6 +27,8 @@ export class EnemyPool {
   readonly slowFactor: Float32Array;
   readonly rangedCd: Float32Array;
   readonly lastHitSeq: Int32Array;
+  /** 슬롯 재사용 세대 — 유도 투사체가 옛 목표를 쫓지 않도록 */
+  readonly generation: Int32Array;
   private readonly freeStack: Int16Array;
   freeTop: number;
   constructor(cap: number, policy: PoolExhaustionPolicy) {
@@ -50,6 +52,7 @@ export class EnemyPool {
     this.slowFactor = new Float32Array(cap);
     this.rangedCd = new Float32Array(cap);
     this.lastHitSeq = new Int32Array(cap);
+    this.generation = new Int32Array(cap);
     this.freeStack = new Int16Array(cap);
     this.freeTop = cap;
     for (let i = 0; i < cap; i++) this.freeStack[i] = cap - 1 - i;
@@ -75,6 +78,7 @@ export class EnemyPool {
     this.slowFactor[id] = 0;
     this.rangedCd[id] = 0;
     this.lastHitSeq[id] = -1;
+    this.generation[id]++;
     this.count++;
     return id;
   }
@@ -94,6 +98,9 @@ export class EnemyPool {
   }
 }
 
+/** 관통 투사체가 이미 맞힌 적 목록 상한 (투사체당) */
+export const PROJECTILE_HIT_LIST_MAX = 16;
+
 export class ProjectilePool {
   readonly cap: number;
   private readonly policy: PoolExhaustionPolicy;
@@ -110,6 +117,11 @@ export class ProjectilePool {
   readonly pierce: Int16Array;
   readonly homing: Uint8Array;
   readonly targetId: Int16Array;
+  /** 유도 목표의 세대 번호 (EnemyPool.generation 대조) */
+  readonly targetGen: Int32Array;
+  /** 관통 히트 목록: hitIds[id * MAX + n], n < hitCount[id] */
+  readonly hitIds: Int16Array;
+  readonly hitCount: Uint8Array;
   readonly blastRadius: Float32Array;
   readonly knockback: Float32Array;
   readonly hostile: Uint8Array;
@@ -132,6 +144,9 @@ export class ProjectilePool {
     this.pierce = new Int16Array(cap);
     this.homing = new Uint8Array(cap);
     this.targetId = new Int16Array(cap);
+    this.targetGen = new Int32Array(cap);
+    this.hitIds = new Int16Array(cap * PROJECTILE_HIT_LIST_MAX);
+    this.hitCount = new Uint8Array(cap);
     this.blastRadius = new Float32Array(cap);
     this.knockback = new Float32Array(cap);
     this.hostile = new Uint8Array(cap);
@@ -156,12 +171,32 @@ export class ProjectilePool {
     this.pierce[id] = 0;
     this.homing[id] = 0;
     this.targetId[id] = -1;
+    this.targetGen[id] = -1;
+    this.hitCount[id] = 0;
     this.blastRadius[id] = 0;
     this.knockback[id] = 0;
     this.hostile[id] = 0;
     this.seq[id] = this.nextSeq++;
     this.count++;
     return id;
+  }
+
+  /** 관통 히트 목록에 이미 있는 적인지 (할당 없음) */
+  hasHit(id: number, enemyId: number): boolean {
+    const base = id * PROJECTILE_HIT_LIST_MAX;
+    const n = this.hitCount[id];
+    for (let i = 0; i < n; i++) {
+      if (this.hitIds[base + i] === enemyId) return true;
+    }
+    return false;
+  }
+
+  recordHit(id: number, enemyId: number): void {
+    const n = this.hitCount[id];
+    if (n < PROJECTILE_HIT_LIST_MAX) {
+      this.hitIds[id * PROJECTILE_HIT_LIST_MAX + n] = enemyId;
+      this.hitCount[id] = n + 1;
+    }
   }
 
   release(id: number): void {
