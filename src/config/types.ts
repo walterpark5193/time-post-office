@@ -1,0 +1,252 @@
+/**
+ * src/config/types.ts
+ * engine.json 의 모든 수치에 대한 타입 정의.
+ * 확정 사항(기획서 v1.2)의 수치는 engine.json 에서만 바꾼다 — 코드에 하드코딩하지 않는다.
+ */
+
+export type PoolExhaustionPolicy = 'skip' | 'recycleOldest';
+
+export interface LoopConfig {
+  fixedHz: number;
+  maxSubSteps: number;
+  maxFrameDeltaSec: number;
+}
+
+export interface ViewportConfig {
+  logicalShortSide: number;
+  maxDprDesktop: number;
+  maxDprMobile: number;
+  maxAtlasScale: number;
+  orientationResizeDelayMs: number;
+}
+
+export interface PoolExhaustionPolicyConfig {
+  enemies: PoolExhaustionPolicy;
+  projectiles: PoolExhaustionPolicy;
+  stamps: PoolExhaustionPolicy;
+  particles: PoolExhaustionPolicy;
+  damageNumbers: PoolExhaustionPolicy;
+  hazardZones: PoolExhaustionPolicy;
+}
+
+export interface PoolsConfig {
+  enemies: number;
+  projectiles: number;
+  stamps: number;
+  particles: number;
+  damageNumbers: number;
+  hazardZones: number;
+  exhaustionPolicy: PoolExhaustionPolicyConfig;
+}
+
+export interface GridConfig {
+  cellSize: number;
+  cellShift: number;
+  tableSize: number;
+}
+
+export interface PlayerConfig {
+  speed: number;
+  radius: number;
+  maxHp: number;
+}
+
+export interface EnemyConfig {
+  baseSpeed: number;
+  radius: number;
+  benchHp: number;
+  hitFlashSec: number;
+  separationStrength: number;
+  zeroOverlapPush: number;
+  spawnMinDist: number;
+  spawnMaxDist: number;
+}
+
+export interface ProjectileConfig {
+  speed: number;
+  radius: number;
+  benchAngleStepRad: number;
+  spawnOffsetMin: number;
+  spawnOffsetMax: number;
+  ttlMinSec: number;
+  ttlSec: number;
+  benchDamage: number;
+  damageMin: number;
+  damageMax: number;
+  critChance: number;
+  critMultiplier: number;
+  damageNumberSpawnChance: number;
+  damageNumberOffsetY: number;
+}
+
+export interface ParticleConfig {
+  sizePx: number;
+  benchHitCount: number;
+  speedSpread: number;
+  lifeMinSec: number;
+  lifeMaxSec: number;
+}
+
+export interface DamageNumberConfig {
+  riseSpeedY: number;
+  lifeSec: number;
+  glyphW: number;
+  glyphH: number;
+  advance: number;
+}
+
+export interface StampConfig {
+  radius: number;
+  magnetRadius: number;
+  pickupRadius: number;
+  magnetSpeed: number;
+  spawnMinRadius: number;
+  spreadRadius: number;
+}
+
+export interface HazardZoneConfig {
+  radius: number;
+  orbitRadius: number;
+  orbitSpeedRad: number;
+}
+
+export interface InputConfig {
+  joystickRadius: number;
+  joystickKnobRadius: number;
+  deadzoneRatio: number;
+  maxSpeedRatio: number;
+  doubleTapBlockMs: number;
+}
+
+export interface UiConfig {
+  popupInputLockMs: number;
+  hudRefreshMs: number;
+  toastDurationMs: number;
+}
+
+export interface AudioConfig {
+  unlockToneHz: number;
+  cardToneHz: number;
+  toneDurationSec: number;
+  toneGain: number;
+}
+
+export interface BenchConfig {
+  targetEnemies: number;
+  targetProjectiles: number;
+  targetStamps: number;
+  targetZones: number;
+  windowSec: number;
+  lowFpsWindowSec: number;
+  ringBufferSize: number;
+  passDesktopFps: number;
+  passMobileFps: number;
+  failLowFpsThreshold: number;
+  failLowFpsDurationSec: number;
+  passUpdateMs: number;
+  passRenderMs: number;
+}
+
+export interface SaveConfig {
+  storageKey: string;
+  backupKey: string;
+  /** 벤치 손상 테스트 실행 전에 현재 저장을 보관하는 별도 키 (?bench=1 전용) */
+  corruptTestStashKey: string;
+  currentVersion: number;
+  cardTestRewardStamps: number;
+}
+
+export interface EngineColors {
+  bgFloor: string;
+  bgTileLine: string;
+  outline: string;
+  player: string;
+  playerBag: string;
+  playerAccent: string;
+  /** 적 4종 기본 채색 */
+  enemies: string[];
+  /** 적 4종 포인트 채색 */
+  enemyAccents: string[];
+  enemyFlashFill: string;
+  enemyFlashAccent: string;
+  enemyFlashStroke: string;
+  projectile: string;
+  projectileCore: string;
+  /** 우표 3종 */
+  stamps: string[];
+  stampInners: string[];
+  zoneFill: string;
+  zoneInnerFill: string;
+  zoneStroke: string;
+  particles: string[];
+}
+
+export interface EngineConfig {
+  loop: LoopConfig;
+  viewport: ViewportConfig;
+  pools: PoolsConfig;
+  grid: GridConfig;
+  player: PlayerConfig;
+  enemy: EnemyConfig;
+  projectile: ProjectileConfig;
+  particle: ParticleConfig;
+  damageNumber: DamageNumberConfig;
+  stamp: StampConfig;
+  hazardZone: HazardZoneConfig;
+  input: InputConfig;
+  ui: UiConfig;
+  audio: AudioConfig;
+  bench: BenchConfig;
+  save: SaveConfig;
+  colors: EngineColors;
+}
+
+/* ------------------------------------------------------------------ *
+ * 저장 데이터 (localStorage v2 스키마)
+ * ------------------------------------------------------------------ */
+
+export interface SaveSettings {
+  showSpatialGrid: boolean;
+  spamPopupEnabled: boolean;
+}
+
+export interface SaveData {
+  version: number;
+  commemorativeStamps: number;
+  benchRunsCompleted: number;
+  bestDesktopAvgFps: number;
+  bestMobileAvgFps: number;
+  lastCardChoice: string;
+  settings: SaveSettings;
+  updatedAtIso: string;
+}
+
+export type LoadStatus = 'default' | 'ok' | 'migrated' | 'corrupted' | 'futureVersion';
+
+export interface LoadResult {
+  status: LoadStatus;
+  message: string;
+}
+
+export interface ImportResult {
+  fromVersion: number;
+  toVersion: number;
+}
+
+/* ------------------------------------------------------------------ *
+ * 뷰포트 메트릭 (논리 540px 짧은 변 + 실제 backing 픽셀)
+ * ------------------------------------------------------------------ */
+
+export interface ViewportMetrics {
+  cssW: number;
+  cssH: number;
+  logicalW: number;
+  logicalH: number;
+  backingW: number;
+  backingH: number;
+  dpr: number;
+  scaleX: number;
+  scaleY: number;
+  isIntegerScale: boolean;
+  isMobile: boolean;
+}

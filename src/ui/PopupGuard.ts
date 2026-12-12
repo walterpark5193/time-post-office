@@ -1,0 +1,163 @@
+import { showToast } from '../utils/uiHelpers';
+
+/** pointerup 좌표가 해당 엘리먼트의 화면 사각형 안인지 확인한다 (Minor 1). */
+function isPointInsideRect(el: HTMLElement, clientX: number, clientY: number): boolean {
+  const r = el.getBoundingClientRect();
+  return clientX >= r.left && clientX <= r.right && clientY >= r.top && clientY <= r.bottom;
+}
+
+/* =========================================================================
+   [MODULE: src/ui/PopupGuard.ts]
+   Major 1 수정:
+   - armedPointerId === -1 분기 완전 제거
+   - 350ms 잠금이 풀린 뒤 같은 카드에서 pointerdown -> 같은 pointerId pointerup만 선택
+   - 잠금 중 누른 손가락을 해제 후 떼어도 선택 불가
+   ========================================================================= */
+export class PopupCardModal {
+  private readonly lockMs: number;
+  private readonly onSelect: (cardId: string) => void;
+  private readonly modalEl: HTMLElement;
+  private readonly badgeEl: HTMLElement;
+  private readonly barEl: HTMLElement;
+  private readonly cards: HTMLButtonElement[];
+  isOpen: boolean;
+  private openedAt: number;
+  private armedPointerId: number;
+  private armedCardId: string | null;
+  /** Minor 1: 무장된 카드 엘리먼트 — pointerup 좌표가 이 카드 안인지 확인한다 */
+  private armedCardEl: HTMLButtonElement | null;
+  private rafHandle: number;
+  private readonly boundTickLockBar: () => void;
+  constructor(lockMs: number, onSelect: (cardId: string) => void) {
+    this.lockMs = lockMs;
+    this.onSelect = onSelect;
+    this.modalEl = document.getElementById('card-popup-modal') as HTMLElement;
+    this.badgeEl = document.getElementById('card-lock-badge') as HTMLElement;
+    this.barEl = document.getElementById('card-lock-bar') as HTMLElement;
+    this.cards = Array.from(document.querySelectorAll<HTMLButtonElement>('#card-list .card-btn'));
+    this.isOpen = false;
+    this.openedAt = 0;
+    this.armedPointerId = -1;
+    this.armedCardId = null;
+    this.armedCardEl = null;
+    this.rafHandle = 0;
+    this.boundTickLockBar = this.tickLockBar.bind(this);
+
+    this.bindCards();
+  }
+
+  clearArm(): void {
+    this.armedPointerId = -1;
+    this.armedCardId = null;
+    this.armedCardEl = null;
+  }
+
+  private bindCards(): void {
+    this.cards.forEach((btn) => {
+      btn.addEventListener('pointerdown', (e: PointerEvent) => {
+        // 350ms 잠금 중 pointerdown은 무장(arm) 자체를 거부
+        if (!this.isOpen || this.isLocked()) return;
+        this.armedPointerId = e.pointerId;
+        this.armedCardId = btn.dataset.cardId || null;
+        this.armedCardEl = btn;
+      });
+
+      // Minor 1: 카드를 누른 채 밖으로 밀어냈다가 다시 들어와 떼는 경우를 막는다.
+      //          터치는 pointerup 이 '누른 요소'가 아니라 '손을 뗀 지점'으로 가므로,
+      //          이탈(pointerleave/pointermove) 시 무장을 해제하고 pointerup 좌표도 확인한다.
+      btn.addEventListener('pointerleave', (e: PointerEvent) => {
+        if (e.pointerId === this.armedPointerId) this.clearArm();
+      });
+      btn.addEventListener('pointermove', (e: PointerEvent) => {
+        if (e.pointerId !== this.armedPointerId) return;
+        if (!isPointInsideRect(btn, e.clientX, e.clientY)) this.clearArm();
+      });
+
+      btn.addEventListener('pointerup', (e: PointerEvent) => {
+        if (!this.isOpen || this.isLocked()) {
+          this.clearArm();
+          showToast('팝업 350ms 입력 보호 구간입니다.');
+          return;
+        }
+        const cardId = btn.dataset.cardId || null;
+        // 오직 잠금 해제 이후 같은 카드에서 pointerdown된 동일 pointerId이고,
+        // pointerup 좌표가 그 카드 영역 안일 때만 선택 확정 (Minor 1)
+        if (
+          this.armedPointerId !== -1 &&
+          this.armedPointerId === e.pointerId &&
+          this.armedCardId === cardId &&
+          this.armedCardEl === btn &&
+          cardId !== null &&
+          isPointInsideRect(btn, e.clientX, e.clientY)
+        ) {
+          this.clearArm();
+          this.close();
+          this.onSelect(cardId);
+        } else {
+          this.clearArm();
+          showToast('잠금 해제 후 같은 카드를 눌러 떼어야 선택됩니다.');
+        }
+      });
+
+      btn.addEventListener('pointercancel', (e: PointerEvent) => {
+        if (e.pointerId === this.armedPointerId) this.clearArm();
+      });
+    });
+
+    // 카드 바깥에서 손을 떼거나 취소 시 잔여 무장 해제
+    window.addEventListener('pointerup', (e: PointerEvent) => {
+      if (this.isOpen && e.pointerId === this.armedPointerId) this.clearArm();
+    });
+    window.addEventListener('pointercancel', (e: PointerEvent) => {
+      if (this.isOpen && e.pointerId === this.armedPointerId) this.clearArm();
+    });
+  }
+
+  private isLocked(): boolean {
+    return (performance.now() - this.openedAt) < this.lockMs;
+  }
+
+  open(): void {
+    this.isOpen = true;
+    this.openedAt = performance.now();
+    this.clearArm();
+    this.modalEl.classList.remove('hidden');
+    this.setLockedVisual(true);
+    this.tickLockBar();
+  }
+
+  close(): void {
+    this.isOpen = false;
+    this.clearArm();
+    this.modalEl.classList.add('hidden');
+    if (this.rafHandle) {
+      cancelAnimationFrame(this.rafHandle);
+      this.rafHandle = 0;
+    }
+  }
+
+  private setLockedVisual(locked: boolean): void {
+    for (let i = 0; i < this.cards.length; i++) {
+      this.cards[i].setAttribute('data-locked', locked ? 'true' : 'false');
+    }
+    if (locked) {
+      this.badgeEl.textContent = '입력 잠금 ' + this.lockMs + 'ms';
+      this.badgeEl.className = 'verdict-badge fail mono';
+    } else {
+      this.badgeEl.textContent = 'down→up 선택 가능';
+      this.badgeEl.className = 'verdict-badge pass mono';
+    }
+  }
+
+  private tickLockBar(): void {
+    if (!this.isOpen) return;
+    const elapsed = performance.now() - this.openedAt;
+    const remainRatio = Math.max(0, 1 - elapsed / this.lockMs);
+    this.barEl.style.width = (remainRatio * 100).toFixed(1) + '%';
+    if (remainRatio > 0) {
+      this.rafHandle = requestAnimationFrame(this.boundTickLockBar);
+    } else {
+      this.setLockedVisual(false);
+    }
+  }
+}

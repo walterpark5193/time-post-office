@@ -1,0 +1,155 @@
+{
+    "loop": {
+      "fixedHz": 60,
+      "maxSubSteps": 5,
+      "maxFrameDeltaSec": 0.25
+    },
+    "viewport": {
+      "logicalShortSide": 540,
+      "maxDprDesktop": 2.0,
+      "maxDprMobile": 1.5,
+      "maxAtlasScale": 4.0,
+      "orientationResizeDelayMs": 80
+    },
+    "pools": {
+      "enemies": 200,
+      "projectiles": 400,
+      "stamps": 600,
+      "particles": 500,
+      "damageNumbers": 64,
+      "hazardZones": 8,
+      "exhaustionPolicy": {
+        "enemies": "skip",
+        "projectiles": "skip",
+        "stamps": "skip",
+        "particles": "recycleOldest",
+        "damageNumbers": "recycleOldest",
+        "hazardZones": "skip"
+      }
+    },
+    "grid": {
+      "cellSize": 64,
+      "cellShift": 6,
+      "tableSize": 2048
+    },
+    "player": {
+      "speed": 150,
+      "radius": 12,
+      "maxHp": 100
+    },
+    "enemy": {
+      "baseSpeed": 75,
+      "radius": 13,
+      "benchHp": 60,
+      "hitFlashSec": 0.08,
+      "separationStrength": 165,
+      "zeroOverlapPush": 0.5,
+      "spawnMinDist": 600,
+      "spawnMaxDist": 640
+    },
+    "projectile": {
+      "speed": 310,
+      "radius": 5,
+      "benchAngleStepRad": 0.37,
+      "spawnOffsetMin": 14,
+      "spawnOffsetMax": 34,
+      "ttlMinSec": 1.0,
+      "ttlSec": 2.4,
+      "benchDamage": 20,
+      "damageMin": 12,
+      "damageMax": 48,
+      "critChance": 0.18,
+      "critMultiplier": 1.5,
+      "damageNumberSpawnChance": 0.25,
+      "damageNumberOffsetY": -10
+    },
+    "particle": {
+      "sizePx": 6,
+      "benchHitCount": 2,
+      "speedSpread": 90,
+      "lifeMinSec": 0.24,
+      "lifeMaxSec": 0.28
+    },
+    "damageNumber": {
+      "riseSpeedY": -36,
+      "lifeSec": 0.55,
+      "glyphW": 12,
+      "glyphH": 16,
+      "advance": 9
+    },
+    "stamp": {
+      "radius": 7,
+      "magnetRadius": 144,
+      "pickupRadius": 18,
+      "magnetSpeed": 300,
+      "spawnMinRadius": 60,
+      "spreadRadius": 480
+    },
+    "hazardZone": {
+      "radius": 68,
+      "orbitRadius": 165,
+      "orbitSpeedRad": 0.35
+    },
+    "input": {
+      "joystickRadius": 60,
+      "joystickKnobRadius": 18,
+      "deadzoneRatio": 0.10,
+      "maxSpeedRatio": 0.50,
+      "doubleTapBlockMs": 300
+    },
+    "ui": {
+      "popupInputLockMs": 350,
+      "hudRefreshMs": 200,
+      "toastDurationMs": 2400
+    },
+    "audio": {
+      "unlockToneHz": 520,
+      "cardToneHz": 680,
+      "toneDurationSec": 0.06,
+      "toneGain": 0.04
+    },
+    "bench": {
+      "targetEnemies": 150,
+      "targetProjectiles": 300,
+      "targetStamps": 500,
+      "targetZones": 3,
+      "windowSec": 10.0,
+      "lowFpsWindowSec": 1.0,
+      "ringBufferSize": 2400,
+      "passDesktopFps": 60.0,
+      "passMobileFps": 50.0,
+      "failLowFpsThreshold": 30.0,
+      "failLowFpsDurationSec": 1.0,
+      "passUpdateMs": 4.0,
+      "passRenderMs": 8.0
+    },
+    "save": {
+      "storageKey": "time_post_office_save_v1",
+      "backupKey": "time_post_office_save_v1_backup",
+      "corruptTestStashKey": "time_post_office_save_v1_corrupt_stash",
+      "currentVersion": 2,
+      "cardTestRewardStamps": 5
+    },
+    "colors": {
+      "bgFloor": "#EFE7D6",
+      "bgTileLine": "#DFD3BA",
+      "outline": "#2A1F1D",
+      "player": "#2563EB",
+      "playerBag": "#B45309",
+      "playerAccent": "#FACC15",
+      "enemies": ["#F5EFE2", "#94A3B8", "#1E3A5F", "#FDE047"],
+      "enemyAccents": ["#E11D48", "#475569", "#38BDF8", "#F43F5E"],
+      "enemyFlashFill": "#FFFFFF",
+      "enemyFlashAccent": "#FDE047",
+      "enemyFlashStroke": "#F59E0B",
+      "projectile": "#DC2626",
+      "projectileCore": "#FFFBEB",
+      "stamps": ["#D97706", "#0284C7", "#7C3AED"],
+      "stampInners": ["#FEF3C7", "#E0F2FE", "#EDE9FE"],
+      "zoneFill": "rgba(124, 58, 237, 0.16)",
+      "zoneInnerFill": "rgba(124, 58, 237, 0.12)",
+      "zoneStroke": "#7C3AED",
+      "particles": ["#F59E0B", "#EF4444", "#38BDF8", "#FDE047", "#FAF5EE"]
+    }
+  }
+
