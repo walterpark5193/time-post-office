@@ -1,48 +1,38 @@
 import type { EngineConfig } from '../config/types';
+import { startGameScene } from '../game/GameScene';
 
 /**
  * [MODULE: src/core/Engine.ts]
- * 본게임 엔트리. Phase 0 저장소에는 아직 본게임 루프가 없으므로(1단계에서 추가),
- * 벤치 전용 HUD·컨트롤을 숨기고 `?bench=1` 로 들어가는 안내만 남긴다.
- * 벤치 코드는 이 파일에 정적 import 되지 않는다 — 본게임 번들에서 완전히 제외된다.
+ * 본게임 엔트리 (1단계). 벤치 전용 HUD·컨트롤을 숨기고 플레이 코어를 시작한다.
+ * 벤치 코드는 정적 import 하지 않는다 — ?bench=1 동적 청크로만 로드된다.
  */
-export function startMainPlaceholder(cfg: EngineConfig): void {
+export function startMainGame(cfg: EngineConfig): void {
   document.getElementById('bench-hud')?.classList.add('hidden');
   document.getElementById('top-nav')?.classList.add('hidden');
+  document.getElementById('btn-pause-to-save')?.classList.add('hidden');
 
   const pill = document.getElementById('mode-pill');
-  if (pill) pill.textContent = 'TIME POST OFFICE · PHASE 0 (Vite + TS)';
+  if (pill) pill.textContent = 'TIME POST OFFICE · 1단계 플레이 코어';
 
   const title = document.querySelector<HTMLElement>('#start-overlay .modal-title');
-  if (title) title.textContent = '엔진 뼈대 — 벤치 씬 분리 완료';
+  if (title) title.textContent = '시간 우체국 — 새벽까지 배달하라';
 
   const desc = document.getElementById('start-desc');
   if (desc) {
     desc.textContent =
-      '본게임 루프는 1단계에서 붙습니다. 지금은 ?bench=1 에서만 스트레스 벤치가 로드됩니다.';
+      '이동만 조작하면 공격은 자동입니다. 우표를 모아 레벨업하고, 15분 뒤 새벽까지 살아남으세요.';
   }
 
   const infoBox = document.querySelector<HTMLElement>('#start-overlay .info-box');
   if (infoBox) {
     infoBox.innerHTML =
-      '<div>• <b>벤치:</b> 주소 끝에 <code>?bench=1</code> — 적 ' +
-      cfg.bench.targetEnemies +
-      ' · 투사체 ' +
-      cfg.bench.targetProjectiles +
-      ' · 우표 ' +
-      cfg.bench.targetStamps +
-      '</div>' +
       '<div>• <b>PC:</b> WASD / 방향키 이동, ESC / P 일시정지</div>' +
-      '<div>• <b>모바일:</b> 화면 터치 위치에 플로팅 조이스틱</div>';
+      '<div>• <b>모바일:</b> 화면 터치 위치에 플로팅 조이스틱</div>' +
+      '<div>• <b>목표:</b> 15:00 생존 클리어 (보스·진화는 다음 단계)</div>';
   }
 
   const startBtn = document.getElementById('btn-start-bench');
-  if (startBtn) {
-    startBtn.textContent = '벤치마크 열기 (?bench=1)';
-    startBtn.addEventListener('pointerup', () => {
-      const url = new URL(window.location.href);
-      url.searchParams.set('bench', '1');
-      window.location.href = url.toString();
-    });
-  }
+  if (startBtn) startBtn.textContent = '배달 시작';
+
+  startGameScene(cfg);
 }

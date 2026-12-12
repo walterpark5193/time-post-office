@@ -1,11 +1,188 @@
-/**
- * src/config/loadConfig.ts
- * 모든 수치를 src/config/engine.json 한 곳에서 단일 로드한다.
- * (단일 HTML 시절의 <script id="engine-config"> 를 resolveJsonModule import 로 대체)
- */
 import engineConfig from './engine.json';
 import type { EngineConfig } from './types';
 
-// engine.json 의 'skip' / 'recycleOldest' 문자열은 import 시 string 으로 넓어진다.
-// 수치는 이 파일을 단일 진입점으로 쓰고, 형태는 EngineConfig 로 고정한다.
-export const CONFIG: EngineConfig = engineConfig as EngineConfig;
+/**
+ * src/config/loadConfig.ts
+ * engine.json 단일 진입점 + 런타임 필수 키 검사 (Hark Minor).
+ * JSON 오타·누락·정책 문자열 오류를 컴파일러가 못 잡으므로 로드 시점에 검증한다.
+ */
+
+function fail(path: string, want: string): never {
+  throw new Error('[engine.json] ' + path + ' — ' + want + ' 필요');
+}
+
+function isObj(v: unknown): v is Record<string, unknown> {
+  return typeof v === 'object' && v !== null && !Array.isArray(v);
+}
+
+function num(obj: Record<string, unknown>, key: string, path: string, positive = false): void {
+  const v = obj[key];
+  if (typeof v !== 'number' || !Number.isFinite(v)) fail(path + '.' + key, '유한한 숫자');
+  if (positive && (v as number) <= 0) fail(path + '.' + key, '양수');
+}
+
+function str(obj: Record<string, unknown>, key: string, path: string): void {
+  if (typeof obj[key] !== 'string' || (obj[key] as string).length === 0) {
+    fail(path + '.' + key, '비어 있지 않은 문자열');
+  }
+}
+
+function section(root: Record<string, unknown>, key: string): Record<string, unknown> {
+  const v = root[key];
+  if (!isObj(v)) fail(key, '객체');
+  return v as Record<string, unknown>;
+}
+
+function numArray(obj: Record<string, unknown>, key: string, path: string, len: number): void {
+  const v = obj[key];
+  if (!Array.isArray(v) || v.length !== len) fail(path + '.' + key, '길이 ' + len + ' 배열');
+  for (let i = 0; i < len; i++) {
+    if (typeof v[i] !== 'number' || !Number.isFinite(v[i]) || v[i] <= 0) {
+      fail(path + '.' + key + '[' + i + ']', '양수');
+    }
+  }
+}
+
+const POLICIES = ['skip', 'recycleOldest'];
+const BEHAVIORS = ['bomb', 'homing', 'chain', 'trail', 'radial', 'spread', 'cart', 'slowPulse', 'beam'];
+
+export function validateEngineConfig(raw: unknown): EngineConfig {
+  if (!isObj(raw)) fail('(root)', '객체');
+  const root = raw as Record<string, unknown>;
+
+  const loop = section(root, 'loop');
+  num(loop, 'fixedHz', 'loop', true); num(loop, 'maxSubSteps', 'loop', true);
+  num(loop, 'maxFrameDeltaSec', 'loop', true);
+
+  const viewport = section(root, 'viewport');
+  for (const k of ['logicalShortSide', 'maxDprDesktop', 'maxDprMobile', 'maxAtlasScale', 'orientationResizeDelayMs']) {
+    num(viewport, k, 'viewport', true);
+  }
+
+  const pools = section(root, 'pools');
+  for (const k of ['enemies', 'projectiles', 'stamps', 'particles', 'damageNumbers', 'hazardZones']) {
+    num(pools, k, 'pools', true);
+  }
+  const policy = section(pools, 'exhaustionPolicy');
+  for (const k of ['enemies', 'projectiles', 'stamps', 'particles', 'damageNumbers', 'hazardZones']) {
+    if (!POLICIES.includes(policy[k] as string)) {
+      fail('pools.exhaustionPolicy.' + k, "'skip' | 'recycleOldest'");
+    }
+  }
+
+  const grid = section(root, 'grid');
+  num(grid, 'cellSize', 'grid', true); num(grid, 'cellShift', 'grid', true);
+  num(grid, 'tableSize', 'grid', true);
+  if ((grid.cellSize as number) !== 1 << (grid.cellShift as number)) {
+    fail('grid.cellSize', '2^cellShift 와 일치');
+  }
+
+  for (const name of ['player', 'enemy', 'projectile', 'particle', 'damageNumber',
+    'stamp', 'hazardZone', 'input', 'ui', 'audio', 'bench']) {
+    const sec = section(root, name);
+    for (const k of Object.keys(sec)) num(sec, k, name);
+  }
+
+  const save = section(root, 'save');
+  for (const k of ['storageKey', 'backupKey', 'corruptTestStashKey',
+    'benchStorageKey', 'benchBackupKey', 'benchCorruptTestStashKey']) {
+    str(save, k, 'save');
+  }
+  if (save.storageKey === save.benchStorageKey) {
+    fail('save.benchStorageKey', '본게임 storageKey 와 다른 키');
+  }
+  num(save, 'currentVersion', 'save', true);
+  num(save, 'cardTestRewardStamps', 'save');
+
+  const colors = section(root, 'colors');
+  for (const k of ['bgFloor', 'bgTileLine', 'outline', 'player', 'playerBag', 'playerAccent',
+    'enemyFlashFill', 'enemyFlashAccent', 'enemyFlashStroke', 'projectile', 'projectileCore',
+    'zoneFill', 'zoneInnerFill', 'zoneStroke']) {
+    str(colors, k, 'colors');
+  }
+  for (const k of ['enemies', 'enemyAccents', 'stamps', 'stampInners', 'particles']) {
+    if (!Array.isArray(colors[k]) || (colors[k] as unknown[]).length === 0) {
+      fail('colors.' + k, '비어 있지 않은 배열');
+    }
+  }
+
+  const game = section(root, 'game');
+  for (const k of ['runDurationSec', 'playerIframeSec', 'enemyContactCooldownSec',
+    'baseMagnetRadius', 'expBase', 'expPerLevel', 'weaponSlots', 'passiveSlots',
+    'weaponMaxLevel', 'passiveMaxLevel']) {
+    num(game, k, 'game', true);
+  }
+  numArray(game, 'growthDamage', 'game', game.weaponMaxLevel as number);
+  numArray(game, 'growthCooldown', 'game', game.weaponMaxLevel as number);
+
+  const spawn = section(game, 'spawn');
+  for (const k of Object.keys(spawn)) num(spawn, k, 'game.spawn');
+
+  const enemies = game.enemies;
+  if (!Array.isArray(enemies) || enemies.length === 0) fail('game.enemies', '비어 있지 않은 배열');
+  enemies.forEach((e, i) => {
+    if (!isObj(e)) fail('game.enemies[' + i + ']', '객체');
+    const o = e as Record<string, unknown>;
+    str(o, 'id', 'game.enemies[' + i + ']'); str(o, 'name', 'game.enemies[' + i + ']');
+    for (const k of ['hp', 'speed', 'damage', 'exp', 'radius']) num(o, k, 'game.enemies[' + i + ']', true);
+    for (const k of ['unlockSec', 'rangedRange', 'rangedCooldownSec']) num(o, k, 'game.enemies[' + i + ']');
+    num(o, 'spawnWeight', 'game.enemies[' + i + ']', true);
+  });
+
+  const weapons = game.weapons;
+  if (!Array.isArray(weapons) || weapons.length < 2) fail('game.weapons', '시작 무기 + 공통 무기 배열');
+  const weaponIds = new Set<string>();
+  weapons.forEach((w, i) => {
+    if (!isObj(w)) fail('game.weapons[' + i + ']', '객체');
+    const o = w as Record<string, unknown>;
+    str(o, 'id', 'game.weapons[' + i + ']'); str(o, 'name', 'game.weapons[' + i + ']');
+    str(o, 'role', 'game.weapons[' + i + ']');
+    if (!BEHAVIORS.includes(o.behavior as string)) {
+      fail('game.weapons[' + i + '].behavior', BEHAVIORS.join(' | '));
+    }
+    if (weaponIds.has(o.id as string)) fail('game.weapons[' + i + '].id', '중복 없는 id');
+    weaponIds.add(o.id as string);
+    num(o, 'damage', 'game.weapons[' + i + ']', true);
+    num(o, 'cooldownSec', 'game.weapons[' + i + ']', true);
+    for (const k of ['projectileSpeed', 'radius', 'blastRadius', 'count', 'pierce',
+      'chain', 'ttlSec', 'slowFactor', 'slowSec', 'knockback', 'range']) {
+      num(o, k, 'game.weapons[' + i + ']');
+    }
+  });
+
+  const passives = game.passives;
+  if (!Array.isArray(passives) || passives.length === 0) fail('game.passives', '비어 있지 않은 배열');
+  const passiveIds = new Set<string>();
+  passives.forEach((p, i) => {
+    if (!isObj(p)) fail('game.passives[' + i + ']', '객체');
+    const o = p as Record<string, unknown>;
+    str(o, 'id', 'game.passives[' + i + ']'); str(o, 'name', 'game.passives[' + i + ']');
+    str(o, 'desc', 'game.passives[' + i + ']');
+    if (passiveIds.has(o.id as string)) fail('game.passives[' + i + '].id', '중복 없는 id');
+    passiveIds.add(o.id as string);
+    num(o, 'perLevel', 'game.passives[' + i + ']', true);
+  });
+
+  const tuning = section(game, 'tuning');
+  for (const k of Object.keys(tuning)) num(tuning, k, 'game.tuning');
+  for (const k of ['healAmount', 'maxChainTargets', 'weaponFireGuard', 'bonusLevelA', 'bonusLevelB']) {
+    num(tuning, k, 'game.tuning', true);
+  }
+  // 연쇄 방문 배열 상한: 무기 chain + 레벨 보너스 최대 2가 상한을 넘으면 거부
+  weapons.forEach((w, i) => {
+    const o = w as Record<string, unknown>;
+    if ((o.chain as number) + 2 > (tuning.maxChainTargets as number)) {
+      fail('game.weapons[' + i + '].chain', 'maxChainTargets - 2 이하');
+    }
+  });
+
+  const debug = section(game, 'debug');
+  num(debug, 'spawnBurst', 'game.debug', true);
+  if (!Array.isArray(debug.speeds) || debug.speeds.length === 0) {
+    fail('game.debug.speeds', '비어 있지 않은 배열');
+  }
+
+  return raw as unknown as EngineConfig;
+}
+
+export const CONFIG: EngineConfig = validateEngineConfig(engineConfig);

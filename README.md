@@ -1,8 +1,8 @@
-# 시간 우체국 (Time Post Office) — Phase 0
+# 시간 우체국 (Time Post Office) — 1단계 플레이 코어
 
-뱀파이어 서바이벌 스타일 웹 게임 **시간 우체국의 Phase 0 저장소**입니다.
-이번 단계는 게임 내용이 아니라 **엔진 뼈대 + 스트레스 벤치 측정**까지만 다룹니다.
-(무기·레벨업·보스·메타는 1단계 이후)
+뱀파이어 서바이벌 스타일 웹 게임 **시간 우체국**입니다.
+1단계에서 **플레이 코어 + 레벨업/무기 성장**이 들어갔습니다.
+(이동만 조작·자동 공격, 15분 런, 무기 진화·보스·메타·실제 아트는 다음 단계)
 
 - 스택: **TypeScript + Vite + HTML5 Canvas 2D** (프레임워크 없음)
 - 렌더: 단일 아틀라스 + 9인자 `drawImage`, `shadowBlur`/`filter`/`createRadialGradient`/`fillText` 0회
@@ -19,7 +19,7 @@ npm run build     # typecheck + vite build → dist/
 npm run preview   # 빌드 결과 확인
 ```
 
-`npm run dev` 만으로는 벤치가 뜨지 않습니다(본게임 루프는 1단계 예정). 주소 끝에 **`?bench=1`** 을 붙이세요.
+`npm run dev` 로 본게임이 바로 실행됩니다. 벤치는 주소 끝에 **`?bench=1`**, 디버그 패널은 **`?debug=1`** 을 붙이세요.
 GitHub Pages 배포 주소는 `https://<user>.github.io/time-post-office/?bench=1` 입니다.
 
 ## 폴더 구조
@@ -35,7 +35,8 @@ src/
     loadConfig.ts          # JSON → EngineConfig 단일 진입점
   core/
     SpatialGrid.ts         # 64px 셀 균일 공간 해시 (제로 얼로케이션 연결 리스트)
-    Engine.ts              # 본게임 엔트리(1단계 예정) — 벤치 코드 정적 import 없음
+    Engine.ts              # 본게임 엔트리 — 벤치 코드 정적 import 없음
+  game/GameScene.ts        # 1단계 플레이 코어 + 레벨업/무기 성장
   ecs/Pools.ts             # 적·투사체·우표·파티클·데미지숫자·장판 SoA 풀 + 고갈 정책
   render/
     SpriteAtlas.ts         # 19종 단일 아틀라스 (실제 배율로 베이킹)
@@ -120,3 +121,17 @@ gh api -X PUT repos/<owner>/time-post-office/branches/main/protection \
 ## 라이선스
 
 코드: 사내/개인 프로젝트 (UNLICENSED). 폰트: Pretendard (SIL Open Font License 1.1).
+
+## 1단계 플레이 코어
+
+- 플레이어: 이동(WASD/방향키 + 플로팅 조이스틱), 체력, 피격 i-frame 0.5초,
+  적별 접촉 쿨타임 0.4초, 사망/15:00 생존 클리어 화면
+- 적 4종(구겨진 편지·찢어진 사진·잉크 괴물·스팸 전단지 원거리) + 엘리트(90초 간격),
+  화면 밖 링 스폰, 시간 경과에 따라 스폰·체력 스케일링
+- 자동공격: 시작 무기 택배 상자 + 공통 무기 9종, 패시브 8종
+  (수치는 `engine.json` game 섹션 데이터 테이블, Lv.1 수치는 제안값)
+- 경험치: 필요 EXP = 5 + 레벨×3, 우표 드롭(1/2/3, 엘리트 15/20), 자석 수집
+- 레벨업 3지선다(350ms 입력 가드 재사용), 무기 Lv.1→8 성장 배율(v1.2 1.3절),
+  무기/패시브 각 6슬롯
+- HUD: 타이머·체력·레벨·EXP 바·빌드 표시
+- 디버그 패널: 배속(1x/4x/10x)·강제 레벨업·적 대량 스폰·무적 (`?debug=1` 또는 HUD 버튼)

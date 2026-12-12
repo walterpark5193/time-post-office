@@ -495,3 +495,21 @@ pre#vite-code-view {
   overflow: hidden;
   text-overflow: ellipsis;
 }
+
+/* 1단계 본게임 HUD */
+#game-hud {
+  position: fixed; top: 0; left: 50%; transform: translateX(-50%);
+  z-index: 20; width: min(560px, 96vw); padding: 6px 10px 8px;
+  background-color: rgba(29, 22, 20, 0.82); border-radius: 0 0 12px 12px;
+  pointer-events: none;
+}
+#game-hud button { pointer-events: auto; }
+#game-exp-track { height: 8px; background-color: var(--bg-slot); border-radius: 999px; overflow: hidden; margin-bottom: 6px; }
+#game-exp-fill { height: 100%; width: 0%; background-color: var(--accent-sky); }
+#game-hud-row { display: flex; align-items: center; gap: 10px; font-size: 12px; font-weight: 700; flex-wrap: wrap; }
+#game-timer { font-size: 16px; }
+#game-hp-track { height: 10px; background-color: var(--bg-slot); border-radius: 999px; overflow: hidden; margin-top: 6px; }
+#game-hp-fill { height: 100%; width: 100%; background-color: var(--accent-green); }
+#game-build { font-size: 10px; color: var(--text-sub); margin-top: 5px; line-height: 1.4; }
+#debug-panel { position: fixed; left: 8px; bottom: 8px; z-index: 25; padding: 10px; width: min(280px, 90vw); font-size: 11px; }
+.debug-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }

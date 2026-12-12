@@ -19,6 +19,16 @@ export class EnemyPool {
   readonly hp: Float32Array;
   readonly kind: Uint8Array;
   readonly hitFlash: Float32Array;
+  /** 1단계 본게임: 접촉 쿨타임/피해/경험치/둔화/원거리 타이머 */
+  readonly contactCd: Float32Array;
+  readonly damage: Float32Array;
+  readonly expValue: Float32Array;
+  readonly slowTimer: Float32Array;
+  readonly slowFactor: Float32Array;
+  readonly rangedCd: Float32Array;
+  readonly lastHitSeq: Int32Array;
+  /** 슬롯 재사용 세대 — 유도 투사체가 옛 목표를 쫓지 않도록 */
+  readonly generation: Int32Array;
   private readonly freeStack: Int16Array;
   freeTop: number;
   constructor(cap: number, policy: PoolExhaustionPolicy) {
@@ -35,6 +45,14 @@ export class EnemyPool {
     this.hp = new Float32Array(cap);
     this.kind = new Uint8Array(cap);
     this.hitFlash = new Float32Array(cap);
+    this.contactCd = new Float32Array(cap);
+    this.damage = new Float32Array(cap);
+    this.expValue = new Float32Array(cap);
+    this.slowTimer = new Float32Array(cap);
+    this.slowFactor = new Float32Array(cap);
+    this.rangedCd = new Float32Array(cap);
+    this.lastHitSeq = new Int32Array(cap);
+    this.generation = new Int32Array(cap);
     this.freeStack = new Int16Array(cap);
     this.freeTop = cap;
     for (let i = 0; i < cap; i++) this.freeStack[i] = cap - 1 - i;
@@ -53,6 +71,14 @@ export class EnemyPool {
     this.hp[id] = hp;
     this.kind[id] = kind;
     this.hitFlash[id] = 0;
+    this.contactCd[id] = 0;
+    this.damage[id] = 0;
+    this.expValue[id] = 0;
+    this.slowTimer[id] = 0;
+    this.slowFactor[id] = 0;
+    this.rangedCd[id] = 0;
+    this.lastHitSeq[id] = -1;
+    this.generation[id]++;
     this.count++;
     return id;
   }
@@ -72,6 +98,9 @@ export class EnemyPool {
   }
 }
 
+/** 관통 투사체가 이미 맞힌 적 목록 상한 (투사체당) */
+export const PROJECTILE_HIT_LIST_MAX = 16;
+
 export class ProjectilePool {
   readonly cap: number;
   private readonly policy: PoolExhaustionPolicy;
@@ -83,6 +112,21 @@ export class ProjectilePool {
   readonly vy: Float32Array;
   readonly radius: Float32Array;
   readonly ttl: Float32Array;
+  /** 1단계 본게임: 피해/관통/유도/폭발/넉백/적대 여부/고유 번호 */
+  readonly damage: Float32Array;
+  readonly pierce: Int16Array;
+  readonly homing: Uint8Array;
+  readonly targetId: Int16Array;
+  /** 유도 목표의 세대 번호 (EnemyPool.generation 대조) */
+  readonly targetGen: Int32Array;
+  /** 관통 히트 목록: hitIds[id * MAX + n], n < hitCount[id] */
+  readonly hitIds: Int16Array;
+  readonly hitCount: Uint8Array;
+  readonly blastRadius: Float32Array;
+  readonly knockback: Float32Array;
+  readonly hostile: Uint8Array;
+  readonly seq: Int32Array;
+  private nextSeq: number;
   private readonly freeStack: Int16Array;
   freeTop: number;
   constructor(cap: number, policy: PoolExhaustionPolicy) {
@@ -96,6 +140,18 @@ export class ProjectilePool {
     this.vy = new Float32Array(cap);
     this.radius = new Float32Array(cap);
     this.ttl = new Float32Array(cap);
+    this.damage = new Float32Array(cap);
+    this.pierce = new Int16Array(cap);
+    this.homing = new Uint8Array(cap);
+    this.targetId = new Int16Array(cap);
+    this.targetGen = new Int32Array(cap);
+    this.hitIds = new Int16Array(cap * PROJECTILE_HIT_LIST_MAX);
+    this.hitCount = new Uint8Array(cap);
+    this.blastRadius = new Float32Array(cap);
+    this.knockback = new Float32Array(cap);
+    this.hostile = new Uint8Array(cap);
+    this.seq = new Int32Array(cap);
+    this.nextSeq = 1;
     this.freeStack = new Int16Array(cap);
     this.freeTop = cap;
     for (let i = 0; i < cap; i++) this.freeStack[i] = cap - 1 - i;
@@ -111,8 +167,36 @@ export class ProjectilePool {
     this.vy[id] = vy;
     this.radius[id] = radius;
     this.ttl[id] = ttl;
+    this.damage[id] = 0;
+    this.pierce[id] = 0;
+    this.homing[id] = 0;
+    this.targetId[id] = -1;
+    this.targetGen[id] = -1;
+    this.hitCount[id] = 0;
+    this.blastRadius[id] = 0;
+    this.knockback[id] = 0;
+    this.hostile[id] = 0;
+    this.seq[id] = this.nextSeq++;
     this.count++;
     return id;
+  }
+
+  /** 관통 히트 목록에 이미 있는 적인지 (할당 없음) */
+  hasHit(id: number, enemyId: number): boolean {
+    const base = id * PROJECTILE_HIT_LIST_MAX;
+    const n = this.hitCount[id];
+    for (let i = 0; i < n; i++) {
+      if (this.hitIds[base + i] === enemyId) return true;
+    }
+    return false;
+  }
+
+  recordHit(id: number, enemyId: number): void {
+    const n = this.hitCount[id];
+    if (n < PROJECTILE_HIT_LIST_MAX) {
+      this.hitIds[id * PROJECTILE_HIT_LIST_MAX + n] = enemyId;
+      this.hitCount[id] = n + 1;
+    }
   }
 
   release(id: number): void {
@@ -139,6 +223,7 @@ export class StampPool {
   readonly y: Float32Array;
   readonly tier: Uint8Array;
   readonly magnetized: Uint8Array;
+  readonly expValue: Float32Array;
   private readonly freeStack: Int16Array;
   freeTop: number;
   constructor(cap: number, policy: PoolExhaustionPolicy) {
@@ -150,6 +235,7 @@ export class StampPool {
     this.y = new Float32Array(cap);
     this.tier = new Uint8Array(cap);
     this.magnetized = new Uint8Array(cap);
+    this.expValue = new Float32Array(cap);
     this.freeStack = new Int16Array(cap);
     this.freeTop = cap;
     for (let i = 0; i < cap; i++) this.freeStack[i] = cap - 1 - i;
@@ -163,6 +249,7 @@ export class StampPool {
     this.y[id] = y;
     this.tier[id] = tier;
     this.magnetized[id] = 0;
+    this.expValue[id] = tier + 1;
     this.count++;
     return id;
   }
@@ -392,6 +479,11 @@ export class HazardZonePool {
   readonly y: Float32Array;
   readonly radius: Float32Array;
   readonly angle: Float32Array;
+  /** 1단계 본게임 장판: 지속시간/초당피해/둔화/틱 타이머 */
+  readonly ttl: Float32Array;
+  readonly dps: Float32Array;
+  readonly slowFactor: Float32Array;
+  readonly tickCd: Float32Array;
   constructor(cap: number, policy: PoolExhaustionPolicy) {
     this.cap = cap;
     this.policy = policy;
@@ -401,6 +493,38 @@ export class HazardZonePool {
     this.y = new Float32Array(cap);
     this.radius = new Float32Array(cap);
     this.angle = new Float32Array(cap);
+    this.ttl = new Float32Array(cap);
+    this.dps = new Float32Array(cap);
+    this.slowFactor = new Float32Array(cap);
+    this.tickCd = new Float32Array(cap);
+  }
+
+  /** 본게임 장판 스폰. 빈 슬롯이 없으면 가장 오래된(낮은 ttl) 장판을 재사용한다. */
+  spawnZone(x: number, y: number, radius: number, ttl: number, dps: number, slowFactor: number): number {
+    let slot = -1;
+    let oldestTtl = Infinity;
+    for (let i = 0; i < this.cap; i++) {
+      if (this.active[i] === 0) { slot = i; break; }
+      if (this.ttl[i] < oldestTtl) { oldestTtl = this.ttl[i]; slot = i; }
+    }
+    if (slot < 0) return -1;
+    if (this.active[slot] === 0) this.count++;
+    this.active[slot] = 1;
+    this.x[slot] = x; this.y[slot] = y; this.radius[slot] = radius;
+    this.angle[slot] = 0; this.ttl[slot] = ttl; this.dps[slot] = dps;
+    this.slowFactor[slot] = slowFactor; this.tickCd[slot] = 0;
+    return slot;
+  }
+
+  releaseZone(id: number): void {
+    if (this.active[id] === 0) return;
+    this.active[id] = 0;
+    this.count--;
+  }
+
+  clearZones(): void {
+    this.active.fill(0);
+    this.count = 0;
   }
 
   initBench(count: number, orbitRadius: number, zoneRadius: number, playerX: number, playerY: number): void {

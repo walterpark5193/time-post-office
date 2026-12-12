@@ -117,6 +117,27 @@ export class PopupCardModal {
     return (performance.now() - this.openedAt) < this.lockMs;
   }
 
+  /** 레벨업 3지선다 등 동적 카드 내용으로 교체한다 (카드 개수는 3개 고정). */
+  setCards(cards: ReadonlyArray<{ id: string; tag: string; name: string; sub: string }>): void {
+    for (let i = 0; i < this.cards.length; i++) {
+      const btn = this.cards[i];
+      const card = cards[i];
+      if (!card) {
+        btn.classList.add('hidden');
+        btn.dataset.cardId = '';
+        continue;
+      }
+      btn.classList.remove('hidden');
+      btn.dataset.cardId = card.id;
+      const tag = btn.querySelector('.card-tag');
+      const name = btn.querySelector('.card-name');
+      const sub = btn.querySelector('.card-sub');
+      if (tag) tag.textContent = card.tag;
+      if (name) name.textContent = card.name;
+      if (sub) sub.textContent = card.sub;
+    }
+  }
+
   open(): void {
     this.isOpen = true;
     this.openedAt = performance.now();
