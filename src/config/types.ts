@@ -273,7 +273,9 @@ export type WeaponBehavior =
   | 'spread' | 'cart' | 'slowPulse' | 'beam';
 
 export interface GameEnemyDef {
-  id: string; name: string; hp: number; speed: number; damage: number;
+  id: string; name: string;
+  /** atlas-v2 기본 포즈 프레임 이름 (ArtAtlas가 순서·존재 검증) */
+  artFrame: string; hp: number; speed: number; damage: number;
   exp: number; radius: number; unlockSec: number;
   /** 해금 후 종류 선택 가중치 (누적 가중 추첨) */
   spawnWeight: number;
@@ -312,6 +314,8 @@ export type BossPattern =
 /** 보스 정의 (2단계, HP·패턴 수치 제안값 — 사서 HP 8,000은 기획 v1.2) */
 export interface BossDef {
   id: string; name: string; spawnSec: number;
+  /** atlas-v2 기본 포즈 프레임 이름 (ArtAtlas가 순서·존재 검증) */
+  artFrame: string;
   hp: number; speed: number; damage: number; radius: number; exp: number;
   patternIntervalSec: number;
   /** 반송왕 돌진 */
@@ -328,6 +332,8 @@ export interface BossDef {
 
 export interface CharacterDef {
   id: string; name: string; era: string; startWeaponId: string;
+  /** atlas-v2 기본 포즈(Pose1) 프레임 이름 (ArtAtlas가 순서·존재 검증) */
+  artFrame: string;
   /** 기념 우표 해금 비용 (제안값, 0=기본 해금) */
   unlockCost: number; desc: string;
 }
