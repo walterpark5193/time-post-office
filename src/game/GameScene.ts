@@ -67,6 +67,8 @@ export class GameScene {
   private spawnTimer = 0; private eliteTimer = 0; private eliteCount = 0;
   private rngState = 0x9e3779b9;
   private stageIdx = 0;
+  private floorPattern: CanvasPattern | null = null;
+  private floorPatternStageIdx = -1;
   // 빌드
   private readonly save: SaveManager;
   private readonly evolutionByWeapon: (EvolutionDef | null)[];
@@ -1638,6 +1640,45 @@ export class GameScene {
 
   /* ---------------- 렌더 ---------------- */
 
+  /** 스테이지 바닥 패턴 128px 타일을 오프스크린 캔버스에 1회 그려 패턴으로 반환 */
+  private bakeFloorPattern(stage: StageDef): CanvasPattern | null {
+    const tile = 128;
+    const c = document.createElement('canvas');
+    c.width = tile; c.height = tile;
+    const g = c.getContext('2d');
+    if (g === null) return null;
+    g.strokeStyle = stage.accent;
+    g.lineWidth = 2;
+    g.beginPath();
+    if (stage.pattern === 'post') {
+      // 봉투 윤곽 + 플랩 대각선
+      g.rect(34, 44, 60, 40);
+      g.moveTo(34, 44); g.lineTo(64, 68);
+      g.lineTo(94, 44);
+    } else if (stage.pattern === 'hanok') {
+      // 기와 곡선 2줄
+      for (let row = 0; row < 2; row++) {
+        const baseY = 48 + row * 36;
+        for (let i = 0; i < 4; i++) {
+          g.moveTo(16 + i * 28, baseY);
+          g.arc(30 + i * 28, baseY, 14, Math.PI, 0);
+        }
+      }
+    } else {
+      // 모래 물결 + 선인장 실루엣 획
+      g.moveTo(12, 88);
+      g.quadraticCurveTo(44, 72, 76, 88);
+      g.quadraticCurveTo(100, 100, 120, 88);
+      g.moveTo(96, 58); g.lineTo(96, 30);
+      g.moveTo(96, 42); g.lineTo(84, 42);
+      g.lineTo(84, 32);
+      g.moveTo(96, 48); g.lineTo(108, 48);
+      g.lineTo(108, 38);
+    }
+    g.stroke();
+    return this.ctx.createPattern(c, 'repeat');
+  }
+
   private render(): void {
     const ctx = this.ctx;
     const vp = this.vp;
@@ -1662,45 +1703,22 @@ export class GameScene {
     }
     ctx.stroke();
 
-    // 스테이지 바닥 패턴 (128px 월드 타일, 카메라 이동에 붙어 스크롤)
-    ctx.strokeStyle = stage.accent;
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    const tile = 128;
-    const startTx = Math.floor(camX / tile);
-    const startTy = Math.floor(camY / tile);
-    for (let ty = startTy; ty * tile - camY <= lh; ty++) {
-      for (let tx = startTx; tx * tile - camX <= lw; tx++) {
-        const ox = tx * tile - camX;
-        const oy = ty * tile - camY;
-        if (stage.pattern === 'post') {
-          // 봉투 윤곽 + 플랩 대각선
-          ctx.rect(ox + 34, oy + 44, 60, 40);
-          ctx.moveTo(ox + 34, oy + 44); ctx.lineTo(ox + 64, oy + 68);
-          ctx.lineTo(ox + 94, oy + 44);
-        } else if (stage.pattern === 'hanok') {
-          // 기와 곡선 2줄
-          for (let row = 0; row < 2; row++) {
-            const baseY = oy + 48 + row * 36;
-            for (let i = 0; i < 4; i++) {
-              ctx.moveTo(ox + 16 + i * 28, baseY);
-              ctx.arc(ox + 30 + i * 28, baseY, 14, Math.PI, 0);
-            }
-          }
-        } else {
-          // 모래 물결 + 선인장 실루엣 획
-          ctx.moveTo(ox + 12, oy + 88);
-          ctx.quadraticCurveTo(ox + 44, oy + 72, ox + 76, oy + 88);
-          ctx.quadraticCurveTo(ox + 100, oy + 100, ox + 120, oy + 88);
-          ctx.moveTo(ox + 96, oy + 58); ctx.lineTo(ox + 96, oy + 30);
-          ctx.moveTo(ox + 96, oy + 42); ctx.lineTo(ox + 84, oy + 42);
-          ctx.lineTo(ox + 84, oy + 32);
-          ctx.moveTo(ox + 96, oy + 48); ctx.lineTo(ox + 108, oy + 48);
-          ctx.lineTo(ox + 108, oy + 38);
-        }
-      }
+    // 스테이지 바닥 패턴: 128px 타일을 오프스크린 캔버스에 1회 베이킹해
+    // createPattern으로 채운다 (매 프레임 타일별 path 재구성 방지 — PR #6 Major)
+    if (this.floorPatternStageIdx !== this.stageIdx || this.floorPattern === null) {
+      this.floorPattern = this.bakeFloorPattern(stage);
+      this.floorPatternStageIdx = this.stageIdx;
     }
-    ctx.stroke();
+    if (this.floorPattern !== null) {
+      const tile = 128;
+      const offX = -(((camX % tile) + tile) % tile);
+      const offY = -(((camY % tile) + tile) % tile);
+      if (typeof this.floorPattern.setTransform === 'function') {
+        this.floorPattern.setTransform(new DOMMatrix().translate(offX, offY));
+      }
+      ctx.fillStyle = this.floorPattern;
+      ctx.fillRect(0, 0, lw, lh);
+    }
 
     // 장판
     const z = this.zones;
