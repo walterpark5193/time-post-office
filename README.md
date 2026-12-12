@@ -1,14 +1,122 @@
-# 시간 우체국 (Time Post Office)
+# 시간 우체국 (Time Post Office) — Phase 0
 
 뱀파이어 서바이벌 스타일 웹 게임 **시간 우체국의 Phase 0 저장소**입니다.
-Phase 0 는 게임 내용이 아니라 **엔진 뼈대 + 스트레스 벤치**까지를 다룹니다.
+이번 단계는 게임 내용이 아니라 **엔진 뼈대 + 스트레스 벤치 측정**까지만 다룹니다.
+(무기·레벨업·보스·메타는 1단계 이후)
 
-- 스택: TypeScript + Vite + HTML5 Canvas 2D
-- 저장소 구조·실행 방법·벤치 측정 방법은 Vite + TypeScript 분리 PR에서 함께 정리합니다.
-- 기본 브랜치는 보호되어 있습니다. 변경은 PR로 올리고, 머지는 Walter 승인 후에만 합니다.
+- 스택: **TypeScript + Vite + HTML5 Canvas 2D** (프레임워크 없음)
+- 렌더: 단일 아틀라스 + 9인자 `drawImage`, `shadowBlur`/`filter`/`createRadialGradient`/`fillText` 0회
+- 물리: 고정 스텝 60Hz + 누적기(최대 5스텝), TypedArray SoA 고정 풀, 64px 공간 해시
+- 벤치 씬은 `?bench=1` 에서만 **동적 로드**됩니다. 본게임 번들에는 포함되지 않습니다.
+
+## 빠른 시작
+
+```bash
+npm ci            # 의존성 설치 (package-lock.json 기준)
+npm run dev       # http://localhost:5173/time-post-office/?bench=1
+npm run typecheck # tsc --noEmit
+npm run build     # typecheck + vite build → dist/
+npm run preview   # 빌드 결과 확인
+```
+
+`npm run dev` 만으로는 벤치가 뜨지 않습니다(본게임 루프는 1단계 예정). 주소 끝에 **`?bench=1`** 을 붙이세요.
+GitHub Pages 배포 주소는 `https://<user>.github.io/time-post-office/?bench=1` 입니다.
+
+## 폴더 구조
+
+```
+index.html                 # 캔버스·벤치 HUD·모달 마크업 (Vite 엔트리)
+src/
+  main.ts                  # ?bench=1 판별 → 벤치 씬 동적 import / 본게임 플레이스홀더
+  styles/main.css          # 정적 CSS (Tailwind CDN·Google Fonts 없음)
+  config/
+    engine.json            # 모든 엔진·전투·풀·벤치 수치 (단일 관리)
+    types.ts               # engine.json 수치 + 저장 스키마 타입
+    loadConfig.ts          # JSON → EngineConfig 단일 진입점
+  core/
+    SpatialGrid.ts         # 64px 셀 균일 공간 해시 (제로 얼로케이션 연결 리스트)
+    Engine.ts              # 본게임 엔트리(1단계 예정) — 벤치 코드 정적 import 없음
+  ecs/Pools.ts             # 적·투사체·우표·파티클·데미지숫자·장판 SoA 풀 + 고갈 정책
+  render/
+    SpriteAtlas.ts         # 19종 단일 아틀라스 (실제 배율로 베이킹)
+    BitmapNumberAtlas.ts   # 데미지 숫자 비트맵 아틀라스
+  input/InputManager.ts    # WASD/방향키 + 플로팅 조이스틱(Pointer Events)
+  audio/AudioUnlock.ts     # 첫 제스처에서 AudioContext 잠금 해제
+  save/SaveManager.ts      # localStorage v2 + 마이그레이션 + Base64 코드
+  ui/
+    PopupGuard.ts          # 레벨업 카드 350ms 잠금 + down→up 동일 카드 가드
+    repoSnippets.ts        # '저장소 파일' 뷰어 (실제 파일을 ?raw 로 읽음)
+  bench/
+    BenchScene.ts          # Phase 0 벤치 씬 (?bench=1 전용, 동적 청크)
+    BenchMetrics.ts        # 10초 링버퍼·p95·<30fps 지속 계측
+scripts/subset-font.mjs    # Pretendard 사용 글자만 서브셋 → public/fonts
+public/fonts/tpo-subset.woff2
+.github/workflows/deploy.yml
+```
+
+## 벤치 측정
+
+1. PC에서 `npm run dev` → 같은 Wi-Fi의 휴대폰에서 `http://<PC IP>:5173/time-post-office/?bench=1`
+   (또는 `npm run build && npm run preview`)
+2. 시작 버튼 → 10초 측정 → **리포트 복사** 로 결과를 공유
+
+판정 기준(모바일): 10초 평균 **≥ 50fps**, 최근 1초 이동평균 **<30fps 지속 < 1초**.
+업데이트 평균/p95 **≤ 4ms**, 렌더 평균/p95 **≤ 8ms**. 렌더 ms는 CPU 제출 시간이며 GPU 실행 시간은 포함하지 않습니다.
+
+리포트에는 부하(적 150 · 투사체 300 · 우표 500 · 장판 3)와 함께
+**자석 144px(Lv.5 최악, 기본 64px) · 조회 7×7칸** 조건이 명시됩니다.
+
+## 폰트 (Pretendard 서브셋)
+
+`public/fonts/tpo-subset.woff2` 는 저장소에 포함되어 있고, UI 문자열이 바뀌면 다시 만들 수 있습니다.
+
+```bash
+# 원본: https://github.com/orioncactus/pretendard (SIL Open Font License 1.1)
+# assets/fonts/Pretendard-Bold.otf 에 두고 (저장소에 커밋하지 않음)
+npm run subset-font
+```
+
+## 배포 (GitHub Pages)
+
+`.github/workflows/deploy.yml`
+
+- `main` 에 머지(push)되면 `npm ci → typecheck → build → Pages 업로드/배포`
+- PR 에서는 **빌드·타입체크만** 수행(배포 없음) → 머지 전 체크로 사용
+- 저장소 Settings → Pages → **Source: GitHub Actions** 로 설정해야 배포가 동작합니다.
+
+## 브랜치 보호
+
+"main 직접 푸시 금지 / PR 필수"는 워크플로로 강제할 수 없습니다. 저장소 설정으로 지정합니다.
+(1인 저장소이므로 승인 인원은 0으로 두고, PR + 'build' 체크 통과만 요구합니다)
+
+```bash
+gh api -X PUT repos/<owner>/time-post-office/branches/main/protection \
+  -F required_status_checks[strict]=true \
+  -F 'required_status_checks[contexts][]=build' \
+  -F enforce_admins=true \
+  -F required_pull_request_reviews[required_approving_review_count]=0 \
+  -F restrictions=
+```
+
+## Phase 0 재검수 Minor 8건 반영 위치
+
+| # | 항목 | 위치 |
+| --- | --- | --- |
+| 1 | 카드 밖으로 밀어낸 뒤 떼도 선택되던 문제 → pointerup 좌표 + 이탈 시 무장 해제 | `src/ui/PopupGuard.ts` (`isPointInsideRect`, `pointerleave`/`pointermove`) |
+| 2 | 무음 버퍼를 `await resume()` 전에 재생 + 300ms 타임아웃 경쟁 | `src/audio/AudioUnlock.ts` (`playSilentPulse`, `resumeWithTimeout`) |
+| 3 | `maxAtlasScale` 3 → 4, 배율 불일치 시 스무딩 ON | `src/config/engine.json`, `src/bench/BenchScene.ts` (`render`) |
+| 4 | 숫자 아틀라스 resize 시 0.05 배율 가드 | `src/render/BitmapNumberAtlas.ts` (`bake`) |
+| 5 | 손상 테스트 `?bench=1` 전용 + 현재 저장 별도 키 보관 | `src/bench/BenchScene.ts`, `src/save/SaveManager.ts` (`stashBeforeCorruptTest`) |
+| 6 | 모달 열림 중 ESC/P 재개 토글 차단 | `src/bench/BenchScene.ts` (`togglePause`, `isBlockingModalOpen`) |
+| 7 | 벤치 리포트에 "자석 144(최악)" 명시 | `src/bench/BenchScene.ts` (리포트 문자열) |
+| 8 | Actions Pages 배포 + `npm ci`(lock 파일) + 브랜치 보호 안내 | `.github/workflows/deploy.yml`, `package-lock.json`, 이 문서 |
 
 ## 확정 사항 (변경 금지)
 
 순수 뱀서 스타일 · 웹 브라우저 · 이동만 조작/자동 공격 · 방치형 배제 · 런타임 15분 ·
-하이브리드 클리어(13:00 보스 / 15:00 생존) · MVP 캐릭터 6명 · 스테이지 3종 · 적 8종 ·
-톤 "따뜻한데 웃긴".
+하이브리드 클리어(13:00 보스/15:00 생존) · MVP 캐릭터 6명 · 스테이지 3종 · 적 8종 ·
+톤 "따뜻한데 웃긴". 수치는 `src/config/engine.json` 에서만 바꿉니다.
+
+## 라이선스
+
+코드: 사내/개인 프로젝트 (UNLICENSED). 폰트: Pretendard (SIL Open Font License 1.1).
