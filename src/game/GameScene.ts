@@ -12,6 +12,7 @@ import { ART_ID, ArtAtlas } from '../render/ArtAtlas';
 import { InputManager } from '../input/InputManager';
 import { PopupCardModal } from '../ui/PopupGuard';
 import { showToast } from '../utils/uiHelpers';
+import { STAGES, STAGE_STORAGE_KEY, SOUND_STORAGE_KEY, type StageDef } from './Stages';
 
 /**
  * [MODULE: src/game/GameScene.ts] 2단계 진화·보스·메타 (1단계 플레이 코어 위에 확장)
@@ -22,7 +23,9 @@ import { showToast } from '../utils/uiHelpers';
  * - 진화: 무기 Lv.8 + 대응 패시브 Lv.1 이상 + 소포 상자(엘리트·보스 드롭).
  * - 보스: 7:00 반송왕 / 13:00 망각의 사서. 메타: 기념 우표·캐릭터 해금(SaveManager v3).
  * - 아트: Pose 1 아틀라스(캐릭터 6·적 8) + 좌우 반전. 로드 전에는 플레이스홀더 폴백.
- * - 범위 밖: 스테이지 3종, 우체국 확장.
+ * - 스테이지 3종(본관/조선 한양/서부 황야): 배경 색감·바닥 패턴·BGM만 다르고
+ *   적 구성·밸런스 수치는 공통이다. 사운드는 WebAudio 절차 생성 + 음소거 토글.
+ * - 범위 밖: 우체국 확장.
  */
 
 interface Choice { id: string; tag: string; name: string; sub: string }
@@ -63,6 +66,7 @@ export class GameScene {
   private accumulator = 0; private lastRafMs = 0;
   private spawnTimer = 0; private eliteTimer = 0; private eliteCount = 0;
   private rngState = 0x9e3779b9;
+  private stageIdx = 0;
   // 빌드
   private readonly save: SaveManager;
   private readonly evolutionByWeapon: (EvolutionDef | null)[];
@@ -125,6 +129,14 @@ export class GameScene {
     this.chainVisited = new Int16Array(cfg.game.tuning.maxChainTargets);
     this.save = new SaveManager(cfg.save);
     this.save.load();
+    try {
+      const savedStage = STAGES.findIndex(
+        (s) => s.id === window.localStorage.getItem(STAGE_STORAGE_KEY));
+      if (savedStage >= 0) this.stageIdx = savedStage;
+      this.audio.setMuted(window.localStorage.getItem(SOUND_STORAGE_KEY) === 'off');
+    } catch (_) {
+      // localStorage 접근 불가 환경에서는 기본값(본관·사운드 켜짐) 유지
+    }
     this.evolutionByWeapon = cfg.game.weapons.map((w) =>
       cfg.game.evolutions.find((e) => e.weaponId === w.id) ?? null);
     this.evolved = new Uint8Array(cfg.game.weapons.length);
@@ -204,6 +216,44 @@ export class GameScene {
     });
   }
 
+  private stage(): StageDef {
+    return STAGES[this.stageIdx] ?? STAGES[0];
+  }
+
+  private startStageBgm(): void {
+    const stage = this.stage();
+    this.audio.startBgm(stage.bgmRootHz, stage.bgmScale);
+  }
+
+  private renderStageSelect(): void {
+    const wrap = document.getElementById('stage-select');
+    if (!wrap) return;
+    wrap.textContent = '';
+    STAGES.forEach((stage, idx) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'char-btn' + (idx === this.stageIdx ? ' selected' : '');
+      const era = document.createElement('div'); era.className = 'char-era'; era.textContent = stage.era;
+      const name = document.createElement('div'); name.className = 'char-name'; name.textContent = stage.name;
+      const sub = document.createElement('div'); sub.className = 'char-sub'; sub.textContent = stage.desc;
+      const cost = document.createElement('div'); cost.className = 'char-cost';
+      cost.textContent = idx === this.stageIdx ? '선택됨' : '눌러서 선택';
+      btn.appendChild(era); btn.appendChild(name); btn.appendChild(sub); btn.appendChild(cost);
+      btn.addEventListener('click', () => {
+        this.stageIdx = idx;
+        try {
+          window.localStorage.setItem(STAGE_STORAGE_KEY, stage.id);
+        } catch (_) { /* 저장 불가 환경 무시 */ }
+        showToast(stage.name + ' 선택');
+        this.renderStageSelect();
+        this.render();
+      });
+      wrap.appendChild(btn);
+    });
+    const soundBtn = document.getElementById('btn-sound-toggle');
+    if (soundBtn) soundBtn.textContent = this.audio.muted ? '사운드 꺼짐' : '사운드 켜짐';
+  }
+
   private bindUi(): void {
     document.getElementById('btn-start-bench')!.addEventListener('pointerup', async () => {
       await this.audio.unlock();
@@ -211,7 +261,16 @@ export class GameScene {
       document.getElementById('game-hud')!.classList.remove('hidden');
       this.resetRun();
       this.started = true; this.paused = false; this.lastRafMs = 0; this.accumulator = 0;
-      showToast('배달 시작! 이동만 하면 공격은 자동입니다.');
+      this.startStageBgm();
+      showToast(this.stage().name + ' 배달 시작! 이동만 하면 공격은 자동입니다.');
+    });
+    document.getElementById('btn-sound-toggle')?.addEventListener('click', () => {
+      this.audio.setMuted(!this.audio.muted);
+      try {
+        window.localStorage.setItem(SOUND_STORAGE_KEY, this.audio.muted ? 'off' : 'on');
+      } catch (_) { /* 저장 불가 환경 무시 */ }
+      this.renderStageSelect();
+      showToast(this.audio.muted ? '사운드 꺼짐' : '사운드 켜짐');
     });
     document.getElementById('btn-game-pause')!.addEventListener('click', () => this.togglePause());
     document.getElementById('btn-resume')!.addEventListener('click', () => this.resumeGame());
@@ -219,15 +278,19 @@ export class GameScene {
       document.getElementById('death-overlay')!.classList.add('hidden');
       this.resetRun();
       this.paused = false; this.lastRafMs = 0; this.accumulator = 0;
+      this.startStageBgm();
     });
     document.getElementById('btn-to-select')!.addEventListener('click', () => {
       document.getElementById('death-overlay')!.classList.add('hidden');
       document.getElementById('game-hud')!.classList.add('hidden');
       document.getElementById('start-overlay')!.classList.remove('hidden');
       this.started = false; this.paused = true;
+      this.audio.stopBgm();
+      this.renderStageSelect();
       this.renderCharacterSelect();
       this.resetRun();
     });
+    this.renderStageSelect();
     this.renderCharacterSelect();
     // 디버그 버튼/패널은 ?debug=1일 때만 생성한다 (일반 플레이에는 DOM 자체가 없음)
     if (new URLSearchParams(window.location.search).get('debug') === '1') {
@@ -465,6 +528,7 @@ export class GameScene {
 
   private pauseGame(reason: string): void {
     this.paused = true;
+    this.audio.stopBgm();
     this.input.resetAll();
     this.accumulator = 0; this.lastRafMs = 0;
     document.getElementById('pause-reason')!.textContent = reason;
@@ -475,11 +539,13 @@ export class GameScene {
     if (this.over) return;
     document.getElementById('pause-modal')!.classList.add('hidden');
     this.paused = false; this.lastRafMs = 0; this.accumulator = 0;
+    if (this.started) this.startStageBgm();
   }
 
   private endRun(cleared: boolean, librarianBonus = false): void {
     if (this.over) return;
     this.over = true; this.paused = true;
+    this.audio.stopBgm();
     this.input.resetAll();
     // 메타 보상 (1회만): 클리어 100 (+사서 처치 50) / 사망 floor(생존 분 × 5)
     let award = 0;
@@ -1579,12 +1645,13 @@ export class GameScene {
     ctx.setTransform(vp.scaleX, 0, 0, vp.scaleY, 0, 0);
     const atlasGap = Math.max(vp.scaleX, vp.scaleY) - this.atlas.scale;
     ctx.imageSmoothingEnabled = !vp.isIntegerScale || atlasGap > 0.05;
-    ctx.fillStyle = this.cfg.colors.bgFloor;
+    const stage = this.stage();
+    ctx.fillStyle = stage.floor;
     ctx.fillRect(0, 0, lw, lh);
     const camX = Math.round(this.px - lw * 0.5);
     const camY = Math.round(this.py - lh * 0.5);
     const cell = this.cfg.grid.cellSize;
-    ctx.strokeStyle = this.cfg.colors.bgTileLine;
+    ctx.strokeStyle = stage.tileLine;
     ctx.lineWidth = 1;
     ctx.beginPath();
     for (let x = -(camX & (cell - 1)); x <= lw; x += cell) {
@@ -1592,6 +1659,46 @@ export class GameScene {
     }
     for (let y = -(camY & (cell - 1)); y <= lh; y += cell) {
       ctx.moveTo(0, y + 0.5); ctx.lineTo(lw, y + 0.5);
+    }
+    ctx.stroke();
+
+    // 스테이지 바닥 패턴 (128px 월드 타일, 카메라 이동에 붙어 스크롤)
+    ctx.strokeStyle = stage.accent;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    const tile = 128;
+    const startTx = Math.floor(camX / tile);
+    const startTy = Math.floor(camY / tile);
+    for (let ty = startTy; ty * tile - camY <= lh; ty++) {
+      for (let tx = startTx; tx * tile - camX <= lw; tx++) {
+        const ox = tx * tile - camX;
+        const oy = ty * tile - camY;
+        if (stage.pattern === 'post') {
+          // 봉투 윤곽 + 플랩 대각선
+          ctx.rect(ox + 34, oy + 44, 60, 40);
+          ctx.moveTo(ox + 34, oy + 44); ctx.lineTo(ox + 64, oy + 68);
+          ctx.lineTo(ox + 94, oy + 44);
+        } else if (stage.pattern === 'hanok') {
+          // 기와 곡선 2줄
+          for (let row = 0; row < 2; row++) {
+            const baseY = oy + 48 + row * 36;
+            for (let i = 0; i < 4; i++) {
+              ctx.moveTo(ox + 16 + i * 28, baseY);
+              ctx.arc(ox + 30 + i * 28, baseY, 14, Math.PI, 0);
+            }
+          }
+        } else {
+          // 모래 물결 + 선인장 실루엣 획
+          ctx.moveTo(ox + 12, oy + 88);
+          ctx.quadraticCurveTo(ox + 44, oy + 72, ox + 76, oy + 88);
+          ctx.quadraticCurveTo(ox + 100, oy + 100, ox + 120, oy + 88);
+          ctx.moveTo(ox + 96, oy + 58); ctx.lineTo(ox + 96, oy + 30);
+          ctx.moveTo(ox + 96, oy + 42); ctx.lineTo(ox + 84, oy + 42);
+          ctx.lineTo(ox + 84, oy + 32);
+          ctx.moveTo(ox + 96, oy + 48); ctx.lineTo(ox + 108, oy + 48);
+          ctx.lineTo(ox + 108, oy + 38);
+        }
+      }
     }
     ctx.stroke();
 

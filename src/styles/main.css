@@ -516,6 +516,8 @@ pre#vite-code-view {
 
 /* 2단계: 캐릭터 선택 / 메타 */
 #meta-stamps { font-size: 12px; font-weight: 700; color: var(--accent-amber-hi); margin-bottom: 8px; }
+#stage-select { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 10px; }
+@media (max-width: 540px) { #stage-select { grid-template-columns: repeat(1, 1fr); } }
 #character-select { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 14px; }
 @media (max-width: 540px) { #character-select { grid-template-columns: repeat(2, 1fr); } }
 .char-btn { text-align: left; background-color: #2f2420; border: 1px solid rgba(245,232,208,0.25);
