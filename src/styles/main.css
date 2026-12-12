@@ -513,3 +513,36 @@ pre#vite-code-view {
 #game-build { font-size: 10px; color: var(--text-sub); margin-top: 5px; line-height: 1.4; }
 #debug-panel { position: fixed; left: 8px; bottom: 8px; z-index: 25; padding: 10px; width: min(280px, 90vw); font-size: 11px; }
 .debug-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+
+/* 2단계: 캐릭터 선택 / 메타 */
+#meta-stamps { font-size: 12px; font-weight: 700; color: var(--accent-amber-hi); margin-bottom: 8px; }
+#character-select { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 14px; }
+@media (max-width: 540px) { #character-select { grid-template-columns: repeat(2, 1fr); } }
+.char-btn { text-align: left; background-color: #2f2420; border: 1px solid rgba(245,232,208,0.25);
+  border-radius: 12px; padding: 10px; color: var(--text-main); cursor: pointer; font-family: inherit; }
+.char-btn.selected { border-color: var(--accent-amber-hi); background-color: #3b2c1c; }
+.char-btn.locked { opacity: 0.75; }
+.char-name { font-size: 14px; font-weight: 800; }
+.char-era { font-size: 10px; color: var(--accent-sky); font-weight: 700; }
+.char-sub { font-size: 10.5px; color: var(--text-sub); line-height: 1.45; margin-top: 3px; }
+.char-cost { font-size: 11px; font-weight: 700; color: var(--accent-amber-hi); margin-top: 5px; }
+
+/* 2단계: 보스 HP 바 */
+#boss-hud { margin-top: 7px; }
+#boss-name { font-size: 12px; font-weight: 800; color: #fca5a5; text-align: center; }
+#boss-hp-track { height: 12px; background-color: var(--bg-slot); border: 1px solid rgba(248,113,113,0.5);
+  border-radius: 999px; overflow: hidden; margin-top: 3px; }
+#boss-hp-fill { height: 100%; width: 100%; background-color: #dc2626; }
+
+/* 2단계: 진화 소인 연출 */
+#evolution-stamp { position: fixed; inset: 0; z-index: 35; display: flex; align-items: center;
+  justify-content: center; pointer-events: none; }
+#evolution-stamp-text { border: 4px solid #dc2626; border-radius: 10px; color: #dc2626;
+  background-color: rgba(255,251,235,0.92); font-size: clamp(22px, 6vw, 40px); font-weight: 800;
+  padding: 10px 26px; transform: rotate(-8deg) scale(1.6); opacity: 0; letter-spacing: 2px; }
+#evolution-stamp.show #evolution-stamp-text { animation: stamp-in 0.28s ease-out forwards; }
+@keyframes stamp-in {
+  from { transform: rotate(-8deg) scale(1.9); opacity: 0; }
+  to { transform: rotate(-8deg) scale(1); opacity: 1; }
+}
+#start-overlay .modal-box { max-height: 94vh; overflow-y: auto; }

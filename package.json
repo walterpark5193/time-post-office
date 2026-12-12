@@ -1,9 +1,9 @@
 {
   "name": "time-post-office",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "type": "module",
-  "description": "시간 우체국 — 뱀서식 웹 게임 Phase 0 엔진 뼈대 & 스트레스 벤치",
+  "description": "시간 우체국 — 뱀서식 웹 게임 2단계 진화·보스·메타",
   "license": "UNLICENSED",
   "scripts": {
     "dev": "vite --host",

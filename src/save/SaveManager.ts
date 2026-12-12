@@ -4,7 +4,8 @@ import type { ImportResult, LoadResult, SaveConfig, SaveData } from '../config/t
    [MODULE: src/save/SaveManager.ts]
    - Major 6: JSON 손상 시 원본 문자열을 backupKey에 보관 후 기본값 복구 + 알림
    - Minor: version > currentVersion 미래 버전은 로드·가져오기 거부 및 원본 보호
-   - 유지: v0 -> v1 -> v2 순차 마이그레이션 & UTF-8 안전 Base64 코드
+   - 유지: v0 -> v1 -> v2 -> v3 순차 마이그레이션 & UTF-8 안전 Base64 코드
+   - v3 (2단계 메타): unlockedCharacters/selectedCharacter/totalRuns/totalClears/bestSurvivalSec 추가
    ========================================================================= */
 export class SaveManager {
   private readonly key: string;
@@ -66,6 +67,11 @@ export class SaveManager {
     return {
       version: this.currentVersion,
       commemorativeStamps: 0,
+      unlockedCharacters: ['minjun'],
+      selectedCharacter: 'minjun',
+      totalRuns: 0,
+      totalClears: 0,
+      bestSurvivalSec: 0,
       benchRunsCompleted: 0,
       bestDesktopAvgFps: 0,
       bestMobileAvgFps: 0,
@@ -110,9 +116,30 @@ export class SaveManager {
       };
     }
 
+    if (cur.version === 2) {
+      cur = Object.assign({}, cur, {
+        version: 3,
+        unlockedCharacters: ['minjun'],
+        selectedCharacter: 'minjun',
+        totalRuns: 0,
+        totalClears: 0,
+        bestSurvivalSec: 0
+      });
+    }
+
     const def = this.createDefault();
+    const unlocked = Array.isArray(cur.unlockedCharacters)
+      ? cur.unlockedCharacters.filter((v: unknown) => typeof v === 'string' && v.length > 0)
+      : [];
+    if (!unlocked.includes('minjun')) unlocked.unshift('minjun');
     return {
       version: this.currentVersion,
+      unlockedCharacters: unlocked,
+      selectedCharacter: typeof cur.selectedCharacter === 'string' && unlocked.includes(cur.selectedCharacter)
+        ? cur.selectedCharacter : 'minjun',
+      totalRuns: Number.isFinite(cur.totalRuns) ? Math.max(0, Math.floor(cur.totalRuns)) : 0,
+      totalClears: Number.isFinite(cur.totalClears) ? Math.max(0, Math.floor(cur.totalClears)) : 0,
+      bestSurvivalSec: Number.isFinite(cur.bestSurvivalSec) ? Math.max(0, cur.bestSurvivalSec) : 0,
       commemorativeStamps: Number.isFinite(cur.commemorativeStamps) ? Math.max(0, Math.floor(cur.commemorativeStamps)) : def.commemorativeStamps,
       benchRunsCompleted: Number.isFinite(cur.benchRunsCompleted) ? Math.max(0, Math.floor(cur.benchRunsCompleted)) : def.benchRunsCompleted,
       bestDesktopAvgFps: Number.isFinite(cur.bestDesktopAvgFps) ? cur.bestDesktopAvgFps : 0,
@@ -206,6 +233,34 @@ export class SaveManager {
     } catch (_) {
       return false;
     }
+  }
+
+  /* ---------------- 2단계 메타 (기념 우표/캐릭터 해금) ---------------- */
+
+  addStamps(amount: number): void {
+    this.data.commemorativeStamps = Math.max(0, this.data.commemorativeStamps + Math.floor(amount));
+    this.save();
+  }
+
+  isUnlocked(characterId: string): boolean {
+    return this.data.unlockedCharacters.includes(characterId);
+  }
+
+  /** 기념 우표로 해금. 잔액 부족/이미 해금이면 false (차감 없음). */
+  unlockCharacter(characterId: string, cost: number): boolean {
+    if (this.isUnlocked(characterId)) return false;
+    if (this.data.commemorativeStamps < cost) return false;
+    this.data.commemorativeStamps -= cost;
+    this.data.unlockedCharacters.push(characterId);
+    this.save();
+    return true;
+  }
+
+  selectCharacter(characterId: string): boolean {
+    if (!this.isUnlocked(characterId)) return false;
+    this.data.selectedCharacter = characterId;
+    this.save();
+    return true;
   }
 
   exportCode(): string {
