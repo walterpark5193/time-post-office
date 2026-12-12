@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>시간 우체국 — Phase 0 엔진 &amp; 스트레스 벤치 (v0.2)</title>
+</head>
+<body>
+
+<!-- 메인 HTML5 Canvas 2D -->
+<canvas id="game-canvas" aria-label="시간 우체국 Phase 0 스트레스 벤치 캔버스"></canvas>
+
+<!-- 좌상단: 10초 벤치마크 계측 HUD (불투명 패널, 변경 시에만 DOM 갱신) -->
+<aside id="bench-hud" class="hud-panel">
+  <div class="hud-header">
+    <div class="hud-title-wrap">
+      <span id="status-dot" class="status-dot"></span>
+      <span>Phase 0 벤치마크 (v0.2)</span>
+    </div>
+    <span id="bench-verdict" class="verdict-badge mono">대기</span>
+  </div>
+
+  <div class="metric-grid mono">
+    <div class="metric-cell">
+      <div class="metric-label">10s 평균 FPS</div>
+      <div id="m-avg-fps" class="metric-val lg val-green">--.-</div>
+    </div>
+    <div class="metric-cell">
+      <div class="metric-label">10s 최저 FPS</div>
+      <div id="m-min-fps" class="metric-val lg val-amber">--.-</div>
+    </div>
+    <div class="metric-cell">
+      <div class="metric-label">업데이트 avg/p95 (≤4ms)</div>
+      <div id="m-upd-ms" class="metric-val val-sky">-- / -- ms</div>
+    </div>
+    <div class="metric-cell">
+      <div class="metric-label">렌더 avg/p95 (≤8ms)</div>
+      <div id="m-rnd-ms" class="metric-val val-violet">-- / -- ms</div>
+    </div>
+  </div>
+
+  <div class="hud-lines mono">
+    <div id="m-entities">적 0/200 · 탄 0/400 · 우표 0/600 · 장판 0</div>
+    <div id="m-subpools">파티클 0/500 · 데미지 0/64 · 1sMA&lt;30fps 0.00s</div>
+    <div id="m-viewport">논리 ---x--- · DPR -.- · 아틀라스 -.-x</div>
+    <div id="m-audio-save">오디오: 잠김 · 저장 v2 · 그리드: OFF</div>
+  </div>
+  <div class="hud-note">※ 렌더 ms는 CPU 제출 시간이며 GPU 실행 시간은 미포함</div>
+
+  <div class="hud-actions">
+    <button id="btn-bench-reset" type="button" class="btn btn-amber btn-flex">10초 재측정</button>
+    <button id="btn-copy-bench" type="button" class="btn btn-flex">리포트 복사</button>
+  </div>
+</aside>
+
+<!-- 우상단: 컨트롤 바 -->
+<nav id="top-nav">
+  <button id="btn-pause" type="button" class="btn">일시정지</button>
+  <button id="btn-grid-toggle" type="button" class="btn">그리드</button>
+  <button id="btn-card-test" type="button" class="btn accent-amber">카드 가드</button>
+  <button id="btn-save-modal" type="button" class="btn accent-green">저장/코드</button>
+  <button id="btn-export-vite" type="button" class="btn accent-sky">Vite·TS 저장소</button>
+</nav>
+
+<!-- 하단 상태 토스트 -->
+<div id="toast-box"><div id="toast-text"></div></div>
+
+<!-- 시작 오버레이 (AudioContext Unlock + ?bench=1 안내) -->
+<div id="start-overlay" class="overlay">
+  <div class="modal-box" style="text-align:center;">
+    <div id="mode-pill" class="pill">TIME POST OFFICE · PHASE 0 v0.2</div>
+    <h1 class="modal-title">시간 우체국 엔진 뼈대 &amp; 스트레스 벤치</h1>
+    <p id="start-desc" class="modal-desc">
+      Hark 코드 리뷰 반영본 — 단일 ImageBitmap 아틀라스(9인자 drawImage),<br />
+      동적 자석 반경(144px), 1초 이동평균 &lt;30fps·p95 계측을 검증합니다.
+    </p>
+    <div class="info-box">
+      <div>• <b>PC:</b> WASD / 방향키 이동 (대각선 정규화), ESC / P 일시정지</div>
+      <div>• <b>모바일:</b> 화면 터치 위치에 플로팅 조이스틱 (반경 60px, 데드존 10%, 50% 최대)</div>
+      <div>• <b>벤치 쿼리:</b> 프로덕션 Vite 번들은 <code>?bench=1</code>에서만 동적 로드</div>
+    </div>
+    <button id="btn-start-bench" type="button" class="btn btn-primary">
+      벤치마크 시작 (?bench=1 · Audio Unlock)
+    </button>
+  </div>
+</div>
+
+<!-- 일시정지 모달 -->
+<div id="pause-modal" class="overlay z30 hidden">
+  <div class="modal-box sm">
+    <h2 class="modal-title">일시정지</h2>
+    <p id="pause-reason" class="modal-desc">사용자 요청으로 일시정지됨 (타이머·누적기 동결)</p>
+    <div class="stack-col">
+      <button id="btn-resume" type="button" class="btn btn-primary">계속 진행 (스폰 폭주 없음)</button>
+      <button id="btn-pause-to-save" type="button" class="btn">저장 / Base64 코드 관리</button>
+    </div>
+  </div>
+</div>
+
+<!-- 팝업 350ms 입력 무시 & 동일 카드 pointerdown->pointerup 전용 선택 모달 -->
+<div id="card-popup-modal" class="overlay hidden">
+  <div class="modal-box lg">
+    <div class="modal-head-row">
+      <h2 class="modal-title" style="margin:0; font-size:16px;">레벨업 카드 공통 모듈 (v0.2 엄격 가드)</h2>
+      <span id="card-lock-badge" class="verdict-badge fail mono">입력 잠금 350ms</span>
+    </div>
+    <p class="modal-desc" style="margin-bottom:10px;">
+      350ms 잠금 해제 <b>이후</b> 같은 카드에서 <code>pointerdown</code> → 동일 <code>pointerId</code>의 <code>pointerup</code>일 때만 선택됩니다. 잠금 중 누른 채 350ms 뒤 떼어도 선택되지 않습니다.
+    </p>
+    <div class="lock-track"><div id="card-lock-bar" class="lock-fill"></div></div>
+    <div id="card-list" class="card-grid">
+      <button type="button" data-card-id="speed_boost" data-locked="true" class="card-btn">
+        <div class="card-tag val-amber">카드 A (샘플)</div>
+        <div class="card-name">발걸음 보정</div>
+        <div class="card-sub">잠금 해제 후 down→up 동일 카드만 확정</div>
+      </button>
+      <button type="button" data-card-id="magnet_boost" data-locked="true" class="card-btn">
+        <div class="card-tag val-sky">카드 B (샘플)</div>
+        <div class="card-name">우표 흡인 확인</div>
+        <div class="card-sub">잠금 중 누른 손가락 떼기 오선택 차단</div>
+      </button>
+      <button type="button" data-card-id="stamp_bonus" data-locked="true" class="card-btn">
+        <div class="card-tag val-green">카드 C (샘플)</div>
+        <div class="card-name">기념 우표 기록</div>
+        <div class="card-sub">선택 시 +5 기념 우표 저장 연동</div>
+      </button>
+    </div>
+  </div>
+</div>
+
+<!-- 저장 / Base64 코드 & 손상 백업 / 미래 버전 차단 모달 -->
+<div id="save-modal" class="overlay hidden">
+  <div class="modal-box lg">
+    <div class="modal-head-row">
+      <h2 class="modal-title" style="margin:0; font-size:16px; color:#6ee7b7;">저장 데이터 · 백업 · 마이그레이션</h2>
+      <button id="btn-close-save" type="button" class="btn">닫기</button>
+    </div>
+    <div id="save-summary" class="info-box mono" style="margin-bottom:10px;"></div>
+    <label for="save-code-input" style="display:block; font-size:11.5px; font-weight:700; color:#fde68a; margin-bottom:4px;">저장 코드 (Base64)</label>
+    <textarea id="save-code-input" class="code-input modal-scroll mono" placeholder="Base64 저장 코드를 내보내거나 붙여넣으세요."></textarea>
+    <div class="grid-4">
+      <button id="btn-save-export" type="button" class="btn btn-green">내보내기</button>
+      <button id="btn-save-copy" type="button" class="btn">복사</button>
+      <button id="btn-save-import" type="button" class="btn btn-amber">불러오기</button>
+      <button id="btn-save-test-v1" type="button" class="btn btn-indigo">v1→v2 샘플</button>
+    </div>
+    <div style="display:flex; gap:6px; margin-top:6px;">
+      <button id="btn-save-test-v99" type="button" class="btn btn-flex">미래버전(v99) 거부 테스트</button>
+      <button id="btn-save-test-corrupt" type="button" class="btn btn-flex">손상 백업 테스트</button>
+    </div>
+  </div>
+</div>
+
+<!-- Vite + TypeScript 저장소 파일 뷰어 & 추출 모달 -->
+<div id="vite-modal" class="overlay hidden">
+  <div class="modal-box xl">
+    <div class="modal-head-row">
+      <h2 class="modal-title" style="margin:0; font-size:16px; color:#bae6fd;">Vite + TypeScript 멀티 파일 저장소 구성</h2>
+      <button id="btn-close-vite" type="button" class="btn">닫기</button>
+    </div>
+    <div class="tab-row">
+      <button type="button" data-tab="pkg" class="vite-tab active">package.json</button>
+      <button type="button" data-tab="vitecfg" class="vite-tab">vite.config.ts / tsconfig.json</button>
+      <button type="button" data-tab="gha" class="vite-tab">.github/workflows/deploy.yml</button>
+      <button type="button" data-tab="subset" class="vite-tab">scripts/subset-font.mjs</button>
+      <button type="button" data-tab="main" class="vite-tab">src/main.ts (?bench=1)</button>
+      <button type="button" data-tab="types" class="vite-tab">src/config/types.ts</button>
+      <button type="button" data-tab="json" class="vite-tab">src/config/engine.json</button>
+    </div>
+    <pre id="vite-code-view" class="modal-scroll mono"></pre>
+    <div class="footer-right">
+      <button id="btn-copy-vite" type="button" class="btn btn-sky">현재 탭 복사</button>
+    </div>
+  </div>
+</div>
+  <script type="module" src="/src/main.ts"></script>
+</body>
+</html>

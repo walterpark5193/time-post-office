@@ -1,0 +1,188 @@
+import type { InputConfig, ViewportMetrics } from '../config/types';
+
+/* =========================================================================
+   [MODULE: src/input/InputManager.ts]
+   PC WASD+방향키(대각선 정규화) + ESC/P 일시정지
+   모바일 플로팅 조이스틱 (Pointer Events + pointerId, 60px, 데드존 10%, 50% 최대)
+   ========================================================================= */
+export class InputManager {
+  private readonly canvas: HTMLCanvasElement;
+  private readonly cfg: InputConfig;
+  private readonly getViewportMetrics: () => ViewportMetrics;
+  private readonly onPauseToggle: () => void;
+
+  private kUp: boolean;
+  private kDown: boolean;
+  private kLeft: boolean;
+  private kRight: boolean;
+
+  joyActive: boolean;
+  private joyPointerId: number;
+  joyOriginX: number;
+  joyOriginY: number;
+  joyKnobX: number;
+  joyKnobY: number;
+  private joyVecX: number;
+  private joyVecY: number;
+
+  moveX: number;
+  moveY: number;
+  constructor(canvas: HTMLCanvasElement, inputCfg: InputConfig, getViewportMetrics: () => ViewportMetrics, onPauseToggle: () => void) {
+    this.canvas = canvas;
+    this.cfg = inputCfg;
+    this.getViewportMetrics = getViewportMetrics;
+    this.onPauseToggle = onPauseToggle;
+
+    this.kUp = false;
+    this.kDown = false;
+    this.kLeft = false;
+    this.kRight = false;
+
+    this.joyActive = false;
+    this.joyPointerId = -1;
+    this.joyOriginX = 0;
+    this.joyOriginY = 0;
+    this.joyKnobX = 0;
+    this.joyKnobY = 0;
+    this.joyVecX = 0;
+    this.joyVecY = 0;
+
+    this.moveX = 0;
+    this.moveY = 0;
+
+    this.bindEvents();
+  }
+
+  bindEvents(): void {
+    window.addEventListener('keydown', (e: KeyboardEvent) => {
+      if (e.code === 'KeyW' || e.code === 'ArrowUp') this.kUp = true;
+      else if (e.code === 'KeyS' || e.code === 'ArrowDown') this.kDown = true;
+      else if (e.code === 'KeyA' || e.code === 'ArrowLeft') this.kLeft = true;
+      else if (e.code === 'KeyD' || e.code === 'ArrowRight') this.kRight = true;
+      else if ((e.code === 'Escape' || e.code === 'KeyP') && !e.repeat) {
+        this.onPauseToggle();
+      }
+    });
+
+    window.addEventListener('keyup', (e: KeyboardEvent) => {
+      if (e.code === 'KeyW' || e.code === 'ArrowUp') this.kUp = false;
+      else if (e.code === 'KeyS' || e.code === 'ArrowDown') this.kDown = false;
+      else if (e.code === 'KeyA' || e.code === 'ArrowLeft') this.kLeft = false;
+      else if (e.code === 'KeyD' || e.code === 'ArrowRight') this.kRight = false;
+    });
+
+    this.canvas.addEventListener('pointerdown', (e: PointerEvent) => {
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+      if (this.joyActive) return;
+      e.preventDefault();
+      const vp = this.getViewportMetrics();
+      const lx = (e.clientX / vp.cssW) * vp.logicalW;
+      const ly = (e.clientY / vp.cssH) * vp.logicalH;
+      this.joyActive = true;
+      this.joyPointerId = e.pointerId;
+      this.joyOriginX = lx;
+      this.joyOriginY = ly;
+      this.joyKnobX = lx;
+      this.joyKnobY = ly;
+      this.joyVecX = 0;
+      this.joyVecY = 0;
+      try {
+        this.canvas.setPointerCapture(e.pointerId);
+      } catch (_) {}
+    }, { passive: false });
+
+    this.canvas.addEventListener('pointermove', (e: PointerEvent) => {
+      if (!this.joyActive || e.pointerId !== this.joyPointerId) return;
+      e.preventDefault();
+      const vp = this.getViewportMetrics();
+      const lx = (e.clientX / vp.cssW) * vp.logicalW;
+      const ly = (e.clientY / vp.cssH) * vp.logicalH;
+      const dx = lx - this.joyOriginX;
+      const dy = ly - this.joyOriginY;
+      const dist = Math.hypot(dx, dy);
+      const maxR = this.cfg.joystickRadius;
+
+      if (dist > 0.0001) {
+        const nx = dx / dist;
+        const ny = dy / dist;
+        const clamped = dist > maxR ? maxR : dist;
+        this.joyKnobX = this.joyOriginX + nx * clamped;
+        this.joyKnobY = this.joyOriginY + ny * clamped;
+
+        const ratio = clamped / maxR;
+        const dz = this.cfg.deadzoneRatio;
+        const full = this.cfg.maxSpeedRatio;
+        if (ratio < dz) {
+          this.joyVecX = 0;
+          this.joyVecY = 0;
+        } else if (ratio >= full) {
+          this.joyVecX = nx;
+          this.joyVecY = ny;
+        } else {
+          const mag = (ratio - dz) / (full - dz);
+          this.joyVecX = nx * mag;
+          this.joyVecY = ny * mag;
+        }
+      } else {
+        this.joyKnobX = this.joyOriginX;
+        this.joyKnobY = this.joyOriginY;
+        this.joyVecX = 0;
+        this.joyVecY = 0;
+      }
+    }, { passive: false });
+
+    const releaseJoystick = (e: PointerEvent): void => {
+      if (!this.joyActive || e.pointerId !== this.joyPointerId) return;
+      this.resetJoystick();
+    };
+    this.canvas.addEventListener('pointerup', releaseJoystick);
+    this.canvas.addEventListener('pointercancel', releaseJoystick);
+
+    this.canvas.addEventListener('touchmove', (e: TouchEvent) => {
+      e.preventDefault();
+    }, { passive: false });
+    document.addEventListener('gesturestart', (e: Event) => {
+      e.preventDefault();
+    }, { passive: false });
+    let lastTouchEnd = 0;
+    this.canvas.addEventListener('touchend', (e: TouchEvent) => {
+      const now = performance.now();
+      if (now - lastTouchEnd <= this.cfg.doubleTapBlockMs) e.preventDefault();
+      lastTouchEnd = now;
+    }, { passive: false });
+  }
+
+  resetAll(): void {
+    this.kUp = false;
+    this.kDown = false;
+    this.kLeft = false;
+    this.kRight = false;
+    this.resetJoystick();
+  }
+
+  resetJoystick(): void {
+    this.joyActive = false;
+    this.joyPointerId = -1;
+    this.joyVecX = 0;
+    this.joyVecY = 0;
+  }
+
+  sample(): void {
+    let kx = (this.kRight ? 1 : 0) - (this.kLeft ? 1 : 0);
+    let ky = (this.kDown ? 1 : 0) - (this.kUp ? 1 : 0);
+    if (kx !== 0 || ky !== 0) {
+      if (kx !== 0 && ky !== 0) {
+        kx *= 0.70710678;
+        ky *= 0.70710678;
+      }
+      this.moveX = kx;
+      this.moveY = ky;
+    } else if (this.joyActive) {
+      this.moveX = this.joyVecX;
+      this.moveY = this.joyVecY;
+    } else {
+      this.moveX = 0;
+      this.moveY = 0;
+    }
+  }
+}

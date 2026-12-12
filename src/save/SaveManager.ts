@@ -1,0 +1,222 @@
+import type { ImportResult, LoadResult, SaveConfig, SaveData } from '../config/types';
+
+/* =========================================================================
+   [MODULE: src/save/SaveManager.ts]
+   - Major 6: JSON 손상 시 원본 문자열을 backupKey에 보관 후 기본값 복구 + 알림
+   - Minor: version > currentVersion 미래 버전은 로드·가져오기 거부 및 원본 보호
+   - 유지: v0 -> v1 -> v2 순차 마이그레이션 & UTF-8 안전 Base64 코드
+   ========================================================================= */
+export class SaveManager {
+  private readonly key: string;
+  private readonly backupKey: string;
+  private readonly currentVersion: number;
+  /** Minor 5: 손상 테스트 직전 현재 저장을 보관하는 별도 키 (?bench=1 전용) */
+  private readonly corruptTestStashKey: string;
+  writeLockedFutureVersion: boolean;
+  data: SaveData;
+  constructor(saveConfig: SaveConfig) {
+    this.key = saveConfig.storageKey;
+    this.backupKey = saveConfig.backupKey;
+    this.currentVersion = saveConfig.currentVersion;
+    this.corruptTestStashKey = saveConfig.corruptTestStashKey;
+    this.writeLockedFutureVersion = false;
+    this.data = this.createDefault();
+  }
+
+  /**
+   * Minor 5: '손상 백업 테스트' 직전에 현재 저장 원본을 별도 키에 보관한다.
+   * 실제 저장·기존 백업 키를 덮어쓰지 않고도 손상 복구 동작을 검증할 수 있다.
+   */
+  stashBeforeCorruptTest(): boolean {
+    try {
+      const raw = window.localStorage.getItem(this.key);
+      if (raw === null) return false;
+      window.localStorage.setItem(this.corruptTestStashKey, raw);
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  createDefault(): SaveData {
+    return {
+      version: this.currentVersion,
+      commemorativeStamps: 0,
+      benchRunsCompleted: 0,
+      bestDesktopAvgFps: 0,
+      bestMobileAvgFps: 0,
+      lastCardChoice: 'none',
+      settings: {
+        showSpatialGrid: false,
+        spamPopupEnabled: false
+      },
+      updatedAtIso: new Date().toISOString()
+    };
+  }
+
+  migrate(raw: any): SaveData {
+    if (!raw || typeof raw !== 'object') {
+      return this.createDefault();
+    }
+    let cur = Object.assign({}, raw);
+    const startVer = typeof cur.version === 'number' ? cur.version : 0;
+
+    if (startVer < 1) {
+      cur = {
+        version: 1,
+        stamps: Number(cur.stamps || cur.commemorativeStamps || 0),
+        runs: Number(cur.runs || 0),
+        showGrid: Boolean(cur.showGrid)
+      };
+    }
+
+    if (cur.version === 1) {
+      cur = {
+        version: 2,
+        commemorativeStamps: Number(cur.stamps || 0),
+        benchRunsCompleted: Number(cur.runs || 0),
+        bestDesktopAvgFps: 0,
+        bestMobileAvgFps: 0,
+        lastCardChoice: 'none',
+        settings: {
+          showSpatialGrid: Boolean(cur.showGrid),
+          spamPopupEnabled: false
+        },
+        updatedAtIso: new Date().toISOString()
+      };
+    }
+
+    const def = this.createDefault();
+    return {
+      version: this.currentVersion,
+      commemorativeStamps: Number.isFinite(cur.commemorativeStamps) ? Math.max(0, Math.floor(cur.commemorativeStamps)) : def.commemorativeStamps,
+      benchRunsCompleted: Number.isFinite(cur.benchRunsCompleted) ? Math.max(0, Math.floor(cur.benchRunsCompleted)) : def.benchRunsCompleted,
+      bestDesktopAvgFps: Number.isFinite(cur.bestDesktopAvgFps) ? cur.bestDesktopAvgFps : 0,
+      bestMobileAvgFps: Number.isFinite(cur.bestMobileAvgFps) ? cur.bestMobileAvgFps : 0,
+      lastCardChoice: typeof cur.lastCardChoice === 'string' ? cur.lastCardChoice : 'none',
+      settings: {
+        showSpatialGrid: Boolean(cur.settings && cur.settings.showSpatialGrid),
+        spamPopupEnabled: Boolean(cur.settings && cur.settings.spamPopupEnabled)
+      },
+      updatedAtIso: typeof cur.updatedAtIso === 'string' ? cur.updatedAtIso : def.updatedAtIso
+    };
+  }
+
+  backupCorruptedRaw(rawStr: string): void {
+    try {
+      window.localStorage.setItem(this.backupKey, rawStr);
+    } catch (_) {
+      // 저장소 용량 부족 시 예외 무시
+    }
+  }
+
+  hasBackup(): boolean {
+    try {
+      return window.localStorage.getItem(this.backupKey) !== null;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  load(): LoadResult {
+    this.writeLockedFutureVersion = false;
+    let rawStr = null;
+    try {
+      rawStr = window.localStorage.getItem(this.key);
+    } catch (_) {
+      this.data = this.createDefault();
+      return { status: 'default', message: '' };
+    }
+
+    if (!rawStr) {
+      this.data = this.createDefault();
+      this.save();
+      return { status: 'default', message: '' };
+    }
+
+    let parsed;
+    try {
+      parsed = JSON.parse(rawStr);
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+        throw new Error('non-object JSON');
+      }
+    } catch (_) {
+      // Major 6: 손상된 원본을 backupKey에 보관 후 기본값으로 복구
+      this.backupCorruptedRaw(rawStr);
+      this.data = this.createDefault();
+      this.save();
+      return {
+        status: 'corrupted',
+        message: '저장 데이터가 손상되어 "' + this.backupKey + '"에 백업 후 초기화했습니다.'
+      };
+    }
+
+    // Minor: 미래 버전 저장 데이터는 로드 거부 + 원본 덮어쓰기 차단
+    if (typeof parsed.version === 'number' && parsed.version > this.currentVersion) {
+      this.writeLockedFutureVersion = true;
+      this.data = this.createDefault();
+      return {
+        status: 'futureVersion',
+        message: '미래 버전(v' + parsed.version + ') 저장 데이터라 로드를 거부했습니다. 원본 보호를 위해 자동 저장을 잠급니다.'
+      };
+    }
+
+    const prevVer = typeof parsed.version === 'number' ? parsed.version : 0;
+    this.data = this.migrate(parsed);
+    if (prevVer !== this.currentVersion) {
+      this.save();
+      return {
+        status: 'migrated',
+        message: '저장 데이터를 v' + prevVer + ' → v' + this.currentVersion + '로 마이그레이션했습니다.'
+      };
+    }
+    return { status: 'ok', message: '' };
+  }
+
+  save(): boolean {
+    if (this.writeLockedFutureVersion) return false;
+    try {
+      this.data.updatedAtIso = new Date().toISOString();
+      window.localStorage.setItem(this.key, JSON.stringify(this.data));
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  exportCode(): string {
+    const jsonStr = JSON.stringify(this.data);
+    const bytes = new TextEncoder().encode(jsonStr);
+    let bin = '';
+    for (let i = 0; i < bytes.length; i++) {
+      bin += String.fromCharCode(bytes[i]);
+    }
+    return window.btoa(bin);
+  }
+
+  importCode(codeStr: string): ImportResult {
+    const trimmed = (codeStr || '').trim();
+    if (!trimmed) throw new Error('저장 코드가 비어 있습니다.');
+    const bin = window.atob(trimmed);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) {
+      bytes[i] = bin.charCodeAt(i);
+    }
+    const jsonStr = new TextDecoder().decode(bytes);
+    const parsed = JSON.parse(jsonStr);
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      throw new Error('올바른 저장 데이터 형식이 아닙니다.');
+    }
+
+    // Minor: 미래 버전 코드 가져오기 거부
+    if (typeof parsed.version === 'number' && parsed.version > this.currentVersion) {
+      throw new Error('지원하지 않는 미래 버전 코드입니다 (v' + parsed.version + ' > v' + this.currentVersion + ').');
+    }
+
+    const fromVersion = typeof parsed.version === 'number' ? parsed.version : 0;
+    this.writeLockedFutureVersion = false;
+    this.data = this.migrate(parsed);
+    this.save();
+    return { fromVersion, toVersion: this.data.version };
+  }
+}

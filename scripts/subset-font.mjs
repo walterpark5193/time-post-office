@@ -1,0 +1,81 @@
+// scripts/subset-font.mjs
+// 'TpoPretendard' 로컬 서브셋 생성기.
+// 원본 Pretendard(OFL) 굵은 글꼴에서 이 프로젝트가 실제로 쓰는 글자만 남겨
+// public/fonts/tpo-subset.woff2 를 만든다. (Google Fonts / Tailwind CDN 없음)
+//
+// 사용법:
+//   1) 원본 글꼴을 assets/fonts/Pretendard-Bold.otf (또는 .ttf) 로 둔다 — 저장소에 커밋하지 않는다.
+//      https://github.com/orioncactus/pretendard (SIL Open Font License 1.1)
+//   2) npm run subset-font
+import fs from 'node:fs';
+import path from 'node:path';
+import subsetFont from 'subset-font';
+
+const SCAN_TARGETS = ['index.html', 'src'];
+const INPUT_FONT_CANDIDATES = [
+  'assets/fonts/Pretendard-Bold.otf',
+  'assets/fonts/Pretendard-Bold.ttf'
+];
+const OUTPUT_FONT = 'public/fonts/tpo-subset.woff2';
+const BASE_CHARS =
+  '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz !?.,:;+-*/()[]%·→←×~#';
+
+function collectFiles(entry, out = []) {
+  if (!fs.existsSync(entry)) return out;
+  const stat = fs.statSync(entry);
+  if (stat.isFile()) {
+    if (/\.(ts|json|html|css|mjs)$/i.test(entry)) out.push(entry);
+    return out;
+  }
+  for (const name of fs.readdirSync(entry)) {
+    collectFiles(path.join(entry, name), out);
+  }
+  return out;
+}
+
+async function run() {
+  const glyphSet = new Set(BASE_CHARS);
+  const files = SCAN_TARGETS.flatMap((target) => collectFiles(target));
+  for (const file of files) {
+    const content = fs.readFileSync(file, 'utf8');
+    for (const ch of content) {
+      const code = ch.codePointAt(0);
+      if (
+        (code >= 0xac00 && code <= 0xd7a3) ||
+        (code >= 0x3131 && code <= 0x318e) ||
+        (code >= 0x20 && code <= 0x7e)
+      ) {
+        glyphSet.add(ch);
+      }
+    }
+  }
+
+  const inputFont = INPUT_FONT_CANDIDATES.find((p) => fs.existsSync(p));
+  if (!inputFont) {
+    console.error('[subset-font] 원본 글꼴이 없습니다. 다음 중 하나를 준비하세요:');
+    for (const p of INPUT_FONT_CANDIDATES) console.error('  - ' + p);
+    process.exit(1);
+  }
+
+  const rawBuffer = fs.readFileSync(inputFont);
+  const text = Array.from(glyphSet).sort().join('');
+  const woff2Buffer = await subsetFont(rawBuffer, text, { targetFormat: 'woff2' });
+  fs.mkdirSync(path.dirname(OUTPUT_FONT), { recursive: true });
+  fs.writeFileSync(OUTPUT_FONT, woff2Buffer);
+  console.log(
+    '[subset-font] 완료: ' +
+      glyphSet.size +
+      '자, ' +
+      (woff2Buffer.length / 1024).toFixed(1) +
+      'KB → ' +
+      OUTPUT_FONT +
+      ' (원본: ' +
+      inputFont +
+      ')'
+  );
+}
+
+run().catch((err) => {
+  console.error('[subset-font] 실패:', err);
+  process.exit(1);
+});
