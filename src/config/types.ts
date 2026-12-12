@@ -224,6 +224,8 @@ export interface SaveData {
   totalRuns: number;
   totalClears: number;
   bestSurvivalSec: number;
+  /** v4 메타: 영구 강화 id -> 단계 */
+  permanentUpgrades: Record<string, number>;
   benchRunsCompleted: number;
   bestDesktopAvgFps: number;
   bestMobileAvgFps: number;
@@ -330,10 +332,20 @@ export interface CharacterDef {
   unlockCost: number; desc: string;
 }
 
+export interface MetaUpgradeDef {
+  id: string; name: string; desc: string;
+  /** 단계당 배율 가산 (예: 0.03 = +3%/단계) */
+  perLevel: number;
+  /** 단계별 비용 (기념 우표), 길이 = 최대 단계 */
+  costs: number[];
+}
+
 export interface MetaConfig {
   clearStamps: number; librarianBonusStamps: number;
   deathStampsPerMinute: number; chestFallbackStamps: number;
   bossChestCount: number;
+  /** 영구 강화 (Walter 승인 2026-12-12, 밸런스 에이전트 자체 승인) */
+  upgrades: MetaUpgradeDef[];
 }
 
 export interface PassiveDef {

@@ -267,6 +267,24 @@ export function validateEngineConfig(raw: unknown): EngineConfig {
     'chestFallbackStamps', 'bossChestCount']) {
     num(meta, k, 'game.meta', true);
   }
+  if (!Array.isArray(meta.upgrades) || meta.upgrades.length === 0) {
+    fail('game.meta.upgrades', '비어 있지 않은 배열');
+  }
+  const upgradeIds = new Set<string>();
+  (meta.upgrades as unknown[]).forEach((u, i) => {
+    if (!isObj(u)) fail('game.meta.upgrades[' + i + ']', '객체');
+    const o = u as Record<string, unknown>;
+    str(o, 'id', 'game.meta.upgrades[' + i + ']');
+    str(o, 'name', 'game.meta.upgrades[' + i + ']');
+    str(o, 'desc', 'game.meta.upgrades[' + i + ']');
+    if (upgradeIds.has(o.id as string)) fail('game.meta.upgrades[' + i + '].id', '중복 없는 id');
+    upgradeIds.add(o.id as string);
+    num(o, 'perLevel', 'game.meta.upgrades[' + i + ']');
+    if (!Array.isArray(o.costs) || o.costs.length === 0 ||
+        !(o.costs as unknown[]).every((c) => typeof c === 'number' && c > 0)) {
+      fail('game.meta.upgrades[' + i + '].costs', '양수 배열');
+    }
+  });
 
   const debug = section(game, 'debug');
   num(debug, 'spawnBurst', 'game.debug', true);

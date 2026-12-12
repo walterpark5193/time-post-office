@@ -280,6 +280,39 @@ export class GameScene {
       });
       wrap.appendChild(btn);
     }
+    this.renderMetaUpgrades();
+  }
+
+  private renderMetaUpgrades(): void {
+    const wrap = document.getElementById('meta-upgrades');
+    if (!wrap) return;
+    wrap.textContent = '';
+    for (const up of this.cfg.game.meta.upgrades) {
+      const lv = this.save.upgradeLevel(up.id);
+      const maxed = lv >= up.costs.length;
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'char-btn' + (maxed ? ' selected' : '');
+      const name = document.createElement('div'); name.className = 'char-name';
+      name.textContent = up.name + ' Lv.' + lv + '/' + up.costs.length;
+      const sub = document.createElement('div'); sub.className = 'char-sub';
+      sub.textContent = up.desc;
+      const cost = document.createElement('div'); cost.className = 'char-cost';
+      cost.textContent = maxed ? '최대 단계' : '강화: 기념 우표 ' + up.costs[lv] + '개';
+      btn.appendChild(name); btn.appendChild(sub); btn.appendChild(cost);
+      btn.addEventListener('click', () => {
+        if (maxed) { showToast(up.name + ' 최대 단계입니다'); return; }
+        if (this.save.buyUpgrade(up.id, up.costs)) {
+          showToast(up.name + ' Lv.' + this.save.upgradeLevel(up.id) + ' 강화 완료!');
+          this.renderCharacterSelect();
+          this.resetRun();
+        } else {
+          showToast('기념 우표가 부족합니다 (' + this.save.data.commemorativeStamps +
+            '/' + up.costs[lv] + ')');
+        }
+      });
+      wrap.appendChild(btn);
+    }
   }
 
   private createDebugUi(): void {
@@ -385,26 +418,34 @@ export class GameScene {
     const ch = this.cfg.game.characters[this.selectedCharacterIdx()];
     const startIdx = this.cfg.game.weapons.findIndex((w) => w.id === ch.startWeaponId);
     this.weaponLevel[startIdx >= 0 ? startIdx : 0] = 1; // 선택 캐릭터 시작 무기
-    this.recomputeStats();
-    this.maxHp = this.cfg.player.maxHp;
+    this.maxHp = 0; this.hp = 0;
+    this.recomputeStats(); // 영구 강화(최대 체력 포함) 반영
     this.hp = this.maxHp;
     this.hudCache = '';
     this.updateHud(true);
     this.render();
   }
 
+  private metaBonus(id: string): number {
+    const def = this.cfg.game.meta.upgrades.find((u) => u.id === id);
+    if (!def) return 0;
+    return def.perLevel * Math.min(this.save.upgradeLevel(id), def.costs.length);
+  }
+
   private recomputeStats(): void {
     const p = this.cfg.game.passives;
     const lv = this.passiveLevel;
-    this.dmgMul = 1 + p[0].perLevel * lv[0];
-    this.speedMul = 1 + p[1].perLevel * lv[1];
+    this.dmgMul = 1 + p[0].perLevel * lv[0] + this.metaBonus('attack');
+    this.speedMul = 1 + p[1].perLevel * lv[1] + this.metaBonus('speed');
     this.cdMul = Math.max(this.cfg.game.tuning.minCooldownMultiplier, 1 - p[2].perLevel * lv[2]);
     this.critChance = this.cfg.projectile.critChance + p[3].perLevel * lv[3];
     this.armor = p[4].perLevel * lv[4];
-    this.magnetRadius = this.cfg.game.baseMagnetRadius * (1 + p[5].perLevel * lv[5]);
+    this.magnetRadius = this.cfg.game.baseMagnetRadius *
+      (1 + p[5].perLevel * lv[5] + this.metaBonus('magnet'));
     this.regenPerSec = this.cfg.game.tuning.regenPerLevel * lv[6];
     this.blockChance = p[7].perLevel * lv[7];
-    const newMax = Math.round(this.cfg.player.maxHp * (1 + p[6].perLevel * lv[6]));
+    const newMax = Math.round(this.cfg.player.maxHp *
+      (1 + p[6].perLevel * lv[6] + this.metaBonus('vitality')));
     if (newMax > this.maxHp && this.maxHp > 0) this.hp += newMax - this.maxHp;
     this.maxHp = newMax;
     if (this.hp > this.maxHp) this.hp = this.maxHp;
