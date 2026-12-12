@@ -9,6 +9,7 @@ import {
 import { BitmapNumberAtlas } from '../render/BitmapNumberAtlas';
 import { SPRITE_ID, SpriteAtlas } from '../render/SpriteAtlas';
 import { ART_ID, ArtAtlas } from '../render/ArtAtlas';
+import { PoseAnim } from '../render/PoseAnim';
 import { InputManager } from '../input/InputManager';
 import { PopupCardModal } from '../ui/PopupGuard';
 import { showToast } from '../utils/uiHelpers';
@@ -22,7 +23,9 @@ import { STAGES, STAGE_STORAGE_KEY, SOUND_STORAGE_KEY, type StageDef } from './S
  * - 무기/패시브/적 수치는 전부 engine.json game 섹션 데이터 테이블.
  * - 진화: 무기 Lv.8 + 대응 패시브 Lv.1 이상 + 소포 상자(엘리트·보스 드롭).
  * - 보스: 7:00 반송왕 / 13:00 망각의 사서. 메타: 기념 우표·캐릭터 해금(SaveManager v3).
- * - 아트: Pose 1 아틀라스(캐릭터 6·적 8) + 좌우 반전. 로드 전에는 플레이스홀더 폴백.
+ * - 아트: atlas-v2 40프레임(캐릭터 6×4포즈·적 8×2포즈) + 좌우 반전. 포즈 선택은
+ *   렌더 계층 타이머(PoseAnim)만 사용하고 시뮬레이션 수치는 건드리지 않는다.
+ *   로드 전에는 플레이스홀더 폴백.
  * - 스테이지 3종(본관/조선 한양/서부 황야): 배경 색감·바닥 패턴·BGM만 다르고
  *   적 구성·밸런스 수치는 공통이다. 사운드는 WebAudio 절차 생성 + 음소거 토글.
  * - 범위 밖: 우체국 확장.
@@ -39,6 +42,8 @@ export class GameScene {
   private readonly audio: AudioUnlock;
   private readonly atlas: SpriteAtlas;
   private readonly artAtlas: ArtAtlas;
+  /** 포즈 선택 전용 타이머 (렌더 계층, 시뮬레이션·밸런스 값과 무관) */
+  private readonly poses: PoseAnim;
   private readonly numAtlas: BitmapNumberAtlas;
   private readonly enemies: EnemyPool;
   private readonly projectiles: ProjectilePool;
@@ -118,6 +123,7 @@ export class GameScene {
     this.audio = new AudioUnlock(cfg.audio);
     this.atlas = new SpriteAtlas(cfg);
     this.artAtlas = new ArtAtlas();
+    this.poses = new PoseAnim();
     this.numAtlas = new BitmapNumberAtlas(cfg.damageNumber, cfg.colors.outline, cfg.viewport.maxAtlasScale);
     const pol = cfg.pools.exhaustionPolicy;
     this.enemies = new EnemyPool(cfg.pools.enemies, pol.enemies);
@@ -1059,6 +1065,7 @@ export class GameScene {
     const dmg = Math.max(Math.ceil(raw * this.cfg.game.tuning.playerDamageFloorRatio), raw - this.armor);
     this.hp -= dmg;
     this.iframe = this.cfg.game.playerIframeSec;
+    this.poses.noteHit(); // 렌더 전용: 피격 포즈(Pose4)
     const ht = this.cfg.game.tuning;
     this.audio.playTone(ht.playerHitToneHz, ht.playerHitToneSec, ht.playerHitToneGain, 'sawtooth');
     if (this.hp <= 0) {
@@ -1260,6 +1267,7 @@ export class GameScene {
   private fixedUpdate(dt: number): void {
     const g = this.cfg.game;
     this.gameTime += dt;
+    this.poses.update(dt); // 포즈 타이머만 진행 (게임 수치·판정 없음)
     if (this.gameTime >= g.runDurationSec) {
       this.endRun(true);
       return;
@@ -1437,6 +1445,7 @@ export class GameScene {
       let guard = 0;
       while (this.weaponTimer[i] <= 0 && guard < g.tuning.weaponFireGuard) {
         this.fireWeapon(i);
+        this.poses.noteAttack(); // 렌더 전용: 무기 발사 직후 공격 포즈(Pose3)
         const lv = this.weaponLevel[i];
         const evoCd = this.evolved[i] === 1 && this.evolutionByWeapon[i]
           ? this.evolutionByWeapon[i]!.cooldownMul : 1;
@@ -1780,7 +1789,9 @@ export class GameScene {
         ctx.beginPath();
         ctx.ellipse(cx, cy + height * 0.42, height * 0.32, height * 0.1, 0, 0, Math.PI * 2);
         ctx.fill();
-        this.artAtlas.draw(ctx, en.art[i], cx, cy, height,
+        // 이동 중이면 기본/이동 포즈 교대 (인덱스 위상 분산), 정지 시 기본 포즈
+        const moving = en.vx[i] * en.vx[i] + en.vy[i] * en.vy[i] > 1;
+        this.artAtlas.draw(ctx, en.art[i], this.poses.enemy(i, moving), cx, cy, height,
           en.vx[i] < 0, en.hitFlash[i] > 0, lw, lh);
       }
     } else {
@@ -1816,6 +1827,7 @@ export class GameScene {
         ctx.ellipse(cx, cy + height * 0.42, height * 0.32, height * 0.1, 0, 0, Math.PI * 2);
         ctx.fill();
         this.artAtlas.draw(ctx, ART_ID.CHARACTER_BASE + this.selectedCharacterIdx(),
+          this.poses.player(this.input.moveX !== 0 || this.input.moveY !== 0),
           cx, cy, height, this.faceX < 0, false, lw, lh);
       } else {
         this.drawSprite(ctx, camX, camY, lw, lh, SPRITE_ID.PLAYER, this.px, this.py);
