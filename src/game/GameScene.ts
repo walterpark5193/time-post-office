@@ -44,6 +44,9 @@ export class GameScene {
   private readonly artAtlas: ArtAtlas;
   /** 포즈 선택 전용 타이머 (렌더 계층, 시뮬레이션·밸런스 값과 무관) */
   private readonly poses: PoseAnim;
+  /** 적 렌더 전용 히스테리시스 상태 (반전·이동 판정 흔들림 방지, 시뮬레이션 무관) */
+  private readonly enemyFaceLeft: Uint8Array;
+  private readonly enemyMoving: Uint8Array;
   private readonly numAtlas: BitmapNumberAtlas;
   private readonly enemies: EnemyPool;
   private readonly projectiles: ProjectilePool;
@@ -122,11 +125,19 @@ export class GameScene {
     this.ctx = this.canvas.getContext('2d', { alpha: false }) as CanvasRenderingContext2D;
     this.audio = new AudioUnlock(cfg.audio);
     this.atlas = new SpriteAtlas(cfg);
-    this.artAtlas = new ArtAtlas();
+    // engine.json artFrame 순서(캐릭터6·적4·엘리트 null2·보스2)가 ART_ID와 맞는지 ArtAtlas가 검증
+    this.artAtlas = new ArtAtlas([
+      ...cfg.game.characters.map((c) => c.artFrame),
+      ...cfg.game.enemies.map((e) => e.artFrame),
+      null, null,
+      ...cfg.game.bosses.map((b) => b.artFrame)
+    ]);
     this.poses = new PoseAnim();
     this.numAtlas = new BitmapNumberAtlas(cfg.damageNumber, cfg.colors.outline, cfg.viewport.maxAtlasScale);
     const pol = cfg.pools.exhaustionPolicy;
     this.enemies = new EnemyPool(cfg.pools.enemies, pol.enemies);
+    this.enemyFaceLeft = new Uint8Array(cfg.pools.enemies);
+    this.enemyMoving = new Uint8Array(cfg.pools.enemies);
     this.projectiles = new ProjectilePool(cfg.pools.projectiles, pol.projectiles);
     this.stamps = new StampPool(cfg.pools.stamps, pol.stamps);
     this.particles = new ParticlePool(cfg.pools.particles, pol.particles);
@@ -834,6 +845,7 @@ export class GameScene {
     this.enemies.art[id] = elite
       ? ART_ID.ELITE_BASE + (this.eliteCount & 1)
       : ART_ID.ENEMY_BASE + kind;
+    this.enemyFaceLeft[id] = 0; this.enemyMoving[id] = 0;
     this.enemies.damage[id] = def.damage * (elite ? g.spawn.eliteDamageMultiplier : 1);
     this.enemies.expValue[id] = elite
       ? (this.eliteCount % 2 === 0 ? g.spawn.eliteExpA : g.spawn.eliteExpB) : def.exp;
@@ -879,6 +891,7 @@ export class GameScene {
     }
     if (id < 0) return; // bossSpawned 미설정 — 다음 스텝에 재시도
     this.enemies.boss[id] = defIdx;
+    this.enemyFaceLeft[id] = 0; this.enemyMoving[id] = 0;
     this.enemies.art[id] = ART_ID.BOSS_BASE + defIdx;
     this.enemies.damage[id] = def.damage;
     this.enemies.expValue[id] = def.exp;
@@ -1789,10 +1802,16 @@ export class GameScene {
         ctx.beginPath();
         ctx.ellipse(cx, cy + height * 0.42, height * 0.32, height * 0.1, 0, 0, Math.PI * 2);
         ctx.fill();
-        // 이동 중이면 기본/이동 포즈 교대 (인덱스 위상 분산), 정지 시 기본 포즈
-        const moving = en.vx[i] * en.vx[i] + en.vy[i] * en.vy[i] > 1;
-        this.artAtlas.draw(ctx, en.art[i], this.poses.enemy(i, moving), cx, cy, height,
-          en.vx[i] < 0, en.hitFlash[i] > 0, lw, lh);
+        // 이동 중이면 기본/이동 포즈 교대 (인덱스 위상 분산), 정지 시 기본 포즈.
+        // 반전·이동 판정은 같은 히스테리시스를 쓴다: |vx| 8px/s를 넘을 때만 방향 전환,
+        // 속력 8px/s 초과에서 이동 시작·2px/s 미만에서 정지 — 정지 근처 흔들림 방지.
+        if (en.vx[i] < -8) this.enemyFaceLeft[i] = 1;
+        else if (en.vx[i] > 8) this.enemyFaceLeft[i] = 0;
+        const speedSq = en.vx[i] * en.vx[i] + en.vy[i] * en.vy[i];
+        if (speedSq > 64) this.enemyMoving[i] = 1;
+        else if (speedSq < 4) this.enemyMoving[i] = 0;
+        this.artAtlas.draw(ctx, en.art[i], this.poses.enemy(i, this.enemyMoving[i] === 1), cx, cy, height,
+          this.enemyFaceLeft[i] === 1, en.hitFlash[i] > 0, lw, lh);
       }
     } else {
       // 아트 로드 전 플레이스홀더 폴백
@@ -1816,7 +1835,10 @@ export class GameScene {
     }
 
     // 플레이어 (i-frame 깜빡임 + 방향 표시)
-    const blink = this.iframe > 0 && ((this.gameTime * 16) | 0) % 2 === 0;
+    // 피격 포즈(Pose4 160ms) 구간은 깜빡임으로 숨기지 않는다 — 피격 피드백이 포즈로 보장되고,
+    // 이후 i-frame 구간에서만 깜빡인다.
+    const blink = this.iframe > 0 && !this.poses.hitActive() &&
+      ((this.gameTime * 16) | 0) % 2 === 0;
     if (!blink) {
       if (this.artAtlas.ready) {
         const height = tuning.playerSpriteHeightPx;

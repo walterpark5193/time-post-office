@@ -125,6 +125,7 @@ export function validateEngineConfig(raw: unknown): EngineConfig {
     if (!isObj(e)) fail('game.enemies[' + i + ']', '객체');
     const o = e as Record<string, unknown>;
     str(o, 'id', 'game.enemies[' + i + ']'); str(o, 'name', 'game.enemies[' + i + ']');
+    str(o, 'artFrame', 'game.enemies[' + i + ']');
     for (const k of ['hp', 'speed', 'damage', 'exp', 'radius']) num(o, k, 'game.enemies[' + i + ']', true);
     for (const k of ['unlockSec', 'rangedRange', 'rangedCooldownSec']) num(o, k, 'game.enemies[' + i + ']');
     num(o, 'spawnWeight', 'game.enemies[' + i + ']', true);
@@ -231,6 +232,7 @@ export function validateEngineConfig(raw: unknown): EngineConfig {
     if (!isObj(b)) fail('game.bosses[' + i + ']', '객체');
     const o = b as Record<string, unknown>;
     str(o, 'id', 'game.bosses[' + i + ']'); str(o, 'name', 'game.bosses[' + i + ']');
+    str(o, 'artFrame', 'game.bosses[' + i + ']');
     for (const k of ['spawnSec', 'hp', 'speed', 'damage', 'radius', 'exp', 'patternIntervalSec']) {
       num(o, k, 'game.bosses[' + i + ']', true);
     }
@@ -256,6 +258,7 @@ export function validateEngineConfig(raw: unknown): EngineConfig {
     const o = c as Record<string, unknown>;
     str(o, 'id', 'game.characters[' + i + ']'); str(o, 'name', 'game.characters[' + i + ']');
     str(o, 'era', 'game.characters[' + i + ']'); str(o, 'desc', 'game.characters[' + i + ']');
+    str(o, 'artFrame', 'game.characters[' + i + ']');
     if (charIds.has(o.id as string)) fail('game.characters[' + i + '].id', '중복 없는 id');
     charIds.add(o.id as string);
     if (!weaponIds.has(o.startWeaponId as string)) {

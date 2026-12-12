@@ -69,6 +69,9 @@ export class ArtAtlas {
   ready = false;
   private readonly img: HTMLImageElement;
   private flashSource: CanvasImageSource | null = null;
+  /** 플래시 베이킹 캔버스 내 셀 원점 (적 16프레임만, -1 = 베이킹 없음) */
+  private readonly flashSx = new Int16Array(ART_ID.COUNT * POSE_COUNT).fill(-1);
+  private readonly flashSy = new Int16Array(ART_ID.COUNT * POSE_COUNT).fill(-1);
   /** (id * POSE_COUNT + pose) → 셀 원점 */
   private readonly sx = new Int16Array(ART_ID.COUNT * POSE_COUNT);
   private readonly sy = new Int16Array(ART_ID.COUNT * POSE_COUNT);
@@ -78,15 +81,37 @@ export class ArtAtlas {
   private readonly anchorX = new Float32Array(ART_ID.COUNT);
   private readonly anchorY = new Float32Array(ART_ID.COUNT);
 
-  constructor() {
+  /**
+   * expectedIdle: ART_ID 순서의 기본 포즈 프레임 이름 (engine.json artFrame).
+   * 엘리트 2종은 engine.json 항목이 없어 null — 그 외 순서 불일치는 즉시 에러.
+   */
+  constructor(expectedIdle: readonly (string | null)[]) {
+    if (expectedIdle.length !== ART_ID.COUNT) {
+      throw new Error('[atlas-v2.json] artFrame 목록 길이가 ' + ART_ID.COUNT + '이 아닙니다: ' + expectedIdle.length);
+    }
     const frames = atlasData.frames as Record<string, AtlasFrame>;
+    const imgW = atlasData.size[0]; const imgH = atlasData.size[1];
     const seen = new Set<string>();
     for (let id = 0; id < ART_ID.COUNT; id++) {
       const names = OBJECT_FRAMES[id];
+      const expected = expectedIdle[id];
+      if (expected !== null && expected !== names[ART_POSE.IDLE]) {
+        throw new Error('[engine.json] artFrame 순서 불일치 id=' + id +
+          ': ' + expected + ' != ' + names[ART_POSE.IDLE]);
+      }
       for (let pose = 0; pose < POSE_COUNT; pose++) {
         const name = names[pose];
         const f = frames[name];
         if (!f) throw new Error('[atlas-v2.json] 프레임 누락: ' + name);
+        // 셀은 이미지 경계 안, trim은 자기 셀 안에 있어야 한다
+        if (f.cell[2] !== CELL || f.cell[3] !== CELL ||
+          f.cell[0] < 0 || f.cell[1] < 0 ||
+          f.cell[0] + CELL > imgW || f.cell[1] + CELL > imgH ||
+          f.w <= 0 || f.h <= 0 ||
+          f.x < f.cell[0] || f.y < f.cell[1] ||
+          f.x + f.w > f.cell[0] + CELL || f.y + f.h > f.cell[1] + CELL) {
+          throw new Error('[atlas-v2.json] 프레임 경계 오류: ' + name);
+        }
         seen.add(name);
         const slot = id * POSE_COUNT + pose;
         this.sx[slot] = f.cell[0];
@@ -108,20 +133,37 @@ export class ArtAtlas {
     this.img.src = atlasUrl;
   }
 
-  /** 흰색 실루엣 버전 베이킹 (피격 플래시용, 로드 후 1회) */
+  /**
+   * 흰색 실루엣 베이킹 (피격 플래시용, 로드 후 1회).
+   * 플래시 대상은 적·엘리트·보스 16프레임(기본·이동)뿐이라 아틀라스 전체가 아닌
+   * 4×4 셀(1024×1024)만 베이킹한다 — 2048×1280 대비 메모리 약 60% 절감.
+   */
   private bakeFlash(): void {
+    const cols = 4;
     const canvas = document.createElement('canvas');
-    canvas.width = this.img.naturalWidth;
-    canvas.height = this.img.naturalHeight;
+    canvas.width = cols * CELL;
+    canvas.height = cols * CELL;
     const g = canvas.getContext('2d');
     if (!g) return;
-    g.drawImage(this.img, 0, 0);
+    let n = 0;
+    for (let id = ART_ID.ENEMY_BASE; id < ART_ID.COUNT; id++) {
+      for (const pose of [ART_POSE.IDLE, ART_POSE.MOVE]) {
+        const slot = id * POSE_COUNT + pose;
+        const dx = (n % cols) * CELL; const dy = ((n / cols) | 0) * CELL;
+        g.drawImage(this.img, this.sx[slot], this.sy[slot], CELL, CELL, dx, dy, CELL, CELL);
+        this.flashSx[slot] = dx; this.flashSy[slot] = dy;
+        n++;
+      }
+    }
     g.globalCompositeOperation = 'source-in';
     g.fillStyle = '#ffffff';
     g.fillRect(0, 0, canvas.width, canvas.height);
     this.flashSource = canvas;
     if (typeof createImageBitmap === 'function') {
-      createImageBitmap(canvas).then((bmp) => { this.flashSource = bmp; }).catch(() => {});
+      createImageBitmap(canvas).then((bmp) => {
+        this.flashSource = bmp;
+        canvas.width = 0; canvas.height = 0; // 비트맵 복사 후 캔버스 메모리 해제
+      }).catch(() => {});
     }
   }
 
@@ -139,8 +181,10 @@ export class ArtAtlas {
     const left = cx - this.anchorX[id] * s;
     const top = cy + height * 0.5 - this.anchorY[id] * s;
     if (left > lw || left + size < 0 || top > lh || top + size < 0) return;
-    const src: CanvasImageSource = flash && this.flashSource ? this.flashSource : this.img;
-    const sx = this.sx[slot]; const sy = this.sy[slot];
+    const useFlash = flash && this.flashSource !== null && this.flashSx[slot] >= 0;
+    const src: CanvasImageSource = useFlash ? this.flashSource as CanvasImageSource : this.img;
+    const sx = useFlash ? this.flashSx[slot] : this.sx[slot];
+    const sy = useFlash ? this.flashSy[slot] : this.sy[slot];
     if (flip) {
       ctx.save();
       ctx.translate(cx, 0);

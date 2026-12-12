@@ -56,6 +56,11 @@ export class PoseAnim {
     this.hitLeft = HIT_HOLD_SEC;
   }
 
+  /** 피격 포즈(Pose4) 표시 중인지 — 이 구간은 i-frame 깜빡임으로 숨기지 않는다 (피격 피드백 보장) */
+  hitActive(): boolean {
+    return this.hitLeft > 0;
+  }
+
   /** 캐릭터 포즈: 피격 > 공격 > 이동 교대 > 대기 */
   player(moving: boolean): number {
     if (this.hitLeft > 0) return ART_POSE.HIT;

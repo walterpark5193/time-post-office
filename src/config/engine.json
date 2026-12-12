@@ -229,6 +229,7 @@
       "enemies": [
         {
           "id": "crumpled_letter",
+          "artFrame": "enemy1-crumpled-letter",
           "name": "구겨진 편지",
           "hp": 18,
           "speed": 72,
@@ -242,6 +243,7 @@
         },
         {
           "id": "torn_photo",
+          "artFrame": "enemy2-torn-photo",
           "name": "찢어진 사진",
           "hp": 30,
           "speed": 62,
@@ -255,6 +257,7 @@
         },
         {
           "id": "ink_blob",
+          "artFrame": "enemy3-ink-monster",
           "name": "잉크 괴물",
           "hp": 58,
           "speed": 52,
@@ -268,6 +271,7 @@
         },
         {
           "id": "spam_flyer",
+          "artFrame": "enemy4-spam-flyer",
           "name": "스팸 전단지",
           "hp": 22,
           "speed": 58,
@@ -884,6 +888,7 @@
       "bosses": [
         {
           "id": "return_king",
+          "artFrame": "enemy7-king-of-return",
           "name": "반송왕",
           "spawnSec": 420,
           "hp": 8000,
@@ -905,6 +910,7 @@
         },
         {
           "id": "forgetting_librarian",
+          "artFrame": "enemy8-librarian-of-oblivion",
           "name": "망각의 사서",
           "spawnSec": 780,
           "hp": 45000,
@@ -941,6 +947,7 @@
       "characters": [
         {
           "id": "minjun",
+          "artFrame": "minjun-pose1-unified",
           "name": "민준",
           "era": "현대",
           "startWeaponId": "parcel_box",
@@ -949,6 +956,7 @@
         },
         {
           "id": "hangyeol",
+          "artFrame": "hangyeol-pose1",
           "name": "한결",
           "era": "조선 한양",
           "startWeaponId": "brush",
@@ -957,6 +965,7 @@
         },
         {
           "id": "jesse",
+          "artFrame": "jessie-pose1",
           "name": "제시",
           "era": "서부 황야",
           "startWeaponId": "revolver",
@@ -965,6 +974,7 @@
         },
         {
           "id": "elizabeth",
+          "artFrame": "elizabeth-pose1",
           "name": "엘리자베스",
           "era": "증기 시대",
           "startWeaponId": "steam_umbrella",
@@ -973,6 +983,7 @@
         },
         {
           "id": "reco",
+          "artFrame": "reko-pose1",
           "name": "레코",
           "era": "잔상 녹화사",
           "startWeaponId": "afterimage_blade",
@@ -981,6 +992,7 @@
         },
         {
           "id": "nova",
+          "artFrame": "nova-pose1",
           "name": "노바",
           "era": "미래",
           "startWeaponId": "hologram_drone",
