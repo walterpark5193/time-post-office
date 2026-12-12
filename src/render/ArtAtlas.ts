@@ -1,10 +1,16 @@
-import atlasPose1Url from '../assets/atlas-pose1.png?url';
-import atlasData from '../assets/atlas-pose1.json';
+import atlasUrl from '../assets/atlas-v2.png?url';
+import atlasData from '../assets/atlas-v2.json';
+import { ART_POSE } from './PoseAnim';
 
 /* =========================================================================
    [MODULE: src/render/ArtAtlas.ts]
-   실제 아트 아틀라스 (Pose 1: 캐릭터 6종 + 적 8종, 2048x2048 투명 PNG).
-   - 프레임 좌표는 atlas-pose1.json 단일 출처 (아트 합성 산출물 그대로).
+   실제 아트 아틀라스 v2 — 캐릭터 6종×4포즈 + 적 8종×2포즈 = 40프레임
+   (2048×1280, 셀 256×256, 8열×5행, 256색 팔레트 + 알파).
+   - 프레임 좌표·셀 원점은 atlas-v2.json 단일 출처 (아트 합성 산출물 그대로).
+   - 렌더는 trim이 아니라 **셀(256×256) 기준**이다:
+       배율 = 표시 높이 ÷ 해당 개체 Pose1 trim 높이
+       Pose1 trim 하단(셀 y240)·중심 x128이 기존 표시 중심/발밑에 오도록 셀 전체를 그린다.
+     셀을 통째로 그리므로 포즈 간 상대 크기·오프셋이 그대로 유지된다.
    - 이미지 로드 전(ready=false)에는 호출측이 플레이스홀더로 폴백한다.
    - 렌더 핫패스: 테이블 조회 + drawImage만, 할당 없음.
      좌우 반전은 save/scale(-1,1)/restore (반전 개체에만 적용).
@@ -21,43 +27,85 @@ export const ART_ID = {
   COUNT: 14
 };
 
-const FRAME_NAMES: readonly string[] = [
-  'minjun-pose1-unified', 'hangyeol-pose1', 'jessie-pose1',
-  'elizabeth-pose1', 'reko-pose1', 'nova-pose1',
-  'enemy1-crumpled-letter', 'enemy2-torn-photo',
-  'enemy3-ink-monster', 'enemy4-spam-flyer',
-  'enemy5-returned-parcel', 'enemy6-rusty-mailbox',
-  'enemy7-king-of-return', 'enemy8-librarian-of-oblivion'
+const CELL = 256;
+const POSE_COUNT = ART_POSE.COUNT;
+
+/**
+ * 개체별 포즈 프레임 이름 40종 (ART_ID 순서). 열 순서 = ART_POSE.
+ * 적 8종은 기본·이동 2포즈만 있으므로 공격·피격 열은 기본 포즈를 재사용한다.
+ */
+const OBJECT_FRAMES: readonly (readonly [string, string, string, string])[] = [
+  ['minjun-pose1-unified', 'minjun-pose2', 'minjun-pose3', 'minjun-pose4'],
+  ['hangyeol-pose1', 'hangyeol-pose2', 'hangyeol-pose3', 'hangyeol-pose4'],
+  ['jessie-pose1', 'jessie-pose2', 'jessie-pose3', 'jessie-pose4'],
+  ['elizabeth-pose1', 'elizabeth-pose2', 'elizabeth-pose3', 'elizabeth-pose4'],
+  ['reko-pose1', 'reko-pose2', 'reko-pose3', 'reko-pose4'],
+  ['nova-pose1', 'nova-pose2', 'nova-pose3', 'nova-pose4'],
+  ['enemy1-crumpled-letter', 'enemy1-crumpled-letter-move',
+    'enemy1-crumpled-letter', 'enemy1-crumpled-letter'],
+  ['enemy2-torn-photo', 'enemy2-torn-photo-move',
+    'enemy2-torn-photo', 'enemy2-torn-photo'],
+  ['enemy3-ink-monster', 'enemy3-ink-monster-move',
+    'enemy3-ink-monster', 'enemy3-ink-monster'],
+  ['enemy4-spam-flyer', 'enemy4-spam-flyer-move',
+    'enemy4-spam-flyer', 'enemy4-spam-flyer'],
+  ['enemy5-returned-parcel', 'enemy5-returned-parcel-move',
+    'enemy5-returned-parcel', 'enemy5-returned-parcel'],
+  ['enemy6-rusty-mailbox', 'enemy6-rusty-mailbox-move',
+    'enemy6-rusty-mailbox', 'enemy6-rusty-mailbox'],
+  ['enemy7-king-of-return', 'enemy7-king-of-return-move',
+    'enemy7-king-of-return', 'enemy7-king-of-return'],
+  ['enemy8-librarian-of-oblivion', 'enemy8-librarian-of-oblivion-move',
+    'enemy8-librarian-of-oblivion', 'enemy8-librarian-of-oblivion']
 ];
 
-interface AtlasFrame { x: number; y: number; w: number; h: number }
+interface AtlasFrame {
+  x: number; y: number; w: number; h: number;
+  /** 셀 원점 [x, y, 256, 256] */
+  cell: number[];
+}
 
 export class ArtAtlas {
   ready = false;
   private readonly img: HTMLImageElement;
   private flashSource: CanvasImageSource | null = null;
-  private readonly sx = new Int16Array(ART_ID.COUNT);
-  private readonly sy = new Int16Array(ART_ID.COUNT);
-  private readonly sw = new Int16Array(ART_ID.COUNT);
-  private readonly sh = new Int16Array(ART_ID.COUNT);
-  /** 프레임 가로/세로 비율 — 표시 높이 기준 너비 산출용 */
-  private readonly aspect = new Float32Array(ART_ID.COUNT);
+  /** (id * POSE_COUNT + pose) → 셀 원점 */
+  private readonly sx = new Int16Array(ART_ID.COUNT * POSE_COUNT);
+  private readonly sy = new Int16Array(ART_ID.COUNT * POSE_COUNT);
+  /** 표시 높이 ÷ Pose1 trim 높이 (셀 배율) */
+  private readonly invIdleH = new Float32Array(ART_ID.COUNT);
+  /** Pose1 trim 중심 x / 하단 y 의 셀 내 좌표 */
+  private readonly anchorX = new Float32Array(ART_ID.COUNT);
+  private readonly anchorY = new Float32Array(ART_ID.COUNT);
 
   constructor() {
     const frames = atlasData.frames as Record<string, AtlasFrame>;
+    const seen = new Set<string>();
     for (let id = 0; id < ART_ID.COUNT; id++) {
-      const f = frames[FRAME_NAMES[id]];
-      if (!f) throw new Error('[atlas-pose1.json] 프레임 누락: ' + FRAME_NAMES[id]);
-      this.sx[id] = f.x; this.sy[id] = f.y;
-      this.sw[id] = f.w; this.sh[id] = f.h;
-      this.aspect[id] = f.w / f.h;
+      const names = OBJECT_FRAMES[id];
+      for (let pose = 0; pose < POSE_COUNT; pose++) {
+        const name = names[pose];
+        const f = frames[name];
+        if (!f) throw new Error('[atlas-v2.json] 프레임 누락: ' + name);
+        seen.add(name);
+        const slot = id * POSE_COUNT + pose;
+        this.sx[slot] = f.cell[0];
+        this.sy[slot] = f.cell[1];
+      }
+      const idle = frames[names[ART_POSE.IDLE]];
+      this.invIdleH[id] = 1 / idle.h;
+      this.anchorX[id] = idle.x - idle.cell[0] + idle.w * 0.5;
+      this.anchorY[id] = idle.y - idle.cell[1] + idle.h;
     }
+    // 테이블이 40프레임(캐릭터 24 + 적 16)을 정확히 덮는지 한 번만 확인
+    if (seen.size !== 40) throw new Error('[atlas-v2.json] 프레임 테이블이 40종이 아닙니다: ' + seen.size);
+
     this.img = new Image();
     this.img.onload = () => {
       this.ready = true;
       this.bakeFlash();
     };
-    this.img.src = atlasPose1Url;
+    this.img.src = atlasUrl;
   }
 
   /** 흰색 실루엣 버전 베이킹 (피격 플래시용, 로드 후 1회) */
@@ -78,27 +126,29 @@ export class ArtAtlas {
   }
 
   /**
-   * 중심 (cx, cy) 기준 표시 높이 height로 그린다. 발밑 정렬이 필요하면
-   * 호출측에서 cy를 조정한다. 화면 밖이면 그리지 않는다.
+   * 중심 (cx, cy) 기준 표시 높이 height로 해당 포즈를 그린다.
+   * 셀 전체를 같은 배율로 그리되, Pose1 trim 하단(셀 y240)이 cy + height/2(발밑),
+   * Pose1 trim 중심 x가 cx에 오도록 배치한다. 화면 밖이면 그리지 않는다.
    */
-  draw(ctx: CanvasRenderingContext2D, id: number,
+  draw(ctx: CanvasRenderingContext2D, id: number, pose: number,
     cx: number, cy: number, height: number,
     flip: boolean, flash: boolean, lw: number, lh: number): void {
-    const dw = height * this.aspect[id];
-    const dx = cx - dw * 0.5;
-    const dy = cy - height * 0.5;
-    if (dx > lw || dx + dw < 0 || dy > lh || dy + height < 0) return;
+    const slot = id * POSE_COUNT + pose;
+    const s = height * this.invIdleH[id];
+    const size = CELL * s;
+    const left = cx - this.anchorX[id] * s;
+    const top = cy + height * 0.5 - this.anchorY[id] * s;
+    if (left > lw || left + size < 0 || top > lh || top + size < 0) return;
     const src: CanvasImageSource = flash && this.flashSource ? this.flashSource : this.img;
+    const sx = this.sx[slot]; const sy = this.sy[slot];
     if (flip) {
       ctx.save();
       ctx.translate(cx, 0);
       ctx.scale(-1, 1);
-      ctx.drawImage(src, this.sx[id], this.sy[id], this.sw[id], this.sh[id],
-        -dw * 0.5, dy, dw, height);
+      ctx.drawImage(src, sx, sy, CELL, CELL, -this.anchorX[id] * s, top, size, size);
       ctx.restore();
     } else {
-      ctx.drawImage(src, this.sx[id], this.sy[id], this.sw[id], this.sh[id],
-        dx, dy, dw, height);
+      ctx.drawImage(src, sx, sy, CELL, CELL, left, top, size, size);
     }
   }
 }
