@@ -207,7 +207,7 @@ export interface EngineConfig {
 }
 
 /* ------------------------------------------------------------------ *
- * 저장 데이터 (localStorage v2 스키마)
+ * 저장 데이터 (localStorage v3 스키마 — v2에서 메타 필드 추가)
  * ------------------------------------------------------------------ */
 
 export interface SaveSettings {
@@ -218,6 +218,12 @@ export interface SaveSettings {
 export interface SaveData {
   version: number;
   commemorativeStamps: number;
+  /** v3 메타: 해금된 캐릭터 id 목록 (민준 기본) */
+  unlockedCharacters: string[];
+  selectedCharacter: string;
+  totalRuns: number;
+  totalClears: number;
+  bestSurvivalSec: number;
   benchRunsCompleted: number;
   bestDesktopAvgFps: number;
   bestMobileAvgFps: number;
@@ -283,6 +289,44 @@ export interface WeaponDef {
   range: number;
   count: number; pierce: number; chain: number; ttlSec: number;
   slowFactor: number; slowSec: number; knockback: number;
+  /** true면 캐릭터 시작 무기 전용 — 레벨업 풀에서 신규 획득 불가 (보유 시 강화만) */
+  startOnly: boolean;
+}
+
+/** 진화 정의 (2단계, 수치 제안값): 무기 Lv.8 + 대응 패시브 Lv.1 이상 + 소포 상자 */
+export interface EvolutionDef {
+  weaponId: string; passiveId: string; name: string;
+  /** 진화 시 화면에 찍히는 소인 문구 */
+  stampText: string;
+  damageMul: number; cooldownMul: number; countBonus: number;
+  areaMul: number; pierceBonus: number; chainBonus: number;
+}
+
+/** 보스 정의 (2단계, HP·패턴 수치 제안값 — 사서 HP 8,000은 기획 v1.2) */
+export interface BossDef {
+  id: string; name: string; spawnSec: number;
+  hp: number; speed: number; damage: number; radius: number; exp: number;
+  patternIntervalSec: number;
+  /** 반송왕 돌진 */
+  dashSpeed: number; dashSec: number; telegraphSec: number;
+  /** 택배 비 / 탄막 공통 */
+  projectileCount: number; projectileSpeed: number; projectileDamage: number;
+  /** 반송왕 소인 찍기 */
+  aoeRadius: number; aoeDamage: number;
+  /** 사서 소환 */
+  summonCount: number;
+}
+
+export interface CharacterDef {
+  id: string; name: string; era: string; startWeaponId: string;
+  /** 기념 우표 해금 비용 (제안값, 0=기본 해금) */
+  unlockCost: number; desc: string;
+}
+
+export interface MetaConfig {
+  clearStamps: number; librarianBonusStamps: number;
+  deathStampsPerMinute: number; chestFallbackStamps: number;
+  bossChestCount: number;
 }
 
 export interface PassiveDef {
@@ -320,6 +364,8 @@ export interface GameTuningConfig {
   weaponFireGuard: number; weaponTimerDebtClampSec: number;
   zoneTickSec: number; zoneSlowSec: number;
   stampTierMidExp: number; stampTierHighExp: number;
+  chestPoolSize: number; chestPickupRadius: number;
+  evolutionStampDisplayMs: number; bossSpawnOffsetPx: number;
 }
 
 export interface GameConfig {
@@ -335,6 +381,10 @@ export interface GameConfig {
   enemies: GameEnemyDef[];
   weapons: WeaponDef[];
   passives: PassiveDef[];
+  evolutions: EvolutionDef[];
+  bosses: BossDef[];
+  characters: CharacterDef[];
+  meta: MetaConfig;
   tuning: GameTuningConfig;
   debug: { spawnBurst: number; speeds: number[] };
 }

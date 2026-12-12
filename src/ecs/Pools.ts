@@ -27,6 +27,9 @@ export class EnemyPool {
   readonly slowFactor: Float32Array;
   readonly rangedCd: Float32Array;
   readonly lastHitSeq: Int32Array;
+  /** 2단계: 엘리트 여부(소포 상자 드롭) / 보스 정의 인덱스(-1=일반) */
+  readonly elite: Uint8Array;
+  readonly boss: Int8Array;
   /** 슬롯 재사용 세대 — 유도 투사체가 옛 목표를 쫓지 않도록 */
   readonly generation: Int32Array;
   private readonly freeStack: Int16Array;
@@ -52,6 +55,8 @@ export class EnemyPool {
     this.slowFactor = new Float32Array(cap);
     this.rangedCd = new Float32Array(cap);
     this.lastHitSeq = new Int32Array(cap);
+    this.elite = new Uint8Array(cap);
+    this.boss = new Int8Array(cap).fill(-1);
     this.generation = new Int32Array(cap);
     this.freeStack = new Int16Array(cap);
     this.freeTop = cap;
@@ -78,6 +83,8 @@ export class EnemyPool {
     this.slowFactor[id] = 0;
     this.rangedCd[id] = 0;
     this.lastHitSeq[id] = -1;
+    this.elite[id] = 0;
+    this.boss[id] = -1;
     this.generation[id]++;
     this.count++;
     return id;

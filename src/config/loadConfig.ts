@@ -142,6 +142,7 @@ export function validateEngineConfig(raw: unknown): EngineConfig {
     }
     if (weaponIds.has(o.id as string)) fail('game.weapons[' + i + '].id', '중복 없는 id');
     weaponIds.add(o.id as string);
+    if (typeof o.startOnly !== 'boolean') fail('game.weapons[' + i + '].startOnly', 'boolean');
     num(o, 'damage', 'game.weapons[' + i + ']', true);
     num(o, 'cooldownSec', 'game.weapons[' + i + ']', true);
     for (const k of ['projectileSpeed', 'radius', 'blastRadius', 'count', 'pierce',
@@ -175,6 +176,62 @@ export function validateEngineConfig(raw: unknown): EngineConfig {
       fail('game.weapons[' + i + '].chain', 'maxChainTargets - 2 이하');
     }
   });
+
+  // 2단계: 진화/보스/캐릭터/메타 — 참조 id 무결성까지 검증
+  const evolutions = game.evolutions;
+  if (!Array.isArray(evolutions) || evolutions.length === 0) fail('game.evolutions', '비어 있지 않은 배열');
+  const evoWeapons = new Set<string>();
+  evolutions.forEach((e, i) => {
+    if (!isObj(e)) fail('game.evolutions[' + i + ']', '객체');
+    const o = e as Record<string, unknown>;
+    str(o, 'weaponId', 'game.evolutions[' + i + ']');
+    str(o, 'passiveId', 'game.evolutions[' + i + ']');
+    str(o, 'name', 'game.evolutions[' + i + ']');
+    str(o, 'stampText', 'game.evolutions[' + i + ']');
+    if (!weaponIds.has(o.weaponId as string)) fail('game.evolutions[' + i + '].weaponId', '존재하는 무기 id');
+    if (!passiveIds.has(o.passiveId as string)) fail('game.evolutions[' + i + '].passiveId', '존재하는 패시브 id');
+    if (evoWeapons.has(o.weaponId as string)) fail('game.evolutions[' + i + '].weaponId', '무기당 진화 1종');
+    evoWeapons.add(o.weaponId as string);
+    for (const k of ['damageMul', 'cooldownMul', 'areaMul']) num(o, k, 'game.evolutions[' + i + ']', true);
+    for (const k of ['countBonus', 'pierceBonus', 'chainBonus']) num(o, k, 'game.evolutions[' + i + ']');
+  });
+
+  const bosses = game.bosses;
+  if (!Array.isArray(bosses) || bosses.length === 0) fail('game.bosses', '비어 있지 않은 배열');
+  bosses.forEach((b, i) => {
+    if (!isObj(b)) fail('game.bosses[' + i + ']', '객체');
+    const o = b as Record<string, unknown>;
+    str(o, 'id', 'game.bosses[' + i + ']'); str(o, 'name', 'game.bosses[' + i + ']');
+    for (const k of ['spawnSec', 'hp', 'speed', 'damage', 'radius', 'exp', 'patternIntervalSec']) {
+      num(o, k, 'game.bosses[' + i + ']', true);
+    }
+    for (const k of ['dashSpeed', 'dashSec', 'telegraphSec', 'projectileCount', 'projectileSpeed',
+      'projectileDamage', 'aoeRadius', 'aoeDamage', 'summonCount']) {
+      num(o, k, 'game.bosses[' + i + ']');
+    }
+  });
+
+  const characters = game.characters;
+  if (!Array.isArray(characters) || characters.length === 0) fail('game.characters', '비어 있지 않은 배열');
+  const charIds = new Set<string>();
+  characters.forEach((c, i) => {
+    if (!isObj(c)) fail('game.characters[' + i + ']', '객체');
+    const o = c as Record<string, unknown>;
+    str(o, 'id', 'game.characters[' + i + ']'); str(o, 'name', 'game.characters[' + i + ']');
+    str(o, 'era', 'game.characters[' + i + ']'); str(o, 'desc', 'game.characters[' + i + ']');
+    if (charIds.has(o.id as string)) fail('game.characters[' + i + '].id', '중복 없는 id');
+    charIds.add(o.id as string);
+    if (!weaponIds.has(o.startWeaponId as string)) {
+      fail('game.characters[' + i + '].startWeaponId', '존재하는 무기 id');
+    }
+    num(o, 'unlockCost', 'game.characters[' + i + ']');
+  });
+
+  const meta = section(game, 'meta');
+  for (const k of ['clearStamps', 'librarianBonusStamps', 'deathStampsPerMinute',
+    'chestFallbackStamps', 'bossChestCount']) {
+    num(meta, k, 'game.meta', true);
+  }
 
   const debug = section(game, 'debug');
   num(debug, 'spawnBurst', 'game.debug', true);

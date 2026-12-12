@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <title>시간 우체국 — 1단계 플레이 코어</title>
+  <title>시간 우체국 — 2단계 진화·보스</title>
 </head>
 <body>
 
@@ -43,7 +43,7 @@
     <div id="m-entities">적 0/200 · 탄 0/400 · 우표 0/600 · 장판 0</div>
     <div id="m-subpools">파티클 0/500 · 데미지 0/64 · 1sMA&lt;30fps 0.00s</div>
     <div id="m-viewport">논리 ---x--- · DPR -.- · 아틀라스 -.-x</div>
-    <div id="m-audio-save">오디오: 잠김 · 저장 v2 · 그리드: OFF</div>
+    <div id="m-audio-save">오디오: 잠김 · 저장 v3 · 그리드: OFF</div>
   </div>
   <div class="hud-note">※ 렌더 ms는 CPU 제출 시간이며 GPU 실행 시간은 미포함</div>
 
@@ -70,11 +70,19 @@
     <span id="game-level">Lv.1</span>
     <span id="game-hp-text">HP 100/100</span>
     <span id="game-kills">처치 0</span>
+    <span id="game-stamps">기념 우표 0</span>
     <button id="btn-game-pause" type="button" class="btn">일시정지</button>
   </div>
   <div id="game-hp-track"><div id="game-hp-fill"></div></div>
   <div id="game-build" class="mono"></div>
+  <div id="boss-hud" class="hidden">
+    <div id="boss-name" class="mono">보스</div>
+    <div id="boss-hp-track"><div id="boss-hp-fill"></div></div>
+  </div>
 </div>
+
+<!-- 진화 소인 문구 연출 -->
+<div id="evolution-stamp" class="hidden"><div id="evolution-stamp-text"></div></div>
 
 <!-- 디버그 패널은 ?debug=1일 때만 GameScene이 동적 생성 -->
 
@@ -84,7 +92,10 @@
     <div class="pill" id="death-pill">반송장</div>
     <h2 class="modal-title" id="death-title">배달 실패</h2>
     <p class="modal-desc" id="death-desc"></p>
-    <button id="btn-restart" type="button" class="btn btn-primary">다시 배달하기</button>
+    <div class="stack-col">
+      <button id="btn-restart" type="button" class="btn btn-primary">다시 배달하기</button>
+      <button id="btn-to-select" type="button" class="btn">캐릭터 선택으로</button>
+    </div>
   </div>
 </div>
 
@@ -105,6 +116,8 @@
       <div>• <b>모바일:</b> 화면 터치 위치에 플로팅 조이스틱 (반경 60px, 데드존 10%, 50% 최대)</div>
       <div>• <b>벤치 쿼리:</b> 프로덕션 Vite 번들은 <code>?bench=1</code>에서만 동적 로드</div>
     </div>
+    <div id="meta-stamps" class="mono">기념 우표 0</div>
+    <div id="character-select"></div>
     <button id="btn-start-bench" type="button" class="btn btn-primary">
       벤치마크 시작 (?bench=1 · Audio Unlock)
     </button>
