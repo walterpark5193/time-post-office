@@ -125,11 +125,11 @@ export class GameScene {
     this.ctx = this.canvas.getContext('2d', { alpha: false }) as CanvasRenderingContext2D;
     this.audio = new AudioUnlock(cfg.audio);
     this.atlas = new SpriteAtlas(cfg);
-    // engine.json artFrame 순서(캐릭터6·적4·엘리트 null2·보스2)가 ART_ID와 맞는지 ArtAtlas가 검증
+    // engine.json artFrame 순서(캐릭터6·적4·엘리트2·보스2)가 ART_ID와 맞는지 ArtAtlas가 검증
     this.artAtlas = new ArtAtlas([
       ...cfg.game.characters.map((c) => c.artFrame),
       ...cfg.game.enemies.map((e) => e.artFrame),
-      null, null,
+      ...cfg.game.eliteArtFrames,
       ...cfg.game.bosses.map((b) => b.artFrame)
     ]);
     this.poses = new PoseAnim();

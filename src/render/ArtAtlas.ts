@@ -82,10 +82,10 @@ export class ArtAtlas {
   private readonly anchorY = new Float32Array(ART_ID.COUNT);
 
   /**
-   * expectedIdle: ART_ID 순서의 기본 포즈 프레임 이름 (engine.json artFrame).
-   * 엘리트 2종은 engine.json 항목이 없어 null — 그 외 순서 불일치는 즉시 에러.
+   * expectedIdle: ART_ID 순서의 기본 포즈 프레임 이름
+   * (engine.json artFrame + eliteArtFrames). 순서 불일치는 즉시 에러.
    */
-  constructor(expectedIdle: readonly (string | null)[]) {
+  constructor(expectedIdle: readonly string[]) {
     if (expectedIdle.length !== ART_ID.COUNT) {
       throw new Error('[atlas-v2.json] artFrame 목록 길이가 ' + ART_ID.COUNT + '이 아닙니다: ' + expectedIdle.length);
     }
@@ -95,7 +95,7 @@ export class ArtAtlas {
     for (let id = 0; id < ART_ID.COUNT; id++) {
       const names = OBJECT_FRAMES[id];
       const expected = expectedIdle[id];
-      if (expected !== null && expected !== names[ART_POSE.IDLE]) {
+      if (expected !== names[ART_POSE.IDLE]) {
         throw new Error('[engine.json] artFrame 순서 불일치 id=' + id +
           ': ' + expected + ' != ' + names[ART_POSE.IDLE]);
       }
@@ -135,14 +135,17 @@ export class ArtAtlas {
 
   /**
    * 흰색 실루엣 베이킹 (피격 플래시용, 로드 후 1회).
-   * 플래시 대상은 적·엘리트·보스 16프레임(기본·이동)뿐이라 아틀라스 전체가 아닌
-   * 4×4 셀(1024×1024)만 베이킹한다 — 2048×1280 대비 메모리 약 60% 절감.
+   * 플래시 대상은 적·엘리트·보스 프레임(기본·이동)뿐이라 아틀라스 전체가 아닌
+   * 대상 프레임 수만큼의 셀만 베이킹한다 (현재 16프레임 = 4×4, 1024×1024).
+   * 격자는 프레임 수에서 계산하므로 ART_ID가 늘어도 셀이 잘리지 않는다.
    */
   private bakeFlash(): void {
-    const cols = 4;
+    const count = (ART_ID.COUNT - ART_ID.ENEMY_BASE) * 2;
+    const cols = Math.ceil(Math.sqrt(count));
+    const rows = Math.ceil(count / cols);
     const canvas = document.createElement('canvas');
     canvas.width = cols * CELL;
-    canvas.height = cols * CELL;
+    canvas.height = rows * CELL;
     const g = canvas.getContext('2d');
     if (!g) return;
     let n = 0;
