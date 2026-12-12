@@ -171,7 +171,9 @@ export function validateEngineConfig(raw: unknown): EngineConfig {
     'bossSpawnOffsetPx', 'bossParcelRainSpreadPx', 'bossParcelRainHeightPx',
     'bossParcelRainProjectileRadius', 'bossParcelRainProjectileTtlSec',
     'bossRadialProjectileRadius', 'bossRadialProjectileTtlSec', 'bossSummonOffsetPx',
-    'bossAimedFanCount', 'bossAimedSpeedMultiplier']) {
+    'bossAimedFanCount', 'bossAimedSpeedMultiplier',
+    'playerSpriteHeightPx', 'enemySpriteHeightPx',
+    'eliteSpriteHeightPx', 'bossSpriteHeightPx']) {
     num(tuning, k, 'game.tuning', true);
   }
   // 보스 넉백 배율: 0 허용, 음수 금지
