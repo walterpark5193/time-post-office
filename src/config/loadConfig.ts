@@ -131,6 +131,12 @@ export function validateEngineConfig(raw: unknown): EngineConfig {
     num(o, 'spawnWeight', 'game.enemies[' + i + ']', true);
   });
 
+  const eliteArtFrames = game.eliteArtFrames;
+  if (!Array.isArray(eliteArtFrames) || eliteArtFrames.length !== 2 ||
+    eliteArtFrames.some((f) => typeof f !== 'string' || f.length === 0)) {
+    fail('game.eliteArtFrames', '비어 있지 않은 문자열 2개 배열');
+  }
+
   const weapons = game.weapons;
   if (!Array.isArray(weapons) || weapons.length < 2) fail('game.weapons', '시작 무기 + 공통 무기 배열');
   const weaponIds = new Set<string>();

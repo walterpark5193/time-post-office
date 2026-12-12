@@ -284,6 +284,10 @@
           "rangedCooldownSec": 2.6
         }
       ],
+      "eliteArtFrames": [
+        "enemy5-returned-parcel",
+        "enemy6-rusty-mailbox"
+      ],
       "weapons": [
         {
           "id": "parcel_box",

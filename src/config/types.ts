@@ -416,6 +416,7 @@ export interface GameConfig {
   growthDamage: number[]; growthCooldown: number[];
   spawn: GameSpawnConfig;
   enemies: GameEnemyDef[];
+  eliteArtFrames: string[];
   weapons: WeaponDef[];
   passives: PassiveDef[];
   evolutions: EvolutionDef[];
