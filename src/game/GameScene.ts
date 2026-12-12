@@ -2,7 +2,8 @@ import type { EngineConfig, ViewportMetrics } from '../config/types';
 import { AudioUnlock } from '../audio/AudioUnlock';
 import { SpatialGrid } from '../core/SpatialGrid';
 import {
-  DamageNumberPool, EnemyPool, HazardZonePool, ParticlePool, ProjectilePool, StampPool
+  DamageNumberPool, EnemyPool, HazardZonePool, ParticlePool, ProjectilePool, StampPool,
+  PROJECTILE_HIT_LIST_MAX
 } from '../ecs/Pools';
 import { BitmapNumberAtlas } from '../render/BitmapNumberAtlas';
 import { SPRITE_ID, SpriteAtlas } from '../render/SpriteAtlas';
@@ -911,12 +912,14 @@ export class GameScene {
           while (j !== -1) {
             const next = grid.nextNode[j];
             if (en.active[j] === 1 && !pr.hasHit(p, j) &&
+              !(pr.hitCount[p] >= PROJECTILE_HIT_LIST_MAX && en.lastHitSeq[j] === pr.seq[p]) &&
               grid.entityCellX[j] === cx && grid.entityCellY[j] === cy) {
               const dx = en.x[j] - pr.x[p];
               const dy = en.y[j] - pr.y[p];
               const sumR = en.radius[j] + pr.radius[p];
               if (dx * dx + dy * dy <= sumR * sumR) {
                 pr.recordHit(p, j);
+                en.lastHitSeq[j] = pr.seq[p];
                 const projDamage = pr.damage[p];
                 const projKnockback = pr.knockback[p];
                 const projBlast = pr.blastRadius[p];
