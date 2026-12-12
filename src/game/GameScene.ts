@@ -65,6 +65,7 @@ export class GameScene {
   private readonly evolutionByWeapon: (EvolutionDef | null)[];
   private readonly evolved: Uint8Array;
   private pendingChests = 0;
+  private evolutionStampTimer: ReturnType<typeof setTimeout> | null = null;
   private pendingClear = false; // 사서 처치: 상자 개봉 후 클리어
   private metaAwarded = false;
   // 소포 상자 풀 (고정 배열)
@@ -372,6 +373,11 @@ export class GameScene {
     this.pendingChests = 0; this.pendingClear = false; this.metaAwarded = false;
     this.evolved.fill(0); this.chestActive.fill(0); this.bossSpawned.fill(0);
     this.bossEnemyId = -1; this.bossDefIdx = -1; this.bossState = 0;
+    if (this.evolutionStampTimer !== null) {
+      clearTimeout(this.evolutionStampTimer);
+      this.evolutionStampTimer = null;
+    }
+    document.getElementById('evolution-stamp')?.classList.add('hidden');
     document.getElementById('boss-hud')?.classList.add('hidden');
     this.spawnTimer = this.cfg.game.tuning.initialSpawnDelaySec; this.eliteTimer = this.cfg.game.spawn.eliteFirstSec;
     this.eliteCount = 0; this.cartDir = 1;
@@ -571,7 +577,10 @@ export class GameScene {
     el.classList.remove('show');
     void el.offsetWidth; // 애니메이션 재시작
     el.classList.add('show');
-    setTimeout(() => {
+    // 연속 진화 시 이전 타이머가 새 소인을 조기 숨기지 않도록 취소 후 재설정
+    if (this.evolutionStampTimer !== null) clearTimeout(this.evolutionStampTimer);
+    this.evolutionStampTimer = setTimeout(() => {
+      this.evolutionStampTimer = null;
       el.classList.add('hidden');
       el.classList.remove('show');
     }, this.cfg.game.tuning.evolutionStampDisplayMs);
@@ -664,6 +673,15 @@ export class GameScene {
 
   private spawnEnemy(elite: boolean, atX?: number, atY?: number): void {
     const g = this.cfg.game;
+    // 보스 슬롯 예약: 아직 등장하지 않은 보스가 있으면 적 풀 마지막 1칸을 비워 둔다.
+    // (보스가 살아 있으면 다음 보스는 그 슬롯을 교체하므로 예약 불필요)
+    if (this.bossEnemyId < 0) {
+      let bossPending = false;
+      for (let i = 0; i < g.bosses.length; i++) {
+        if (this.bossSpawned[i] === 0) { bossPending = true; break; }
+      }
+      if (bossPending && this.enemies.count >= this.enemies.cap - 1) return;
+    }
     const minutes = this.gameTime / 60;
     // 해금된 종류별 spawnWeight 누적 가중 추첨 (engine.json 표)
     let totalWeight = 0;
@@ -703,13 +721,40 @@ export class GameScene {
 
   private spawnBoss(defIdx: number): void {
     const def = this.cfg.game.bosses[defIdx];
-    if (!def || this.bossEnemyId >= 0) return;
+    if (!def) return;
+    if (this.bossEnemyId >= 0) {
+      // 보스 슬롯은 1개 — 후순위 보스(13:00 사서) 등장 시 남은 선순위 보스
+      // (반송왕)는 보상 없이 퇴장시키고 HUD를 교체한다. 같은/선순위 보스 재소환은 무시.
+      if (defIdx <= this.bossDefIdx) return;
+      const oldDef = this.cfg.game.bosses[this.bossDefIdx];
+      this.enemies.release(this.bossEnemyId);
+      this.bossEnemyId = -1; this.bossDefIdx = -1; this.bossState = 0;
+      showToast(oldDef.name + '이(가) 물러납니다…');
+    }
     const a = this.nextRand() * Math.PI * 2;
     const off = this.cfg.game.tuning.bossSpawnOffsetPx;
-    const id = this.enemies.spawn(
-      this.px + Math.cos(a) * off, this.py + Math.sin(a) * off,
-      def.radius, def.speed, def.hp, 2); // 스프라이트는 잉크 괴물 확대 재사용
-    if (id < 0) return;
+    const sx = this.px + Math.cos(a) * off;
+    const sy = this.py + Math.sin(a) * off;
+    let id = this.enemies.spawn(
+      sx, sy, def.radius, def.speed, def.hp,
+      this.cfg.game.tuning.bossSpriteKind); // 스프라이트는 잉크 괴물 확대 재사용
+    if (id < 0) {
+      // 슬롯 예약에도 풀이 꽉 찼으면 가장 먼 일반 적 1체를 회수해 자리를 만든다
+      const en = this.enemies;
+      let farId = -1; let farSq = -1;
+      for (let i = 0; i < en.cap; i++) {
+        if (en.active[i] === 0 || en.boss[i] >= 0) continue;
+        const dx = en.x[i] - this.px; const dy = en.y[i] - this.py;
+        const dSq = dx * dx + dy * dy;
+        if (dSq > farSq) { farSq = dSq; farId = i; }
+      }
+      if (farId >= 0) {
+        en.release(farId);
+        id = en.spawn(sx, sy, def.radius, def.speed, def.hp,
+          this.cfg.game.tuning.bossSpriteKind);
+      }
+    }
+    if (id < 0) return; // bossSpawned 미설정 — 다음 스텝에 재시도
     this.enemies.boss[id] = defIdx;
     this.enemies.damage[id] = def.damage;
     this.enemies.expValue[id] = def.exp;
@@ -785,50 +830,70 @@ export class GameScene {
     this.bossPatternTimer -= dt;
     if (this.bossPatternTimer > 0) return;
     this.bossPatternTimer = def.patternIntervalSec;
-    const pattern = this.bossPatternIdx % 3;
+    // 패턴 순서는 engine.json bosses[].pattern 데이터대로 순환
+    const pattern = def.pattern[this.bossPatternIdx % def.pattern.length];
     this.bossPatternIdx++;
     const pr = this.projectiles;
+    const tun = this.cfg.game.tuning;
 
-    if (def.id === 'return_king') {
-      if (pattern === 0) { // 돌진
+    switch (pattern) {
+      case 'dash': { // 돌진 예고
         this.bossState = 1;
         this.bossStateTimer = def.telegraphSec;
-        showToast('반송왕이 돌진을 준비합니다!');
-      } else if (pattern === 1) { // 택배 비: 플레이어 주변 상공에서 낙하
+        showToast(def.name + '이(가) 돌진을 준비합니다!');
+        break;
+      }
+      case 'parcelRain': { // 택배 비: 플레이어 주변 상공에서 낙하
         for (let n = 0; n < def.projectileCount; n++) {
-          const x = this.px + (this.nextRand() - 0.5) * 420;
-          const pid = pr.spawn(x, this.py - 280, 0, def.projectileSpeed, 7, 2.2);
+          const x = this.px + (this.nextRand() - 0.5) * tun.bossParcelRainSpreadPx;
+          const pid = pr.spawn(x, this.py - tun.bossParcelRainHeightPx, 0,
+            def.projectileSpeed, tun.bossParcelRainProjectileRadius,
+            tun.bossParcelRainProjectileTtlSec);
           if (pid >= 0) { pr.hostile[pid] = 1; pr.damage[pid] = def.projectileDamage; }
         }
         showToast('택배 비가 쏟아집니다!');
-      } else { // 소인 찍기
+        break;
+      }
+      case 'postmark': { // 소인 찍기 예고
         this.bossState = 3;
         this.bossStateTimer = def.telegraphSec;
         this.bossAoeX = this.px; this.bossAoeY = this.py;
         showToast('소인 찍기 예고 — 벗어나세요!');
+        break;
       }
-    } else { // 망각의 사서
-      if (pattern === 0) { // 전방위 탄막
+      case 'radial': { // 전방위 탄막
         for (let n = 0; n < def.projectileCount; n++) {
-          const a = n / def.projectileCount * Math.PI * 2 + this.nextRand() * 0.2;
+          const a = n / def.projectileCount * Math.PI * 2 +
+            this.nextRand() * tun.bossRadialJitterRad;
           const pid = pr.spawn(en.x[id], en.y[id],
-            Math.cos(a) * def.projectileSpeed, Math.sin(a) * def.projectileSpeed, 6, 3.5);
+            Math.cos(a) * def.projectileSpeed, Math.sin(a) * def.projectileSpeed,
+            tun.bossRadialProjectileRadius, tun.bossRadialProjectileTtlSec);
           if (pid >= 0) { pr.hostile[pid] = 1; pr.damage[pid] = def.projectileDamage; }
         }
-      } else if (pattern === 1) { // 소환
+        break;
+      }
+      case 'summon': { // 소환
         for (let n = 0; n < def.summonCount; n++) {
           const a = n / def.summonCount * Math.PI * 2;
-          this.spawnEnemy(false, en.x[id] + Math.cos(a) * 70, en.y[id] + Math.sin(a) * 70);
+          this.spawnEnemy(false,
+            en.x[id] + Math.cos(a) * tun.bossSummonOffsetPx,
+            en.y[id] + Math.sin(a) * tun.bossSummonOffsetPx);
         }
-        showToast('사서가 잊힌 편지들을 불러냅니다!');
-      } else { // 조준 부채꼴 탄막
+        showToast(def.name + '이(가) 잊힌 편지들을 불러냅니다!');
+        break;
+      }
+      case 'aimedFan': { // 조준 부채꼴 탄막
         const base = Math.atan2(this.py - en.y[id], this.px - en.x[id]);
-        for (let n = -2; n <= 2; n++) {
-          const a = base + n * 0.16;
+        const half = (tun.bossAimedFanCount - 1) / 2;
+        for (let n = -half; n <= half; n++) {
+          const a = base + n * tun.bossAimedFanStepRad;
+          const spd = def.projectileSpeed * tun.bossAimedSpeedMultiplier;
           const pid = pr.spawn(en.x[id], en.y[id],
-            Math.cos(a) * def.projectileSpeed * 1.25, Math.sin(a) * def.projectileSpeed * 1.25, 6, 3.5);
+            Math.cos(a) * spd, Math.sin(a) * spd,
+            tun.bossRadialProjectileRadius, tun.bossRadialProjectileTtlSec);
           if (pid >= 0) { pr.hostile[pid] = 1; pr.damage[pid] = def.projectileDamage; }
         }
+        break;
       }
     }
   }
@@ -842,7 +907,9 @@ export class GameScene {
     const dmg = rawDamage * this.dmgMul * (isCrit ? this.cfg.projectile.critMultiplier : 1);
     en.hp[id] -= dmg;
     en.hitFlash[id] = this.cfg.enemy.hitFlashSec;
-    en.x[id] += knockX; en.y[id] += knockY;
+    // 보스 넉백 배율 (engine.json tuning, 기본 0 = 넉백 없음)
+    const kbMul = en.boss[id] >= 0 ? this.cfg.game.tuning.bossKnockbackMultiplier : 1;
+    en.x[id] += knockX * kbMul; en.y[id] += knockY * kbMul;
     this.dmgNums.spawn(en.x[id], en.y[id] + this.cfg.projectile.damageNumberOffsetY,
       Math.max(1, Math.round(dmg)), isCrit);
     const ptCfg = this.cfg.particle;

@@ -302,6 +302,11 @@ export interface EvolutionDef {
   areaMul: number; pierceBonus: number; chainBonus: number;
 }
 
+/** 보스 패턴 종류 — engine.json bosses[].pattern 순서대로 순환 실행 */
+export type BossPattern =
+  | 'dash' | 'parcelRain' | 'postmark'
+  | 'radial' | 'summon' | 'aimedFan';
+
 /** 보스 정의 (2단계, HP·패턴 수치 제안값 — 사서 HP 8,000은 기획 v1.2) */
 export interface BossDef {
   id: string; name: string; spawnSec: number;
@@ -315,6 +320,8 @@ export interface BossDef {
   aoeRadius: number; aoeDamage: number;
   /** 사서 소환 */
   summonCount: number;
+  /** 패턴 순환 순서 (engine.json 데이터 — 코드에 보스별 분기 하드코딩 금지) */
+  pattern: BossPattern[];
 }
 
 export interface CharacterDef {
@@ -366,6 +373,15 @@ export interface GameTuningConfig {
   stampTierMidExp: number; stampTierHighExp: number;
   chestPoolSize: number; chestPickupRadius: number;
   evolutionStampDisplayMs: number; bossSpawnOffsetPx: number;
+  /** 보스 넉백 배율 (0=넉백 없음) */
+  bossKnockbackMultiplier: number;
+  bossSpriteKind: number;
+  bossParcelRainSpreadPx: number; bossParcelRainHeightPx: number;
+  bossParcelRainProjectileRadius: number; bossParcelRainProjectileTtlSec: number;
+  bossRadialProjectileRadius: number; bossRadialProjectileTtlSec: number;
+  bossRadialJitterRad: number; bossSummonOffsetPx: number;
+  bossAimedFanCount: number; bossAimedFanStepRad: number;
+  bossAimedSpeedMultiplier: number;
 }
 
 export interface GameConfig {

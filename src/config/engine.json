@@ -672,7 +672,20 @@
         "chestPoolSize": 16,
         "chestPickupRadius": 26,
         "evolutionStampDisplayMs": 1800,
-        "bossSpawnOffsetPx": 320
+        "bossSpawnOffsetPx": 320,
+        "bossKnockbackMultiplier": 0,
+        "bossSpriteKind": 2,
+        "bossParcelRainSpreadPx": 420,
+        "bossParcelRainHeightPx": 280,
+        "bossParcelRainProjectileRadius": 7,
+        "bossParcelRainProjectileTtlSec": 2.2,
+        "bossRadialProjectileRadius": 6,
+        "bossRadialProjectileTtlSec": 3.5,
+        "bossRadialJitterRad": 0.2,
+        "bossSummonOffsetPx": 70,
+        "bossAimedFanCount": 5,
+        "bossAimedFanStepRad": 0.16,
+        "bossAimedSpeedMultiplier": 1.25
       },
       "debug": {
         "spawnBurst": 50,
@@ -883,7 +896,8 @@
           "projectileDamage": 14,
           "aoeRadius": 95,
           "aoeDamage": 26,
-          "summonCount": 0
+          "summonCount": 0,
+          "pattern": ["dash", "parcelRain", "postmark"]
         },
         {
           "id": "forgetting_librarian",
@@ -903,7 +917,8 @@
           "projectileDamage": 16,
           "aoeRadius": 0,
           "aoeDamage": 0,
-          "summonCount": 6
+          "summonCount": 6,
+          "pattern": ["radial", "summon", "aimedFan"]
         }
       ],
       "meta": {

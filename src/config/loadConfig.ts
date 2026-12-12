@@ -45,6 +45,7 @@ function numArray(obj: Record<string, unknown>, key: string, path: string, len: 
 
 const POLICIES = ['skip', 'recycleOldest'];
 const BEHAVIORS = ['bomb', 'homing', 'chain', 'trail', 'radial', 'spread', 'cart', 'slowPulse', 'beam'];
+const BOSS_PATTERNS = ['dash', 'parcelRain', 'postmark', 'radial', 'summon', 'aimedFan'];
 
 export function validateEngineConfig(raw: unknown): EngineConfig {
   if (!isObj(raw)) fail('(root)', '객체');
@@ -166,8 +167,21 @@ export function validateEngineConfig(raw: unknown): EngineConfig {
 
   const tuning = section(game, 'tuning');
   for (const k of Object.keys(tuning)) num(tuning, k, 'game.tuning');
-  for (const k of ['healAmount', 'maxChainTargets', 'weaponFireGuard', 'bonusLevelA', 'bonusLevelB']) {
+  for (const k of ['healAmount', 'maxChainTargets', 'weaponFireGuard', 'bonusLevelA', 'bonusLevelB',
+    'bossSpawnOffsetPx', 'bossParcelRainSpreadPx', 'bossParcelRainHeightPx',
+    'bossParcelRainProjectileRadius', 'bossParcelRainProjectileTtlSec',
+    'bossRadialProjectileRadius', 'bossRadialProjectileTtlSec', 'bossSummonOffsetPx',
+    'bossAimedFanCount', 'bossAimedSpeedMultiplier']) {
     num(tuning, k, 'game.tuning', true);
+  }
+  // 보스 넉백 배율: 0 허용, 음수 금지
+  num(tuning, 'bossKnockbackMultiplier', 'game.tuning');
+  if ((tuning.bossKnockbackMultiplier as number) < 0) {
+    fail('game.tuning.bossKnockbackMultiplier', '0 이상');
+  }
+  if (!Number.isInteger(tuning.bossAimedFanCount) ||
+      (tuning.bossAimedFanCount as number) % 2 === 0) {
+    fail('game.tuning.bossAimedFanCount', '양의 홀수 정수');
   }
   // 연쇄 방문 배열 상한: 무기 chain + 레벨 보너스 최대 2가 상한을 넘으면 거부
   weapons.forEach((w, i) => {
@@ -193,7 +207,20 @@ export function validateEngineConfig(raw: unknown): EngineConfig {
     if (evoWeapons.has(o.weaponId as string)) fail('game.evolutions[' + i + '].weaponId', '무기당 진화 1종');
     evoWeapons.add(o.weaponId as string);
     for (const k of ['damageMul', 'cooldownMul', 'areaMul']) num(o, k, 'game.evolutions[' + i + ']', true);
-    for (const k of ['countBonus', 'pierceBonus', 'chainBonus']) num(o, k, 'game.evolutions[' + i + ']');
+    for (const k of ['countBonus', 'pierceBonus', 'chainBonus']) {
+      num(o, k, 'game.evolutions[' + i + ']');
+      if (!Number.isInteger(o[k]) || (o[k] as number) < 0) {
+        fail('game.evolutions[' + i + '].' + k, '0 이상 정수');
+      }
+    }
+    // 연쇄 상한: 무기 chain + 레벨 보너스 최대 2 + 진화 chainBonus가
+    // 방문 배열 상한(maxChainTargets)을 넘으면 거부
+    const weapon = weapons.find((w) => isObj(w) && w.id === o.weaponId) as Record<string, unknown>;
+    if ((weapon.chain as number) + 2 + (o.chainBonus as number) >
+        (tuning.maxChainTargets as number)) {
+      fail('game.evolutions[' + i + '].chainBonus',
+        '무기 chain + 2 + chainBonus <= maxChainTargets');
+    }
   });
 
   const bosses = game.bosses;
@@ -209,6 +236,14 @@ export function validateEngineConfig(raw: unknown): EngineConfig {
       'projectileDamage', 'aoeRadius', 'aoeDamage', 'summonCount']) {
       num(o, k, 'game.bosses[' + i + ']');
     }
+    if (!Array.isArray(o.pattern) || o.pattern.length === 0) {
+      fail('game.bosses[' + i + '].pattern', '비어 있지 않은 배열');
+    }
+    (o.pattern as unknown[]).forEach((p, j) => {
+      if (!BOSS_PATTERNS.includes(p as string)) {
+        fail('game.bosses[' + i + '].pattern[' + j + ']', BOSS_PATTERNS.join(' | '));
+      }
+    });
   });
 
   const characters = game.characters;
