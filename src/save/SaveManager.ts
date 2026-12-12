@@ -6,6 +6,7 @@ import type { ImportResult, LoadResult, SaveConfig, SaveData } from '../config/t
    - Minor: version > currentVersion 미래 버전은 로드·가져오기 거부 및 원본 보호
    - 유지: v0 -> v1 -> v2 -> v3 순차 마이그레이션 & UTF-8 안전 Base64 코드
    - v3 (2단계 메타): unlockedCharacters/selectedCharacter/totalRuns/totalClears/bestSurvivalSec 추가
+   - v4 (밸런스): permanentUpgrades(영구 강화 단계) 추가
    ========================================================================= */
 export class SaveManager {
   private readonly key: string;
@@ -72,6 +73,7 @@ export class SaveManager {
       totalRuns: 0,
       totalClears: 0,
       bestSurvivalSec: 0,
+      permanentUpgrades: {},
       benchRunsCompleted: 0,
       bestDesktopAvgFps: 0,
       bestMobileAvgFps: 0,
@@ -127,6 +129,10 @@ export class SaveManager {
       });
     }
 
+    if (cur.version === 3) {
+      cur = Object.assign({}, cur, { version: 4, permanentUpgrades: {} });
+    }
+
     const def = this.createDefault();
     const unlocked = Array.isArray(cur.unlockedCharacters)
       ? cur.unlockedCharacters.filter((v: unknown) => typeof v === 'string' && v.length > 0)
@@ -140,6 +146,7 @@ export class SaveManager {
       totalRuns: Number.isFinite(cur.totalRuns) ? Math.max(0, Math.floor(cur.totalRuns)) : 0,
       totalClears: Number.isFinite(cur.totalClears) ? Math.max(0, Math.floor(cur.totalClears)) : 0,
       bestSurvivalSec: Number.isFinite(cur.bestSurvivalSec) ? Math.max(0, cur.bestSurvivalSec) : 0,
+      permanentUpgrades: sanitizeUpgrades(cur.permanentUpgrades),
       commemorativeStamps: Number.isFinite(cur.commemorativeStamps) ? Math.max(0, Math.floor(cur.commemorativeStamps)) : def.commemorativeStamps,
       benchRunsCompleted: Number.isFinite(cur.benchRunsCompleted) ? Math.max(0, Math.floor(cur.benchRunsCompleted)) : def.benchRunsCompleted,
       bestDesktopAvgFps: Number.isFinite(cur.bestDesktopAvgFps) ? cur.bestDesktopAvgFps : 0,
@@ -256,6 +263,22 @@ export class SaveManager {
     return true;
   }
 
+  upgradeLevel(upgradeId: string): number {
+    return this.data.permanentUpgrades[upgradeId] ?? 0;
+  }
+
+  /** 기념 우표로 영구 강화 1단계 구매. 잔액 부족/최대 단계면 false (차감 없음). */
+  buyUpgrade(upgradeId: string, costs: number[]): boolean {
+    const lv = this.upgradeLevel(upgradeId);
+    if (lv >= costs.length) return false;
+    const cost = costs[lv];
+    if (this.data.commemorativeStamps < cost) return false;
+    this.data.commemorativeStamps -= cost;
+    this.data.permanentUpgrades[upgradeId] = lv + 1;
+    this.save();
+    return true;
+  }
+
   selectCharacter(characterId: string): boolean {
     if (!this.isUnlocked(characterId)) return false;
     this.data.selectedCharacter = characterId;
@@ -298,4 +321,16 @@ export class SaveManager {
     this.save();
     return { fromVersion, toVersion: this.data.version };
   }
+}
+
+/** 저장된 영구 강화 단계 정제: 문자열 키 + 0 이상 정수만 유지 */
+function sanitizeUpgrades(raw: unknown): Record<string, number> {
+  const out: Record<string, number> = {};
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out;
+  for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
+    if (typeof v === 'number' && Number.isFinite(v) && v > 0) {
+      out[k] = Math.floor(v);
+    }
+  }
+  return out;
 }
