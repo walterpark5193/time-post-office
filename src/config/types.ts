@@ -388,6 +388,9 @@ export interface GameTuningConfig {
   /** 보스 넉백 배율 (0=넉백 없음) */
   bossKnockbackMultiplier: number;
   bossSpriteKind: number;
+  /** 아트 스프라이트 표시 높이 (논리 px) */
+  playerSpriteHeightPx: number; enemySpriteHeightPx: number;
+  eliteSpriteHeightPx: number; bossSpriteHeightPx: number;
   bossParcelRainSpreadPx: number; bossParcelRainHeightPx: number;
   bossParcelRainProjectileRadius: number; bossParcelRainProjectileTtlSec: number;
   bossRadialProjectileRadius: number; bossRadialProjectileTtlSec: number;

@@ -8,6 +8,7 @@ import {
 } from '../ecs/Pools';
 import { BitmapNumberAtlas } from '../render/BitmapNumberAtlas';
 import { SPRITE_ID, SpriteAtlas } from '../render/SpriteAtlas';
+import { ART_ID, ArtAtlas } from '../render/ArtAtlas';
 import { InputManager } from '../input/InputManager';
 import { PopupCardModal } from '../ui/PopupGuard';
 import { showToast } from '../utils/uiHelpers';
@@ -20,7 +21,8 @@ import { showToast } from '../utils/uiHelpers';
  * - 무기/패시브/적 수치는 전부 engine.json game 섹션 데이터 테이블.
  * - 진화: 무기 Lv.8 + 대응 패시브 Lv.1 이상 + 소포 상자(엘리트·보스 드롭).
  * - 보스: 7:00 반송왕 / 13:00 망각의 사서. 메타: 기념 우표·캐릭터 해금(SaveManager v3).
- * - 범위 밖: 실제 아트, 스테이지 3종, 우체국 확장.
+ * - 아트: Pose 1 아틀라스(캐릭터 6·적 8) + 좌우 반전. 로드 전에는 플레이스홀더 폴백.
+ * - 범위 밖: 스테이지 3종, 우체국 확장.
  */
 
 interface Choice { id: string; tag: string; name: string; sub: string }
@@ -33,6 +35,7 @@ export class GameScene {
   private readonly ctx: CanvasRenderingContext2D;
   private readonly audio: AudioUnlock;
   private readonly atlas: SpriteAtlas;
+  private readonly artAtlas: ArtAtlas;
   private readonly numAtlas: BitmapNumberAtlas;
   private readonly enemies: EnemyPool;
   private readonly projectiles: ProjectilePool;
@@ -108,6 +111,7 @@ export class GameScene {
     this.ctx = this.canvas.getContext('2d', { alpha: false }) as CanvasRenderingContext2D;
     this.audio = new AudioUnlock(cfg.audio);
     this.atlas = new SpriteAtlas(cfg);
+    this.artAtlas = new ArtAtlas();
     this.numAtlas = new BitmapNumberAtlas(cfg.damageNumber, cfg.colors.outline, cfg.viewport.maxAtlasScale);
     const pol = cfg.pools.exhaustionPolicy;
     this.enemies = new EnemyPool(cfg.pools.enemies, pol.enemies);
@@ -752,6 +756,10 @@ export class GameScene {
     );
     if (id < 0) return;
     this.enemies.elite[id] = elite ? 1 : 0;
+    // 엘리트 전용 아트 2종(반송된 소포/녹슨 우체통)을 등장 순서대로 번갈아 배정
+    this.enemies.art[id] = elite
+      ? ART_ID.ELITE_BASE + (this.eliteCount & 1)
+      : ART_ID.ENEMY_BASE + kind;
     this.enemies.damage[id] = def.damage * (elite ? g.spawn.eliteDamageMultiplier : 1);
     this.enemies.expValue[id] = elite
       ? (this.eliteCount % 2 === 0 ? g.spawn.eliteExpA : g.spawn.eliteExpB) : def.exp;
@@ -778,7 +786,7 @@ export class GameScene {
     const sy = this.py + Math.sin(a) * off;
     let id = this.enemies.spawn(
       sx, sy, def.radius, def.speed, def.hp,
-      this.cfg.game.tuning.bossSpriteKind); // 스프라이트는 잉크 괴물 확대 재사용
+      this.cfg.game.tuning.bossSpriteKind); // kind는 원거리 판정용 (아트는 boss 인덱스로 배정)
     if (id < 0) {
       // 슬롯 예약에도 풀이 꽉 찼으면 가장 먼 일반 적 1체를 회수해 자리를 만든다
       const en = this.enemies;
@@ -797,6 +805,7 @@ export class GameScene {
     }
     if (id < 0) return; // bossSpawned 미설정 — 다음 스텝에 재시도
     this.enemies.boss[id] = defIdx;
+    this.enemies.art[id] = ART_ID.BOSS_BASE + defIdx;
     this.enemies.damage[id] = def.damage;
     this.enemies.expValue[id] = def.exp;
     this.bossEnemyId = id;
@@ -1631,32 +1640,65 @@ export class GameScene {
       if (st.active[i] === 1) this.drawSprite(ctx, camX, camY, lw, lh, SPRITE_ID.STAMP_BASE + st.tier[i], st.x[i], st.y[i]);
     }
     const en = this.enemies;
-    for (let i = 0; i < en.cap; i++) {
-      if (en.active[i] === 0) continue;
-      const sid = (en.hitFlash[i] > 0 ? SPRITE_ID.ENEMY_FLASH_BASE : SPRITE_ID.ENEMY_BASE) + en.kind[i];
-      // 엘리트(반경 큼)는 아틀라스 스프라이트를 확대해 그린다
-      const scale = en.radius[i] / this.cfg.enemy.radius;
-      if (scale > 1.2) {
-        const dw = Math.round(atlas.dw[sid] * scale);
-        const dh = Math.round(atlas.dh[sid] * scale);
-        const dx = (en.x[i] - camX - dw / 2) | 0;
-        const dy = (en.y[i] - camY - dh / 2) | 0;
-        if (dx > -dw && dx < lw && dy > -dh && dy < lh) {
-          ctx.drawImage(img, atlas.sx[sid], atlas.sy[sid], atlas.sw[sid], atlas.sh[sid], dx, dy, dw, dh);
+    const tuning = this.cfg.game.tuning;
+    if (this.artAtlas.ready) {
+      // 실제 아트: 이동 방향 좌우 반전 + 피격 플래시(흰 실루엣) + 발밑 그림자
+      for (let i = 0; i < en.cap; i++) {
+        if (en.active[i] === 0) continue;
+        const height = en.boss[i] >= 0 ? tuning.bossSpriteHeightPx
+          : en.elite[i] === 1 ? tuning.eliteSpriteHeightPx
+          : tuning.enemySpriteHeightPx;
+        const cx = en.x[i] - camX;
+        const cy = en.y[i] - camY;
+        if (cx < -height || cx > lw + height || cy < -height || cy > lh + height) continue;
+        ctx.fillStyle = 'rgba(42, 31, 29, 0.18)';
+        ctx.beginPath();
+        ctx.ellipse(cx, cy + height * 0.42, height * 0.32, height * 0.1, 0, 0, Math.PI * 2);
+        ctx.fill();
+        this.artAtlas.draw(ctx, en.art[i], cx, cy, height,
+          en.vx[i] < 0, en.hitFlash[i] > 0, lw, lh);
+      }
+    } else {
+      // 아트 로드 전 플레이스홀더 폴백
+      for (let i = 0; i < en.cap; i++) {
+        if (en.active[i] === 0) continue;
+        const sid = (en.hitFlash[i] > 0 ? SPRITE_ID.ENEMY_FLASH_BASE : SPRITE_ID.ENEMY_BASE) + en.kind[i];
+        // 엘리트(반경 큼)는 아틀라스 스프라이트를 확대해 그린다
+        const scale = en.radius[i] / this.cfg.enemy.radius;
+        if (scale > 1.2) {
+          const dw = Math.round(atlas.dw[sid] * scale);
+          const dh = Math.round(atlas.dh[sid] * scale);
+          const dx = (en.x[i] - camX - dw / 2) | 0;
+          const dy = (en.y[i] - camY - dh / 2) | 0;
+          if (dx > -dw && dx < lw && dy > -dh && dy < lh) {
+            ctx.drawImage(img, atlas.sx[sid], atlas.sy[sid], atlas.sw[sid], atlas.sh[sid], dx, dy, dw, dh);
+          }
+        } else {
+          this.drawSprite(ctx, camX, camY, lw, lh, sid, en.x[i], en.y[i]);
         }
-      } else {
-        this.drawSprite(ctx, camX, camY, lw, lh, sid, en.x[i], en.y[i]);
       }
     }
 
     // 플레이어 (i-frame 깜빡임 + 방향 표시)
     const blink = this.iframe > 0 && ((this.gameTime * 16) | 0) % 2 === 0;
     if (!blink) {
-      this.drawSprite(ctx, camX, camY, lw, lh, SPRITE_ID.PLAYER, this.px, this.py);
-      ctx.fillStyle = this.cfg.colors.playerAccent;
-      ctx.beginPath();
-      ctx.arc(this.px - camX + this.faceX * 16, this.py - camY + this.faceY * 16, 3, 0, Math.PI * 2);
-      ctx.fill();
+      if (this.artAtlas.ready) {
+        const height = tuning.playerSpriteHeightPx;
+        const cx = this.px - camX;
+        const cy = this.py - camY;
+        ctx.fillStyle = 'rgba(42, 31, 29, 0.22)';
+        ctx.beginPath();
+        ctx.ellipse(cx, cy + height * 0.42, height * 0.32, height * 0.1, 0, 0, Math.PI * 2);
+        ctx.fill();
+        this.artAtlas.draw(ctx, ART_ID.CHARACTER_BASE + this.selectedCharacterIdx(),
+          cx, cy, height, this.faceX < 0, false, lw, lh);
+      } else {
+        this.drawSprite(ctx, camX, camY, lw, lh, SPRITE_ID.PLAYER, this.px, this.py);
+        ctx.fillStyle = this.cfg.colors.playerAccent;
+        ctx.beginPath();
+        ctx.arc(this.px - camX + this.faceX * 16, this.py - camY + this.faceY * 16, 3, 0, Math.PI * 2);
+        ctx.fill();
+      }
     }
     if (this.invincible) {
       ctx.strokeStyle = 'rgba(250, 204, 21, 0.8)';

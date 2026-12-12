@@ -30,6 +30,8 @@ export class EnemyPool {
   /** 2단계: 엘리트 여부(소포 상자 드롭) / 보스 정의 인덱스(-1=일반) */
   readonly elite: Uint8Array;
   readonly boss: Int8Array;
+  /** 아트 아틀라스 프레임 id (ArtAtlas ART_ID, 스폰 시 GameScene이 배정) */
+  readonly art: Uint8Array;
   /** 슬롯 재사용 세대 — 유도 투사체가 옛 목표를 쫓지 않도록 */
   readonly generation: Int32Array;
   private readonly freeStack: Int16Array;
@@ -57,6 +59,7 @@ export class EnemyPool {
     this.lastHitSeq = new Int32Array(cap);
     this.elite = new Uint8Array(cap);
     this.boss = new Int8Array(cap).fill(-1);
+    this.art = new Uint8Array(cap);
     this.generation = new Int32Array(cap);
     this.freeStack = new Int16Array(cap);
     this.freeTop = cap;
@@ -85,6 +88,7 @@ export class EnemyPool {
     this.lastHitSeq[id] = -1;
     this.elite[id] = 0;
     this.boss[id] = -1;
+    this.art[id] = 0;
     this.generation[id]++;
     this.count++;
     return id;
