@@ -1,6 +1,6 @@
 import './styles/main.css';
 import { CONFIG } from './config/loadConfig';
-import { startMainPlaceholder } from './core/Engine';
+import { startMainGame } from './core/Engine';
 
 /**
  * [MODULE: src/main.ts]
@@ -14,7 +14,7 @@ async function bootstrap(): Promise<void> {
     startBenchScene(CONFIG);
     return;
   }
-  startMainPlaceholder(CONFIG);
+  startMainGame(CONFIG);
 }
 
 if (document.readyState === 'loading') {

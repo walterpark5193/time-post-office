@@ -105,7 +105,13 @@ export class BenchScene {
     this.ctx = this.canvas.getContext('2d', { alpha: false }) as CanvasRenderingContext2D;
 
     this.audio = new AudioUnlock(cfg.audio);
-    this.save = new SaveManager(cfg.save);
+    // Hark Minor: 벤치는 본게임과 다른 저장 키를 쓴다 (?bench=1 공개 시 본게임 저장 오염 방지)
+    this.save = new SaveManager({
+      ...cfg.save,
+      storageKey: cfg.save.benchStorageKey,
+      backupKey: cfg.save.benchBackupKey,
+      corruptTestStashKey: cfg.save.benchCorruptTestStashKey
+    });
     const loadRes = this.save.load();
 
     this.atlas = new SpriteAtlas(cfg);
@@ -507,17 +513,31 @@ export class BenchScene {
       corruptTestBtn.addEventListener('click', () => {
         try {
           const stashed = this.save.stashBeforeCorruptTest();
-          window.localStorage.setItem(this.cfg.save.storageKey, '{BROKEN_JSON:::');
+          window.localStorage.setItem(this.cfg.save.benchStorageKey, '{BROKEN_JSON:::');
           const res = this.save.load();
           this.renderSaveSummary();
           showToast(
             res.message +
-              (stashed ? ' (직전 저장은 ' + this.cfg.save.corruptTestStashKey + ' 에 보관)' : '')
+              (stashed ? ' (직전 저장은 ' + this.cfg.save.benchCorruptTestStashKey + ' 에 보관)' : ' (기존 stash 보존)')
           );
         } catch (_) {
           showToast('localStorage 접근이 제한된 환경입니다.');
         }
       });
+    }
+
+    const restoreStashBtn = document.getElementById('btn-save-restore-stash');
+    if (restoreStashBtn) {
+      if (!this.isBenchUrl) {
+        restoreStashBtn.classList.add('hidden');
+      } else {
+        restoreStashBtn.addEventListener('click', () => {
+          const ok = this.save.restoreStash();
+          this.renderSaveSummary();
+          this.updateHudDom();
+          showToast(ok ? '손상 테스트 전 저장으로 복원했습니다.' : '복원할 stash가 없습니다.');
+        });
+      }
     }
 
     // Vite + TS 저장소 구성 뷰어 모달 (열기 전 일시정지 상태 유지)

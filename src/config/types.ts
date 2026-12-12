@@ -150,6 +150,10 @@ export interface BenchConfig {
 export interface SaveConfig {
   storageKey: string;
   backupKey: string;
+  /** 벤치 전용 저장 키 — 본게임 저장과 분리 (Hark Minor) */
+  benchStorageKey: string;
+  benchBackupKey: string;
+  benchCorruptTestStashKey: string;
   /** 벤치 손상 테스트 실행 전에 현재 저장을 보관하는 별도 키 (?bench=1 전용) */
   corruptTestStashKey: string;
   currentVersion: number;
@@ -198,6 +202,7 @@ export interface EngineConfig {
   audio: AudioConfig;
   bench: BenchConfig;
   save: SaveConfig;
+  game: GameConfig;
   colors: EngineColors;
 }
 
@@ -249,4 +254,60 @@ export interface ViewportMetrics {
   scaleY: number;
   isIntegerScale: boolean;
   isMobile: boolean;
+}
+
+/* ------------------------------------------------------------------ *
+ * 1단계 본게임 (플레이 코어 + 레벨업/무기 성장)
+ * ------------------------------------------------------------------ */
+
+export type WeaponBehavior =
+  | 'bomb' | 'homing' | 'chain' | 'trail' | 'radial'
+  | 'spread' | 'cart' | 'slowPulse' | 'beam';
+
+export interface GameEnemyDef {
+  id: string; name: string; hp: number; speed: number; damage: number;
+  exp: number; radius: number; unlockSec: number;
+  rangedRange: number; rangedCooldownSec: number;
+}
+
+export interface WeaponDef {
+  id: string; name: string; role: string; behavior: WeaponBehavior;
+  /** Lv.1 기본 피해 (제안 수치 — Walter 확정 전) */
+  damage: number;
+  /** Lv.1 기본 쿨타임 초 (제안 수치) */
+  cooldownSec: number;
+  projectileSpeed: number; radius: number; blastRadius: number;
+  /** 자동 조준 사거리 (0이면 자기 중심) */
+  range: number;
+  count: number; pierce: number; chain: number; ttlSec: number;
+  slowFactor: number; slowSec: number; knockback: number;
+}
+
+export interface PassiveDef {
+  id: string; name: string; desc: string; perLevel: number;
+}
+
+export interface GameSpawnConfig {
+  intervalStartSec: number; intervalEndSec: number;
+  batchStart: number; batchEnd: number; ringExtraPx: number;
+  eliteFirstSec: number; eliteIntervalSec: number;
+  eliteHpMultiplier: number; eliteDamageMultiplier: number;
+  eliteRadiusMultiplier: number;
+  hpScalePerMinute: number; speedScalePerMinute: number;
+}
+
+export interface GameConfig {
+  runDurationSec: number;
+  playerIframeSec: number;
+  enemyContactCooldownSec: number;
+  baseMagnetRadius: number;
+  expBase: number; expPerLevel: number;
+  weaponSlots: number; passiveSlots: number;
+  weaponMaxLevel: number; passiveMaxLevel: number;
+  growthDamage: number[]; growthCooldown: number[];
+  spawn: GameSpawnConfig;
+  enemies: GameEnemyDef[];
+  weapons: WeaponDef[];
+  passives: PassiveDef[];
+  debug: { spawnBurst: number; speeds: number[] };
 }

@@ -29,9 +29,33 @@ export class SaveManager {
    */
   stashBeforeCorruptTest(): boolean {
     try {
+      // Hark Minor: stash 가 이미 있으면 덮지 않는다 (두 번 눌러도 최초 원본 보존)
+      if (window.localStorage.getItem(this.corruptTestStashKey) !== null) return false;
       const raw = window.localStorage.getItem(this.key);
       if (raw === null) return false;
       window.localStorage.setItem(this.corruptTestStashKey, raw);
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  hasStash(): boolean {
+    try {
+      return window.localStorage.getItem(this.corruptTestStashKey) !== null;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /** 손상 테스트 전 stash 로 복원한다. 복원 후 stash 는 비운다. */
+  restoreStash(): boolean {
+    try {
+      const raw = window.localStorage.getItem(this.corruptTestStashKey);
+      if (raw === null) return false;
+      window.localStorage.setItem(this.key, raw);
+      window.localStorage.removeItem(this.corruptTestStashKey);
+      this.load();
       return true;
     } catch (_) {
       return false;

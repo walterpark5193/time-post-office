@@ -93,8 +93,8 @@
     "input": {
       "joystickRadius": 60,
       "joystickKnobRadius": 18,
-      "deadzoneRatio": 0.10,
-      "maxSpeedRatio": 0.50,
+      "deadzoneRatio": 0.1,
+      "maxSpeedRatio": 0.5,
       "doubleTapBlockMs": 300
     },
     "ui": {
@@ -128,7 +128,10 @@
       "backupKey": "time_post_office_save_v1_backup",
       "corruptTestStashKey": "time_post_office_save_v1_corrupt_stash",
       "currentVersion": 2,
-      "cardTestRewardStamps": 5
+      "cardTestRewardStamps": 5,
+      "benchStorageKey": "time_post_office_bench_save_v1",
+      "benchBackupKey": "time_post_office_bench_save_v1_backup",
+      "benchCorruptTestStashKey": "time_post_office_bench_save_v1_corrupt_stash"
     },
     "colors": {
       "bgFloor": "#EFE7D6",
@@ -137,19 +140,388 @@
       "player": "#2563EB",
       "playerBag": "#B45309",
       "playerAccent": "#FACC15",
-      "enemies": ["#F5EFE2", "#94A3B8", "#1E3A5F", "#FDE047"],
-      "enemyAccents": ["#E11D48", "#475569", "#38BDF8", "#F43F5E"],
+      "enemies": [
+        "#F5EFE2",
+        "#94A3B8",
+        "#1E3A5F",
+        "#FDE047"
+      ],
+      "enemyAccents": [
+        "#E11D48",
+        "#475569",
+        "#38BDF8",
+        "#F43F5E"
+      ],
       "enemyFlashFill": "#FFFFFF",
       "enemyFlashAccent": "#FDE047",
       "enemyFlashStroke": "#F59E0B",
       "projectile": "#DC2626",
       "projectileCore": "#FFFBEB",
-      "stamps": ["#D97706", "#0284C7", "#7C3AED"],
-      "stampInners": ["#FEF3C7", "#E0F2FE", "#EDE9FE"],
+      "stamps": [
+        "#D97706",
+        "#0284C7",
+        "#7C3AED"
+      ],
+      "stampInners": [
+        "#FEF3C7",
+        "#E0F2FE",
+        "#EDE9FE"
+      ],
       "zoneFill": "rgba(124, 58, 237, 0.16)",
       "zoneInnerFill": "rgba(124, 58, 237, 0.12)",
       "zoneStroke": "#7C3AED",
-      "particles": ["#F59E0B", "#EF4444", "#38BDF8", "#FDE047", "#FAF5EE"]
+      "particles": [
+        "#F59E0B",
+        "#EF4444",
+        "#38BDF8",
+        "#FDE047",
+        "#FAF5EE"
+      ]
+    },
+    "game": {
+      "runDurationSec": 900,
+      "playerIframeSec": 0.5,
+      "enemyContactCooldownSec": 0.4,
+      "baseMagnetRadius": 64,
+      "expBase": 5,
+      "expPerLevel": 3,
+      "weaponSlots": 6,
+      "passiveSlots": 6,
+      "weaponMaxLevel": 8,
+      "passiveMaxLevel": 5,
+      "growthDamage": [
+        1,
+        1.15,
+        1.15,
+        1.3,
+        1.45,
+        1.6,
+        1.75,
+        2
+      ],
+      "growthCooldown": [
+        1,
+        1,
+        0.92,
+        0.92,
+        0.92,
+        0.82,
+        0.82,
+        0.72
+      ],
+      "spawn": {
+        "intervalStartSec": 1.1,
+        "intervalEndSec": 0.28,
+        "batchStart": 1,
+        "batchEnd": 5,
+        "ringExtraPx": 60,
+        "eliteFirstSec": 75,
+        "eliteIntervalSec": 90,
+        "eliteHpMultiplier": 12,
+        "eliteDamageMultiplier": 1.8,
+        "eliteRadiusMultiplier": 1.7,
+        "hpScalePerMinute": 0.35,
+        "speedScalePerMinute": 0.012
+      },
+      "enemies": [
+        {
+          "id": "crumpled_letter",
+          "name": "구겨진 편지",
+          "hp": 18,
+          "speed": 72,
+          "damage": 8,
+          "exp": 1,
+          "radius": 13,
+          "unlockSec": 0,
+          "rangedRange": 0,
+          "rangedCooldownSec": 0
+        },
+        {
+          "id": "torn_photo",
+          "name": "찢어진 사진",
+          "hp": 30,
+          "speed": 62,
+          "damage": 10,
+          "exp": 2,
+          "radius": 14,
+          "unlockSec": 60,
+          "rangedRange": 0,
+          "rangedCooldownSec": 0
+        },
+        {
+          "id": "ink_blob",
+          "name": "잉크 괴물",
+          "hp": 58,
+          "speed": 52,
+          "damage": 14,
+          "exp": 3,
+          "radius": 16,
+          "unlockSec": 180,
+          "rangedRange": 0,
+          "rangedCooldownSec": 0
+        },
+        {
+          "id": "spam_flyer",
+          "name": "스팸 전단지",
+          "hp": 22,
+          "speed": 58,
+          "damage": 8,
+          "exp": 2,
+          "radius": 13,
+          "unlockSec": 300,
+          "rangedRange": 230,
+          "rangedCooldownSec": 2.6
+        }
+      ],
+      "weapons": [
+        {
+          "id": "parcel_box",
+          "name": "택배 상자",
+          "role": "시작 무기 · 투척 폭발",
+          "behavior": "bomb",
+          "damage": 18,
+          "cooldownSec": 0.9,
+          "projectileSpeed": 300,
+          "radius": 6,
+          "blastRadius": 58,
+          "count": 1,
+          "pierce": 0,
+          "chain": 0,
+          "ttlSec": 1.6,
+          "slowFactor": 0,
+          "slowSec": 0,
+          "knockback": 60,
+          "range": 560
+        },
+        {
+          "id": "stamp_bomb",
+          "name": "우표 폭탄",
+          "role": "광역 폭발",
+          "behavior": "bomb",
+          "damage": 24,
+          "cooldownSec": 1.6,
+          "projectileSpeed": 280,
+          "radius": 6,
+          "blastRadius": 74,
+          "count": 1,
+          "pierce": 0,
+          "chain": 0,
+          "ttlSec": 1.8,
+          "slowFactor": 0,
+          "slowSec": 0,
+          "knockback": 80,
+          "range": 560
+        },
+        {
+          "id": "letter_plane",
+          "name": "편지 비행기",
+          "role": "유도 다수",
+          "behavior": "homing",
+          "damage": 10,
+          "cooldownSec": 0.7,
+          "projectileSpeed": 340,
+          "radius": 5,
+          "blastRadius": 0,
+          "count": 1,
+          "pierce": 1,
+          "chain": 0,
+          "ttlSec": 2.2,
+          "slowFactor": 0,
+          "slowSec": 0,
+          "knockback": 30,
+          "range": 620
+        },
+        {
+          "id": "telegraph",
+          "name": "전보 번개",
+          "role": "연쇄 폭딜",
+          "behavior": "chain",
+          "damage": 16,
+          "cooldownSec": 1.4,
+          "projectileSpeed": 0,
+          "radius": 0,
+          "blastRadius": 150,
+          "count": 1,
+          "pierce": 0,
+          "chain": 4,
+          "ttlSec": 0,
+          "slowFactor": 0,
+          "slowSec": 0,
+          "knockback": 0,
+          "range": 520
+        },
+        {
+          "id": "ink_puddle",
+          "name": "잉크 웅덩이",
+          "role": "경로 장판",
+          "behavior": "trail",
+          "damage": 5,
+          "cooldownSec": 0.9,
+          "projectileSpeed": 0,
+          "radius": 46,
+          "blastRadius": 46,
+          "count": 1,
+          "pierce": 0,
+          "chain": 0,
+          "ttlSec": 3,
+          "slowFactor": 0.3,
+          "slowSec": 0.4,
+          "knockback": 0,
+          "range": 0
+        },
+        {
+          "id": "postmark_stamp",
+          "name": "소인 스탬프",
+          "role": "근접 충격파",
+          "behavior": "radial",
+          "damage": 20,
+          "cooldownSec": 1.8,
+          "projectileSpeed": 0,
+          "radius": 82,
+          "blastRadius": 82,
+          "count": 1,
+          "pierce": 0,
+          "chain": 0,
+          "ttlSec": 0,
+          "slowFactor": 0,
+          "slowSec": 0,
+          "knockback": 190,
+          "range": 0
+        },
+        {
+          "id": "compass_needle",
+          "name": "나침반 바늘",
+          "role": "전방위 견제",
+          "behavior": "spread",
+          "damage": 8,
+          "cooldownSec": 1.1,
+          "projectileSpeed": 330,
+          "radius": 4,
+          "blastRadius": 0,
+          "count": 8,
+          "pierce": 0,
+          "chain": 0,
+          "ttlSec": 1.1,
+          "slowFactor": 0,
+          "slowSec": 0,
+          "knockback": 25,
+          "range": 0
+        },
+        {
+          "id": "mail_cart",
+          "name": "우편 마차",
+          "role": "횡단 돌진",
+          "behavior": "cart",
+          "damage": 30,
+          "cooldownSec": 3.2,
+          "projectileSpeed": 260,
+          "radius": 30,
+          "blastRadius": 0,
+          "count": 1,
+          "pierce": 999,
+          "chain": 0,
+          "ttlSec": 3.5,
+          "slowFactor": 0,
+          "slowSec": 0,
+          "knockback": 150,
+          "range": 0
+        },
+        {
+          "id": "hourglass",
+          "name": "모래시계",
+          "role": "광역 제어",
+          "behavior": "slowPulse",
+          "damage": 5,
+          "cooldownSec": 2.4,
+          "projectileSpeed": 0,
+          "radius": 115,
+          "blastRadius": 115,
+          "count": 1,
+          "pierce": 0,
+          "chain": 0,
+          "ttlSec": 0,
+          "slowFactor": 0.45,
+          "slowSec": 1.4,
+          "knockback": 0,
+          "range": 0
+        },
+        {
+          "id": "red_pen",
+          "name": "빨간 펜 레이저",
+          "role": "단일 보스 저격",
+          "behavior": "beam",
+          "damage": 34,
+          "cooldownSec": 1.5,
+          "projectileSpeed": 0,
+          "radius": 0,
+          "blastRadius": 0,
+          "count": 1,
+          "pierce": 0,
+          "chain": 0,
+          "ttlSec": 0,
+          "slowFactor": 0,
+          "slowSec": 0,
+          "knockback": 0,
+          "range": 720
+        }
+      ],
+      "passives": [
+        {
+          "id": "fountain_pen",
+          "name": "만년필",
+          "desc": "모든 무기 공격력 +10%",
+          "perLevel": 0.1
+        },
+        {
+          "id": "map",
+          "name": "지도",
+          "desc": "이동 속도 +8%",
+          "perLevel": 0.08
+        },
+        {
+          "id": "pocket_watch",
+          "name": "회중시계",
+          "desc": "무기 쿨타임 -6%",
+          "perLevel": 0.06
+        },
+        {
+          "id": "magnifier",
+          "name": "돋보기",
+          "desc": "치명타 확률 +8% (1.5배)",
+          "perLevel": 0.08
+        },
+        {
+          "id": "sealing_wax",
+          "name": "봉랍",
+          "desc": "방어력 +1",
+          "perLevel": 1
+        },
+        {
+          "id": "magnet_album",
+          "name": "자석 우표첩",
+          "desc": "우표 자석 범위 +25%",
+          "perLevel": 0.25
+        },
+        {
+          "id": "leather_bag",
+          "name": "가죽 우편 가방",
+          "desc": "최대 체력 +15%, 재생 +0.3/s",
+          "perLevel": 0.15
+        },
+        {
+          "id": "umbrella",
+          "name": "우산",
+          "desc": "적 투사체 차단 확률 +10%",
+          "perLevel": 0.1
+        }
+      ],
+      "debug": {
+        "spawnBurst": 50,
+        "speeds": [
+          1,
+          4,
+          10
+        ]
+      }
     }
-  }
-
+}
