@@ -335,8 +335,10 @@ export class GameScene {
         startBtn.disabled = false;
         startBtn.textContent = '배달 시작';
       } else if (this.artAtlas.failed) {
-        startBtn.disabled = true;
-        startBtn.textContent = '아트 로드 실패 — 새로고침해 주세요';
+        // 실패 시에도 버튼을 살려 두어 탭으로 재시도할 수 있게 한다.
+        // 문구는 모바일 폭에서 한 줄에 들어가도록 짧게 유지한다.
+        startBtn.disabled = false;
+        startBtn.textContent = '아트 로드 실패 · 탭하여 재시도';
       } else {
         startBtn.disabled = true;
         startBtn.textContent = '아트 로딩 중…';
@@ -345,6 +347,11 @@ export class GameScene {
     this.artAtlas.onStateChange = syncStartGate;
     syncStartGate();
     startBtn.addEventListener('pointerup', async () => {
+      if (this.artAtlas.failed) {
+        // 실패 상태에서는 게임을 시작하지 않고 아틀라스 로드를 다시 건다.
+        this.artAtlas.retry();
+        return;
+      }
       if (!this.artAtlas.ready) return;
       await this.audio.unlock();
       document.getElementById('start-overlay')!.classList.add('hidden');

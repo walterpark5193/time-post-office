@@ -234,6 +234,7 @@ button {
   color: #1c1310;
 }
 .btn-primary:hover { background-color: var(--accent-amber-hi); }
+.btn-primary:disabled { opacity: .5; cursor: not-allowed; }
 .btn-green { background-color: #059669; border-color: #10b981; color: #fff; }
 .btn-green:hover { background-color: #10b981; }
 .btn-sky { background-color: #0284c7; border-color: #38bdf8; color: #fff; }
