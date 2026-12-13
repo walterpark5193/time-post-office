@@ -2,6 +2,21 @@ import './styles/main.css';
 import { CONFIG } from './config/loadConfig';
 import { startMainGame } from './core/Engine';
 
+declare global {
+  interface Window {
+    /** index.html 인라인 부트 감시(10초 뒤 새로고침 안내) 해제 핸들 */
+    __bootFallback?: { clear: () => void };
+  }
+}
+
+/**
+ * 부트 완료 표시 — index.html의 10초 새로고침 안내 타이머를 끄고 안내를 숨긴다.
+ * 번들 로드·실행 자체가 실패하면 이 함수가 불리지 않아 안내가 그대로 남는다.
+ */
+function clearBootFallback(): void {
+  window.__bootFallback?.clear();
+}
+
 /**
  * [MODULE: src/main.ts]
  * ?bench=1 쿼리일 때만 벤치 씬을 동적 import 한다.
@@ -12,9 +27,11 @@ async function bootstrap(): Promise<void> {
   if (params.get('bench') === '1') {
     const { startBenchScene } = await import('./bench/BenchScene');
     startBenchScene(CONFIG);
+    clearBootFallback();
     return;
   }
   startMainGame(CONFIG);
+  clearBootFallback();
 }
 
 if (document.readyState === 'loading') {
