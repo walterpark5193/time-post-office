@@ -231,14 +231,15 @@
 </div>
 <!-- 번들 자체가 로드·실행되지 않는 경우(구버전 캐시·스크립트 차단·네트워크 오류) 대비:
      10초 뒤 새로고침 안내를 띄우고, 정상 부팅하면 main.ts가 타이머를 끄고 숨긴다.
+     문구는 실패 단정 대신 "오래 걸린다"로 완화한다(느린 회선에서도 10초 안내가 너무 이르지 않게).
      CSS가 없어도 보여야 하므로 인라인 스타일만 쓴다. -->
 <div id="boot-fallback" role="alert" aria-live="assertive"
   style="display:none; position:fixed; inset:0; z-index:70; align-items:center; justify-content:center; padding:16px; background:#100c0a;">
   <div style="max-width:460px; padding:22px; border-radius:16px; background:#211913; border:1px solid #4a3a29; color:#f5e9d6; font-family:system-ui,-apple-system,'Apple SD Gothic Neo',sans-serif; font-size:13px; line-height:1.65;">
-    <h2 style="margin:0 0 8px; font-size:16px; color:#fde68a;">게임을 불러오지 못했습니다</h2>
+    <h2 style="margin:0 0 8px; font-size:16px; color:#fde68a;">불러오는 중이 오래 걸립니다</h2>
     <p style="margin:0 0 14px;">
-      네트워크 상태를 확인한 뒤 새로고침해 주세요.
-      계속 이 화면이 나오면 브라우저 캐시를 지우고 다시 열어 주세요.
+      네트워크 상태를 확인해 주세요.
+      계속 이 화면이 나오면 새로고침하거나 브라우저 캐시를 지우고 다시 열어 주세요.
     </p>
     <button type="button" id="btn-boot-reload"
       style="width:100%; padding:11px 14px; border-radius:10px; border:1px solid #7a5b2a; background:#f59e0b; color:#1a1108; font-size:13px; font-weight:700; cursor:pointer;">
