@@ -118,6 +118,24 @@ export class PopupCardModal {
     return (performance.now() - this.openedAt) < this.lockMs;
   }
 
+  /** 입력 잠금 구간인지 (리롤 버튼 등 팝업 내 보조 입력의 보호 구간 판정용) */
+  inputLocked(): boolean {
+    return this.isOpen && this.isLocked();
+  }
+
+  /** 열린 팝업의 카드 내용 교체(리롤) 직후 입력 잠금을 처음부터 다시 적용한다. */
+  relock(): void {
+    if (!this.isOpen) return;
+    this.openedAt = performance.now();
+    this.clearArm();
+    this.setLockedVisual(true);
+    if (this.rafHandle) {
+      cancelAnimationFrame(this.rafHandle);
+      this.rafHandle = 0;
+    }
+    this.tickLockBar();
+  }
+
   /** 레벨업 3지선다 등 동적 카드 내용으로 교체한다 (카드 개수는 3개 고정). */
   setCards(cards: ReadonlyArray<{ id: string; tag: string; name: string; sub: string }>): void {
     for (let i = 0; i < this.cards.length; i++) {
