@@ -131,11 +131,12 @@ export class AudioUnlock {
     this.bgmScale = scale;
     this.bgmStep = 0;
     const tick = (): void => {
+      if (this.ctx && this.ctx.state !== 'running') void this.unlock();
       const step = this.bgmStep++;
       const ratio = this.bgmScale[step % this.bgmScale.length];
-      this.playTone(this.bgmRootHz * ratio, 0.38, 0.022, 'triangle');
+      this.playTone(this.bgmRootHz * ratio, 0.38, 0.085, 'triangle');
       if (step % 4 === 0) {
-        this.playTone(this.bgmRootHz * 0.5, 0.8, 0.018, 'sine');
+        this.playTone(this.bgmRootHz * 0.5, 0.8, 0.055, 'sine');
       }
     };
     tick();
@@ -158,6 +159,7 @@ export class AudioUnlock {
       osc.type = type || 'sine';
       osc.frequency.setValueAtTime(freq, now);
       gain.gain.setValueAtTime(gainLevel, now);
+      gain.gain.setValueAtTime(gainLevel, now + durationSec * 0.6);
       gain.gain.exponentialRampToValueAtTime(0.0001, now + durationSec);
       osc.connect(gain);
       gain.connect(this.ctx.destination);

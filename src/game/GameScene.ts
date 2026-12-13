@@ -381,16 +381,20 @@ export class GameScene {
         return;
       }
       if (!this.artAtlas.ready) return;
-      await this.audio.unlock();
+      const audioOk = await this.audio.unlock();
+      if (!audioOk && !this.audio.muted) {
+        showToast('사운드 잠금 해제 실패 · 화면을 한 번 더 탭하거나 무음 스위치를 확인하세요');
+      }
       document.getElementById('start-overlay')!.classList.add('hidden');
       document.getElementById('game-hud')!.classList.remove('hidden');
       this.resetRun();
       this.started = true; this.paused = false; this.lastRafMs = 0; this.accumulator = 0;
       this.startStageBgm();
-      showToast(this.stage().name + ' 배달 시작! 이동만 하면 공격은 자동입니다.');
+      if (audioOk || this.audio.muted) showToast(this.stage().name + ' 배달 시작! 이동만 하면 공격은 자동입니다.');
     });
-    document.getElementById('btn-sound-toggle')?.addEventListener('click', () => {
+    document.getElementById('btn-sound-toggle')?.addEventListener('click', async () => {
       this.audio.setMuted(!this.audio.muted);
+      if (!this.audio.muted) await this.audio.unlock();
       try {
         window.localStorage.setItem(SOUND_STORAGE_KEY, this.audio.muted ? 'off' : 'on');
       } catch (_) { /* 저장 불가 환경 무시 */ }
@@ -414,6 +418,9 @@ export class GameScene {
       this.renderStageSelect();
       this.renderCharacterSelect();
       this.resetRun();
+    });
+    window.addEventListener('pointerdown', () => {
+      if (this.started && !this.audio.muted && !this.audio.unlocked) void this.audio.unlock();
     });
     this.renderStageSelect();
     this.renderCharacterSelect();
