@@ -700,7 +700,10 @@
         "bossAimedSpeedMultiplier": 1.25,
       "tornPhotoZigzagSpeedRatio": 0.55, "tornPhotoZigzagFreqHz": 0.9,
       "inkPuddleRadiusPx": 46, "inkPuddleTtlSec": 3,
-      "inkPuddleSlowFactor": 0.35, "inkPuddleMaxActive": 8
+      "inkPuddleSlowFactor": 0.35, "inkPuddleMaxActive": 8,
+      "bossPhase1HpRatio": 0.7, "bossPhase2HpRatio": 0.35,
+      "bossPhase1IntervalMul": 0.9, "bossPhase2IntervalMul": 0.8,
+      "bossAimedFanRepeatSec": 0.45
       },
       "debug": {
         "spawnBurst": 50,

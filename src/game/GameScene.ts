@@ -121,6 +121,8 @@ export class GameScene {
   private bossStateTimer = 0;
   private bossDashVx = 0; private bossDashVy = 0;
   private bossAoeX = 0; private bossAoeY = 0;
+  // PR-C 보스 페이즈: 0=100~70% 1=70~35% 2=35% 이하, 패턴 반복 카운터
+  private bossPhase = 0; private bossRepeat = 0; private bossFanTimer = 0;
   private readonly weaponLevel: Uint8Array;
   private readonly weaponTimer: Float32Array;
   private readonly passiveLevel: Uint8Array;
@@ -1300,7 +1302,7 @@ export class GameScene {
     this.bossMaxHp = def.hp;
     this.bossSpawned[defIdx] = 1;
     this.bossPatternTimer = def.patternIntervalSec;
-    this.bossPatternIdx = 0;
+    this.bossPatternIdx = 0; this.bossPhase = 0; this.bossRepeat = 0; this.bossFanTimer = 0;
     this.bossState = 0;
     document.getElementById('boss-name')!.textContent = def.name;
     document.getElementById('boss-hud')!.classList.remove('hidden');
@@ -1332,6 +1334,20 @@ export class GameScene {
     if (id < 0 || this.enemies.active[id] === 0) return;
     const def = this.cfg.game.bosses[this.bossDefIdx];
     const en = this.enemies;
+    // PR-C 페이즈 전환 (HP 수치 무변경, 패턴 구성·간격만 변경)
+    const tun0 = this.cfg.game.tuning;
+    const ratio = en.hp[id] / this.bossMaxHp;
+    const phase = ratio <= tun0.bossPhase2HpRatio ? 2
+      : ratio <= tun0.bossPhase1HpRatio ? 1 : 0;
+    if (phase > this.bossPhase) {
+      this.bossPhase = phase;
+      showToast(def.name + '의 움직임이 거세집니다!');
+      this.hudCache = '';
+    }
+    if (this.bossFanTimer > 0) { // 부채꼴 2연발 (페이즈2)
+      this.bossFanTimer -= dt;
+      if (this.bossFanTimer <= 0) this.fireAimedFan(def, id);
+    }
 
     if (this.bossState === 1) { // 돌진 예고 → 돌진 개시
       this.bossStateTimer -= dt;
@@ -1347,7 +1363,15 @@ export class GameScene {
     }
     if (this.bossState === 2) { // 돌진 중
       this.bossStateTimer -= dt;
-      if (this.bossStateTimer <= 0) this.bossState = 0;
+      if (this.bossStateTimer <= 0) {
+        // PR-C: 페이즈1 이상 반송왕 돌진 2연속 (방향 재조준 예고)
+        if (this.bossPhase >= 1 && this.bossRepeat < 1) {
+          this.bossRepeat++;
+          this.bossState = 1;
+          this.bossStateTimer = def.telegraphSec;
+          showToast(def.name + '이(가) 다시 돌진을 준비합니다!');
+        } else { this.bossState = 0; this.bossRepeat = 0; }
+      }
       return;
     }
     if (this.bossState === 3) { // 소인 찍기 예고 → 착탄
@@ -1360,13 +1384,23 @@ export class GameScene {
         if (dx * dx + dy * dy <= def.aoeRadius * def.aoeRadius) {
           this.damagePlayer(def.aoeDamage);
         }
+        // PR-C: 페이즈2 소인 찍기 3연속 (위치 순차 예고)
+        if (this.bossPhase >= 2 && this.bossRepeat < 2) {
+          this.bossRepeat++;
+          this.bossState = 3;
+          this.bossStateTimer = def.telegraphSec;
+          this.bossAoeX = this.px; this.bossAoeY = this.py;
+          showToast('소인 찍기 예고 — 벗어나세요!');
+        } else this.bossRepeat = 0;
       }
       return;
     }
 
     this.bossPatternTimer -= dt;
     if (this.bossPatternTimer > 0) return;
-    this.bossPatternTimer = def.patternIntervalSec;
+    this.bossPatternTimer = def.patternIntervalSec
+      * (this.bossPhase >= 2 ? tun0.bossPhase2IntervalMul
+        : this.bossPhase >= 1 ? tun0.bossPhase1IntervalMul : 1);
     // 패턴 순서는 engine.json bosses[].pattern 데이터대로 순환
     const pattern = def.pattern[this.bossPatternIdx % def.pattern.length];
     this.bossPatternIdx++;
@@ -1400,8 +1434,10 @@ export class GameScene {
       }
       case 'radial': { // 전방위 탄막
         for (let n = 0; n < def.projectileCount; n++) {
+          // PR-C: 페이즈1 이상 나선 오프셋 (발사마다 회전)
           const a = n / def.projectileCount * Math.PI * 2 +
-            this.nextRand() * tun.bossRadialJitterRad;
+            this.nextRand() * tun.bossRadialJitterRad
+            + (this.bossPhase >= 1 ? this.bossPatternIdx * 0.35 : 0);
           const pid = pr.spawn(en.x[id], en.y[id],
             Math.cos(a) * def.projectileSpeed, Math.sin(a) * def.projectileSpeed,
             tun.bossRadialProjectileRadius, tun.bossRadialProjectileTtlSec);
@@ -1420,18 +1456,28 @@ export class GameScene {
         break;
       }
       case 'aimedFan': { // 조준 부채꼴 탄막
-        const base = Math.atan2(this.py - en.y[id], this.px - en.x[id]);
-        const half = (tun.bossAimedFanCount - 1) / 2;
-        for (let n = -half; n <= half; n++) {
-          const a = base + n * tun.bossAimedFanStepRad;
-          const spd = def.projectileSpeed * tun.bossAimedSpeedMultiplier;
-          const pid = pr.spawn(en.x[id], en.y[id],
-            Math.cos(a) * spd, Math.sin(a) * spd,
-            tun.bossRadialProjectileRadius, tun.bossRadialProjectileTtlSec);
-          if (pid >= 0) { pr.hostile[pid] = 1; pr.damage[pid] = def.projectileDamage; }
-        }
+        this.fireAimedFan(def, id);
+        // PR-C: 페이즈2 부채꼴 2연발
+        if (this.bossPhase >= 2) this.bossFanTimer = tun.bossAimedFanRepeatSec;
         break;
       }
+    }
+  }
+
+  /** PR-C: 조준 부채꼴 1회 발사 (2연발 재사용) */
+  private fireAimedFan(def: (typeof this.cfg.game.bosses)[number], id: number): void {
+    const en = this.enemies;
+    const pr = this.projectiles;
+    const tun = this.cfg.game.tuning;
+    const base = Math.atan2(this.py - en.y[id], this.px - en.x[id]);
+    const half = (tun.bossAimedFanCount - 1) / 2;
+    for (let n = -half; n <= half; n++) {
+      const a = base + n * tun.bossAimedFanStepRad;
+      const spd = def.projectileSpeed * tun.bossAimedSpeedMultiplier;
+      const pid = pr.spawn(en.x[id], en.y[id],
+        Math.cos(a) * spd, Math.sin(a) * spd,
+        tun.bossRadialProjectileRadius, tun.bossRadialProjectileTtlSec);
+      if (pid >= 0) { pr.hostile[pid] = 1; pr.damage[pid] = def.projectileDamage; }
     }
   }
 
