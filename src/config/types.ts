@@ -408,6 +408,10 @@ export interface GameTuningConfig {
   /** PR-A 적 행동: 잉크 괴물 사망 웅덩이(피해 없음, 플레이어 감속만) */
   inkPuddleRadiusPx: number; inkPuddleTtlSec: number;
   inkPuddleSlowFactor: number; inkPuddleMaxActive: number;
+  /** PR-C 보스 페이즈: HP 비율 경계·패턴 간격 배율·부채꼴 2연발 간격 */
+  bossPhase1HpRatio: number; bossPhase2HpRatio: number;
+  bossPhase1IntervalMul: number; bossPhase2IntervalMul: number;
+  bossAimedFanRepeatSec: number;
 }
 
 export interface GameConfig {
