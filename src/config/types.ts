@@ -403,6 +403,11 @@ export interface GameTuningConfig {
   bossRadialJitterRad: number; bossSummonOffsetPx: number;
   bossAimedFanCount: number; bossAimedFanStepRad: number;
   bossAimedSpeedMultiplier: number;
+  /** PR-A 적 행동: 찢어진 사진 지그재그(수직 속도 비율·주기 Hz) */
+  tornPhotoZigzagSpeedRatio: number; tornPhotoZigzagFreqHz: number;
+  /** PR-A 적 행동: 잉크 괴물 사망 웅덩이(피해 없음, 플레이어 감속만) */
+  inkPuddleRadiusPx: number; inkPuddleTtlSec: number;
+  inkPuddleSlowFactor: number; inkPuddleMaxActive: number;
 }
 
 export interface GameConfig {

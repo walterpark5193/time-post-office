@@ -697,7 +697,10 @@
         "bossSummonOffsetPx": 70,
         "bossAimedFanCount": 5,
         "bossAimedFanStepRad": 0.16,
-        "bossAimedSpeedMultiplier": 1.25
+        "bossAimedSpeedMultiplier": 1.25,
+      "tornPhotoZigzagSpeedRatio": 0.55, "tornPhotoZigzagFreqHz": 0.9,
+      "inkPuddleRadiusPx": 46, "inkPuddleTtlSec": 3,
+      "inkPuddleSlowFactor": 0.35, "inkPuddleMaxActive": 8
       },
       "debug": {
         "spawnBurst": 50,

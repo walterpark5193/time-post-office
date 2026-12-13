@@ -47,6 +47,11 @@ export class GameScene {
   private readonly poses: PoseAnim;
   /** 적 렌더 전용 히스테리시스 상태 (반전·이동 판정 흔들림 방지, 시뮬레이션 무관) */
   private readonly enemyFaceLeft: Uint8Array;
+  /** PR-A: 적 개체별 지그재그 위상 (스폰 시 RNG 배정) */
+  private readonly enemyPhase: Float32Array;
+  /** PR-A: 잉크 웅덩이 (피해 없음, 플레이어 감속만, 동시 상한 tuning) */
+  private readonly inkX: Float32Array; private readonly inkY: Float32Array;
+  private readonly inkTtl: Float32Array;
   private readonly enemyMoving: Uint8Array;
   private readonly numAtlas: BitmapNumberAtlas;
   private readonly enemies: EnemyPool;
@@ -155,6 +160,10 @@ export class GameScene {
     this.enemies = new EnemyPool(cfg.pools.enemies, pol.enemies);
     this.enemyFaceLeft = new Uint8Array(cfg.pools.enemies);
     this.enemyMoving = new Uint8Array(cfg.pools.enemies);
+    this.enemyPhase = new Float32Array(cfg.pools.enemies);
+    this.inkX = new Float32Array(cfg.game.tuning.inkPuddleMaxActive);
+    this.inkY = new Float32Array(cfg.game.tuning.inkPuddleMaxActive);
+    this.inkTtl = new Float32Array(cfg.game.tuning.inkPuddleMaxActive);
     this.projectiles = new ProjectilePool(cfg.pools.projectiles, pol.projectiles);
     this.stamps = new StampPool(cfg.pools.stamps, pol.stamps);
     this.particles = new ParticlePool(cfg.pools.particles, pol.particles);
@@ -708,7 +717,7 @@ export class GameScene {
 
   private resetRun(): void {
     this.enemies.clear(); this.projectiles.clear(); this.stamps.clear();
-    this.particles.clear(); this.dmgNums.clear(); this.zones.clearZones();
+    this.particles.clear(); this.dmgNums.clear(); this.zones.clearZones(); this.inkTtl.fill(0);
     this.beamTtl.fill(0);
     this.px = 0; this.py = 0; this.faceX = 1; this.faceY = 0;
     this.gameTime = 0; this.level = 1; this.exp = 0; this.kills = 0;
@@ -1184,6 +1193,7 @@ export class GameScene {
       ? ART_ID.ELITE_BASE + (this.eliteCount & 1)
       : ART_ID.ENEMY_BASE + kind;
     this.enemyFaceLeft[id] = 0; this.enemyMoving[id] = 0;
+    this.enemyPhase[id] = this.nextRand() * Math.PI * 2;
     this.enemies.damage[id] = def.damage * (elite ? g.spawn.eliteDamageMultiplier : 1);
     this.enemies.expValue[id] = elite
       ? (this.eliteCount % 2 === 0 ? g.spawn.eliteExpA : g.spawn.eliteExpB) : def.exp;
@@ -1400,7 +1410,19 @@ export class GameScene {
       const expVal = en.expValue[id];
       const wasElite = en.elite[id] === 1;
       const bossIdx = en.boss[id];
+      const deadKind = en.kind[id];
       en.release(id);
+      // PR-A: 잉크 괴물 사망 시 감속 웅덩이 (피해 없음, 동시 상한 유지)
+      if (bossIdx < 0 && !wasElite
+        && this.cfg.game.enemies[deadKind]?.id === 'ink_blob') {
+        for (let i = 0; i < this.inkTtl.length; i++) {
+          if (this.inkTtl[i] <= 0) {
+            this.inkX[i] = ex; this.inkY[i] = ey;
+            this.inkTtl[i] = this.cfg.game.tuning.inkPuddleTtlSec;
+            break;
+          }
+        }
+      }
       if (bossIdx >= 0) this.onBossDeath(bossIdx, ex, ey);
       else if (wasElite) this.dropChest(ex, ey);
       this.kills++;
@@ -1634,9 +1656,17 @@ export class GameScene {
       this.hp = Math.min(this.maxHp, this.hp + this.regenPerSec * dt);
     }
 
-    // 플레이어 이동
+    // 플레이어 이동 (PR-A 잉크 웅덩이 위에서는 감속만, 피해 없음)
     this.input.sample();
-    const speed = this.cfg.player.speed * this.speedMul;
+    let inkSlow = 1;
+    for (let i = 0; i < this.inkTtl.length; i++) {
+      if (this.inkTtl[i] <= 0) continue;
+      this.inkTtl[i] -= dt;
+      const idx = this.px - this.inkX[i]; const idy = this.py - this.inkY[i];
+      const ir = g.tuning.inkPuddleRadiusPx;
+      if (idx * idx + idy * idy <= ir * ir) inkSlow = 1 - g.tuning.inkPuddleSlowFactor;
+    }
+    const speed = this.cfg.player.speed * this.speedMul * inkSlow;
     this.px += this.input.moveX * speed * dt;
     this.py += this.input.moveY * speed * dt;
     if (this.input.moveX !== 0 || this.input.moveY !== 0) {
@@ -1721,6 +1751,14 @@ export class GameScene {
       if (dist > 0.01) {
         en.vx[i] = dx / dist * en.speed[i] * slowMul * moveMul;
         en.vy[i] = dy / dist * en.speed[i] * slowMul * moveMul;
+        // PR-A: 찢어진 사진은 진행 방향 수직 사인파로 지그재그 접근
+        if (def.id === 'torn_photo' && en.boss[i] < 0 && en.elite[i] === 0) {
+          const sway = Math.sin(this.gameTime * g.tuning.tornPhotoZigzagFreqHz
+            * Math.PI * 2 + this.enemyPhase[i])
+            * en.speed[i] * g.tuning.tornPhotoZigzagSpeedRatio * slowMul;
+          en.vx[i] += -dy / dist * sway;
+          en.vy[i] += dx / dist * sway;
+        }
       } else {
         en.vx[i] = 0; en.vy[i] = 0;
       }
@@ -2098,7 +2136,16 @@ export class GameScene {
       ctx.beginPath(); ctx.arc(sx, sy, z.radius[i], 0, Math.PI * 2); ctx.fill();
     }
 
+    // PR-A 잉크 웅덩이 (감속 지형 — 가시성 토글과 무관하게 식별 가능하게)
     ctx.globalAlpha = 1;
+    for (let i = 0; i < this.inkTtl.length; i++) {
+      if (this.inkTtl[i] <= 0) continue;
+      const sx = this.inkX[i] - camX; const sy = this.inkY[i] - camY;
+      const r = this.cfg.game.tuning.inkPuddleRadiusPx;
+      if (sx < -r || sx > lw + r || sy < -r || sy > lh + r) continue;
+      ctx.fillStyle = 'rgba(30, 27, 75, 0.45)';
+      ctx.beginPath(); ctx.ellipse(sx, sy, r, r * 0.62, 0, 0, Math.PI * 2); ctx.fill();
+    }
     // 소포 상자
     for (let i = 0; i < this.chestActive.length; i++) {
       if (this.chestActive[i] === 0) continue;
