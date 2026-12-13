@@ -12,6 +12,7 @@ import { ART_POSE } from './PoseAnim';
        Pose1 trim 하단(셀 y240)·중심 x128이 기존 표시 중심/발밑에 오도록 셀 전체를 그린다.
      셀을 통째로 그리므로 포즈 간 상대 크기·오프셋이 그대로 유지된다.
    - 이미지 로드 전(ready=false)에는 호출측이 플레이스홀더로 폴백한다.
+   - 로드 실패·무응답은 재시도 후 failed로 표면화하고, retry()로 다시 시도할 수 있다.
    - 렌더 핫패스: 테이블 조회 + drawImage만, 할당 없음.
      좌우 반전은 save/scale(-1,1)/restore (반전 개체에만 적용).
    - 피격 플래시: 흰색 실루엣을 미리 베이킹해 두고 교체 출력.
@@ -29,6 +30,12 @@ export const ART_ID = {
 
 const CELL = 256;
 const POSE_COUNT = ART_POSE.COUNT;
+/** 로드 무응답 판정 시간 — 이 시간 동안 onload·onerror가 모두 없으면 타임아웃으로 본다 */
+const LOAD_TIMEOUT_MS = 15000;
+/** onerror(404·디코드 실패) 캐시 우회 재시도 최대 횟수 */
+const ERROR_RETRY_MAX = 2;
+/** 무응답 타임아웃 재시도 최대 횟수 — 재시도 1회 후 실패를 표면화한다 */
+const TIMEOUT_RETRY_MAX = 1;
 
 /**
  * 개체별 포즈 프레임 이름 40종 (ART_ID 순서). 열 순서 = ART_POSE.
@@ -71,7 +78,14 @@ export class ArtAtlas {
   failed = false;
   /** ready/failed 상태 변경 알림 (시작 버튼 게이팅용) */
   onStateChange: (() => void) | null = null;
+  /** onerror 재시도 횟수 (onload에서 0으로 리셋) */
   private retries = 0;
+  /** 무응답 타임아웃 횟수 (onload·retry()에서 0으로 리셋) */
+  private timeouts = 0;
+  /** 캐시 우회 쿼리용 로드 시퀀스 — 같은 URL 재요청이 캐시에 먹히지 않게 한다 */
+  private loadSeq = 0;
+  /** 로드 타임아웃 타이머 (한 번에 최대 1개만 살아 있다) */
+  private timer: number | null = null;
   private readonly img: HTMLImageElement;
   private flashSource: CanvasImageSource | null = null;
   /** 플래시 베이킹 캔버스 내 셀 원점 (적 16프레임만, -1 = 베이킹 없음) */
@@ -132,24 +146,72 @@ export class ArtAtlas {
 
     this.img = new Image();
     this.img.onload = () => {
+      this.clearTimer();
+      this.retries = 0;
+      this.timeouts = 0;
       this.failed = false;
       this.ready = true;
       this.bakeFlash();
       if (this.onStateChange) this.onStateChange();
     };
-    this.img.onerror = () => {
-      // 무음 폴백 금지: 캐시 우회 재시도 2회 후 실패를 표면화한다.
-      // (구버전 캐시·일시적 404에서 플레이스홀더로 조용히 시작되는 문제 방지)
-      if (this.retries < 2) {
-        this.retries++;
-        this.img.src = atlasUrl + (atlasUrl.indexOf('?') >= 0 ? '&' : '?') +
-          'retry=' + this.retries;
-        return;
-      }
-      this.failed = true;
-      if (this.onStateChange) this.onStateChange();
-    };
-    this.img.src = atlasUrl;
+    // 무음 폴백 금지: 실패·무응답을 재시도한 뒤 표면화한다.
+    // (구버전 캐시·일시적 404·응답 없이 멈춘 요청에서 플레이스홀더로 조용히
+    //  시작되거나 버튼이 영구 고정되는 문제 방지)
+    this.img.onerror = () => this.handleLoadFailure('error');
+    this.startLoad();
+  }
+
+  /**
+   * 사용자 재시도 (시작 버튼 탭) — 재시도 예산·상태를 초기화하고 로드를 다시 건다.
+   * onStateChange를 즉시 호출해 버튼을 '로딩 중' 상태로 되돌린다.
+   */
+  retry(): void {
+    this.retries = 0;
+    this.timeouts = 0;
+    this.failed = false;
+    this.ready = false;
+    if (this.onStateChange) this.onStateChange();
+    this.startLoad();
+  }
+
+  /** 살아 있는 타임아웃 타이머를 정리한다 (onload·onerror·타임아웃·재시도 공통). */
+  private clearTimer(): void {
+    if (this.timer !== null) {
+      window.clearTimeout(this.timer);
+      this.timer = null;
+    }
+  }
+
+  /** 로드 1회 시작 — 이전 타이머를 먼저 끄고 새 타이머 1개만 건다 (누수·중복 방지). */
+  private startLoad(): void {
+    this.clearTimer();
+    const seq = this.loadSeq++;
+    const bust = seq === 0 ? '' : (atlasUrl.indexOf('?') >= 0 ? '&' : '?') + 'retry=' + seq;
+    this.img.src = atlasUrl + bust;
+    this.timer = window.setTimeout(() => {
+      this.timer = null;
+      this.handleLoadFailure('timeout');
+    }, LOAD_TIMEOUT_MS);
+  }
+
+  /**
+   * 로드 실패 처리 — 오류는 캐시 우회 재시도 2회, 무응답 타임아웃은 1회 재시도 후
+   * failed를 표면화한다. 재시도를 소진하기 전에는 failed를 올리지 않는다.
+   */
+  private handleLoadFailure(kind: 'error' | 'timeout'): void {
+    this.clearTimer();
+    const canRetry = kind === 'timeout'
+      ? this.timeouts < TIMEOUT_RETRY_MAX
+      : this.retries < ERROR_RETRY_MAX;
+    if (canRetry) {
+      if (kind === 'timeout') this.timeouts++;
+      else this.retries++;
+      this.startLoad();
+      return;
+    }
+    this.failed = true;
+    this.ready = false;
+    if (this.onStateChange) this.onStateChange();
   }
 
   /**
