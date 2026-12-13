@@ -38,7 +38,7 @@ export function startMainGame(cfg: EngineConfig): void {
   const startBtn = document.getElementById('btn-start-bench');
   if (startBtn) startBtn.textContent = '배달 출발!';
 
-  const menu = initMainMenu(isCoarsePointer);
+  const menu = initMainMenu(isCoarsePointer, cfg.game.characters[0]?.name ?? '');
   startGameScene(cfg);
   queueMicrotask(() => {
     menu.syncSelectionSummary();

@@ -118,6 +118,7 @@ export class GameScene {
   private bossState = 0; // 0=추격 1=돌진 예고 2=돌진 3=소인 예고
   // PR-B 스폰 이벤트: 다음 이벤트 인덱스·예고 여부·총량 차감 부채
   private eventIdx = 0; private eventWarned = false; private spawnDebt = 0;
+  private spawnSerial = 0;
   private bossStateTimer = 0;
   private bossDashVx = 0; private bossDashVy = 0;
   private bossAoeX = 0; private bossAoeY = 0;
@@ -1200,7 +1201,8 @@ export class GameScene {
       ? ART_ID.ELITE_BASE + (this.eliteCount & 1)
       : ART_ID.ENEMY_BASE + kind;
     this.enemyFaceLeft[id] = 0; this.enemyMoving[id] = 0;
-    this.enemyPhase[id] = this.nextRand() * Math.PI * 2;
+    // 위상은 시뮬레이션 RNG를 소모하지 않는 해시로 (PR-A Minor: RNG 열 오염 방지)
+    this.enemyPhase[id] = (((id + 1) * 2654435761 + (++this.spawnSerial) * 40503) >>> 0) / 4294967296 * Math.PI * 2;
     this.enemies.damage[id] = def.damage * (elite ? g.spawn.eliteDamageMultiplier : 1);
     this.enemies.expValue[id] = elite
       ? (this.eliteCount % 2 === 0 ? g.spawn.eliteExpA : g.spawn.eliteExpB) : def.exp;
@@ -1215,7 +1217,7 @@ export class GameScene {
     const ev = events[this.eventIdx];
     if (!this.eventWarned && this.gameTime >= ev.atSec - 3) {
       this.eventWarned = true;
-      showToast('곧 ' + ev.label);
+      showToast('곧 ' + ev.label, 1);
     }
     if (this.gameTime < ev.atSec) return;
     if (this.bossEnemyId >= 0) return; // 보스전과 겹치면 종료 후 발동 (연기)
@@ -1239,7 +1241,8 @@ export class GameScene {
         x += Math.cos(a) * diag; y += Math.sin(a) * diag;
       } else if (ev.form === 'ring') {
         const a = baseA + n / ev.count * Math.PI * 2;
-        x += Math.cos(a) * diag * 0.82; y += Math.sin(a) * diag * 0.82;
+        // ring 반경은 diag 이상 — 세로 긴 화면에서도 화면 밖에서 등장 (PR-B Minor)
+        x += Math.cos(a) * diag; y += Math.sin(a) * diag;
       } else { // cluster
         const a = baseA + t * 0.9;
         x += Math.cos(a) * diag; y += Math.sin(a) * diag;
@@ -1251,7 +1254,7 @@ export class GameScene {
       }
     }
     this.spawnDebt += spawned;
-    showToast(ev.label);
+    showToast(ev.label, 1);
   }
 
   /* ---------------- 보스 ---------------- */
@@ -1307,7 +1310,7 @@ export class GameScene {
     document.getElementById('boss-name')!.textContent = def.name;
     document.getElementById('boss-hud')!.classList.remove('hidden');
     this.hudCache = '';
-    showToast('보스 등장! ' + def.name);
+    showToast('보스 등장! ' + def.name, 1);
   }
 
   private onBossDeath(defIdx: number, x: number, y: number): void {
@@ -1341,7 +1344,7 @@ export class GameScene {
       : ratio <= tun0.bossPhase1HpRatio ? 1 : 0;
     if (phase > this.bossPhase) {
       this.bossPhase = phase;
-      showToast(def.name + '의 움직임이 거세집니다!');
+      showToast(def.name + '의 기세가 거세집니다!', 1);
       this.hudCache = '';
     }
     if (this.bossFanTimer > 0) { // 부채꼴 2연발 (페이즈2)
@@ -1390,7 +1393,7 @@ export class GameScene {
           this.bossState = 3;
           this.bossStateTimer = def.telegraphSec;
           this.bossAoeX = this.px; this.bossAoeY = this.py;
-          showToast('소인 찍기 예고 — 벗어나세요!');
+          // 연속 2·3회째는 토스트 생략 (예고 원으로 표시, PR-C Minor 중복 방지)
         } else this.bossRepeat = 0;
       }
       return;
@@ -1429,7 +1432,7 @@ export class GameScene {
         this.bossState = 3;
         this.bossStateTimer = def.telegraphSec;
         this.bossAoeX = this.px; this.bossAoeY = this.py;
-        showToast('소인 찍기 예고 — 벗어나세요!');
+        showToast('소인 찍기 예고 — 벗어나세요!', 1);
         break;
       }
       case 'radial': { // 전방위 탄막
@@ -1437,7 +1440,7 @@ export class GameScene {
           // PR-C: 페이즈1 이상 나선 오프셋 (발사마다 회전)
           const a = n / def.projectileCount * Math.PI * 2 +
             this.nextRand() * tun.bossRadialJitterRad
-            + (this.bossPhase >= 1 ? this.bossPatternIdx * 0.35 : 0);
+            + (this.bossPhase >= 1 ? this.bossPatternIdx * tun.bossSpiralStepRad : 0);
           const pid = pr.spawn(en.x[id], en.y[id],
             Math.cos(a) * def.projectileSpeed, Math.sin(a) * def.projectileSpeed,
             tun.bossRadialProjectileRadius, tun.bossRadialProjectileTtlSec);
@@ -1785,7 +1788,9 @@ export class GameScene {
         (g.spawn.batchEnd - g.spawn.batchStart) * tRatio);
       // PR-B: 이벤트 스폰 총량을 일반 스폰에서 차감해 총량 유지
       if (this.spawnDebt > 0) {
-        const cut = Math.min(batch, this.spawnDebt);
+        // 배치당 차감 상한 — 이벤트 직후 긴 공백 방지, 총량은 부채로 유지 (PR-B Minor)
+        const cut = Math.min(batch, this.spawnDebt,
+          Math.ceil(batch * g.tuning.spawnDebtCutMaxRatio));
         batch -= cut; this.spawnDebt -= cut;
       }
       for (let i = 0; i < batch; i++) this.spawnEnemy(false);
@@ -1795,7 +1800,7 @@ export class GameScene {
       this.eliteTimer += g.spawn.eliteIntervalSec;
       this.spawnEnemy(true);
       this.eliteCount++;
-      showToast('엘리트 등장! 반송된 소포가 다가옵니다.');
+      showToast('엘리트 등장! 반송된 소포가 다가옵니다.', 1);
     }
 
     // PR-B 스테이지 스폰 이벤트 (예고 3초 → 발동, 보스전 중이면 연기)
@@ -2251,6 +2256,9 @@ export class GameScene {
       if (sx < -r || sx > lw + r || sy < -r || sy > lh + r) continue;
       ctx.fillStyle = 'rgba(30, 27, 75, 0.45)';
       ctx.beginPath(); ctx.ellipse(sx, sy, r, r * 0.62, 0, 0, Math.PI * 2); ctx.fill();
+      // 어두운 바닥에서도 식별되도록 외곽선 (PR-A Minor)
+      ctx.strokeStyle = 'rgba(165, 180, 252, 0.85)'; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.ellipse(sx, sy, r, r * 0.62, 0, 0, Math.PI * 2); ctx.stroke();
     }
     // 소포 상자
     for (let i = 0; i < this.chestActive.length; i++) {

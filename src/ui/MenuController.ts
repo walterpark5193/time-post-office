@@ -6,11 +6,10 @@
  * - GameScene.ts의 기존 DOM ID(#character-select, #stage-select, #meta-upgrades,
  *   #btn-sound-toggle, #btn-start-bench)와 100% 호환되며 핫패스 할당이 없다.
  * - 선택 요약은 DOM 글자를 읽지 않는다: GameScene 이 보내는
- *   MENU_SELECTION_EVENT 의 실제 선택 이름을 그리고, 초기값은 STAGES[0]·
- *   engine.json characters[0] 에서 읽는다 (PR #16 이월 Minor 3).
+ *   MENU_SELECTION_EVENT 의 실제 선택 이름을 그리고, 초기값은 STAGES[0]과
+ *   Engine 이 cfg 에서 넘긴 기본 캐릭터 이름을 쓴다 (PR #17 이월 Minor).
  */
 
-import engineConfig from '../config/engine.json';
 import { STAGES } from '../game/Stages';
 import {
   MENU_SELECTION_EVENT,
@@ -28,11 +27,6 @@ export interface MenuControllerHandle {
   setSelection: (selection: Partial<MenuSelectionDetail>) => void;
 }
 
-/** GameScene 이 첫 이벤트를 보내기 전에도 올바른 기본값 — 화면 문구에 이름을 박지 않는다. */
-const DEFAULT_SELECTION: Readonly<MenuSelectionDetail> = {
-  characterName: engineConfig.game.characters[0]?.name ?? '',
-  stageName: STAGES[0]?.name ?? '',
-};
 
 const SCREEN_TITLES: Readonly<Record<MenuScreen, string>> = {
   title: '',
@@ -41,7 +35,10 @@ const SCREEN_TITLES: Readonly<Record<MenuScreen, string>> = {
   upgrades: '스킬 레벨업',
 };
 
-export function initMainMenu(isCoarsePointer: boolean): MenuControllerHandle {
+export function initMainMenu(
+  isCoarsePointer: boolean,
+  defaultCharacterName: string,
+): MenuControllerHandle {
   document.body.dataset.appMode = 'game';
 
   const startOverlay = document.getElementById('start-overlay');
@@ -62,7 +59,10 @@ export function initMainMenu(isCoarsePointer: boolean): MenuControllerHandle {
   const controlsGuide = document.getElementById('settings-controls-guide');
 
   let currentScreen: MenuScreen = 'title';
-  let selection: MenuSelectionDetail = { ...DEFAULT_SELECTION };
+  let selection: MenuSelectionDetail = {
+    characterName: defaultCharacterName,
+    stageName: STAGES[0]?.name ?? '',
+  };
 
   if (controlsGuide) {
     controlsGuide.innerHTML = isCoarsePointer
