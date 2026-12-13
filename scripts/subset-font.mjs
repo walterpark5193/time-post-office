@@ -17,8 +17,13 @@ const INPUT_FONT_CANDIDATES = [
   'assets/fonts/Pretendard-Bold.ttf'
 ];
 const OUTPUT_FONT = 'public/fonts/tpo-subset.woff2';
+// 스캐너는 한글·자모·ASCII만 모으므로 기호 문자는 여기서 명시한다.
+// (PR #16 이월 Minor: 난이도 별 ★☆☆·조작 안내 •·—·…·※ 처럼 화면에 실제로 쓰는
+//  기호가 빠져 대체 글꼴로 떨어지던 문제 — 아래 문자는 전부 원본 글꼴에 있다.)
+const EXTRA_GLYPHS = '★☆—•…※≤「」';
 const BASE_CHARS =
-  '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz !?.,:;+-*/()[]%·→←×~#';
+  '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz !?.,:;+-*/()[]%·→←×~#' +
+  EXTRA_GLYPHS;
 
 function collectFiles(entry, out = []) {
   if (!fs.existsSync(entry)) return out;

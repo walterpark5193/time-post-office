@@ -12,6 +12,7 @@ import { ART_ID, ArtAtlas } from '../render/ArtAtlas';
 import { PoseAnim } from '../render/PoseAnim';
 import { InputManager } from '../input/InputManager';
 import { PopupCardModal } from '../ui/PopupGuard';
+import { emitMenuSelection } from '../ui/menuSelection';
 import { showToast } from '../utils/uiHelpers';
 import { STAGES, STAGE_STORAGE_KEY, STAGE_UNLOCK_STORAGE_KEY, SOUND_STORAGE_KEY, type StageDef } from './Stages';
 
@@ -350,6 +351,7 @@ export class GameScene {
         } catch (_) { /* 저장 불가 환경 무시 */ }
         showToast(stage.name + ' 선택');
         this.renderStageSelect();
+        this.syncMenuSelection();
         this.render();
       });
       wrap.appendChild(btn);
@@ -425,6 +427,7 @@ export class GameScene {
       this.audio.stopBgm();
       this.renderStageSelect();
       this.renderCharacterSelect();
+      this.syncMenuSelection();
       this.resetRun();
     });
     // 게임 중 잠금 해제 재시도 — iOS WebKit 은 사용자 활성화를 touchend/click 기준으로
@@ -451,6 +454,8 @@ export class GameScene {
     window.addEventListener('pointerup', retryUnlock);
     this.renderStageSelect();
     this.renderCharacterSelect();
+    // 메뉴 요약 초기값 — DOM 렌더 뒤 실제 선택 상태에서 한 번 알린다.
+    this.syncMenuSelection();
     // 디버그 버튼/패널은 ?debug=1일 때만 생성한다 (일반 플레이에는 DOM 자체가 없음)
     if (new URLSearchParams(window.location.search).get('debug') === '1') {
       this.createDebugUi();
@@ -463,6 +468,17 @@ export class GameScene {
     const id = this.save.data.selectedCharacter;
     const idx = this.cfg.game.characters.findIndex((c) => c.id === id);
     return idx >= 0 ? idx : 0;
+  }
+
+  /**
+   * 메뉴 선택 요약에 실제 선택된 배달원·근무지 이름을 알린다 (PR #16 이월 Minor 3).
+   * MenuController 는 이 이벤트만 보고 요약을 그린다 — 화면 DOM 글자를 읽지 않는다.
+   */
+  private syncMenuSelection(): void {
+    emitMenuSelection({
+      characterName: this.cfg.game.characters[this.selectedCharacterIdx()]?.name ?? '',
+      stageName: this.stage().name,
+    });
   }
 
   private renderCharacterSelect(): void {
@@ -502,6 +518,7 @@ export class GameScene {
           return;
         }
         this.renderCharacterSelect();
+        this.syncMenuSelection();
         this.resetRun();
       });
       wrap.appendChild(btn);
