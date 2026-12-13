@@ -1,8 +1,10 @@
 /**
  * [MODULE: src/game/Stages.ts]
  * MVP 스테이지 3종 정의 (기획 v1.1 확정: 시간 우체국 본관 / 조선 한양 / 서부 황야).
- * - 배경 색감·바닥 패턴과 BGM 음계만 스테이지별로 다르다.
- * - 적 구성·밸런스 수치는 건드리지 않는다 (밸런스 확정값 유지).
+ * - 배경 색감·바닥 패턴·BGM 음계와 적 구성 차등(스폰 가중·속도·HP 배율)이 스테이지별로 다르다.
+ * - 해금 A안(Walter 확정 2026-12-13): 본관 10분 도달 → 한양, 한양 10분 도달 → 황야.
+ * - 차등 방향: 한양=속도형(찢어진 사진 비중·이동속도 상향, 엘리트 앞당김),
+ *   황야=물량·HP형(스팸 전단지·잉크 괴물 비중, HP·스폰 간격 상향). 보스 HP·타이밍은 공통.
  */
 
 export type StagePattern = 'post' | 'hanok' | 'desert';
@@ -19,6 +21,17 @@ export interface StageDef {
   /** BGM 루트 주파수(Hz)와 배율 음계 — WebAudio 절차 생성용 */
   bgmRootHz: number;
   bgmScale: readonly number[];
+  /** 해금 조건: 이 스테이지에서 unlockReachSec 도달 시 해금 (null이면 기본 개방) */
+  unlockAfterStageId: string | null;
+  unlockReachSec: number;
+  /** 적 4종(편지·사진·잉크·스팸) 스폰 가중 배율 — engine.json spawnWeight에 곱한다 */
+  spawnWeightMul: readonly number[];
+  enemySpeedMul: number;
+  enemyHpMul: number;
+  /** 스폰 간격 배율 (낮을수록 물량 증가) */
+  spawnIntervalMul: number;
+  /** 첫 엘리트 등장 시점 배율 */
+  eliteFirstMul: number;
 }
 
 export const STAGES: readonly StageDef[] = [
@@ -33,6 +46,13 @@ export const STAGES: readonly StageDef[] = [
     pattern: 'post',
     bgmRootHz: 261.63, // C4
     bgmScale: [1, 1.125, 1.25, 1.5, 1.6667, 1.5, 1.25, 1.125],
+    unlockAfterStageId: null,
+    unlockReachSec: 0,
+    spawnWeightMul: [1, 1, 1, 1],
+    enemySpeedMul: 1,
+    enemyHpMul: 1,
+    spawnIntervalMul: 1,
+    eliteFirstMul: 1,
   },
   {
     id: 'hanyang',
@@ -45,6 +65,13 @@ export const STAGES: readonly StageDef[] = [
     pattern: 'hanok',
     bgmRootHz: 293.66, // D4
     bgmScale: [1, 1.125, 1.3333, 1.5, 1.7778, 1.5, 1.3333, 1.125],
+    unlockAfterStageId: 'hq',
+    unlockReachSec: 600,
+    spawnWeightMul: [0.7, 1.8, 1, 0.8],
+    enemySpeedMul: 1.12,
+    enemyHpMul: 1,
+    spawnIntervalMul: 0.95,
+    eliteFirstMul: 0.8,
   },
   {
     id: 'west',
@@ -57,8 +84,16 @@ export const STAGES: readonly StageDef[] = [
     pattern: 'desert',
     bgmRootHz: 220.0, // A3
     bgmScale: [1, 1.1892, 1.3348, 1.4983, 1.7818, 1.4983, 1.3348, 1.1892],
+    unlockAfterStageId: 'hanyang',
+    unlockReachSec: 600,
+    spawnWeightMul: [0.8, 0.7, 1.6, 1.9],
+    enemySpeedMul: 1,
+    enemyHpMul: 1.15,
+    spawnIntervalMul: 0.85,
+    eliteFirstMul: 1,
   },
 ];
 
 export const STAGE_STORAGE_KEY = 'time_post_office_stage_v1';
+export const STAGE_UNLOCK_STORAGE_KEY = 'time_post_office_stage_unlock_v1';
 export const SOUND_STORAGE_KEY = 'time_post_office_sound_v1';
