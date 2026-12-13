@@ -380,7 +380,13 @@ export class BenchScene {
       document.getElementById('mode-pill')!.textContent = 'QUERY MODE: ?bench=1 ACTIVE';
     }
 
-    document.getElementById('btn-start-bench')!.addEventListener('pointerup', async () => {
+    // 벤치 씬은 아트 아틀라스 로드 게이트 대상이 아니다 — index.html의 초기 비활성
+    // (아트 로딩 대기) 상태를 즉시 해제하고 벤치 문구로 되돌린다.
+    const startBtn = document.getElementById('btn-start-bench') as HTMLButtonElement;
+    startBtn.disabled = false;
+    startBtn.textContent = this.isBenchUrl ? '벤치마크 시작 (?bench=1 · Audio Unlock)' : '벤치마크 시작';
+
+    startBtn.addEventListener('pointerup', async () => {
       const ok = await this.audio.unlock();
       startOverlay.classList.add('hidden');
       this.started = true;
