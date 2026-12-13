@@ -773,7 +773,8 @@ export class GameScene {
     document.getElementById('death-desc')!.textContent =
       '생존 ' + mm + '분 ' + ss + '초 · 레벨 ' + this.level + ' · 처치 ' + this.kills + '체' +
       ' · 기념 우표 +' + award + ' (보유 ' + this.save.data.commemorativeStamps + '개)'
-      + (unlockedStageName ? ' · 새 스테이지 해금: ' + unlockedStageName : '');
+      + (unlockedStageName ? ' · 새 스테이지 해금: ' + unlockedStageName : '')
+      + this.nextUnlockGoalText();
     this.hudCache = '';
     document.getElementById('death-overlay')!.classList.remove('hidden');
     const t = this.cfg.game.tuning;
@@ -915,6 +916,52 @@ export class GameScene {
     return n;
   }
 
+  /** 진화 레시피 힌트 (레벨업 카드 표시 전용 — 밸런스·진화 판정 무변경) */
+  private evolutionHintForWeapon(weaponIdx: number): string {
+    const evo = this.evolutionByWeapon[weaponIdx];
+    if (!evo || this.evolved[weaponIdx] === 1) return '';
+    const pIdx = this.cfg.game.passives.findIndex((pp) => pp.id === evo.passiveId);
+    const passive = pIdx >= 0 ? this.cfg.game.passives[pIdx] : null;
+    const passiveReady = pIdx >= 0 && this.passiveLevel[pIdx] >= 1;
+    return ' · 진화 「' + evo.name + '」: 무기 Lv.' + this.cfg.game.weaponMaxLevel
+      + ' + ' + (passive ? passive.name : evo.passiveId) + ' Lv.1'
+      + (passiveReady ? ' (보유 중)' : ' (미보유)') + ' + 소포 상자';
+  }
+
+  private evolutionHintForPassive(passiveIdx: number): string {
+    const passive = this.cfg.game.passives[passiveIdx];
+    const parts: string[] = [];
+    for (let i = 0; i < this.cfg.game.weapons.length; i++) {
+      const evo = this.evolutionByWeapon[i];
+      if (!evo || evo.passiveId !== passive.id || this.evolved[i] === 1) continue;
+      parts.push(this.cfg.game.weapons[i].name + ' → 「' + evo.name + '」');
+    }
+    return parts.length > 0 ? ' · 진화 재료: ' + parts.join(', ') : '';
+  }
+
+  /** 결과 화면 다음 해금 목표 (표시 전용). 잠긴 배달원 이름은 가림 규칙대로 노출하지 않는다. */
+  private nextUnlockGoalText(): string {
+    const goals: string[] = [];
+    const lockedStage = STAGES.find((s) => !this.unlockedStageIds.has(s.id));
+    if (lockedStage) {
+      const prev = STAGES.find((s) => s.id === lockedStage.unlockAfterStageId);
+      goals.push('다음 스테이지 「' + lockedStage.name + '」: '
+        + (prev ? prev.name : '') + '에서 '
+        + Math.round(lockedStage.unlockReachSec / 60) + '분 도달 시 해금');
+    }
+    const lockedChars = this.cfg.game.characters
+      .filter((ch) => !this.save.isUnlocked(ch.id))
+      .sort((a, b) => a.unlockCost - b.unlockCost);
+    if (lockedChars.length > 0) {
+      const cost = lockedChars[0].unlockCost;
+      const have = this.save.data.commemorativeStamps;
+      goals.push(have >= cost
+        ? '다음 배달원 해금 가능: 기념 우표 ' + cost + '개 (보유 ' + have + '개) — 배달원 선택에서 해금'
+        : '다음 배달원 해금: 기념 우표 ' + cost + '개 (보유 ' + have + '개, ' + (cost - have) + '개 부족)');
+    }
+    return goals.length > 0 ? ' · ' + goals.join(' · ') : '';
+  }
+
   private openLevelUp(): void {
     const g = this.cfg.game;
     const pool: Choice[] = [];
@@ -930,6 +977,7 @@ export class GameScene {
         name: this.evolved[i] === 1 && this.evolutionByWeapon[i]
           ? this.evolutionByWeapon[i]!.name : w.name,
         sub: w.role + ' · 피해 ' + w.damage + ' · 재사용 ' + w.cooldownSec + '초 (1레벨 기준)'
+          + this.evolutionHintForWeapon(i)
       });
     }
     for (let i = 0; i < g.passives.length; i++) {
@@ -940,7 +988,7 @@ export class GameScene {
       pool.push({
         id: 'p:' + i,
         tag: lv === 0 ? '새 보조 장비' : '보조 ' + lv + ' → ' + (lv + 1) + '레벨',
-        name: p.name, sub: p.desc
+        name: p.name, sub: p.desc + this.evolutionHintForPassive(i)
       });
     }
     // 후보 섞기 (비핫패스)
