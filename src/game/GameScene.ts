@@ -9,7 +9,7 @@ import {
 import { BitmapNumberAtlas } from '../render/BitmapNumberAtlas';
 import { SPRITE_ID, SpriteAtlas } from '../render/SpriteAtlas';
 import { ART_ID, ArtAtlas } from '../render/ArtAtlas';
-import { PoseAnim } from '../render/PoseAnim';
+import { ART_POSE, PoseAnim } from '../render/PoseAnim';
 import { InputManager } from '../input/InputManager';
 import { PopupCardModal } from '../ui/PopupGuard';
 import { emitMenuSelection } from '../ui/menuSelection';
@@ -368,6 +368,8 @@ export class GameScene {
       if (this.artAtlas.ready) {
         startBtn.disabled = false;
         startBtn.textContent = '배달 출발!';
+        // 아틀라스 로드 전에 그려진 캐릭터 카드에 초상을 채우기 위해 다시 그린다
+        this.renderCharacterSelect();
       } else if (this.artAtlas.failed) {
         // 실패 시에도 버튼을 살려 두어 눌러 재시도할 수 있게 한다.
         // 문구는 모바일 폭에서 한 줄에 들어가도록 짧게 유지한다.
@@ -489,11 +491,19 @@ export class GameScene {
       this.save.data.totalClears + '회';
     wrap.textContent = '';
     const selectedId = this.save.data.selectedCharacter;
-    for (const ch of this.cfg.game.characters) {
+    for (const [idx, ch] of this.cfg.game.characters.entries()) {
       const weapon = this.cfg.game.weapons.find((w) => w.id === ch.startWeaponId);
       const unlocked = this.save.isUnlocked(ch.id);
       const btn = document.createElement('button');
       btn.type = 'button';
+      const portrait = document.createElement('canvas');
+      portrait.width = 144; portrait.height = 144;
+      portrait.className = 'char-portrait';
+      portrait.setAttribute('aria-hidden', 'true');
+      if (this.artAtlas.ready) {
+        const pctx = portrait.getContext('2d');
+        if (pctx) this.artAtlas.draw(pctx, ART_ID.CHARACTER_BASE + idx, ART_POSE.IDLE, 72, 72, 120, false, false, 144, 144);
+      }
       btn.className = 'char-btn' + (ch.id === selectedId ? ' selected' : '') +
         (unlocked ? '' : ' locked');
       const era = document.createElement('div'); era.className = 'char-era'; era.textContent = ch.era;
@@ -504,7 +514,7 @@ export class GameScene {
       cost.textContent = ch.id === selectedId ? '선택됨'
         : unlocked ? '해금됨 · 눌러서 선택'
         : '해금: 기념 우표 ' + ch.unlockCost + '개';
-      btn.appendChild(era); btn.appendChild(name); btn.appendChild(sub); btn.appendChild(cost);
+      btn.appendChild(portrait); btn.appendChild(era); btn.appendChild(name); btn.appendChild(sub); btn.appendChild(cost);
       btn.addEventListener('click', () => {
         if (this.save.isUnlocked(ch.id)) {
           this.save.selectCharacter(ch.id);
