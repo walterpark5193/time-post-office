@@ -394,7 +394,11 @@ export class GameScene {
     });
     document.getElementById('btn-sound-toggle')?.addEventListener('click', async () => {
       this.audio.setMuted(!this.audio.muted);
-      if (!this.audio.muted) await this.audio.unlock();
+      if (!this.audio.muted) {
+        await this.audio.unlock();
+        // 런 중에 켠 경우 BGM 이 무음으로 남지 않게 다시 건다 (일시정지·종료 상태에서는 건너뛴다)
+        if (this.started && !this.paused) this.startStageBgm();
+      }
       try {
         window.localStorage.setItem(SOUND_STORAGE_KEY, this.audio.muted ? 'off' : 'on');
       } catch (_) { /* 저장 불가 환경 무시 */ }
@@ -419,9 +423,28 @@ export class GameScene {
       this.renderCharacterSelect();
       this.resetRun();
     });
-    window.addEventListener('pointerdown', () => {
-      if (this.started && !this.audio.muted && !this.audio.unlocked) void this.audio.unlock();
-    });
+    // 게임 중 잠금 해제 재시도 — iOS WebKit 은 사용자 활성화를 touchend/click 기준으로
+    // 주는 경우가 있어 pointerdown·pointerup 양쪽에 같은 핸들러를 건다.
+    // 한 번 풀리면 두 리스너 모두 해제한다.
+    let retryInFlight = false;
+    const retryUnlock = (): void => {
+      if (retryInFlight || !this.started || this.audio.muted) return;
+      if (this.audio.unlocked) {
+        detachRetryUnlock();
+        return;
+      }
+      retryInFlight = true;
+      void this.audio.unlock().then((ok) => {
+        retryInFlight = false;
+        if (ok) detachRetryUnlock();
+      });
+    };
+    const detachRetryUnlock = (): void => {
+      window.removeEventListener('pointerdown', retryUnlock);
+      window.removeEventListener('pointerup', retryUnlock);
+    };
+    window.addEventListener('pointerdown', retryUnlock);
+    window.addEventListener('pointerup', retryUnlock);
     this.renderStageSelect();
     this.renderCharacterSelect();
     // 디버그 버튼/패널은 ?debug=1일 때만 생성한다 (일반 플레이에는 DOM 자체가 없음)

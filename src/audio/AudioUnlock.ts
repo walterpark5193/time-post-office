@@ -10,6 +10,11 @@ import type { AudioConfig } from '../config/types';
  *  - `resume()` 은 300ms 타임아웃과 경쟁시킨다. resume 이 멈춰도 시작 버튼이
  *    무반응이 되지 않고, 늦게 풀리면 onstatechange 로 unlocked 가 갱신된다.
  *  - `unlocked` 는 resume 결과와 ctx.state === 'running' 을 확인한 뒤에만 true.
+ *
+ * Minor 3 반영:
+ *  - BGM tick 재시도는 제스처 밖이므로 `unlock()` 대신 `resume()`만 호출한다
+ *    (확인음 `unlockToneHz` 가 BGM 중간에 울리지 않게). 진행 중 resume 이 있으면 건너뛴다.
+ *  - `setMuted(false)` 는 BGM 을 스스로 재시작하지 않는다 — 런 상태를 아는 GameScene 이 건다.
  */
 const RESUME_TIMEOUT_MS = 300;
 
@@ -24,6 +29,8 @@ export class AudioUnlock {
   unlocked = false;
   muted = false;
   private bgmTimer: ReturnType<typeof setInterval> | null = null;
+  /** resume() 진행 중 표시 — tick 재시도와 제스처 unlock 이 겹치지 않게 한다. */
+  private resumePending = false;
   private bgmStep = 0;
   private bgmRootHz = 0;
   private bgmScale: readonly number[] = [];
@@ -93,11 +100,13 @@ export class AudioUnlock {
 
   /** resume() 결과를 ms 안에서 확정한다 (멈춘 Promise 로 시작 버튼이 묶이지 않게). */
   private resumeWithTimeout(ctx: AudioContext, ms: number): Promise<boolean> {
+    this.resumePending = true;
     return new Promise<boolean>((resolve) => {
       let settled = false;
       const finish = (ok: boolean): void => {
         if (settled) return;
         settled = true;
+        this.resumePending = false;
         resolve(ok);
       };
       const timer = setTimeout(() => finish(ctx.state === 'running'), ms);
@@ -112,6 +121,29 @@ export class AudioUnlock {
         }
       );
     });
+  }
+
+  /**
+   * BGM tick 전용 잠금 해제 재시도 — 제스처 밖 호출이므로 `resume()` 만 시도한다.
+   * 확인음(unlockToneHz)을 울리지 않고, 진행 중인 resume 이 있으면 건너뛴다.
+   * 성공 시 상태 갱신은 ctx.onstatechange 에 맡긴다.
+   */
+  private resumeQuietly(): void {
+    const ctx = this.ctx;
+    if (!ctx || this.resumePending || isRunning(ctx)) return;
+    this.resumePending = true;
+    const done = (): void => { this.resumePending = false; };
+    // resume 이 영영 안 끝나도 다음 tick 이 막히지 않게 시간을 끊는다
+    const timer = setTimeout(done, RESUME_TIMEOUT_MS);
+    try {
+      ctx.resume().then(
+        () => { clearTimeout(timer); done(); },
+        () => { clearTimeout(timer); done(); }
+      );
+    } catch (_) {
+      clearTimeout(timer);
+      done();
+    }
   }
 
   setMuted(muted: boolean): void {
@@ -131,7 +163,7 @@ export class AudioUnlock {
     this.bgmScale = scale;
     this.bgmStep = 0;
     const tick = (): void => {
-      if (this.ctx && this.ctx.state !== 'running') void this.unlock();
+      if (this.ctx && !isRunning(this.ctx)) this.resumeQuietly();
       const step = this.bgmStep++;
       const ratio = this.bgmScale[step % this.bgmScale.length];
       this.playTone(this.bgmRootHz * ratio, 0.38, 0.085, 'triangle');
