@@ -506,14 +506,26 @@ export class GameScene {
       }
       btn.className = 'char-btn' + (ch.id === selectedId ? ' selected' : '') +
         (unlocked ? '' : ' locked');
-      const era = document.createElement('div'); era.className = 'char-era'; era.textContent = ch.era;
-      const name = document.createElement('div'); name.className = 'char-name'; name.textContent = ch.name;
-      const sub = document.createElement('div'); sub.className = 'char-sub';
-      sub.textContent = '시작 무기: ' + (weapon ? weapon.name : ch.startWeaponId) + ' — ' + ch.desc;
+      // 잠긴 캐릭터는 정체·무기·설명을 가린다 (Walter 요청). 해금 조건(char-cost)만 남겨
+      // 목표를 알 수 있게 한다. 해금되면 다음 렌더부터 원래 문구가 그대로 나온다.
+      const era = document.createElement('div');
+      era.className = 'char-era' + (unlocked ? '' : ' obscured');
+      era.textContent = unlocked ? ch.era : '???';
+      const name = document.createElement('div');
+      name.className = 'char-name' + (unlocked ? '' : ' obscured');
+      name.textContent = unlocked ? ch.name : '???';
+      const sub = document.createElement('div');
+      sub.className = 'char-sub' + (unlocked ? '' : ' obscured');
+      sub.textContent = unlocked
+        ? '시작 무기: ' + (weapon ? weapon.name : ch.startWeaponId) + ' — ' + ch.desc
+        : '???';
       const cost = document.createElement('div'); cost.className = 'char-cost';
       cost.textContent = ch.id === selectedId ? '선택됨'
         : unlocked ? '해금됨 · 눌러서 선택'
         : '해금: 기념 우표 ' + ch.unlockCost + '개';
+      if (!unlocked) {
+        btn.setAttribute('aria-label', '잠긴 배달원 · 해금: 기념 우표 ' + ch.unlockCost + '개');
+      }
       btn.appendChild(portrait); btn.appendChild(era); btn.appendChild(name); btn.appendChild(sub); btn.appendChild(cost);
       btn.addEventListener('click', () => {
         if (this.save.isUnlocked(ch.id)) {
