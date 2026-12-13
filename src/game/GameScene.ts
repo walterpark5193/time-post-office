@@ -14,7 +14,7 @@ import { InputManager } from '../input/InputManager';
 import { PopupCardModal } from '../ui/PopupGuard';
 import { emitMenuSelection } from '../ui/menuSelection';
 import { showToast } from '../utils/uiHelpers';
-import { STAGES, STAGE_STORAGE_KEY, STAGE_UNLOCK_STORAGE_KEY, SOUND_STORAGE_KEY, type StageDef } from './Stages';
+import { STAGES, STAGE_STORAGE_KEY, STAGE_UNLOCK_STORAGE_KEY, SOUND_STORAGE_KEY, EFFECT_DIM_STORAGE_KEY, DAMAGE_NUMBER_STORAGE_KEY, type StageDef } from './Stages';
 
 /**
  * [MODULE: src/game/GameScene.ts] 2단계 진화·보스·메타 (1단계 플레이 코어 위에 확장)
@@ -86,6 +86,11 @@ export class GameScene {
   // 빌드
   private readonly save: SaveManager;
   private readonly evolutionByWeapon: (EvolutionDef | null)[];
+  /** 무기별 진화 짝 패시브 인덱스 캐시 (-1 = 진화 없음) — 카드·후보 판정 공용 */
+  private readonly evoPassiveIdx: Int16Array;
+  // 가시성 토글 (렌더 전용 — 시뮬레이션·밸런스·저장 형식 무변경)
+  private effectDim = false;
+  private damageNumbers = true;
   private readonly evolved: Uint8Array;
   private pendingChests = 0;
   private evolutionStampTimer: ReturnType<typeof setTimeout> | null = null;
@@ -173,11 +178,19 @@ export class GameScene {
         this.stageIdx = savedStage;
       }
       this.audio.setMuted(window.localStorage.getItem(SOUND_STORAGE_KEY) === 'off');
+      this.effectDim = window.localStorage.getItem(EFFECT_DIM_STORAGE_KEY) === 'dim';
+      this.damageNumbers = window.localStorage.getItem(DAMAGE_NUMBER_STORAGE_KEY) !== 'off';
     } catch (_) {
       // localStorage 접근 불가 환경에서는 기본값(본관·소리 켜짐) 유지
     }
     this.evolutionByWeapon = cfg.game.weapons.map((w) =>
       cfg.game.evolutions.find((e) => e.weaponId === w.id) ?? null);
+    this.evoPassiveIdx = new Int16Array(cfg.game.weapons.length);
+    for (let i = 0; i < cfg.game.weapons.length; i++) {
+      const evo = this.evolutionByWeapon[i];
+      this.evoPassiveIdx[i] = evo
+        ? cfg.game.passives.findIndex((pp) => pp.id === evo.passiveId) : -1;
+    }
     this.evolved = new Uint8Array(cfg.game.weapons.length);
     this.chestX = new Float32Array(cfg.game.tuning.chestPoolSize);
     this.chestY = new Float32Array(cfg.game.tuning.chestPoolSize);
@@ -318,6 +331,13 @@ export class GameScene {
     return next;
   }
 
+  /** 스테이지 해금 조건 문구 (카드·결과 화면 공용) */
+  private stageUnlockText(stage: StageDef): string {
+    const prev = STAGES.find((s) => s.id === stage.unlockAfterStageId);
+    return (prev ? prev.name : '') + '에서 '
+      + Math.round(stage.unlockReachSec / 60) + '분 도달 시 해금';
+  }
+
   private renderStageSelect(): void {
     const wrap = document.getElementById('stage-select');
     if (!wrap) return;
@@ -333,9 +353,7 @@ export class GameScene {
       const sub = document.createElement('div'); sub.className = 'char-sub'; sub.textContent = stage.desc;
       const cost = document.createElement('div'); cost.className = 'char-cost';
       if (!unlocked) {
-        const prev = STAGES.find((s) => s.id === stage.unlockAfterStageId);
-        cost.textContent = '잠김 · ' + (prev ? prev.name : '')
-          + '에서 ' + Math.round(stage.unlockReachSec / 60) + '분 도달 시 해금';
+        cost.textContent = '잠김 · ' + this.stageUnlockText(stage);
       } else {
         cost.textContent = idx === this.stageIdx ? '선택됨' : '눌러서 선택';
       }
@@ -358,6 +376,10 @@ export class GameScene {
     });
     const soundBtn = document.getElementById('btn-sound-toggle');
     if (soundBtn) soundBtn.textContent = this.audio.muted ? '소리 꺼짐' : '소리 켜짐';
+    const effectBtn = document.getElementById('btn-effect-toggle');
+    if (effectBtn) effectBtn.textContent = this.effectDim ? '이펙트 옅게' : '이펙트 보통';
+    const damageBtn = document.getElementById('btn-damage-toggle');
+    if (damageBtn) damageBtn.textContent = this.damageNumbers ? '숫자 켜짐' : '숫자 꺼짐';
   }
 
   private bindUi(): void {
@@ -412,6 +434,22 @@ export class GameScene {
       } catch (_) { /* 저장 불가 환경 무시 */ }
       this.renderStageSelect();
       showToast(this.audio.muted ? '소리 꺼짐' : '소리 켜짐');
+    });
+    document.getElementById('btn-effect-toggle')?.addEventListener('click', () => {
+      this.effectDim = !this.effectDim;
+      try {
+        window.localStorage.setItem(EFFECT_DIM_STORAGE_KEY, this.effectDim ? 'dim' : 'normal');
+      } catch (_) { /* 저장 불가 환경 무시 */ }
+      this.renderStageSelect();
+      showToast(this.effectDim ? '이펙트 옅게 표시' : '이펙트 보통 표시');
+    });
+    document.getElementById('btn-damage-toggle')?.addEventListener('click', () => {
+      this.damageNumbers = !this.damageNumbers;
+      try {
+        window.localStorage.setItem(DAMAGE_NUMBER_STORAGE_KEY, this.damageNumbers ? 'on' : 'off');
+      } catch (_) { /* 저장 불가 환경 무시 */ }
+      this.renderStageSelect();
+      showToast(this.damageNumbers ? '데미지 숫자 켜짐' : '데미지 숫자 꺼짐');
     });
     document.getElementById('btn-game-pause')!.addEventListener('click', () => this.togglePause());
     document.getElementById('btn-resume')!.addEventListener('click', () => this.resumeGame());
@@ -832,7 +870,7 @@ export class GameScene {
       const evo = this.evolutionByWeapon[i];
       if (!evo || this.evolved[i] === 1) continue;
       if (this.weaponLevel[i] < this.cfg.game.weaponMaxLevel) continue;
-      const pIdx = this.cfg.game.passives.findIndex((pp) => pp.id === evo.passiveId);
+      const pIdx = this.evoPassiveIdx[i];
       if (pIdx < 0 || this.passiveLevel[pIdx] < 1) continue;
       out.push(i);
     }
@@ -920,12 +958,12 @@ export class GameScene {
   private evolutionHintForWeapon(weaponIdx: number): string {
     const evo = this.evolutionByWeapon[weaponIdx];
     if (!evo || this.evolved[weaponIdx] === 1) return '';
-    const pIdx = this.cfg.game.passives.findIndex((pp) => pp.id === evo.passiveId);
+    const pIdx = this.evoPassiveIdx[weaponIdx];
     const passive = pIdx >= 0 ? this.cfg.game.passives[pIdx] : null;
     const passiveReady = pIdx >= 0 && this.passiveLevel[pIdx] >= 1;
-    return ' · 진화 「' + evo.name + '」: 무기 Lv.' + this.cfg.game.weaponMaxLevel
-      + ' + ' + (passive ? passive.name : evo.passiveId) + ' Lv.1'
-      + (passiveReady ? ' (보유 중)' : ' (미보유)') + ' + 소포 상자';
+    return '\n진화 「' + evo.name + '」 ← Lv.' + this.cfg.game.weaponMaxLevel
+      + ' + ' + (passive ? passive.name : evo.passiveId)
+      + (passiveReady ? ' (보유)' : ' (미보유)') + ' + 소포 상자';
   }
 
   private evolutionHintForPassive(passiveIdx: number): string {
@@ -936,7 +974,7 @@ export class GameScene {
       if (!evo || evo.passiveId !== passive.id || this.evolved[i] === 1) continue;
       parts.push(this.cfg.game.weapons[i].name + ' → 「' + evo.name + '」');
     }
-    return parts.length > 0 ? ' · 진화 재료: ' + parts.join(', ') : '';
+    return parts.length > 0 ? '\n진화 재료: ' + parts.join(', ') : '';
   }
 
   /** 결과 화면 다음 해금 목표 (표시 전용). 잠긴 배달원 이름은 가림 규칙대로 노출하지 않는다. */
@@ -944,10 +982,8 @@ export class GameScene {
     const goals: string[] = [];
     const lockedStage = STAGES.find((s) => !this.unlockedStageIds.has(s.id));
     if (lockedStage) {
-      const prev = STAGES.find((s) => s.id === lockedStage.unlockAfterStageId);
       goals.push('다음 스테이지 「' + lockedStage.name + '」: '
-        + (prev ? prev.name : '') + '에서 '
-        + Math.round(lockedStage.unlockReachSec / 60) + '분 도달 시 해금');
+        + this.stageUnlockText(lockedStage));
     }
     const lockedChars = this.cfg.game.characters
       .filter((ch) => !this.save.isUnlocked(ch.id))
@@ -959,7 +995,7 @@ export class GameScene {
         ? '다음 배달원 해금 가능: 기념 우표 ' + cost + '개 (보유 ' + have + '개) — 배달원 선택에서 해금'
         : '다음 배달원 해금: 기념 우표 ' + cost + '개 (보유 ' + have + '개, ' + (cost - have) + '개 부족)');
     }
-    return goals.length > 0 ? ' · ' + goals.join(' · ') : '';
+    return goals.length > 0 ? '\n' + goals.join('\n') : '';
   }
 
   private openLevelUp(): void {
@@ -1992,7 +2028,8 @@ export class GameScene {
       ctx.fillRect(0, 0, lw, lh);
     }
 
-    // 장판
+    // 장판 (가시성 토글 시 옅게 — 보스 예고 원은 아래에서 제외)
+    if (this.effectDim) ctx.globalAlpha = 0.35;
     const z = this.zones;
     for (let i = 0; i < z.cap; i++) {
       if (z.active[i] === 0) continue;
@@ -2002,6 +2039,7 @@ export class GameScene {
       ctx.beginPath(); ctx.arc(sx, sy, z.radius[i], 0, Math.PI * 2); ctx.fill();
     }
 
+    ctx.globalAlpha = 1;
     // 소포 상자
     for (let i = 0; i < this.chestActive.length; i++) {
       if (this.chestActive[i] === 0) continue;
@@ -2135,7 +2173,8 @@ export class GameScene {
       }
     }
 
-    // 빔/번개
+    // 빔/번개·파티클 (가시성 토글 시 옅게)
+    if (this.effectDim) ctx.globalAlpha = 0.35;
     for (let i = 0; i < MAX_BEAMS; i++) {
       if (this.beamTtl[i] <= 0) continue;
       ctx.strokeStyle = this.beamKind[i] === 0 ? 'rgba(220, 38, 38, 0.9)' : 'rgba(56, 189, 248, 0.9)';
@@ -2150,12 +2189,15 @@ export class GameScene {
     for (let i = 0; i < pt.cap; i++) {
       if (pt.active[i] === 1) this.drawSprite(ctx, camX, camY, lw, lh, SPRITE_ID.PARTICLE_BASE + pt.colorIdx[i], pt.x[i], pt.y[i]);
     }
-    const dn = this.dmgNums;
-    for (let i = 0; i < dn.cap; i++) {
-      if (dn.active[i] === 0) continue;
-      const sx = dn.x[i] - camX; const sy = dn.y[i] - camY;
-      if (sx > -30 && sx < lw + 30 && sy > -20 && sy < lh + 20) {
-        this.numAtlas.drawInt(ctx, dn.value[i], sx, sy, dn.isCrit[i] === 1);
+    ctx.globalAlpha = 1;
+    if (this.damageNumbers) {
+      const dn = this.dmgNums;
+      for (let i = 0; i < dn.cap; i++) {
+        if (dn.active[i] === 0) continue;
+        const sx = dn.x[i] - camX; const sy = dn.y[i] - camY;
+        if (sx > -30 && sx < lw + 30 && sy > -20 && sy < lh + 20) {
+          this.numAtlas.drawInt(ctx, dn.value[i], sx, sy, dn.isCrit[i] === 1);
+        }
       }
     }
 
