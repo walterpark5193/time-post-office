@@ -621,6 +621,7 @@ body[data-app-mode="game"] .menu-hint-box {
 .card-tag { font-size: 11px; font-weight: 700; margin-bottom: 4px; }
 .card-name { font-size: 13px; font-weight: 700; color: var(--text-main); }
 .card-sub { font-size: 11px; color: var(--text-dim); margin-top: 4px; line-height: 1.4; white-space: pre-line; }
+.card-reroll-btn { width: 100%; margin-top: 10px; }
 
 /* 저장 및 Vite 모달 */
 .modal-scroll {
