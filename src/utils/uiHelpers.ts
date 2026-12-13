@@ -44,6 +44,8 @@ function displayToast(msg: string, priority: number): void {
  * 즉시 대체하고, 같은 우선순위끼리 짧은 간격으로 겹치면 1건만 큐잉해
  * 순서대로 보여준다 (PR-B/PR-C Minor: 토스트 덮어쓰기·중복).
  * 같은 문구가 표시 중이면 재호출을 무시한다 (리롤 잠금 토스트 쓰로틀).
+ * 큐는 의도적으로 1건만 유지한다: 우선순위 1이 3연속이면 가운데 건은
+ * 유실될 수 있으나, 최신 예고가 가장 중요하므로 오래된 대기 건을 버린다.
  */
 export function showToast(msg: string, priority = 0): void {
   const now = Date.now();
