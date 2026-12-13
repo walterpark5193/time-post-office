@@ -13,7 +13,7 @@ import { PoseAnim } from '../render/PoseAnim';
 import { InputManager } from '../input/InputManager';
 import { PopupCardModal } from '../ui/PopupGuard';
 import { showToast } from '../utils/uiHelpers';
-import { STAGES, STAGE_STORAGE_KEY, SOUND_STORAGE_KEY, type StageDef } from './Stages';
+import { STAGES, STAGE_STORAGE_KEY, STAGE_UNLOCK_STORAGE_KEY, SOUND_STORAGE_KEY, type StageDef } from './Stages';
 
 /**
  * [MODULE: src/game/GameScene.ts] 2단계 진화·보스·메타 (1단계 플레이 코어 위에 확장)
@@ -75,6 +75,7 @@ export class GameScene {
   private spawnTimer = 0; private eliteTimer = 0; private eliteCount = 0;
   private rngState = 0x9e3779b9;
   private stageIdx = 0;
+  private readonly unlockedStageIds = new Set<string>([STAGES[0].id]);
   private floorPattern: CanvasPattern | null = null;
   private floorPatternStageIdx = -1;
   // 빌드
@@ -149,9 +150,23 @@ export class GameScene {
     this.save = new SaveManager(cfg.save);
     this.save.load();
     try {
+      const rawUnlocks = window.localStorage.getItem(STAGE_UNLOCK_STORAGE_KEY);
+      if (rawUnlocks) {
+        const parsed: unknown = JSON.parse(rawUnlocks);
+        if (Array.isArray(parsed)) {
+          for (const id of parsed) {
+            if (typeof id === 'string' && STAGES.some((s) => s.id === id)) {
+              this.unlockedStageIds.add(id);
+            }
+          }
+        }
+      }
       const savedStage = STAGES.findIndex(
         (s) => s.id === window.localStorage.getItem(STAGE_STORAGE_KEY));
-      if (savedStage >= 0) this.stageIdx = savedStage;
+      // 잠긴 스테이지가 저장돼 있으면 본관으로 되돌린다
+      if (savedStage >= 0 && this.unlockedStageIds.has(STAGES[savedStage].id)) {
+        this.stageIdx = savedStage;
+      }
       this.audio.setMuted(window.localStorage.getItem(SOUND_STORAGE_KEY) === 'off');
     } catch (_) {
       // localStorage 접근 불가 환경에서는 기본값(본관·사운드 켜짐) 유지
@@ -244,21 +259,59 @@ export class GameScene {
     this.audio.startBgm(stage.bgmRootHz, stage.bgmScale);
   }
 
+  private isStageUnlocked(idx: number): boolean {
+    const stage = STAGES[idx];
+    return stage !== undefined && this.unlockedStageIds.has(stage.id);
+  }
+
+  private persistStageUnlocks(): void {
+    try {
+      window.localStorage.setItem(
+        STAGE_UNLOCK_STORAGE_KEY, JSON.stringify([...this.unlockedStageIds]));
+    } catch (_) { /* 저장 불가 환경 무시 */ }
+  }
+
+  /** A안 해금 판정: 현재 스테이지에서 도달 시간을 채우면 다음 스테이지를 연다. */
+  private checkStageUnlock(): string | null {
+    const cur = this.stage();
+    for (const stage of STAGES) {
+      if (stage.unlockAfterStageId !== cur.id) continue;
+      if (this.unlockedStageIds.has(stage.id)) continue;
+      if (this.gameTime < stage.unlockReachSec) continue;
+      this.unlockedStageIds.add(stage.id);
+      this.persistStageUnlocks();
+      return stage.name;
+    }
+    return null;
+  }
+
   private renderStageSelect(): void {
     const wrap = document.getElementById('stage-select');
     if (!wrap) return;
     wrap.textContent = '';
     STAGES.forEach((stage, idx) => {
+      const unlocked = this.isStageUnlocked(idx);
       const btn = document.createElement('button');
       btn.type = 'button';
-      btn.className = 'char-btn' + (idx === this.stageIdx ? ' selected' : '');
+      btn.className = 'char-btn' + (idx === this.stageIdx ? ' selected' : '')
+        + (unlocked ? '' : ' locked');
       const era = document.createElement('div'); era.className = 'char-era'; era.textContent = stage.era;
       const name = document.createElement('div'); name.className = 'char-name'; name.textContent = stage.name;
       const sub = document.createElement('div'); sub.className = 'char-sub'; sub.textContent = stage.desc;
       const cost = document.createElement('div'); cost.className = 'char-cost';
-      cost.textContent = idx === this.stageIdx ? '선택됨' : '눌러서 선택';
+      if (!unlocked) {
+        const prev = STAGES.find((s) => s.id === stage.unlockAfterStageId);
+        cost.textContent = '잠김 · ' + (prev ? prev.name : '')
+          + '에서 ' + Math.round(stage.unlockReachSec / 60) + '분 도달 시 해금';
+      } else {
+        cost.textContent = idx === this.stageIdx ? '선택됨' : '눌러서 선택';
+      }
       btn.appendChild(era); btn.appendChild(name); btn.appendChild(sub); btn.appendChild(cost);
       btn.addEventListener('click', () => {
+        if (!unlocked) {
+          showToast(cost.textContent);
+          return;
+        }
         this.stageIdx = idx;
         try {
           window.localStorage.setItem(STAGE_STORAGE_KEY, stage.id);
@@ -516,7 +569,8 @@ export class GameScene {
     }
     document.getElementById('evolution-stamp')?.classList.add('hidden');
     document.getElementById('boss-hud')?.classList.add('hidden');
-    this.spawnTimer = this.cfg.game.tuning.initialSpawnDelaySec; this.eliteTimer = this.cfg.game.spawn.eliteFirstSec;
+    this.spawnTimer = this.cfg.game.tuning.initialSpawnDelaySec;
+    this.eliteTimer = this.cfg.game.spawn.eliteFirstSec * this.stage().eliteFirstMul;
     this.eliteCount = 0; this.cartDir = 1;
     this.weaponLevel.fill(0); this.weaponTimer.fill(0); this.passiveLevel.fill(0);
     const ch = this.cfg.game.characters[this.selectedCharacterIdx()];
@@ -598,13 +652,15 @@ export class GameScene {
       if (this.gameTime > d.bestSurvivalSec) d.bestSurvivalSec = Math.floor(this.gameTime);
       this.save.addStamps(award); // 저장 포함
     }
+    const unlockedStageName = this.checkStageUnlock();
     const mm = Math.floor(this.gameTime / 60);
     const ss = Math.floor(this.gameTime % 60);
     document.getElementById('death-pill')!.textContent = cleared ? '배달 완료 영수증' : '반송장';
     document.getElementById('death-title')!.textContent = cleared ? '새벽 배달 완료!' : '배달 실패… 반송 처리';
     document.getElementById('death-desc')!.textContent =
       '생존 ' + mm + '분 ' + ss + '초 · Lv.' + this.level + ' · 처치 ' + this.kills + '체' +
-      ' · 기념 우표 +' + award + ' (보유 ' + this.save.data.commemorativeStamps + '개)';
+      ' · 기념 우표 +' + award + ' (보유 ' + this.save.data.commemorativeStamps + '개)'
+      + (unlockedStageName ? ' · 새 스테이지 해금: ' + unlockedStageName : '');
     this.hudCache = '';
     document.getElementById('death-overlay')!.classList.remove('hidden');
     const t = this.cfg.game.tuning;
@@ -831,16 +887,19 @@ export class GameScene {
       if (bossPending && this.enemies.count >= this.enemies.cap - 1) return;
     }
     const minutes = this.gameTime / 60;
-    // 해금된 종류별 spawnWeight 누적 가중 추첨 (engine.json 표)
+    const stage = this.stage();
+    // 해금된 종류별 spawnWeight 누적 가중 추첨 (engine.json 표 × 스테이지 구성 배율)
     let totalWeight = 0;
     for (let i = 0; i < g.enemies.length; i++) {
-      if (this.gameTime >= g.enemies[i].unlockSec) totalWeight += g.enemies[i].spawnWeight;
+      if (this.gameTime >= g.enemies[i].unlockSec) {
+        totalWeight += g.enemies[i].spawnWeight * (stage.spawnWeightMul[i] ?? 1);
+      }
     }
     let kind = 0;
     let roll = this.nextRand() * totalWeight;
     for (let i = 0; i < g.enemies.length; i++) {
       if (this.gameTime < g.enemies[i].unlockSec) continue;
-      roll -= g.enemies[i].spawnWeight;
+      roll -= g.enemies[i].spawnWeight * (stage.spawnWeightMul[i] ?? 1);
       kind = i;
       if (roll < 0) break;
     }
@@ -850,11 +909,12 @@ export class GameScene {
     const a = this.nextRand() * Math.PI * 2;
     const x = atX !== undefined ? atX : this.px + Math.cos(a) * dist;
     const y = atY !== undefined ? atY : this.py + Math.sin(a) * dist;
-    const hpMul = (1 + minutes * g.spawn.hpScalePerMinute) * (elite ? g.spawn.eliteHpMultiplier : 1);
+    const hpMul = (1 + minutes * g.spawn.hpScalePerMinute)
+      * (elite ? g.spawn.eliteHpMultiplier : 1) * stage.enemyHpMul;
     const id = this.enemies.spawn(
       x, y,
       def.radius * (elite ? g.spawn.eliteRadiusMultiplier : 1),
-      def.speed * (1 + minutes * g.spawn.speedScalePerMinute),
+      def.speed * (1 + minutes * g.spawn.speedScalePerMinute) * stage.enemySpeedMul,
       def.hp * hpMul, kind
     );
     if (id < 0) return;
@@ -1323,8 +1383,9 @@ export class GameScene {
     const tRatio = Math.min(1, this.gameTime / g.runDurationSec);
     this.spawnTimer -= dt;
     if (this.spawnTimer <= 0) {
-      const interval = g.spawn.intervalStartSec +
-        (g.spawn.intervalEndSec - g.spawn.intervalStartSec) * tRatio;
+      const interval = (g.spawn.intervalStartSec +
+        (g.spawn.intervalEndSec - g.spawn.intervalStartSec) * tRatio)
+        * this.stage().spawnIntervalMul;
       this.spawnTimer += interval;
       const batch = Math.round(g.spawn.batchStart +
         (g.spawn.batchEnd - g.spawn.batchStart) * tRatio);
