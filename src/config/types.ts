@@ -412,6 +412,20 @@ export interface GameTuningConfig {
   bossPhase1HpRatio: number; bossPhase2HpRatio: number;
   bossPhase1IntervalMul: number; bossPhase2IntervalMul: number;
   bossAimedFanRepeatSec: number;
+  /** PR-C 나선 탄막 발사마다 회전 오프셋(rad) */
+  bossSpiralStepRad: number;
+  /** PR-B spawnDebt 배치당 차감 상한 비율 (0~1) */
+  spawnDebtCutMaxRatio: number;
+}
+
+/** PR-B 스테이지별 시간대 스폰 이벤트 (수치는 engine.json game.stageEvents) */
+export type SpawnEventForm = 'line' | 'sides' | 'cross' | 'ring' | 'cluster';
+export interface SpawnEventDef {
+  atSec: number; form: SpawnEventForm;
+  /** engine.json enemies 인덱스 (편지0·사진1·잉크2·스팸3) */
+  kind: number; count: number; label: string;
+  /** 스폰 직후 이동속도 배율 (기습용, 기본 1) */
+  speedMul?: number;
 }
 
 export interface GameConfig {
@@ -433,5 +447,7 @@ export interface GameConfig {
   characters: CharacterDef[];
   meta: MetaConfig;
   tuning: GameTuningConfig;
+  /** 스테이지 id별 스폰 이벤트 (PR-B Minor: Stages.ts 하드코딩에서 이관) */
+  stageEvents: Record<string, SpawnEventDef[]>;
   debug: { spawnBurst: number; speeds: number[] };
 }

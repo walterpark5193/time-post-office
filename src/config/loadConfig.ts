@@ -46,6 +46,7 @@ function numArray(obj: Record<string, unknown>, key: string, path: string, len: 
 const POLICIES = ['skip', 'recycleOldest'];
 const BEHAVIORS = ['bomb', 'homing', 'chain', 'trail', 'radial', 'spread', 'cart', 'slowPulse', 'beam'];
 const BOSS_PATTERNS = ['dash', 'parcelRain', 'postmark', 'radial', 'summon', 'aimedFan'];
+const SPAWN_EVENT_FORMS = ['line', 'sides', 'cross', 'ring', 'cluster'];
 
 export function validateEngineConfig(raw: unknown): EngineConfig {
   if (!isObj(raw)) fail('(root)', '객체');
@@ -187,6 +188,24 @@ export function validateEngineConfig(raw: unknown): EngineConfig {
   num(tuning, 'bossKnockbackMultiplier', 'game.tuning');
   if ((tuning.bossKnockbackMultiplier as number) < 0) {
     fail('game.tuning.bossKnockbackMultiplier', '0 이상');
+  }
+  if ((tuning.spawnDebtCutMaxRatio as number) <= 0 ||
+      (tuning.spawnDebtCutMaxRatio as number) > 1) {
+    fail('game.tuning.spawnDebtCutMaxRatio', '0 초과 1 이하');
+  }
+  // 스테이지 스폰 이벤트 (PR-B Minor 이관분)
+  const stageEvents = section(game, 'stageEvents');
+  for (const [stageId, list] of Object.entries(stageEvents)) {
+    if (!Array.isArray(list)) fail('game.stageEvents.' + stageId, '배열');
+    list.forEach((ev, i) => {
+      const p = 'game.stageEvents.' + stageId + '[' + i + ']';
+      if (!isObj(ev)) fail(p, '객체');
+      const o = ev as Record<string, unknown>;
+      num(o, 'atSec', p, true); num(o, 'kind', p); num(o, 'count', p, true);
+      str(o, 'label', p);
+      if (!SPAWN_EVENT_FORMS.includes(o.form as string)) fail(p + '.form', '이벤트 형태');
+      if (o.speedMul !== undefined) num(o, 'speedMul', p, true);
+    });
   }
   if (!Number.isInteger(tuning.bossAimedFanCount) ||
       (tuning.bossAimedFanCount as number) % 2 === 0) {

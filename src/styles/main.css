@@ -334,11 +334,14 @@ button {
 }
 
 .modal-desc {
-  white-space: pre-line;
   margin: 0 0 14px 0;
   font-size: 13px;
   line-height: 1.55;
   color: var(--text-sub);
+}
+
+#death-desc {
+  white-space: pre-line;
 }
 
 .info-box {
@@ -622,6 +625,7 @@ body[data-app-mode="game"] .menu-hint-box {
 .card-name { font-size: 13px; font-weight: 700; color: var(--text-main); }
 .card-sub { font-size: 11px; color: var(--text-dim); margin-top: 4px; line-height: 1.4; white-space: pre-line; }
 .card-reroll-btn { width: 100%; margin-top: 10px; }
+.card-reroll-btn:disabled { opacity: .5; cursor: not-allowed; }
 
 /* 저장 및 Vite 모달 */
 .modal-scroll {
