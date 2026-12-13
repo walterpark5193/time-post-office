@@ -7,6 +7,8 @@
  *   황야=물량·HP형(스팸 전단지·잉크 괴물 비중, HP·스폰 간격 상향). 보스 HP·타이밍은 공통.
  */
 
+import engineConfig from '../config/engine.json';
+
 export type StagePattern = 'post' | 'hanok' | 'desert';
 
 export interface StageDef {
@@ -86,6 +88,10 @@ export const STAGES: readonly StageDef[] = [
     bgmScale: [1, 1.1892, 1.3348, 1.4983, 1.7818, 1.4983, 1.3348, 1.1892],
     unlockAfterStageId: 'hanyang',
     unlockReachSec: 600,
+    // [의도 확인] 잉크 괴물·스팸 전단지 해금 전인 초반 3분은 편지·사진 가중(0.8·0.7)을
+    // 기본 1.0보다 낮춰 둔다. 황야는 물량형 스테이지라 스폰 간격(0.85)·HP(1.15)가 이미
+    // 빡빡해서, 해금 전 3분을 상대적으로 가볍게 두어 초반 진입 장벽을 낮추려는 의도다.
+    // (해금 후에는 1.6·1.9로 물량이 본격화) 수치는 현행 유지 — 밸런스 무변경.
     spawnWeightMul: [0.8, 0.7, 1.6, 1.9],
     enemySpeedMul: 1,
     enemyHpMul: 1.15,
@@ -93,6 +99,20 @@ export const STAGES: readonly StageDef[] = [
     eliteFirstMul: 1,
   },
 ];
+
+/**
+ * 적 종류 수 = engine.json game.enemies.length (스폰 가중 추첨 순서와 같다).
+ * spawnWeightMul은 이 순서대로 곱해지므로 길이가 다른 채로 배포되면 모든 적이
+ * 기본 가중으로 나오거나 추첨이 어긋난다 — 조용한 밸런스 붕괴보다 즉시 실패가 낫다.
+ */
+const ENGINE_ENEMY_KINDS: number = engineConfig.game.enemies.length;
+
+STAGES.forEach((stage) => {
+  if (stage.spawnWeightMul.length !== ENGINE_ENEMY_KINDS) {
+    throw new Error('[Stages] ' + stage.id + '.spawnWeightMul 길이 불일치: '
+      + stage.spawnWeightMul.length + ' != engine.json game.enemies.length(' + ENGINE_ENEMY_KINDS + ')');
+  }
+});
 
 export const STAGE_STORAGE_KEY = 'time_post_office_stage_v1';
 export const STAGE_UNLOCK_STORAGE_KEY = 'time_post_office_stage_unlock_v1';

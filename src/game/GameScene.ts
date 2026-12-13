@@ -76,6 +76,10 @@ export class GameScene {
   private rngState = 0x9e3779b9;
   private stageIdx = 0;
   private readonly unlockedStageIds = new Set<string>([STAGES[0].id]);
+  /** 이번 런에서 해금한 스테이지 이름 — 종료 화면 표시에 쓴다 (런 시작 시 비운다) */
+  private readonly runUnlockedStageNames: string[] = [];
+  /** 다음 해금 도달 시각(초) — 고정 스텝마다 도는 해금 판정을 이 값으로 먼저 걸러 낸다 */
+  private nextUnlockAtSec = Infinity;
   private floorPattern: CanvasPattern | null = null;
   private floorPatternStageIdx = -1;
   // 빌드
@@ -271,8 +275,13 @@ export class GameScene {
     } catch (_) { /* 저장 불가 환경 무시 */ }
   }
 
-  /** A안 해금 판정: 현재 스테이지에서 도달 시간을 채우면 다음 스테이지를 연다. */
-  private checkStageUnlock(): string | null {
+  /**
+   * A안 해금 판정: 현재 스테이지에서 도달 시간을 채우면 다음 스테이지를 연다.
+   * 런 중(고정 스텝)에는 announce=true로 호출해 도달 즉시 해금·저장·토스트로 알린다.
+   * 해금한 이름은 runUnlockedStageNames에도 남겨 endRun 종료 화면 표시에 쓴다
+   * (이미 열린 스테이지는 여기서 다시 열지 않으므로 중복 토스트가 없다).
+   */
+  private checkStageUnlock(announce = false): string | null {
     const cur = this.stage();
     for (const stage of STAGES) {
       if (stage.unlockAfterStageId !== cur.id) continue;
@@ -280,9 +289,28 @@ export class GameScene {
       if (this.gameTime < stage.unlockReachSec) continue;
       this.unlockedStageIds.add(stage.id);
       this.persistStageUnlocks();
+      this.runUnlockedStageNames.push(stage.name);
+      if (announce) {
+        showToast('새 스테이지 해금: ' + stage.name + ' — 시작 화면에서 고를 수 있습니다');
+      }
       return stage.name;
     }
     return null;
+  }
+
+  /**
+   * 다음 해금 도달 시각(초) — 이번 런에서 열릴 수 있는 후속 스테이지가 없으면 Infinity.
+   * resetRun에서 한 번만 계산해 고정 스텝 핫패스가 매 스텝 목록을 돌지 않게 한다.
+   */
+  private nextUnlockReachSec(): number {
+    const cur = this.stage();
+    let next = Infinity;
+    for (const stage of STAGES) {
+      if (stage.unlockAfterStageId !== cur.id) continue;
+      if (this.unlockedStageIds.has(stage.id)) continue;
+      if (stage.unlockReachSec < next) next = stage.unlockReachSec;
+    }
+    return next;
   }
 
   private renderStageSelect(): void {
@@ -579,6 +607,9 @@ export class GameScene {
     this.spawnTimer = this.cfg.game.tuning.initialSpawnDelaySec;
     this.eliteTimer = this.cfg.game.spawn.eliteFirstSec * this.stage().eliteFirstMul;
     this.eliteCount = 0; this.cartDir = 1;
+    // 해금 A안: 이번 런의 해금 상태를 초기화하고 다음 도달 시각을 재계산한다
+    this.runUnlockedStageNames.length = 0;
+    this.nextUnlockAtSec = this.nextUnlockReachSec();
     this.weaponLevel.fill(0); this.weaponTimer.fill(0); this.passiveLevel.fill(0);
     const ch = this.cfg.game.characters[this.selectedCharacterIdx()];
     const startIdx = this.cfg.game.weapons.findIndex((w) => w.id === ch.startWeaponId);
@@ -659,7 +690,9 @@ export class GameScene {
       if (this.gameTime > d.bestSurvivalSec) d.bestSurvivalSec = Math.floor(this.gameTime);
       this.save.addStamps(award); // 저장 포함
     }
-    const unlockedStageName = this.checkStageUnlock();
+    const unlockedStageName = this.runUnlockedStageNames.length > 0
+      ? this.runUnlockedStageNames.join(', ')
+      : (this.checkStageUnlock() ?? '');
     const mm = Math.floor(this.gameTime / 60);
     const ss = Math.floor(this.gameTime % 60);
     document.getElementById('death-pill')!.textContent = cleared ? '배달 완료 영수증' : '반송장';
@@ -916,6 +949,10 @@ export class GameScene {
     const a = this.nextRand() * Math.PI * 2;
     const x = atX !== undefined ? atX : this.px + Math.cos(a) * dist;
     const y = atY !== undefined ? atY : this.py + Math.sin(a) * dist;
+    // [의도 확인] stage.enemyHpMul(황야 ×1.15)은 엘리트에게도 그대로 곱한다.
+    // 엘리트는 eliteHpMultiplier(×12)·시간 스케일과 이 스테이지 배율을 함께 받아
+    // 황야 엘리트가 본관 엘리트보다 단단해진다(황야 엘리트 실효 ×1.15) — 스테이지
+    // 차등이 보스에서만 사라지고 잡몹·엘리트에서 남는 의도된 동작이며 수치는 현행 유지.
     const hpMul = (1 + minutes * g.spawn.hpScalePerMinute)
       * (elite ? g.spawn.eliteHpMultiplier : 1) * stage.enemyHpMul;
     const id = this.enemies.spawn(
@@ -1369,6 +1406,12 @@ export class GameScene {
     if (this.gameTime >= g.runDurationSec) {
       this.endRun(true);
       return;
+    }
+    // 해금 A안: 도달 시각(기본 10분)을 넘는 순간 해금·저장·토스트 (런 중 1회).
+    // endRun은 죽음·클리어 시 재확인용으로 남겨 두어, 런 중에 도달하지 못한 경우도 처리한다.
+    if (this.gameTime >= this.nextUnlockAtSec) {
+      this.nextUnlockAtSec = Infinity; // 이번 런의 해금 판정은 여기서 끝 — 중복 토스트 방지
+      this.checkStageUnlock(true);
     }
     if (this.iframe > 0) this.iframe -= dt;
     if (this.regenPerSec > 0 && this.hp > 0) {

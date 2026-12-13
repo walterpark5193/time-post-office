@@ -30,8 +30,12 @@ export const ART_ID = {
 
 const CELL = 256;
 const POSE_COUNT = ART_POSE.COUNT;
-/** 로드 무응답 판정 시간 — 이 시간 동안 onload·onerror가 모두 없으면 타임아웃으로 본다 */
-const LOAD_TIMEOUT_MS = 15000;
+/**
+ * 로드 무응답 판정 시간 — 이 시간 동안 onload·onerror가 모두 없으면 타임아웃으로 본다.
+ * 아틀라스는 2048×1280 PNG 한 장이라 느린 모바일 회선에서 15초를 넘기는 경우가 있다.
+ * 30~45초 범위에서 40초로 둔다 (타임아웃 재시도 1회 포함 최악 80초).
+ */
+const LOAD_TIMEOUT_MS = 40000;
 /** onerror(404·디코드 실패) 캐시 우회 재시도 최대 횟수 */
 const ERROR_RETRY_MAX = 2;
 /** 무응답 타임아웃 재시도 최대 횟수 — 재시도 1회 후 실패를 표면화한다 */
@@ -164,8 +168,11 @@ export class ArtAtlas {
   /**
    * 사용자 재시도 (시작 버튼 탭) — 재시도 예산·상태를 초기화하고 로드를 다시 건다.
    * onStateChange를 즉시 호출해 버튼을 '로딩 중' 상태로 되돌린다.
+   * 실패(failed)일 때만 동작한다: 로딩 중이거나 이미 성공한 상태에서 탭이 들어와도
+   * 진행 중인 로드를 끊고 처음부터 다시 걸지 않는다.
    */
   retry(): void {
+    if (!this.failed) return;
     this.retries = 0;
     this.timeouts = 0;
     this.failed = false;
@@ -182,12 +189,22 @@ export class ArtAtlas {
     }
   }
 
-  /** 로드 1회 시작 — 이전 타이머를 먼저 끄고 새 타이머 1개만 건다 (누수·중복 방지). */
-  private startLoad(): void {
+  /**
+   * 로드 1회 시작 — 이전 타이머를 먼저 끄고 새 타이머 1개만 건다 (누수·중복 방지).
+   * bustCache는 onerror(404·디코드 실패) 재시도에서만 true다: 캐시에 남은 실패 응답을
+   * 피하려고 ?retry= 쿼리를 붙인다.
+   * 무응답 타임아웃 재시도는 **같은 URL**을 유지한다. 느린 회선에서 이미 받고 있던
+   * 응답이 캐시에 올라오는 경우 쿼리를 붙이면 매번 캐시가 빗나가 오히려 더 느려진다.
+   * (같은 src 재할당은 브라우저가 리소스 로드를 다시 시작한다)
+   */
+  private startLoad(bustCache = false): void {
     this.clearTimer();
-    const seq = this.loadSeq++;
-    const bust = seq === 0 ? '' : (atlasUrl.indexOf('?') >= 0 ? '&' : '?') + 'retry=' + seq;
-    this.img.src = atlasUrl + bust;
+    let url = atlasUrl;
+    if (bustCache) {
+      const seq = ++this.loadSeq;
+      url += (atlasUrl.indexOf('?') >= 0 ? '&' : '?') + 'retry=' + seq;
+    }
+    this.img.src = url;
     this.timer = window.setTimeout(() => {
       this.timer = null;
       this.handleLoadFailure('timeout');
@@ -197,6 +214,7 @@ export class ArtAtlas {
   /**
    * 로드 실패 처리 — 오류는 캐시 우회 재시도 2회, 무응답 타임아웃은 1회 재시도 후
    * failed를 표면화한다. 재시도를 소진하기 전에는 failed를 올리지 않는다.
+   * 캐시 우회(?retry=)는 onerror 경로에만 적용하고, 타임아웃 재시도는 같은 URL을 쓴다.
    */
   private handleLoadFailure(kind: 'error' | 'timeout'): void {
     this.clearTimer();
@@ -206,7 +224,7 @@ export class ArtAtlas {
     if (canRetry) {
       if (kind === 'timeout') this.timeouts++;
       else this.retries++;
-      this.startLoad();
+      this.startLoad(kind === 'error');
       return;
     }
     this.failed = true;

@@ -7,6 +7,19 @@
 </head>
 <body>
 
+<!-- JS 미실행 환경 안내 (번들 자체가 실행되지 않을 때의 최후 안내선) -->
+<noscript>
+  <div style="position:fixed; inset:0; z-index:70; display:flex; align-items:center; justify-content:center; padding:16px; background:#100c0a;">
+    <div style="max-width:460px; padding:22px; border-radius:16px; background:#211913; border:1px solid #4a3a29; color:#f5e9d6; font-family:system-ui,-apple-system,'Apple SD Gothic Neo',sans-serif; font-size:13px; line-height:1.65;">
+      <h2 style="margin:0 0 8px; font-size:16px; color:#fde68a;">JavaScript가 꺼져 있습니다</h2>
+      <p style="margin:0;">
+        시간 우체국은 JavaScript로 동작합니다. 브라우저 설정에서 JavaScript를 켠 뒤
+        페이지를 새로고침해 주세요.
+      </p>
+    </div>
+  </div>
+</noscript>
+
 <!-- 메인 HTML5 Canvas 2D -->
 <canvas id="game-canvas" aria-label="시간 우체국 Phase 0 스트레스 벤치 캔버스"></canvas>
 
@@ -216,6 +229,46 @@
     </div>
   </div>
 </div>
+<!-- 번들 자체가 로드·실행되지 않는 경우(구버전 캐시·스크립트 차단·네트워크 오류) 대비:
+     10초 뒤 새로고침 안내를 띄우고, 정상 부팅하면 main.ts가 타이머를 끄고 숨긴다.
+     CSS가 없어도 보여야 하므로 인라인 스타일만 쓴다. -->
+<div id="boot-fallback" role="alert" aria-live="assertive"
+  style="display:none; position:fixed; inset:0; z-index:70; align-items:center; justify-content:center; padding:16px; background:#100c0a;">
+  <div style="max-width:460px; padding:22px; border-radius:16px; background:#211913; border:1px solid #4a3a29; color:#f5e9d6; font-family:system-ui,-apple-system,'Apple SD Gothic Neo',sans-serif; font-size:13px; line-height:1.65;">
+    <h2 style="margin:0 0 8px; font-size:16px; color:#fde68a;">게임을 불러오지 못했습니다</h2>
+    <p style="margin:0 0 14px;">
+      네트워크 상태를 확인한 뒤 새로고침해 주세요.
+      계속 이 화면이 나오면 브라우저 캐시를 지우고 다시 열어 주세요.
+    </p>
+    <button type="button" id="btn-boot-reload"
+      style="width:100%; padding:11px 14px; border-radius:10px; border:1px solid #7a5b2a; background:#f59e0b; color:#1a1108; font-size:13px; font-weight:700; cursor:pointer;">
+      새로고침
+    </button>
+  </div>
+</div>
+
+<script>
+  /* 부트 감시: 번들이 로드·실행되지 않으면 시작 버튼이 '아트 로딩 중…'에 멈춘 채
+     아무 안내도 없던 문제를 막는다. main.ts가 정상 부팅 후 window.__bootFallback.clear()로 해제한다. */
+  (function () {
+    var timer = window.setTimeout(function () {
+      var box = document.getElementById('boot-fallback');
+      if (box) box.style.display = 'flex';
+    }, 10000);
+    var reloadBtn = document.getElementById('btn-boot-reload');
+    if (reloadBtn) {
+      reloadBtn.addEventListener('click', function () { window.location.reload(); });
+    }
+    window.__bootFallback = {
+      clear: function () {
+        window.clearTimeout(timer);
+        var box = document.getElementById('boot-fallback');
+        if (box) box.style.display = 'none';
+      }
+    };
+  })();
+</script>
+
   <script type="module" src="/src/main.ts"></script>
 </body>
 </html>
