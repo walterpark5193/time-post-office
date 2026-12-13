@@ -782,7 +782,6 @@ pre#vite-code-view {
   background-color: #3d2c19;
   box-shadow: inset 0 0 0 1px rgba(251, 191, 36, 0.35);
 }
-.char-btn.locked { opacity: 0.72; }
 .char-portrait {
   display: block;
   width: 72px;
@@ -792,7 +791,6 @@ pre#vite-code-view {
 }
 .char-btn.locked .char-portrait {
   filter: grayscale(1);
-  opacity: 0.55;
 }
 .char-name { font-size: 14px; font-weight: 800; }
 .char-era { font-size: 10.5px; color: var(--accent-sky); font-weight: 700; margin-top: 2px; }
