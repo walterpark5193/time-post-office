@@ -47,6 +47,8 @@ const POLICIES = ['skip', 'recycleOldest'];
 const BEHAVIORS = ['bomb', 'homing', 'chain', 'trail', 'radial', 'spread', 'cart', 'slowPulse', 'beam'];
 const BOSS_PATTERNS = ['dash', 'parcelRain', 'postmark', 'radial', 'summon', 'aimedFan'];
 const SPAWN_EVENT_FORMS = ['line', 'sides', 'cross', 'ring', 'cluster'];
+// Stages.ts STAGES의 id 목록과 동기화 유지 (순환 import 회피로 상수 복제)
+const STAGE_IDS = ['hq', 'hanyang', 'west'];
 
 export function validateEngineConfig(raw: unknown): EngineConfig {
   if (!isObj(raw)) fail('(root)', '객체');
@@ -195,6 +197,14 @@ export function validateEngineConfig(raw: unknown): EngineConfig {
   }
   // 스테이지 스폰 이벤트 (PR-B Minor 이관분)
   const stageEvents = section(game, 'stageEvents');
+  for (const stageId of Object.keys(stageEvents)) {
+    if (!STAGE_IDS.includes(stageId)) {
+      fail('game.stageEvents.' + stageId, 'STAGES id 중 하나 (' + STAGE_IDS.join('/') + ')');
+    }
+  }
+  for (const stageId of STAGE_IDS) {
+    if (!(stageId in stageEvents)) fail('game.stageEvents.' + stageId, '스테이지별 이벤트 배열');
+  }
   for (const [stageId, list] of Object.entries(stageEvents)) {
     if (!Array.isArray(list)) fail('game.stageEvents.' + stageId, '배열');
     list.forEach((ev, i) => {
@@ -202,6 +212,10 @@ export function validateEngineConfig(raw: unknown): EngineConfig {
       if (!isObj(ev)) fail(p, '객체');
       const o = ev as Record<string, unknown>;
       num(o, 'atSec', p, true); num(o, 'kind', p); num(o, 'count', p, true);
+      if (!Number.isInteger(o.kind) || (o.kind as number) < 0 ||
+          (o.kind as number) >= enemies.length) {
+        fail(p + '.kind', '0 이상 ' + enemies.length + ' 미만 정수 (enemies 인덱스)');
+      }
       str(o, 'label', p);
       if (!SPAWN_EVENT_FORMS.includes(o.form as string)) fail(p + '.form', '이벤트 형태');
       if (o.speedMul !== undefined) num(o, 'speedMul', p, true);
