@@ -40,8 +40,8 @@ export const STAGES: readonly StageDef[] = [
   {
     id: 'hq',
     name: '시간 우체국 본관',
-    era: '본관',
-    desc: '튜토리얼 겸 기본 무대. 봉투와 소인이 가득한 본관 홀.',
+    era: '입문 ★☆☆ · 본관',
+    desc: '입문 추천 무대. 봉투와 소인이 가득한 시간 우체국 본관 홀입니다.',
     floor: '#EFE7D6',
     tileLine: '#DFD3BA',
     accent: 'rgba(180, 83, 9, 0.16)',
@@ -59,8 +59,8 @@ export const STAGES: readonly StageDef[] = [
   {
     id: 'hanyang',
     name: '조선 한양 거리',
-    era: '조선',
-    desc: '기와지붕과 돌담 사이를 달리는 한양의 골목.',
+    era: '보통 ★★☆ · 조선',
+    desc: '빠른 적이 몰려오는 속도전 무대. 기와지붕과 돌담 사이 한양 골목입니다.',
     floor: '#E9E1CC',
     tileLine: '#CFC2A2',
     accent: 'rgba(49, 85, 110, 0.16)',
@@ -78,8 +78,8 @@ export const STAGES: readonly StageDef[] = [
   {
     id: 'west',
     name: '서부 황야',
-    era: '서부',
-    desc: '모래바람과 선인장이 반기는 황야의 우편로.',
+    era: '도전 ★★★ · 서부',
+    desc: '적의 체력과 물량이 높은 도전 무대. 모래바람이 부는 서부 우편로입니다.',
     floor: '#F0D9AE',
     tileLine: '#DFC08C',
     accent: 'rgba(154, 91, 46, 0.18)',
