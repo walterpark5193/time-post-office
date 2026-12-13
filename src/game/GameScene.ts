@@ -116,6 +116,8 @@ export class GameScene {
   private readonly bossSpawned: Uint8Array;
   private bossPatternTimer = 0; private bossPatternIdx = 0;
   private bossState = 0; // 0=추격 1=돌진 예고 2=돌진 3=소인 예고
+  // PR-B 스폰 이벤트: 다음 이벤트 인덱스·예고 여부·총량 차감 부채
+  private eventIdx = 0; private eventWarned = false; private spawnDebt = 0;
   private bossStateTimer = 0;
   private bossDashVx = 0; private bossDashVy = 0;
   private bossAoeX = 0; private bossAoeY = 0;
@@ -725,6 +727,7 @@ export class GameScene {
     this.rerollsLeft = 3; this.lastLevelUpCardIds.length = 0;
     this.levelUpPopupOpen = false; this.updateRerollButton();
     this.pendingChests = 0; this.pendingClear = false; this.metaAwarded = false;
+    this.eventIdx = 0; this.eventWarned = false; this.spawnDebt = 0;
     this.evolved.fill(0); this.chestActive.fill(0); this.bossSpawned.fill(0);
     this.bossEnemyId = -1; this.bossDefIdx = -1; this.bossState = 0;
     if (this.evolutionStampTimer !== null) {
@@ -1140,7 +1143,7 @@ export class GameScene {
 
   /* ---------------- 스폰 ---------------- */
 
-  private spawnEnemy(elite: boolean, atX?: number, atY?: number): void {
+  private spawnEnemy(elite: boolean, atX?: number, atY?: number, forceKind?: number): number {
     const g = this.cfg.game;
     // 보스 슬롯 예약: 아직 등장하지 않은 보스가 있으면 적 풀 마지막 1칸을 비워 둔다.
     // (보스가 살아 있으면 다음 보스는 그 슬롯을 교체하므로 예약 불필요)
@@ -1149,7 +1152,7 @@ export class GameScene {
       for (let i = 0; i < g.bosses.length; i++) {
         if (this.bossSpawned[i] === 0) { bossPending = true; break; }
       }
-      if (bossPending && this.enemies.count >= this.enemies.cap - 1) return;
+      if (bossPending && this.enemies.count >= this.enemies.cap - 1) return -1;
     }
     const minutes = this.gameTime / 60;
     const stage = this.stage();
@@ -1160,13 +1163,15 @@ export class GameScene {
         totalWeight += g.enemies[i].spawnWeight * (stage.spawnWeightMul[i] ?? 1);
       }
     }
-    let kind = 0;
+    let kind = forceKind !== undefined ? forceKind : 0;
     let roll = this.nextRand() * totalWeight;
-    for (let i = 0; i < g.enemies.length; i++) {
-      if (this.gameTime < g.enemies[i].unlockSec) continue;
-      roll -= g.enemies[i].spawnWeight * (stage.spawnWeightMul[i] ?? 1);
-      kind = i;
-      if (roll < 0) break;
+    if (forceKind === undefined) {
+      for (let i = 0; i < g.enemies.length; i++) {
+        if (this.gameTime < g.enemies[i].unlockSec) continue;
+        roll -= g.enemies[i].spawnWeight * (stage.spawnWeightMul[i] ?? 1);
+        kind = i;
+        if (roll < 0) break;
+      }
     }
     const def = g.enemies[kind];
     const diag = Math.hypot(this.vp.logicalW, this.vp.logicalH) * 0.5;
@@ -1186,7 +1191,7 @@ export class GameScene {
       def.speed * (1 + minutes * g.spawn.speedScalePerMinute) * stage.enemySpeedMul,
       def.hp * hpMul, kind
     );
-    if (id < 0) return;
+    if (id < 0) return -1;
     this.enemies.elite[id] = elite ? 1 : 0;
     // 엘리트 전용 아트 2종(반송된 소포/녹슨 우체통)을 등장 순서대로 번갈아 배정
     this.enemies.art[id] = elite
@@ -1198,6 +1203,53 @@ export class GameScene {
     this.enemies.expValue[id] = elite
       ? (this.eliteCount % 2 === 0 ? g.spawn.eliteExpA : g.spawn.eliteExpB) : def.exp;
     this.enemies.rangedCd[id] = def.rangedCooldownSec;
+    return id;
+  }
+
+  /** PR-B: 스테이지별 시간대 스폰 이벤트. 총량은 spawnDebt로 일반 스폰에서 차감. */
+  private updateSpawnEvents(): void {
+    const events = this.stage().events;
+    if (this.eventIdx >= events.length) return;
+    const ev = events[this.eventIdx];
+    if (!this.eventWarned && this.gameTime >= ev.atSec - 3) {
+      this.eventWarned = true;
+      showToast('곧 ' + ev.label);
+    }
+    if (this.gameTime < ev.atSec) return;
+    if (this.bossEnemyId >= 0) return; // 보스전과 겹치면 종료 후 발동 (연기)
+    this.eventIdx++; this.eventWarned = false;
+    const diag = Math.hypot(this.vp.logicalW, this.vp.logicalH) * 0.5
+      + this.cfg.game.spawn.ringExtraPx;
+    const baseA = this.nextRand() * Math.PI * 2;
+    let spawned = 0;
+    for (let n = 0; n < ev.count; n++) {
+      let x = this.px; let y = this.py;
+      const t = ev.count > 1 ? n / (ev.count - 1) - 0.5 : 0;
+      if (ev.form === 'line') {
+        x += Math.cos(baseA) * diag - Math.sin(baseA) * t * diag * 1.2;
+        y += Math.sin(baseA) * diag + Math.cos(baseA) * t * diag * 1.2;
+      } else if (ev.form === 'sides') {
+        const side = n % 2 === 0 ? 1 : -1;
+        x += Math.cos(baseA) * diag * side - Math.sin(baseA) * t * diag;
+        y += Math.sin(baseA) * diag * side + Math.cos(baseA) * t * diag;
+      } else if (ev.form === 'cross') {
+        const a = baseA + (n % 2) * Math.PI / 2 + (n % 4 >= 2 ? Math.PI : 0);
+        x += Math.cos(a) * diag; y += Math.sin(a) * diag;
+      } else if (ev.form === 'ring') {
+        const a = baseA + n / ev.count * Math.PI * 2;
+        x += Math.cos(a) * diag * 0.82; y += Math.sin(a) * diag * 0.82;
+      } else { // cluster
+        const a = baseA + t * 0.9;
+        x += Math.cos(a) * diag; y += Math.sin(a) * diag;
+      }
+      const id = this.spawnEnemy(false, x, y, ev.kind);
+      if (id >= 0) {
+        spawned++;
+        if (ev.speedMul) this.enemies.speed[id] *= ev.speedMul;
+      }
+    }
+    this.spawnDebt += spawned;
+    showToast(ev.label);
   }
 
   /* ---------------- 보스 ---------------- */
@@ -1683,8 +1735,13 @@ export class GameScene {
         (g.spawn.intervalEndSec - g.spawn.intervalStartSec) * tRatio)
         * this.stage().spawnIntervalMul;
       this.spawnTimer += interval;
-      const batch = Math.round(g.spawn.batchStart +
+      let batch = Math.round(g.spawn.batchStart +
         (g.spawn.batchEnd - g.spawn.batchStart) * tRatio);
+      // PR-B: 이벤트 스폰 총량을 일반 스폰에서 차감해 총량 유지
+      if (this.spawnDebt > 0) {
+        const cut = Math.min(batch, this.spawnDebt);
+        batch -= cut; this.spawnDebt -= cut;
+      }
       for (let i = 0; i < batch; i++) this.spawnEnemy(false);
     }
     this.eliteTimer -= dt;
@@ -1694,6 +1751,9 @@ export class GameScene {
       this.eliteCount++;
       showToast('엘리트 등장! 반송된 소포가 다가옵니다.');
     }
+
+    // PR-B 스테이지 스폰 이벤트 (예고 3초 → 발동, 보스전 중이면 연기)
+    this.updateSpawnEvents();
 
     // 보스 스폰 (7:00 반송왕 / 13:00 망각의 사서)
     for (let i = 0; i < g.bosses.length; i++) {

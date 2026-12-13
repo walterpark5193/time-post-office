@@ -11,6 +11,16 @@ import engineConfig from '../config/engine.json';
 
 export type StagePattern = 'post' | 'hanok' | 'desert';
 
+/** PR-B 스폰 이벤트 형태 */
+export type SpawnEventForm = 'line' | 'sides' | 'cross' | 'ring' | 'cluster';
+export interface SpawnEventDef {
+  atSec: number; form: SpawnEventForm;
+  /** engine.json enemies 인덱스 (편지0·사진1·잉크2·스팸3) */
+  kind: number; count: number; label: string;
+  /** 스폰 직후 이동속도 배율 (기습용, 기본 1) */
+  speedMul?: number;
+}
+
 export interface StageDef {
   id: string;
   name: string;
@@ -34,6 +44,8 @@ export interface StageDef {
   spawnIntervalMul: number;
   /** 첫 엘리트 등장 시점 배율 */
   eliteFirstMul: number;
+  /** PR-B: 시간대 스폰 이벤트 (총량은 일반 스폰에서 차감) */
+  events: readonly SpawnEventDef[];
 }
 
 export const STAGES: readonly StageDef[] = [
@@ -55,6 +67,10 @@ export const STAGES: readonly StageDef[] = [
     enemyHpMul: 1,
     spawnIntervalMul: 1,
     eliteFirstMul: 1,
+    events: [
+      { atSec: 180, form: 'line', kind: 0, count: 14, label: '편지 행렬이 다가옵니다!' },
+      { atSec: 600, form: 'sides', kind: 1, count: 16, label: '양쪽에서 사진 떼가 몰려옵니다!' },
+    ],
   },
   {
     id: 'hanyang',
@@ -74,6 +90,11 @@ export const STAGES: readonly StageDef[] = [
     enemyHpMul: 1,
     spawnIntervalMul: 0.95,
     eliteFirstMul: 0.8,
+    events: [
+      { atSec: 150, form: 'sides', kind: 1, count: 12, speedMul: 1.35, label: '사진 기습! 측면을 조심하세요!' },
+      { atSec: 360, form: 'cross', kind: 1, count: 16, label: '교차 웨이브가 몰려옵니다!' },
+      { atSec: 660, form: 'cross', kind: 0, count: 18, label: '교차 웨이브가 몰려옵니다!' },
+    ],
   },
   {
     id: 'west',
@@ -97,6 +118,10 @@ export const STAGES: readonly StageDef[] = [
     enemyHpMul: 1.15,
     spawnIntervalMul: 0.85,
     eliteFirstMul: 1,
+    events: [
+      { atSec: 300, form: 'ring', kind: 3, count: 12, label: '스팸 전단지가 포위합니다!' },
+      { atSec: 540, form: 'cluster', kind: 2, count: 14, label: '잉크 범람! 잉크 괴물이 몰려옵니다!' },
+    ],
   },
 ];
 
