@@ -173,7 +173,7 @@ export class GameScene {
       }
       this.audio.setMuted(window.localStorage.getItem(SOUND_STORAGE_KEY) === 'off');
     } catch (_) {
-      // localStorage 접근 불가 환경에서는 기본값(본관·사운드 켜짐) 유지
+      // localStorage 접근 불가 환경에서는 기본값(본관·소리 켜짐) 유지
     }
     this.evolutionByWeapon = cfg.game.weapons.map((w) =>
       cfg.game.evolutions.find((e) => e.weaponId === w.id) ?? null);
@@ -247,10 +247,14 @@ export class GameScene {
       setTimeout(() => this.resize(), this.cfg.viewport.orientationResizeDelayMs);
     });
     document.addEventListener('visibilitychange', () => {
-      if (document.hidden && this.started && !this.paused && !this.over) this.pauseGame('탭 전환 자동 일시정지');
+      if (document.hidden && this.started && !this.paused && !this.over) {
+        this.pauseGame('다른 화면으로 이동해 자동으로 일시정지되었습니다.');
+      }
     });
     window.addEventListener('blur', () => {
-      if (this.started && !this.paused && !this.over) this.pauseGame('포커스 이탈 자동 일시정지');
+      if (this.started && !this.paused && !this.over) {
+        this.pauseGame('다른 창으로 이동해 자동으로 일시정지되었습니다.');
+      }
     });
   }
 
@@ -351,7 +355,7 @@ export class GameScene {
       wrap.appendChild(btn);
     });
     const soundBtn = document.getElementById('btn-sound-toggle');
-    if (soundBtn) soundBtn.textContent = this.audio.muted ? '사운드 꺼짐' : '사운드 켜짐';
+    if (soundBtn) soundBtn.textContent = this.audio.muted ? '소리 꺼짐' : '소리 켜짐';
   }
 
   private bindUi(): void {
@@ -361,15 +365,15 @@ export class GameScene {
     const syncStartGate = (): void => {
       if (this.artAtlas.ready) {
         startBtn.disabled = false;
-        startBtn.textContent = '배달 시작';
+        startBtn.textContent = '배달 출발!';
       } else if (this.artAtlas.failed) {
-        // 실패 시에도 버튼을 살려 두어 탭으로 재시도할 수 있게 한다.
+        // 실패 시에도 버튼을 살려 두어 눌러 재시도할 수 있게 한다.
         // 문구는 모바일 폭에서 한 줄에 들어가도록 짧게 유지한다.
         startBtn.disabled = false;
-        startBtn.textContent = '아트 로드 실패 · 탭하여 재시도';
+        startBtn.textContent = '그림 준비 실패 · 눌러서 다시 시도';
       } else {
         startBtn.disabled = true;
-        startBtn.textContent = '아트 로딩 중…';
+        startBtn.textContent = '게임 준비 중…';
       }
     };
     this.artAtlas.onStateChange = syncStartGate;
@@ -383,7 +387,7 @@ export class GameScene {
       if (!this.artAtlas.ready) return;
       const audioOk = await this.audio.unlock();
       if (!audioOk && !this.audio.muted) {
-        showToast('사운드 잠금 해제 실패 · 화면을 한 번 더 탭하거나 무음 스위치를 확인하세요');
+        showToast('소리 켜기 실패 · 화면을 한 번 더 눌러 보시고 무음 모드인지 확인해 주세요');
       }
       document.getElementById('start-overlay')!.classList.add('hidden');
       document.getElementById('game-hud')!.classList.remove('hidden');
@@ -403,7 +407,7 @@ export class GameScene {
         window.localStorage.setItem(SOUND_STORAGE_KEY, this.audio.muted ? 'off' : 'on');
       } catch (_) { /* 저장 불가 환경 무시 */ }
       this.renderStageSelect();
-      showToast(this.audio.muted ? '사운드 꺼짐' : '사운드 켜짐');
+      showToast(this.audio.muted ? '소리 꺼짐' : '소리 켜짐');
     });
     document.getElementById('btn-game-pause')!.addEventListener('click', () => this.togglePause());
     document.getElementById('btn-resume')!.addEventListener('click', () => this.resumeGame());
@@ -516,7 +520,7 @@ export class GameScene {
       btn.type = 'button';
       btn.className = 'char-btn' + (maxed ? ' selected' : '');
       const name = document.createElement('div'); name.className = 'char-name';
-      name.textContent = up.name + ' Lv.' + lv + '/' + up.costs.length;
+      name.textContent = up.name + ' ' + lv + ' / ' + up.costs.length + '레벨';
       const sub = document.createElement('div'); sub.className = 'char-sub';
       sub.textContent = up.desc;
       const cost = document.createElement('div'); cost.className = 'char-cost';
@@ -525,7 +529,7 @@ export class GameScene {
       btn.addEventListener('click', () => {
         if (maxed) { showToast(up.name + ' 최대 단계입니다'); return; }
         if (this.save.buyUpgrade(up.id, up.costs)) {
-          showToast(up.name + ' Lv.' + this.save.upgradeLevel(up.id) + ' 강화 완료!');
+          showToast(up.name + ' ' + this.save.upgradeLevel(up.id) + '레벨 달성!');
           this.renderCharacterSelect();
           this.resetRun();
         } else {
@@ -682,7 +686,7 @@ export class GameScene {
   private togglePause(): void {
     if (!this.started || this.over || this.cardPopup.isOpen) return;
     if (this.paused) this.resumeGame();
-    else this.pauseGame('사용자 요청으로 일시정지됨');
+    else this.pauseGame('잠시 배달을 멈췄습니다.');
   }
 
   private pauseGame(reason: string): void {
@@ -728,7 +732,7 @@ export class GameScene {
     document.getElementById('death-pill')!.textContent = cleared ? '배달 완료 영수증' : '반송장';
     document.getElementById('death-title')!.textContent = cleared ? '새벽 배달 완료!' : '배달 실패… 반송 처리';
     document.getElementById('death-desc')!.textContent =
-      '생존 ' + mm + '분 ' + ss + '초 · Lv.' + this.level + ' · 처치 ' + this.kills + '체' +
+      '생존 ' + mm + '분 ' + ss + '초 · 레벨 ' + this.level + ' · 처치 ' + this.kills + '체' +
       ' · 기념 우표 +' + award + ' (보유 ' + this.save.data.commemorativeStamps + '개)'
       + (unlockedStageName ? ' · 새 스테이지 해금: ' + unlockedStageName : '');
     this.hudCache = '';
@@ -883,10 +887,10 @@ export class GameScene {
       if (lv >= g.weaponMaxLevel) continue;
       pool.push({
         id: 'w:' + i,
-        tag: lv === 0 ? '새 무기' : '무기 Lv.' + lv + ' → ' + (lv + 1),
+        tag: lv === 0 ? '새 무기' : '무기 ' + lv + ' → ' + (lv + 1) + '레벨',
         name: this.evolved[i] === 1 && this.evolutionByWeapon[i]
           ? this.evolutionByWeapon[i]!.name : w.name,
-        sub: w.role + ' · 피해 ' + w.damage + ' · 쿨 ' + w.cooldownSec + '초 (Lv.1 기준)'
+        sub: w.role + ' · 피해 ' + w.damage + ' · 재사용 ' + w.cooldownSec + '초 (1레벨 기준)'
       });
     }
     for (let i = 0; i < g.passives.length; i++) {
@@ -896,7 +900,7 @@ export class GameScene {
       const p = g.passives[i];
       pool.push({
         id: 'p:' + i,
-        tag: lv === 0 ? '새 패시브' : '패시브 Lv.' + lv + ' → ' + (lv + 1),
+        tag: lv === 0 ? '새 보조 장비' : '보조 ' + lv + ' → ' + (lv + 1) + '레벨',
         name: p.name, sub: p.desc
       });
     }
@@ -907,10 +911,10 @@ export class GameScene {
     }
     const choices = pool.slice(0, 3);
     while (choices.length < 3) {
-      choices.push({ id: 'heal', tag: '보급', name: '우체국 커피', sub: 'HP +' + g.tuning.healAmount + ' 회복' });
+      choices.push({ id: 'heal', tag: '보급', name: '우체국 커피', sub: '체력 +' + g.tuning.healAmount + ' 회복' });
     }
     document.getElementById('card-popup-title')!.textContent =
-      '레벨 업! Lv.' + this.level + ' — 하나를 고르세요';
+      '레벨 업! ' + this.level + '레벨 — 능력을 고르세요';
     this.cardPopup.setCards(choices);
     this.paused = true;
     this.input.resetAll();
@@ -2099,7 +2103,7 @@ export class GameScene {
     const mm = Math.floor(this.gameTime / 60);
     const ss = Math.floor(this.gameTime % 60);
     const timer = (mm < 10 ? '0' : '') + mm + ':' + (ss < 10 ? '0' : '') + ss;
-    const hpText = 'HP ' + Math.ceil(this.hp) + '/' + this.maxHp;
+    const hpText = '체력 ' + Math.ceil(this.hp) + '/' + this.maxHp;
     const bossHp = this.bossEnemyId >= 0 && this.enemies.active[this.bossEnemyId] === 1
       ? Math.ceil(this.enemies.hp[this.bossEnemyId]) : -1;
     const key = timer + '|' + this.level + '|' + hpText + '|' + this.kills + '|' +
@@ -2109,7 +2113,7 @@ export class GameScene {
     if (!force && key === this.hudCache) return;
     this.hudCache = key;
     document.getElementById('game-timer')!.textContent = timer;
-    document.getElementById('game-level')!.textContent = 'Lv.' + this.level;
+    document.getElementById('game-level')!.textContent = '레벨 ' + this.level;
     document.getElementById('game-hp-text')!.textContent = hpText;
     document.getElementById('game-kills')!.textContent = '처치 ' + this.kills;
     document.getElementById('game-stamps')!.textContent =
@@ -2127,12 +2131,12 @@ export class GameScene {
       if (this.weaponLevel[i] > 0) {
         const nm = this.evolved[i] === 1 && this.evolutionByWeapon[i]
           ? '★' + this.evolutionByWeapon[i]!.name : this.cfg.game.weapons[i].name;
-        build += nm + ' Lv.' + this.weaponLevel[i] + '  ';
+        build += nm + ' ' + this.weaponLevel[i] + '레벨  ';
       }
     }
     for (let i = 0; i < this.cfg.game.passives.length; i++) {
       if (this.passiveLevel[i] > 0) {
-        build += this.cfg.game.passives[i].name + ' Lv.' + this.passiveLevel[i] + '  ';
+        build += this.cfg.game.passives[i].name + ' ' + this.passiveLevel[i] + '레벨  ';
       }
     }
     document.getElementById('game-build')!.textContent = build;

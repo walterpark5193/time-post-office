@@ -95,7 +95,7 @@ export class PopupCardModal {
           this.onSelect(cardId);
         } else {
           this.clearArm();
-          showToast('잠금 해제 후 같은 카드를 눌러 떼어야 선택됩니다.');
+          showToast('잠시 후 다시 선택해 주세요.');
         }
       });
 
@@ -162,10 +162,10 @@ export class PopupCardModal {
       this.cards[i].setAttribute('data-locked', locked ? 'true' : 'false');
     }
     if (locked) {
-      this.badgeEl.textContent = '입력 잠금 ' + this.lockMs + 'ms';
+      this.badgeEl.textContent = '잠시 후 선택';
       this.badgeEl.className = 'verdict-badge fail mono';
     } else {
-      this.badgeEl.textContent = 'down→up 선택 가능';
+      this.badgeEl.textContent = '선택 가능';
       this.badgeEl.className = 'verdict-badge pass mono';
     }
   }

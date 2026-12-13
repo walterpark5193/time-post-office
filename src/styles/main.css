@@ -1,10 +1,9 @@
 /* src/styles/main.css
- * 단일 HTML 의 <style> 블록을 그대로 옮긴 정적 CSS.
- * Tailwind Play CDN · Google Fonts 없음. 폰트는 public/fonts/tpo-subset.woff2 (로컬 서브셋).
- * Vite 가 base('/time-post-office/') 를 붙여 빌드한다.
+ * 정적 CSS (Tailwind Play CDN · Google Fonts 없음).
+ * 폰트는 public/fonts/tpo-subset.woff2 (로컬 서브셋).
+ * backdrop-filter 사용 금지 (불투명 패널 유지).
  */
 
-/* 로컬 Pretendard 서브셋 폰트 (Google Fonts / Tailwind Play CDN 완전 제거) */
 @font-face {
   font-family: 'TpoPretendard';
   src: url('/fonts/tpo-subset.woff2') format('woff2');
@@ -70,7 +69,7 @@ html, body {
   font-variant-numeric: tabular-nums;
 }
 
-/* Major 4: backdrop-filter 완전 제거 — 불투명 패널로 모바일 합성 비용 0 */
+/* backdrop-filter 완전 제거 — 불투명 패널로 모바일 합성 비용 0 */
 .hud-panel {
   background-color: var(--bg-panel);
   border: 1px solid var(--border-soft);
@@ -79,6 +78,11 @@ html, body {
 }
 
 .hidden {
+  display: none !important;
+}
+
+/* 본게임 전용 UI 격리 (?bench=1 에서는 완전히 숨김) */
+body:not([data-app-mode="game"]) .menu-only {
   display: none !important;
 }
 
@@ -211,9 +215,9 @@ button {
   align-items: center;
   justify-content: center;
   font-weight: 600;
-  font-size: 11px;
+  font-size: 12px;
   border-radius: 8px;
-  padding: 7px 10px;
+  padding: 8px 12px;
   background-color: var(--bg-btn);
   border: 1px solid var(--border-soft);
   transition: background-color 0.12s ease, transform 0.08s ease;
@@ -225,16 +229,25 @@ button {
 .btn-amber:hover { background-color: #f59e0b; }
 .btn-primary {
   width: 100%;
+  min-height: 46px;
   padding: 12px 16px;
-  font-size: 14px;
+  font-size: 15px;
   font-weight: 800;
-  border-radius: 11px;
+  border-radius: 12px;
   background-color: var(--accent-amber);
   border-color: var(--accent-amber-hi);
   color: #1c1310;
 }
 .btn-primary:hover { background-color: var(--accent-amber-hi); }
 .btn-primary:disabled { opacity: .5; cursor: not-allowed; }
+.btn-menu-sub {
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 14px;
+  font-size: 13px;
+  font-weight: 700;
+  border-radius: 11px;
+}
 .btn-green { background-color: #059669; border-color: #10b981; color: #fff; }
 .btn-green:hover { background-color: #10b981; }
 .btn-sky { background-color: #0284c7; border-color: #38bdf8; color: #fff; }
@@ -275,15 +288,18 @@ button {
   display: flex;
   align-items: center;
   justify-content: center;
-  background-color: rgba(16, 12, 10, 0.84);
-  padding: 16px;
+  background-color: rgba(16, 12, 10, 0.86);
+  padding: 14px;
 }
 .overlay.z30 { z-index: 30; }
+.overlay.z45 { z-index: 45; }
 
 .modal-box {
   width: 100%;
   max-width: 460px;
-  padding: 22px;
+  max-height: 92vh;
+  overflow-y: auto;
+  padding: 20px;
   border-radius: 16px;
   background-color: var(--bg-panel);
   border: 1px solid var(--border-soft);
@@ -300,10 +316,10 @@ button {
 
 .pill {
   display: inline-block;
-  padding: 4px 11px;
+  padding: 4px 12px;
   border-radius: 999px;
   background-color: #3b2810;
-  border: 1px solid rgba(251, 191, 36, 0.4);
+  border: 1px solid rgba(251, 191, 36, 0.42);
   color: #fde68a;
   font-size: 11px;
   font-weight: 700;
@@ -312,14 +328,14 @@ button {
 
 .modal-title {
   margin: 0 0 8px 0;
-  font-size: 18px;
+  font-size: 19px;
   font-weight: 800;
   color: var(--text-main);
 }
 
 .modal-desc {
   margin: 0 0 14px 0;
-  font-size: 12.5px;
+  font-size: 13px;
   line-height: 1.55;
   color: var(--text-sub);
 }
@@ -329,11 +345,11 @@ button {
   border: 1px solid rgba(245, 232, 208, 0.12);
   border-radius: 10px;
   padding: 10px 12px;
-  font-size: 11.5px;
-  line-height: 1.6;
+  font-size: 12px;
+  line-height: 1.55;
   color: var(--text-sub);
   text-align: left;
-  margin-bottom: 16px;
+  margin-bottom: 14px;
 }
 
 .modal-head-row {
@@ -341,13 +357,221 @@ button {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  margin-bottom: 10px;
+  margin-bottom: 12px;
 }
 
 .stack-col {
   display: flex;
   flex-direction: column;
   gap: 8px;
+}
+
+/* ==================== 메인 화면 메뉴 구조 ==================== */
+
+body[data-app-mode="game"] #start-overlay .menu-box {
+  max-width: 560px;
+  text-align: center;
+  padding: 18px 20px 20px;
+}
+
+body:not([data-app-mode="game"]) #start-overlay .menu-box {
+  text-align: center;
+}
+
+/* 본게임 메뉴 화면 전환 */
+body[data-app-mode="game"] #start-overlay [data-screen] {
+  display: none;
+}
+body[data-app-mode="game"] #start-overlay[data-menu-screen="title"] [data-screen="title"],
+body[data-app-mode="game"] #start-overlay[data-menu-screen="character"] [data-screen="character"],
+body[data-app-mode="game"] #start-overlay[data-menu-screen="stage"] [data-screen="stage"],
+body[data-app-mode="game"] #start-overlay[data-menu-screen="upgrades"] [data-screen="upgrades"] {
+  display: block;
+}
+
+/* 상단 탐색 바 */
+.menu-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 36px;
+  margin-bottom: 12px;
+}
+
+.menu-back-btn {
+  min-height: 36px;
+  padding: 6px 12px;
+  font-size: 12px;
+  font-weight: 700;
+  border-radius: 9px;
+}
+
+.menu-step-title {
+  flex: 1;
+  font-size: 15px;
+  font-weight: 800;
+  color: var(--text-main);
+  text-align: center;
+}
+
+.menu-stamp-pill {
+  margin-left: auto;
+  padding: 5px 11px;
+  border-radius: 999px;
+  background-color: #2f2214;
+  border: 1px solid var(--border-strong);
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--accent-amber-hi);
+  white-space: nowrap;
+}
+
+/* 타이틀 화면 히어로 & 메뉴 버튼 3종 */
+.menu-hero {
+  padding: 6px 0 8px;
+}
+
+.menu-main-title {
+  font-size: clamp(24px, 5vw, 30px);
+  letter-spacing: -0.3px;
+  margin-bottom: 6px;
+}
+
+.menu-btn-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-width: 340px;
+  margin: 14px auto 16px;
+}
+
+.menu-play-btn {
+  min-height: 52px;
+  font-size: 16px;
+  letter-spacing: 0.3px;
+}
+
+.menu-action-btn {
+  width: 100%;
+  min-height: 48px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  background-color: #2f2420;
+  border: 1px solid rgba(245, 232, 208, 0.25);
+}
+.menu-action-btn:hover {
+  background-color: #3d2f29;
+  border-color: var(--border-strong);
+}
+
+.menu-action-label {
+  font-size: 14px;
+  font-weight: 800;
+  color: var(--text-main);
+}
+
+.menu-action-sub {
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--text-dim);
+}
+
+body[data-app-mode="game"] .menu-hint-box {
+  margin: 0;
+  text-align: center;
+  font-size: 11.5px;
+  color: var(--text-dim);
+  padding: 8px 12px;
+}
+
+/* 단계별 안내 및 하단 액션 바 */
+.menu-guide {
+  margin: 0 0 12px 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--text-sub);
+  text-align: left;
+  background-color: var(--bg-slot);
+  border: 1px solid rgba(245, 232, 208, 0.12);
+  border-radius: 10px;
+  padding: 9px 12px;
+}
+
+.menu-footer-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.menu-summary-text {
+  font-size: 12px;
+  font-weight: 700;
+  color: #fde68a;
+  text-align: center;
+}
+
+/* 설정 모달 섹션 */
+.settings-section {
+  background-color: var(--bg-slot);
+  border: 1px solid rgba(245, 232, 208, 0.14);
+  border-radius: 12px;
+  padding: 12px 14px;
+  margin-bottom: 10px;
+  text-align: left;
+}
+.settings-section:last-child {
+  margin-bottom: 0;
+}
+
+.settings-section-title {
+  font-size: 11px;
+  font-weight: 800;
+  color: var(--accent-amber-hi);
+  margin-bottom: 8px;
+}
+
+.settings-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.settings-item-name {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text-main);
+}
+
+.settings-item-desc {
+  font-size: 11px;
+  color: var(--text-dim);
+  margin-top: 2px;
+  line-height: 1.4;
+}
+
+.settings-toggle-btn {
+  min-width: 96px;
+  min-height: 40px;
+  font-size: 12.5px;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+
+.settings-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--text-sub);
 }
 
 /* 카드 가드 팝업 */
@@ -376,6 +600,7 @@ button {
 
 .card-btn {
   text-align: left;
+  min-height: 60px;
   background-color: #2f2420;
   border: 1px solid rgba(245, 232, 208, 0.25);
   border-radius: 12px;
@@ -497,11 +722,11 @@ pre#vite-code-view {
   text-overflow: ellipsis;
 }
 
-/* 1단계 본게임 HUD */
+/* 본게임 HUD */
 #game-hud {
   position: fixed; top: 0; left: 50%; transform: translateX(-50%);
   z-index: 20; width: min(560px, 96vw); padding: 6px 10px 8px;
-  background-color: rgba(29, 22, 20, 0.82); border-radius: 0 0 12px 12px;
+  background-color: rgba(29, 22, 20, 0.86); border-radius: 0 0 12px 12px;
   pointer-events: none;
 }
 #game-hud button { pointer-events: auto; }
@@ -515,37 +740,91 @@ pre#vite-code-view {
 #debug-panel { position: fixed; left: 8px; bottom: 8px; z-index: 25; padding: 10px; width: min(280px, 90vw); font-size: 11px; }
 .debug-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
 
-/* 2단계: 캐릭터 선택 / 메타 */
-#meta-stamps { font-size: 12px; font-weight: 700; color: var(--accent-amber-hi); margin-bottom: 8px; }
-#stage-select { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 10px; }
-@media (max-width: 540px) { #stage-select { grid-template-columns: repeat(1, 1fr); } }
-#character-select { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 14px; }
-@media (max-width: 540px) { #character-select { grid-template-columns: repeat(2, 1fr); } }
-.char-btn { text-align: left; background-color: #2f2420; border: 1px solid rgba(245,232,208,0.25);
-  border-radius: 12px; padding: 10px; color: var(--text-main); cursor: pointer; font-family: inherit; }
-.char-btn.selected { border-color: var(--accent-amber-hi); background-color: #3b2c1c; }
-.char-btn.locked { opacity: 0.75; }
-.char-name { font-size: 14px; font-weight: 800; }
-.char-era { font-size: 10px; color: var(--accent-sky); font-weight: 700; }
-.char-sub { font-size: 10.5px; color: var(--text-sub); line-height: 1.45; margin-top: 3px; }
-.char-cost { font-size: 11px; font-weight: 700; color: var(--accent-amber-hi); margin-top: 5px; }
+/* 캐릭터 / 스테이지 / 스킬 레벨업 카드 그리드 */
+#stage-select {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+#character-select {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+#meta-upgrades {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 8px;
+}
+@media (max-width: 540px) {
+  #stage-select { grid-template-columns: 1fr; }
+  #character-select { grid-template-columns: repeat(2, 1fr); }
+  #meta-upgrades { grid-template-columns: 1fr; }
+  body[data-app-mode="game"] #start-overlay .menu-box { padding: 14px 14px 16px; }
+}
 
-/* 2단계: 보스 HP 바 */
+.char-btn {
+  text-align: left;
+  min-height: 68px;
+  background-color: #2f2420;
+  border: 1px solid rgba(245, 232, 208, 0.25);
+  border-radius: 12px;
+  padding: 11px;
+  color: var(--text-main);
+  cursor: pointer;
+  font-family: inherit;
+  transition: border-color 0.12s ease, background-color 0.12s ease, transform 0.08s ease;
+}
+.char-btn:hover { border-color: rgba(251, 191, 36, 0.65); }
+.char-btn:active { transform: scale(0.98); }
+.char-btn.selected {
+  border-color: var(--accent-amber-hi);
+  background-color: #3d2c19;
+  box-shadow: inset 0 0 0 1px rgba(251, 191, 36, 0.35);
+}
+.char-btn.locked { opacity: 0.72; }
+.char-name { font-size: 14px; font-weight: 800; }
+.char-era { font-size: 10.5px; color: var(--accent-sky); font-weight: 700; margin-top: 2px; }
+.char-sub { font-size: 11px; color: var(--text-sub); line-height: 1.45; margin-top: 4px; }
+.char-cost { font-size: 11px; font-weight: 700; color: var(--accent-amber-hi); margin-top: 6px; }
+
+/* 보스 HP 바 */
 #boss-hud { margin-top: 7px; }
 #boss-name { font-size: 12px; font-weight: 800; color: #fca5a5; text-align: center; }
-#boss-hp-track { height: 12px; background-color: var(--bg-slot); border: 1px solid rgba(248,113,113,0.5);
-  border-radius: 999px; overflow: hidden; margin-top: 3px; }
+#boss-hp-track {
+  height: 12px;
+  background-color: var(--bg-slot);
+  border: 1px solid rgba(248, 113, 113, 0.5);
+  border-radius: 999px;
+  overflow: hidden;
+  margin-top: 3px;
+}
 #boss-hp-fill { height: 100%; width: 100%; background-color: #dc2626; }
 
-/* 2단계: 진화 소인 연출 */
-#evolution-stamp { position: fixed; inset: 0; z-index: 35; display: flex; align-items: center;
-  justify-content: center; pointer-events: none; }
-#evolution-stamp-text { border: 4px solid #dc2626; border-radius: 10px; color: #dc2626;
-  background-color: rgba(255,251,235,0.92); font-size: clamp(22px, 6vw, 40px); font-weight: 800;
-  padding: 10px 26px; transform: rotate(-8deg) scale(1.6); opacity: 0; letter-spacing: 2px; }
+/* 진화 소인 연출 */
+#evolution-stamp {
+  position: fixed;
+  inset: 0;
+  z-index: 35;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+#evolution-stamp-text {
+  border: 4px solid #dc2626;
+  border-radius: 10px;
+  color: #dc2626;
+  background-color: rgba(255, 251, 235, 0.94);
+  font-size: clamp(22px, 6vw, 40px);
+  font-weight: 800;
+  padding: 10px 26px;
+  transform: rotate(-8deg) scale(1.6);
+  opacity: 0;
+  letter-spacing: 2px;
+}
 #evolution-stamp.show #evolution-stamp-text { animation: stamp-in 0.28s ease-out forwards; }
 @keyframes stamp-in {
   from { transform: rotate(-8deg) scale(1.9); opacity: 0; }
   to { transform: rotate(-8deg) scale(1); opacity: 1; }
 }
-#start-overlay .modal-box { max-height: 94vh; overflow-y: auto; }
