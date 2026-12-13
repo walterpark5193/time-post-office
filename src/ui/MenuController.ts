@@ -36,8 +36,8 @@ const DEFAULT_SELECTION: Readonly<MenuSelectionDetail> = {
 
 const SCREEN_TITLES: Readonly<Record<MenuScreen, string>> = {
   title: '',
-  character: '배달원 선택 (1/2)',
-  stage: '난이도 · 근무지 선택 (2/2)',
+  character: '배달원 선택',
+  stage: '난이도 · 근무지 선택',
   upgrades: '스킬 레벨업',
 };
 
