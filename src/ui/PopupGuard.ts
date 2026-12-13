@@ -95,7 +95,8 @@ export class PopupCardModal {
           this.onSelect(cardId);
         } else {
           this.clearArm();
-          showToast('잠시 후 다시 선택해 주세요.');
+          // 다른 카드에서 손을 뗀 경우 — 무엇을 하면 되는지 바로 알 수 있게 동작을 안내한다.
+          showToast('선택할 카드를 누른 채로 떼어 주세요.');
         }
       });
 

@@ -5,7 +5,17 @@
  * - 분리 메뉴: upgrades(스킬 레벨업), settings(게임 설정 — 타이틀·일시정지 공용)
  * - GameScene.ts의 기존 DOM ID(#character-select, #stage-select, #meta-upgrades,
  *   #btn-sound-toggle, #btn-start-bench)와 100% 호환되며 핫패스 할당이 없다.
+ * - 선택 요약은 DOM 글자를 읽지 않는다: GameScene 이 보내는
+ *   MENU_SELECTION_EVENT 의 실제 선택 이름을 그리고, 초기값은 STAGES[0]·
+ *   engine.json characters[0] 에서 읽는다 (PR #16 이월 Minor 3).
  */
+
+import engineConfig from '../config/engine.json';
+import { STAGES } from '../game/Stages';
+import {
+  MENU_SELECTION_EVENT,
+  type MenuSelectionDetail,
+} from './menuSelection';
 
 export type MenuScreen = 'title' | 'character' | 'stage' | 'upgrades';
 
@@ -14,7 +24,15 @@ export interface MenuControllerHandle {
   openSettings: () => void;
   closeSettings: () => void;
   syncSelectionSummary: () => void;
+  /** GameScene 이 선택 변경을 직접 알릴 때 쓰는 통로 (이벤트와 같은 결과) */
+  setSelection: (selection: Partial<MenuSelectionDetail>) => void;
 }
+
+/** GameScene 이 첫 이벤트를 보내기 전에도 올바른 기본값 — 화면 문구에 이름을 박지 않는다. */
+const DEFAULT_SELECTION: Readonly<MenuSelectionDetail> = {
+  characterName: engineConfig.game.characters[0]?.name ?? '',
+  stageName: STAGES[0]?.name ?? '',
+};
 
 const SCREEN_TITLES: Readonly<Record<MenuScreen, string>> = {
   title: '',
@@ -39,13 +57,12 @@ export function initMainMenu(isCoarsePointer: boolean): MenuControllerHandle {
   const btnToStage = document.getElementById('btn-menu-to-stage');
   const btnUpgradesDone = document.getElementById('btn-upgrades-done');
 
-  const charContainer = document.getElementById('character-select');
-  const stageContainer = document.getElementById('stage-select');
   const charSummary = document.getElementById('menu-char-summary');
   const runSummary = document.getElementById('menu-run-summary');
   const controlsGuide = document.getElementById('settings-controls-guide');
 
   let currentScreen: MenuScreen = 'title';
+  let selection: MenuSelectionDetail = { ...DEFAULT_SELECTION };
 
   if (controlsGuide) {
     controlsGuide.innerHTML = isCoarsePointer
@@ -57,19 +74,28 @@ export function initMainMenu(isCoarsePointer: boolean): MenuControllerHandle {
         '<div>• <b>일시정지:</b> ESC 또는 P 키</div>';
   }
 
-  function readSelectedName(container: HTMLElement | null, fallback: string): string {
-    if (!container) return fallback;
-    const selected = container.querySelector<HTMLElement>('.selected .char-name');
-    const text = selected?.textContent?.trim();
-    return text && text.length > 0 ? text : fallback;
+  function setSelection(next: Partial<MenuSelectionDetail>): void {
+    if (typeof next.characterName === 'string' && next.characterName.length > 0) {
+      selection.characterName = next.characterName;
+    }
+    if (typeof next.stageName === 'string' && next.stageName.length > 0) {
+      selection.stageName = next.stageName;
+    }
+    syncSelectionSummary();
   }
 
   function syncSelectionSummary(): void {
-    const charName = readSelectedName(charContainer, '민준');
-    const stageName = readSelectedName(stageContainer, '시간 우체국 본관');
-    if (charSummary) charSummary.textContent = '선택한 배달원: ' + charName;
-    if (runSummary) runSummary.textContent = '출격 준비: ' + charName + ' · ' + stageName;
+    if (charSummary) charSummary.textContent = '선택한 배달원: ' + selection.characterName;
+    if (runSummary) {
+      runSummary.textContent = '출격 준비: ' + selection.characterName + ' · ' + selection.stageName;
+    }
   }
+
+  // GameScene 이 선택을 바꿀 때마다 실제 이름을 받는다 (DOM 글자 읽기 제거).
+  window.addEventListener(MENU_SELECTION_EVENT, (e: Event) => {
+    const detail = (e as CustomEvent<Partial<MenuSelectionDetail>>).detail;
+    if (detail) setSelection(detail);
+  });
 
   function setScreen(screen: MenuScreen): void {
     currentScreen = screen;
@@ -119,13 +145,6 @@ export function initMainMenu(isCoarsePointer: boolean): MenuControllerHandle {
     if (e.target === settingsModal) closeSettings();
   });
 
-  charContainer?.addEventListener('click', () => {
-    queueMicrotask(syncSelectionSummary);
-  });
-  stageContainer?.addEventListener('click', () => {
-    queueMicrotask(syncSelectionSummary);
-  });
-
   // 사망/클리어 후 '배달원 선택으로' 클릭으로 #start-overlay가 다시 열릴 때 캐릭터 화면으로 정렬
   if (startOverlay && typeof MutationObserver !== 'undefined') {
     let wasHidden = startOverlay.classList.contains('hidden');
@@ -166,5 +185,6 @@ export function initMainMenu(isCoarsePointer: boolean): MenuControllerHandle {
     openSettings,
     closeSettings,
     syncSelectionSummary,
+    setSelection,
   };
 }
