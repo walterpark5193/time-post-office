@@ -274,7 +274,25 @@ export class GameScene {
   }
 
   private bindUi(): void {
-    document.getElementById('btn-start-bench')!.addEventListener('pointerup', async () => {
+    const startBtn = document.getElementById('btn-start-bench') as HTMLButtonElement;
+    // 아틀라스 로드 전에는 시작 불가 — 플레이스홀더 아바타/네모 적으로
+    // 게임이 시작되는 것을 막는다. 로드 실패 시 재시도 안내를 표시한다.
+    const syncStartGate = (): void => {
+      if (this.artAtlas.ready) {
+        startBtn.disabled = false;
+        startBtn.textContent = '배달 시작';
+      } else if (this.artAtlas.failed) {
+        startBtn.disabled = true;
+        startBtn.textContent = '아트 로드 실패 — 새로고침해 주세요';
+      } else {
+        startBtn.disabled = true;
+        startBtn.textContent = '아트 로딩 중…';
+      }
+    };
+    this.artAtlas.onStateChange = syncStartGate;
+    syncStartGate();
+    startBtn.addEventListener('pointerup', async () => {
+      if (!this.artAtlas.ready) return;
       await this.audio.unlock();
       document.getElementById('start-overlay')!.classList.add('hidden');
       document.getElementById('game-hud')!.classList.remove('hidden');

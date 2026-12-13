@@ -67,6 +67,11 @@ interface AtlasFrame {
 
 export class ArtAtlas {
   ready = false;
+  /** 로드 최종 실패 (재시도 소진) — 호출측이 사용자에게 표시해야 한다 */
+  failed = false;
+  /** ready/failed 상태 변경 알림 (시작 버튼 게이팅용) */
+  onStateChange: (() => void) | null = null;
+  private retries = 0;
   private readonly img: HTMLImageElement;
   private flashSource: CanvasImageSource | null = null;
   /** 플래시 베이킹 캔버스 내 셀 원점 (적 16프레임만, -1 = 베이킹 없음) */
@@ -127,8 +132,22 @@ export class ArtAtlas {
 
     this.img = new Image();
     this.img.onload = () => {
+      this.failed = false;
       this.ready = true;
       this.bakeFlash();
+      if (this.onStateChange) this.onStateChange();
+    };
+    this.img.onerror = () => {
+      // 무음 폴백 금지: 캐시 우회 재시도 2회 후 실패를 표면화한다.
+      // (구버전 캐시·일시적 404에서 플레이스홀더로 조용히 시작되는 문제 방지)
+      if (this.retries < 2) {
+        this.retries++;
+        this.img.src = atlasUrl + (atlasUrl.indexOf('?') >= 0 ? '&' : '?') +
+          'retry=' + this.retries;
+        return;
+      }
+      this.failed = true;
+      if (this.onStateChange) this.onStateChange();
     };
     this.img.src = atlasUrl;
   }
