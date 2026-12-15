@@ -10,6 +10,7 @@ import { BitmapNumberAtlas } from '../render/BitmapNumberAtlas';
 import { SPRITE_ID, SpriteAtlas } from '../render/SpriteAtlas';
 import { ART_ID, ArtAtlas } from '../render/ArtAtlas';
 import { ART_POSE, PoseAnim } from '../render/PoseAnim';
+import { ProjectileIconSheet } from '../render/ProjectileIcons';
 import { InputManager } from '../input/InputManager';
 import { PopupCardModal } from '../ui/PopupGuard';
 import { applySkillIcon } from '../ui/SkillIcons';
@@ -55,6 +56,8 @@ export class GameScene {
   private readonly inkTtl: Float32Array;
   private readonly enemyMoving: Uint8Array;
   private readonly numAtlas: BitmapNumberAtlas;
+  /** 투사체형 무기의 캔버스 투사체를 스킬 아이콘으로 그리는 시트 (렌더 전용) */
+  private readonly projIcons: ProjectileIconSheet;
   private readonly enemies: EnemyPool;
   private readonly projectiles: ProjectilePool;
   private readonly stamps: StampPool;
@@ -215,6 +218,7 @@ export class GameScene {
         ? cfg.game.passives.findIndex((pp) => pp.id === evo.passiveId) : -1;
     }
     this.evolved = new Uint8Array(cfg.game.weapons.length);
+    this.projIcons = new ProjectileIconSheet(cfg.game.weapons.map((w) => w.id));
     this.chestX = new Float32Array(cfg.game.tuning.chestPoolSize);
     this.chestY = new Float32Array(cfg.game.tuning.chestPoolSize);
     this.chestActive = new Uint8Array(cfg.game.tuning.chestPoolSize);
@@ -1676,6 +1680,7 @@ export class GameScene {
             Math.cos(a) * w.projectileSpeed, Math.sin(a) * w.projectileSpeed,
             w.radius, w.ttlSec);
           if (id < 0) break;
+          pr.weaponIdx[id] = idx; pr.evolved[id] = this.evolved[idx];
           pr.damage[id] = dmg;
           pr.pierce[id] = w.pierce + (evo ? evo.pierceBonus : 0);
           pr.blastRadius[id] = w.blastRadius * areaMul;
@@ -1696,6 +1701,7 @@ export class GameScene {
             Math.cos(a) * w.projectileSpeed, Math.sin(a) * w.projectileSpeed,
             w.radius, w.ttlSec);
           if (id < 0) break;
+          pr.weaponIdx[id] = idx; pr.evolved[id] = this.evolved[idx];
           pr.damage[id] = dmg; pr.pierce[id] = w.pierce + (evo ? evo.pierceBonus : 0); pr.knockback[id] = w.knockback;
         }
         break;
@@ -1706,6 +1712,7 @@ export class GameScene {
         const id = pr.spawn(startX, this.py, this.cartDir * w.projectileSpeed, 0,
           w.radius * areaMul, w.ttlSec);
         if (id >= 0) {
+          pr.weaponIdx[id] = idx; pr.evolved[id] = this.evolved[idx];
           pr.damage[id] = dmg; pr.pierce[id] = w.pierce + (evo ? evo.pierceBonus : 0); pr.knockback[id] = w.knockback;
         }
         break;
@@ -2407,10 +2414,16 @@ export class GameScene {
     }
 
     const pr = this.projectiles;
+    // 스킬 아이콘은 64px 셀을 22~50px로 축소해 그리므로 이 구간만 스무딩을 켠다.
+    const smoothingWas = ctx.imageSmoothingEnabled;
+    ctx.imageSmoothingEnabled = true;
     for (let i = 0; i < pr.cap; i++) {
       if (pr.active[i] === 0) continue;
+      // 무기 투사체는 스킬 아이콘으로 (적 탄환은 weaponIdx=-1이라 기존 스프라이트 유지)
+      if (this.projIcons.draw(ctx, pr.weaponIdx[i], pr.evolved[i],
+        pr.x[i] - camX, pr.y[i] - camY, pr.vx[i], pr.vy[i], lw, lh)) continue;
       if (pr.radius[i] > 12) {
-        // 우편 마차: 큰 사각형으로 표시
+        // 아이콘 로드 전 폴백: 우편 마차를 큰 사각형으로 표시
         const sx = pr.x[i] - camX; const sy = pr.y[i] - camY;
         ctx.fillStyle = '#92400E';
         ctx.strokeStyle = this.cfg.colors.outline;
@@ -2423,6 +2436,7 @@ export class GameScene {
         this.drawSprite(ctx, camX, camY, lw, lh, SPRITE_ID.PROJECTILE, pr.x[i], pr.y[i]);
       }
     }
+    ctx.imageSmoothingEnabled = smoothingWas;
 
     // 빔/번개·파티클 (가시성 토글 시 옅게)
     if (this.effectDim) ctx.globalAlpha = 0.35;
