@@ -91,6 +91,8 @@ export class GameScene {
   /** 현재 카드 팝업이 레벨업인지 (소포 상자 진화 선택에서는 리롤 버튼 숨김) */
   private levelUpPopupOpen = false;
   private started = false; private paused = true; private over = false;
+  /** 디버그 패널 표시 의사 — 인게임일 때만 실제로 보인다 (메뉴 화면에서는 숨김) */
+  private debugPanelWanted = true;
   private accumulator = 0; private lastRafMs = 0;
   private spawnTimer = 0; private eliteTimer = 0; private eliteCount = 0;
   private rngState = 0x9e3779b9;
@@ -459,6 +461,7 @@ export class GameScene {
       document.getElementById('game-hud')!.classList.remove('hidden');
       this.resetRun();
       this.started = true; this.paused = false; this.lastRafMs = 0; this.accumulator = 0;
+      this.syncDebugPanel();
       this.startStageBgm();
       if (audioOk || this.audio.muted) showToast(this.stage().name + ' 배달 시작! 이동만 하면 공격은 자동입니다.');
     });
@@ -498,6 +501,7 @@ export class GameScene {
       document.getElementById('death-overlay')!.classList.add('hidden');
       this.resetRun();
       this.paused = false; this.lastRafMs = 0; this.accumulator = 0;
+      this.syncDebugPanel();
       this.startStageBgm();
     });
     document.getElementById('btn-to-select')!.addEventListener('click', () => {
@@ -505,6 +509,7 @@ export class GameScene {
       document.getElementById('game-hud')!.classList.add('hidden');
       document.getElementById('start-overlay')!.classList.remove('hidden');
       this.started = false; this.paused = true;
+      this.syncDebugPanel();
       this.audio.stopBgm();
       this.renderStageSelect();
       this.renderCharacterSelect();
@@ -684,7 +689,10 @@ export class GameScene {
       b.addEventListener('click', fn);
       grid.appendChild(b);
     };
-    toggle.addEventListener('click', () => panel.classList.toggle('hidden'));
+    toggle.addEventListener('click', () => {
+      this.debugPanelWanted = !this.debugPanelWanted;
+      this.syncDebugPanel();
+    });
     mkBtn('btn-debug-speed', '배속 전환', () => {
       this.speedIdx = (this.speedIdx + 1) % this.cfg.game.debug.speeds.length;
       this.updateDebugState();
@@ -752,6 +760,20 @@ export class GameScene {
     });
     document.body.appendChild(panel);
     this.updateDebugState();
+    // 메인 메뉴·배달원/근무지 선택 화면에서는 보이지 않게 시작한다 (인게임 진입 시 표시)
+    this.syncDebugPanel();
+  }
+
+  /**
+   * 디버그 패널(?debug=1)은 실제 플레이 중에만 보인다.
+   * 메인 메뉴·캐릭터/근무지 선택·결과 화면에서는 게임 UI를 가리지 않도록 숨긴다.
+   * 디버그 버튼으로 직접 끈 경우(debugPanelWanted=false)는 인게임에서도 숨김을 유지한다.
+   */
+  private syncDebugPanel(): void {
+    const panel = document.getElementById('debug-panel');
+    if (!panel) return;
+    const show = this.debugPanelWanted && this.started && !this.over;
+    panel.classList.toggle('hidden', !show);
   }
 
   /**
@@ -873,6 +895,7 @@ export class GameScene {
   private endRun(cleared: boolean, librarianBonus = false): void {
     if (this.over) return;
     this.over = true; this.paused = true;
+    this.syncDebugPanel();
     this.audio.stopBgm();
     this.input.resetAll();
     // 메타 보상 (1회만): 클리어 100 (+사서 처치 50) / 사망 floor(생존 분 × 5)
