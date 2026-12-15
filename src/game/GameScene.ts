@@ -760,16 +760,18 @@ export class GameScene {
    */
   private previewWeaponEffects(evolved: boolean): void {
     const px = this.px; const py = this.py;
-    this.effects.spawn(EFFECT_STAMP, px - 130, py - 60, 82, 1.6, evolved, Math.random());
-    this.effects.spawn(EFFECT_BLADE, px - 40, py + 80, 74, 1.6, evolved, Math.random());
-    this.effects.spawn(EFFECT_HOURGLASS, px + 120, py - 70, 100, 1.6, evolved, Math.random());
-    this.effects.spawn(EFFECT_STEAM, px + 140, py + 60, 100, 1.6, evolved, Math.random());
-    this.effects.spawn(EFFECT_INK, px - 160, py + 10, 46, 1.6, evolved, Math.random());
+    // 실제 수명(빔 0.16~0.22초, 충격파 0.34~0.62초)은 눈으로 확인하기에 짧아
+    // 미리보기에서만 6초로 늘린다 — 모양·색·퍼짐은 실제와 같은 함수가 그린다.
+    const PREVIEW_SEC = 6;
+    this.effects.spawn(EFFECT_STAMP, px - 130, py - 60, 82, PREVIEW_SEC, evolved, Math.random());
+    this.effects.spawn(EFFECT_BLADE, px - 40, py + 80, 74, PREVIEW_SEC, evolved, Math.random());
+    this.effects.spawn(EFFECT_HOURGLASS, px + 120, py - 70, 100, PREVIEW_SEC, evolved, Math.random());
+    this.effects.spawn(EFFECT_STEAM, px + 140, py + 60, 100, PREVIEW_SEC, evolved, Math.random());
+    this.effects.spawn(EFFECT_INK, px - 160, py + 10, 46, PREVIEW_SEC, evolved, Math.random());
     const first = this.beamCursor;
     this.addBeam(px - 230, py - 150, px + 230, py - 130, 0, evolved); // 빨간 펜 레이저
     this.addBeam(px - 210, py + 160, px + 70, py + 130, 1, evolved); // 전보 번개
-    // 실제 빔 수명(0.16~0.22초)은 미리보기에는 너무 짧다 — 확인용으로만 늘린다
-    for (let k = 0; k < 2; k++) this.beamTtl[(first + k) % MAX_BEAMS] = 1.6;
+    for (let k = 0; k < 2; k++) this.beamTtl[(first + k) % MAX_BEAMS] = PREVIEW_SEC;
     showToast('디버그: 무기 이펙트' + (evolved ? ' (진화)' : '') + ' 6종 미리보기');
   }
 
