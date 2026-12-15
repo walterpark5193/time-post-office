@@ -134,6 +134,8 @@ export class GameScene {
   private regenPerSec = 0; private blockChance = 0;
   // 디버그
   private speedIdx = 0; private invincible = false;
+  // 테스트 모드(?debug=1) 전용: 새로 스폰되는 적·보스의 HP를 1로 (일반 플레이에서는 항상 false)
+  private debugEnemyHp1 = false;
   // 빔/번개 시각 효과 (고정 배열)
   private readonly beamX1 = new Float32Array(MAX_BEAMS);
   private readonly beamY1 = new Float32Array(MAX_BEAMS);
@@ -640,6 +642,8 @@ export class GameScene {
   }
 
   private createDebugUi(): void {
+    // ?debug=1 로 들어오면 적 HP 1을 기본으로 켠다 (버튼으로 끌 수 있음)
+    this.debugEnemyHp1 = true;
     const toggle = document.createElement('button');
     toggle.id = 'btn-debug-toggle'; toggle.type = 'button'; toggle.className = 'btn';
     toggle.textContent = '디버그';
@@ -679,6 +683,20 @@ export class GameScene {
       this.invincible = !this.invincible;
       this.updateDebugState();
     });
+    mkBtn('btn-debug-hp1', '적 HP 1 토글', () => {
+      this.debugEnemyHp1 = !this.debugEnemyHp1;
+      if (this.debugEnemyHp1) {
+        // 켤 때 이미 살아 있는 적에게도 즉시 적용 (이미 1 이하면 그대로)
+        const en = this.enemies;
+        for (let i = 0; i < en.cap; i++) {
+          if (en.active[i] !== 0 && en.hp[i] > 1) {
+            en.hp[i] = 1;
+            if (en.boss[i] >= 0) this.bossMaxHp = 1;
+          }
+        }
+      }
+      this.updateDebugState();
+    });
     mkBtn('btn-debug-boss', '반송왕 소환', () => { if (this.started && !this.over) this.spawnBoss(0); });
     mkBtn('btn-debug-librarian', '사서 소환', () => { if (this.started && !this.over) this.spawnBoss(1); });
     mkBtn('btn-debug-evolve', '진화 강제', () => {
@@ -716,7 +734,8 @@ export class GameScene {
     const el = document.getElementById('debug-state');
     if (el) {
       el.textContent = this.cfg.game.debug.speeds[this.speedIdx] + 'x' +
-        (this.invincible ? ' · 무적' : '');
+        (this.invincible ? ' · 무적' : '') +
+        (this.debugEnemyHp1 ? ' · 적 HP 1' : '');
     }
   }
 
@@ -1188,11 +1207,13 @@ export class GameScene {
     // 차등이 보스에서만 사라지고 잡몹·엘리트에서 남는 의도된 동작이며 수치는 현행 유지.
     const hpMul = (1 + minutes * g.spawn.hpScalePerMinute)
       * (elite ? g.spawn.eliteHpMultiplier : 1) * stage.enemyHpMul;
+    // 테스트 모드(?debug=1) 적 HP 1 — 일반 플레이는 debugEnemyHp1=false 라 기존 값 그대로
+    const enemyHp = this.debugEnemyHp1 ? 1 : def.hp * hpMul;
     const id = this.enemies.spawn(
       x, y,
       def.radius * (elite ? g.spawn.eliteRadiusMultiplier : 1),
       def.speed * (1 + minutes * g.spawn.speedScalePerMinute) * stage.enemySpeedMul,
-      def.hp * hpMul, kind
+      enemyHp, kind
     );
     if (id < 0) return -1;
     this.enemies.elite[id] = elite ? 1 : 0;
@@ -1275,8 +1296,10 @@ export class GameScene {
     const off = this.cfg.game.tuning.bossSpawnOffsetPx;
     const sx = this.px + Math.cos(a) * off;
     const sy = this.py + Math.sin(a) * off;
+    // 테스트 모드(?debug=1) 보스 HP 1 — 두 spawn 경로(재시도 포함) 모두 같은 값 사용
+    const bossHp = this.debugEnemyHp1 ? 1 : def.hp;
     let id = this.enemies.spawn(
-      sx, sy, def.radius, def.speed, def.hp,
+      sx, sy, def.radius, def.speed, bossHp,
       this.cfg.game.tuning.bossSpriteKind); // kind는 원거리 판정용 (아트는 boss 인덱스로 배정)
     if (id < 0) {
       // 슬롯 예약에도 풀이 꽉 찼으면 가장 먼 일반 적 1체를 회수해 자리를 만든다
@@ -1290,7 +1313,7 @@ export class GameScene {
       }
       if (farId >= 0) {
         en.release(farId);
-        id = en.spawn(sx, sy, def.radius, def.speed, def.hp,
+        id = en.spawn(sx, sy, def.radius, def.speed, bossHp,
           this.cfg.game.tuning.bossSpriteKind);
       }
     }
@@ -1302,7 +1325,7 @@ export class GameScene {
     this.enemies.expValue[id] = def.exp;
     this.bossEnemyId = id;
     this.bossDefIdx = defIdx;
-    this.bossMaxHp = def.hp;
+    this.bossMaxHp = bossHp; // HP 1 모드에서는 페이즈·보스 HUD 비율도 1 기준
     this.bossSpawned[defIdx] = 1;
     this.bossPatternTimer = def.patternIntervalSec;
     this.bossPatternIdx = 0; this.bossPhase = 0; this.bossRepeat = 0; this.bossFanTimer = 0;
