@@ -190,26 +190,33 @@ function drawBlade(ctx: CanvasRenderingContext2D, sx: number, sy: number,
     // 밝은 바닥(종이색) 위에서도 보이도록 진한 청백/금빛 몸통 + 흰 코어 순으로 겹친다
     const body = evolved
       ? (k === 0 ? '#F59E0B' : k === 1 ? '#FBBF24' : '#7C3AED')
-      : (k === 0 ? '#0EA5E9' : k === 1 ? '#38BDF8' : '#7DD3FC');
-    const core = evolved ? '#FEF3C7' : '#E0F2FE';
-    // 본 검기
+      : (k === 0 ? '#0284C7' : k === 1 ? '#0EA5E9' : '#38BDF8');
+    const core = evolved ? '#FEF3C7' : '#F0F9FF';
+    // 초승달 면 — 바깥 호에서 안쪽 호로 돌아오는 부채꼴 채우기(칼날의 폭)
+    const innerR = rad * (0.55 + 0.1 * k);
+    ctx.globalAlpha = alpha * 0.3;
+    ctx.fillStyle = body;
+    ctx.beginPath();
+    ctx.arc(sx, sy, rad, a0, a0 + sweep);
+    ctx.arc(sx, sy, innerR, a0 + sweep, a0, true);
+    ctx.closePath(); ctx.fill();
+    // 날 끝을 따라가는 굵은 선 + 흰 코어
     ctx.globalAlpha = alpha;
     ctx.strokeStyle = body;
     ctx.lineCap = 'round';
-    ctx.lineWidth = (10 - 2.6 * k) * (1 - 0.35 * p);
+    ctx.lineWidth = (13 - 3 * k) * (1 - 0.35 * p);
     ctx.beginPath(); ctx.arc(sx, sy, rad, a0, a0 + sweep); ctx.stroke();
-    // 흰 코어 — 초승달 두께감
-    ctx.globalAlpha = alpha * 0.85;
+    ctx.globalAlpha = alpha * 0.9;
     ctx.strokeStyle = core;
-    ctx.lineWidth = 2.4 * (1 - 0.4 * p);
-    ctx.beginPath(); ctx.arc(sx, sy, rad * 0.94, a0 + 0.06, a0 + sweep - 0.06); ctx.stroke();
+    ctx.lineWidth = 3.2 * (1 - 0.4 * p);
+    ctx.beginPath(); ctx.arc(sx, sy, rad * 0.95, a0 + 0.05, a0 + sweep - 0.05); ctx.stroke();
     // 선단의 밝은 점
     const tipA = a0 + sweep;
-    ctx.globalAlpha = alpha * 0.9;
+    ctx.globalAlpha = alpha * 0.95;
     ctx.fillStyle = evolved ? '#FDE68A' : '#E0F2FE';
     ctx.beginPath();
     ctx.arc(sx + Math.cos(tipA) * rad, sy + Math.sin(tipA) * rad,
-      1.2 + 2.4 * (1 - p), 0, TAU);
+      1.6 + 2.6 * (1 - p), 0, TAU);
     ctx.fill();
   }
   ctx.lineCap = 'butt';
@@ -372,7 +379,7 @@ export function drawLightningBeam(ctx: CanvasRenderingContext2D, x1: number, y1:
   const len = Math.hypot(dx, dy) || 1;
   const nx = -dy / len;
   const ny = dx / len;
-  const amp = Math.min(28, len * 0.05 + 5);
+  const amp = Math.min(38, len * 0.09 + 9);
   ctx.lineJoin = 'round';
   ctx.lineCap = 'round';
   ctx.beginPath();
@@ -383,17 +390,18 @@ export function drawLightningBeam(ctx: CanvasRenderingContext2D, x1: number, y1:
     ctx.lineTo(x1 + dx * t + nx * off, y1 + dy * t + ny * off);
   }
   ctx.lineTo(x2, y2);
-  ctx.globalAlpha = alpha * 0.35;
-  ctx.strokeStyle = '#38BDF8';
-  ctx.lineWidth = evolved ? 10 : 7;
+  // 3겹 글로우: 넓고 옅은 하늘색 → 진한 하늘색 → 흰 코어
+  ctx.globalAlpha = alpha * 0.3;
+  ctx.strokeStyle = '#0284C7';
+  ctx.lineWidth = evolved ? 16 : 12;
   ctx.stroke();
-  ctx.globalAlpha = alpha * 0.85;
-  ctx.strokeStyle = '#7DD3FC';
-  ctx.lineWidth = evolved ? 5 : 3.4;
+  ctx.globalAlpha = alpha * 0.6;
+  ctx.strokeStyle = '#38BDF8';
+  ctx.lineWidth = evolved ? 9 : 6.5;
   ctx.stroke();
   ctx.globalAlpha = alpha;
-  ctx.strokeStyle = '#FFFFFF';
-  ctx.lineWidth = 1.6;
+  ctx.strokeStyle = '#F0F9FF';
+  ctx.lineWidth = 2.2;
   ctx.stroke();
 
   // 진화(무선 전신): 꼭짓점마다 보라·금빛 스파크
@@ -429,15 +437,15 @@ export function drawInkZone(ctx: CanvasRenderingContext2D, sx: number, sy: numbe
   const a = fade * dim;
   if (a <= 0) return;
   // 번지는 외곽 테 (판정은 원형이라 시각도 원에 가깝게 유지)
-  ctx.globalAlpha = a * 0.18;
+  ctx.globalAlpha = a * 0.15;
   ctx.fillStyle = '#312E81';
   ctx.beginPath(); ctx.ellipse(sx, sy, r * 1.12, r * 1.02, 0, 0, TAU); ctx.fill();
   // 몸통
-  ctx.globalAlpha = a * 0.5;
+  ctx.globalAlpha = a * 0.42;
   ctx.fillStyle = '#1E1B4B';
   ctx.beginPath(); ctx.ellipse(sx, sy, r, r * 0.92, 0, 0, TAU); ctx.fill();
-  // 중심 짙은 잉크
-  ctx.globalAlpha = a * 0.45;
+  // 중심 짙은 잉크 (위를 지나는 적·우표가 가려지지 않도록 농도를 낮춘다)
+  ctx.globalAlpha = a * 0.33;
   ctx.fillStyle = '#0F0D2E';
   ctx.beginPath(); ctx.ellipse(sx, sy, r * 0.6, r * 0.55, 0, 0, TAU); ctx.fill();
   // 2겹 테두리 — 가장 바깥 테가 실제 판정 반경(r)
