@@ -137,6 +137,10 @@ export class ProjectilePool {
   readonly knockback: Float32Array;
   readonly hostile: Uint8Array;
   readonly seq: Int32Array;
+  /** 발사한 무기 인덱스 (−1 = 무기 투사체 아님: 적 탄환·환경 탄) — 렌더링 전용 */
+  readonly weaponIdx: Int8Array;
+  /** 스폰 시점의 진화 여부 (0/1) — 렌더링 전용, 시뮬레이션에는 쓰지 않는다 */
+  readonly evolved: Uint8Array;
   private nextSeq: number;
   private readonly freeStack: Int16Array;
   freeTop: number;
@@ -162,6 +166,8 @@ export class ProjectilePool {
     this.knockback = new Float32Array(cap);
     this.hostile = new Uint8Array(cap);
     this.seq = new Int32Array(cap);
+    this.weaponIdx = new Int8Array(cap).fill(-1);
+    this.evolved = new Uint8Array(cap);
     this.nextSeq = 1;
     this.freeStack = new Int16Array(cap);
     this.freeTop = cap;
@@ -188,6 +194,8 @@ export class ProjectilePool {
     this.knockback[id] = 0;
     this.hostile[id] = 0;
     this.seq[id] = this.nextSeq++;
+    this.weaponIdx[id] = -1;
+    this.evolved[id] = 0;
     this.count++;
     return id;
   }
@@ -219,6 +227,8 @@ export class ProjectilePool {
 
   clear() {
     this.active.fill(0);
+    this.weaponIdx.fill(-1);
+    this.evolved.fill(0);
     this.count = 0;
     this.freeTop = this.cap;
     for (let i = 0; i < this.cap; i++) this.freeStack[i] = this.cap - 1 - i;
