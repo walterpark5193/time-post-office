@@ -11,6 +11,10 @@ import { SPRITE_ID, SpriteAtlas } from '../render/SpriteAtlas';
 import { ART_ID, ArtAtlas } from '../render/ArtAtlas';
 import { ART_POSE, PoseAnim } from '../render/PoseAnim';
 import { ProjectileIconSheet } from '../render/ProjectileIcons';
+import {
+  EffectPool, EFFECT_BLADE, EFFECT_HOURGLASS, EFFECT_INK, EFFECT_STAMP, EFFECT_STEAM,
+  drawInkZone, drawLaserBeam, drawLightningBeam
+} from '../render/WeaponEffects';
 import { InputManager } from '../input/InputManager';
 import { PopupCardModal } from '../ui/PopupGuard';
 import { applySkillIcon } from '../ui/SkillIcons';
@@ -147,6 +151,14 @@ export class GameScene {
   private readonly beamY2 = new Float32Array(MAX_BEAMS);
   private readonly beamTtl = new Float32Array(MAX_BEAMS);
   private readonly beamKind = new Uint8Array(MAX_BEAMS); // 0=레이저 1=번개
+  /** 빔별 진화 여부 (진화 시 굵기·색) — 시각 전용 */
+  private readonly beamEvolved = new Uint8Array(MAX_BEAMS);
+  /** 빔별 지그재그 오프셋 (생성 시 1회 난수, 매 프레임 흔들리지 않도록 고정) — 시각 전용 */
+  private readonly beamJitter = new Float32Array(MAX_BEAMS * 8);
+  /** 비투사체 무기 이펙트 풀 (고정 64칸 TypedArray, 렌더 전용) */
+  private readonly effects = new EffectPool();
+  /** 장판(잉크 웅덩이)별 진화 여부 — 렌더 전용 */
+  private readonly zoneEvolved: Uint8Array;
   private beamCursor = 0;
   private readonly chainVisited: Int16Array;
   private lastHudMs = 0;
@@ -180,6 +192,7 @@ export class GameScene {
     this.particles = new ParticlePool(cfg.pools.particles, pol.particles);
     this.dmgNums = new DamageNumberPool(cfg.pools.damageNumbers, cfg.damageNumber.riseSpeedY, cfg.damageNumber.lifeSec, pol.damageNumbers);
     this.zones = new HazardZonePool(cfg.pools.hazardZones, pol.hazardZones);
+    this.zoneEvolved = new Uint8Array(cfg.pools.hazardZones);
     this.enemyGrid = new SpatialGrid(cfg.pools.enemies, cfg.grid.cellShift, cfg.grid.tableSize);
     this.stampGrid = new SpatialGrid(cfg.pools.stamps, cfg.grid.cellShift, cfg.grid.tableSize);
     this.chainVisited = new Int16Array(cfg.game.tuning.maxChainTargets);
@@ -721,6 +734,12 @@ export class GameScene {
       this.pendingChests++;
       this.pumpPopups();
     });
+    mkBtn('btn-debug-vfx', '이펙트 미리보기', () => {
+      if (this.started && !this.over) this.previewWeaponEffects(false);
+    });
+    mkBtn('btn-debug-vfx-evo', '진화 이펙트', () => {
+      if (this.started && !this.over) this.previewWeaponEffects(true);
+    });
     mkBtn('btn-debug-chest', '상자 지급', () => {
       if (!this.started || this.over) return;
       this.pendingChests++;
@@ -735,6 +754,25 @@ export class GameScene {
     this.updateDebugState();
   }
 
+  /**
+   * 디버그(?debug=1) 전용: 업그레이드한 무기 이펙트 6종을 플레이어 주변에 한 번씩 재생한다.
+   * 판정·데미지 없이 "화면에 어떻게 그려지는지"만 확인하는 검사용 도구다.
+   */
+  private previewWeaponEffects(evolved: boolean): void {
+    const px = this.px; const py = this.py;
+    this.effects.spawn(EFFECT_STAMP, px - 130, py - 60, 82, 1.6, evolved, Math.random());
+    this.effects.spawn(EFFECT_BLADE, px - 40, py + 80, 74, 1.6, evolved, Math.random());
+    this.effects.spawn(EFFECT_HOURGLASS, px + 120, py - 70, 100, 1.6, evolved, Math.random());
+    this.effects.spawn(EFFECT_STEAM, px + 140, py + 60, 100, 1.6, evolved, Math.random());
+    this.effects.spawn(EFFECT_INK, px - 160, py + 10, 46, 1.6, evolved, Math.random());
+    const first = this.beamCursor;
+    this.addBeam(px - 230, py - 150, px + 230, py - 130, 0, evolved); // 빨간 펜 레이저
+    this.addBeam(px - 210, py + 160, px + 70, py + 130, 1, evolved); // 전보 번개
+    // 실제 빔 수명(0.16~0.22초)은 미리보기에는 너무 짧다 — 확인용으로만 늘린다
+    for (let k = 0; k < 2; k++) this.beamTtl[(first + k) % MAX_BEAMS] = 1.6;
+    showToast('디버그: 무기 이펙트' + (evolved ? ' (진화)' : '') + ' 6종 미리보기');
+  }
+
   private updateDebugState(): void {
     const el = document.getElementById('debug-state');
     if (el) {
@@ -747,7 +785,7 @@ export class GameScene {
   private resetRun(): void {
     this.enemies.clear(); this.projectiles.clear(); this.stamps.clear();
     this.particles.clear(); this.dmgNums.clear(); this.zones.clearZones(); this.inkTtl.fill(0);
-    this.beamTtl.fill(0);
+    this.beamTtl.fill(0); this.effects.clear(); this.zoneEvolved.fill(0);
     this.px = 0; this.py = 0; this.faceX = 1; this.faceY = 0;
     this.gameTime = 0; this.level = 1; this.exp = 0; this.kills = 0;
     this.pendingLevels = 0; this.over = false; this.iframe = 0;
@@ -1208,7 +1246,11 @@ export class GameScene {
       }
     }
     const def = g.enemies[kind];
-    const diag = Math.hypot(this.vp.logicalW, this.vp.logicalH) * 0.5;
+    // 스폰 링은 현재 논리 화면(짧은 변 720)의 모서리보다 항상 밖에 둔다 —
+    // 화면 안에서 적이 갑자기 나타나는 팝인 방지. 논리 화면이 작아지는
+    // 창 크기에서도 최소 engine.json enemy.spawnMinDist 만큼은 띄운다.
+    const diag = Math.max(this.cfg.enemy.spawnMinDist,
+      Math.hypot(this.vp.logicalW, this.vp.logicalH) * 0.5);
     const dist = diag + g.spawn.ringExtraPx + this.nextRand() * g.spawn.ringJitterPx;
     const a = this.nextRand() * Math.PI * 2;
     const x = atX !== undefined ? atX : this.px + Math.cos(a) * dist;
@@ -1584,7 +1626,8 @@ export class GameScene {
     this.hudCache = '';
   }
 
-  private addBeam(x1: number, y1: number, x2: number, y2: number, kind: number): void {
+  private addBeam(x1: number, y1: number, x2: number, y2: number, kind: number,
+    evolved = false): void {
     const i = this.beamCursor;
     this.beamCursor = (this.beamCursor + 1) % MAX_BEAMS;
     this.beamX1[i] = x1; this.beamY1[i] = y1;
@@ -1592,6 +1635,10 @@ export class GameScene {
     const bt = this.cfg.game.tuning;
     this.beamTtl[i] = kind === 0 ? bt.beamLaserTtlSec : bt.beamChainTtlSec;
     this.beamKind[i] = kind;
+    this.beamEvolved[i] = evolved ? 1 : 0;
+    // 시각 전용 지그재그 오프셋 — 시뮬레이션 RNG(this.nextRand) 를 소모하지 않는다
+    const base = i * 8;
+    for (let s = 0; s < 8; s++) this.beamJitter[base + s] = Math.random();
   }
 
   /** 그리드 범위 내 적에게 광역 피해. 중심/반경 기준. */
@@ -1726,7 +1773,8 @@ export class GameScene {
           const target = this.nearestUnvisited(fromX, fromY, jumpRange, visited);
           if (target < 0) break;
           this.chainVisited[visited++] = target;
-          this.addBeam(fromX, fromY, this.enemies.x[target], this.enemies.y[target], 1);
+          this.addBeam(fromX, fromY, this.enemies.x[target], this.enemies.y[target], 1,
+            this.evolved[idx] === 1);
           fromX = this.enemies.x[target]; fromY = this.enemies.y[target];
           jumpRange = w.blastRadius * areaMul;
           this.damageEnemy(target, dmg, 0, 0, false);
@@ -1736,22 +1784,41 @@ export class GameScene {
       case 'beam': {
         const target = this.highestHpEnemy(w.range);
         if (target < 0) return;
-        this.addBeam(this.px, this.py, this.enemies.x[target], this.enemies.y[target], 0);
+        this.addBeam(this.px, this.py, this.enemies.x[target], this.enemies.y[target], 0,
+          this.evolved[idx] === 1);
         this.damageEnemy(target, dmg, 0, 0, this.nextRand() < g.tuning.beamCritChance);
         break;
       }
       case 'trail': {
-        this.zones.spawnZone(this.px, this.py, w.radius * areaMul, w.ttlSec,
+        const slot = this.zones.spawnZone(this.px, this.py, w.radius * areaMul, w.ttlSec,
           dmg * g.tuning.trailDpsMultiplier, w.slowFactor);
+        // 진화(만년필의 바다) 금테 표시 — 장판 풀 칸에 진화 여부만 기억한다
+        if (slot >= 0) this.zoneEvolved[slot] = this.evolved[idx];
         break;
       }
       case 'radial': {
-        this.addBeam(this.px - w.radius * areaMul, this.py, this.px + w.radius * areaMul, this.py, 1);
-        this.aoeDamage(this.px, this.py, w.radius * areaMul, dmg, w.knockback, 0, 0);
+        // 렌더 전용: 예전의 가로 직선 빔 대신 무기별 근접 이펙트를 그린다.
+        // 판정·반경·데미지·넉백은 아래 aoeDamage 한 줄 그대로다.
+        const radius = w.radius * areaMul;
+        const evolved = this.evolved[idx] === 1;
+        if (w.id === 'postmark_stamp') {
+          this.effects.spawn(EFFECT_STAMP, this.px, this.py, radius, 0.42, evolved, Math.random());
+        } else {
+          this.effects.spawn(EFFECT_BLADE, this.px, this.py, radius, 0.34, evolved, Math.random());
+        }
+        this.aoeDamage(this.px, this.py, radius, dmg, w.knockback, 0, 0);
         break;
       }
       case 'slowPulse': {
-        this.aoeDamage(this.px, this.py, w.radius * areaMul, dmg, 0, w.slowFactor, w.slowSec);
+        // 렌더 전용: 모래시계·증기 우산은 기존에 시각 효과가 없었다.
+        const radius = w.radius * areaMul;
+        const evolved = this.evolved[idx] === 1;
+        if (w.id === 'hourglass') {
+          this.effects.spawn(EFFECT_HOURGLASS, this.px, this.py, radius, 0.62, evolved, Math.random());
+        } else {
+          this.effects.spawn(EFFECT_STEAM, this.px, this.py, radius, 0.5, evolved, Math.random());
+        }
+        this.aoeDamage(this.px, this.py, radius, dmg, 0, w.slowFactor, w.slowSec);
         break;
       }
     }
@@ -2190,6 +2257,7 @@ export class GameScene {
     for (let i = 0; i < MAX_BEAMS; i++) {
       if (this.beamTtl[i] > 0) this.beamTtl[i] -= dt;
     }
+    this.effects.update(dt);
   }
 
   /* ---------------- 렌더 ---------------- */
@@ -2275,16 +2343,17 @@ export class GameScene {
     }
 
     // 장판 (가시성 토글 시 옅게 — 보스 예고 원은 아래에서 제외)
-    if (this.effectDim) ctx.globalAlpha = 0.35;
+    // 잉크 웅덩이 장판은 시각은 항상 동일한 층(가시성 토글은 dim 배율로만 반영)
+    const dimMul = this.effectDim ? 0.35 : 1;
     const z = this.zones;
     for (let i = 0; i < z.cap; i++) {
       if (z.active[i] === 0) continue;
       const sx = z.x[i] - camX; const sy = z.y[i] - camY;
       if (sx < -z.radius[i] || sx > lw + z.radius[i] || sy < -z.radius[i] || sy > lh + z.radius[i]) continue;
-      ctx.fillStyle = 'rgba(30, 58, 95, 0.35)';
-      ctx.beginPath(); ctx.arc(sx, sy, z.radius[i], 0, Math.PI * 2); ctx.fill();
+      // 장판 수명 끝자락은 부드럽게 사라진다 (ttl 비율은 렌더에만 사용)
+      const fade = Math.min(1, z.ttl[i] / 0.5);
+      drawInkZone(ctx, sx, sy, z.radius[i], this.zoneEvolved[i] === 1, fade, dimMul);
     }
-
     // PR-A 잉크 웅덩이 (감속 지형 — 가시성 토글과 무관하게 식별 가능하게)
     ctx.globalAlpha = 1;
     for (let i = 0; i < this.inkTtl.length; i++) {
@@ -2439,16 +2508,25 @@ export class GameScene {
     ctx.imageSmoothingEnabled = smoothingWas;
 
     // 빔/번개·파티클 (가시성 토글 시 옅게)
-    if (this.effectDim) ctx.globalAlpha = 0.35;
+    const fxDim = this.effectDim ? 0.35 : 1;
+    const bt = this.cfg.game.tuning;
     for (let i = 0; i < MAX_BEAMS; i++) {
-      if (this.beamTtl[i] <= 0) continue;
-      ctx.strokeStyle = this.beamKind[i] === 0 ? 'rgba(220, 38, 38, 0.9)' : 'rgba(56, 189, 248, 0.9)';
-      ctx.lineWidth = this.beamKind[i] === 0 ? 3 : 2;
-      ctx.beginPath();
-      ctx.moveTo(this.beamX1[i] - camX, this.beamY1[i] - camY);
-      ctx.lineTo(this.beamX2[i] - camX, this.beamY2[i] - camY);
-      ctx.stroke();
+      const ttl = this.beamTtl[i];
+      if (ttl <= 0) continue;
+      const maxTtl = this.beamKind[i] === 0 ? bt.beamLaserTtlSec : bt.beamChainTtlSec;
+      const alpha = fxDim * Math.min(1, Math.max(0, ttl / maxTtl));
+      const x1 = this.beamX1[i] - camX; const y1 = this.beamY1[i] - camY;
+      const x2 = this.beamX2[i] - camX; const y2 = this.beamY2[i] - camY;
+      if (this.beamKind[i] === 0) {
+        drawLaserBeam(ctx, x1, y1, x2, y2, alpha, this.beamEvolved[i] === 1);
+      } else {
+        drawLightningBeam(ctx, x1, y1, x2, y2, alpha, this.beamEvolved[i] === 1,
+          this.beamJitter, i * 8);
+      }
     }
+    // 비투사체 무기 이펙트 (소인·검기·모래시계·증기) — 빔 위에 얹어 잘 보이게
+    this.effects.render(ctx, camX, camY, lw, lh, fxDim);
+    ctx.globalAlpha = fxDim;
 
     const pt = this.particles;
     for (let i = 0; i < pt.cap; i++) {

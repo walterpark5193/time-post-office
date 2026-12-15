@@ -321,11 +321,14 @@ export class BenchScene {
     this.metrics.reset();
   }
 
-  // Minor 벤치 스폰: 화면 밖 링(플레이어 기준 600~640px, 약 610px)에서 스폰
+  // Minor 벤치 스폰: 화면 밖 링에서 스폰 (논리 화면 모서리 + 40px 기준)
+  // 뷰포트가 넓어져도(짧은 변 720) 적이 화면 안에서 튀어나오지 않게 링을 화면 크기에 맞춘다.
   private spawnBenchEnemy(): void {
     const eCfg = this.cfg.enemy;
     const angle = this.nextRand() * Math.PI * 2;
-    const dist = eCfg.spawnMinDist + this.nextRand() * (eCfg.spawnMaxDist - eCfg.spawnMinDist);
+    const ring = Math.max(eCfg.spawnMinDist,
+      Math.hypot(this.vp.logicalW, this.vp.logicalH) * 0.5 + 40);
+    const dist = ring + this.nextRand() * (eCfg.spawnMaxDist - eCfg.spawnMinDist);
     const x = this.px + Math.cos(angle) * dist;
     const y = this.py + Math.sin(angle) * dist;
     const kind = (this.nextRand() * this.cfg.colors.enemies.length) | 0;
