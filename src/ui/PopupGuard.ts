@@ -1,4 +1,5 @@
 import { showToast } from '../utils/uiHelpers';
+import { applySkillIcon } from './SkillIcons';
 
 /** pointerup 좌표가 해당 엘리먼트의 화면 사각형 안인지 확인한다 (Minor 1). */
 function isPointInsideRect(el: HTMLElement, clientX: number, clientY: number): boolean {
@@ -137,7 +138,7 @@ export class PopupCardModal {
   }
 
   /** 레벨업 3지선다 등 동적 카드 내용으로 교체한다 (카드 개수는 3개 고정). */
-  setCards(cards: ReadonlyArray<{ id: string; tag: string; name: string; sub: string }>): void {
+  setCards(cards: ReadonlyArray<{ id: string; tag: string; name: string; sub: string; iconId?: string }>): void {
     for (let i = 0; i < this.cards.length; i++) {
       const btn = this.cards[i];
       const card = cards[i];
@@ -154,6 +155,12 @@ export class PopupCardModal {
       if (tag) tag.textContent = card.tag;
       if (name) name.textContent = card.name;
       if (sub) sub.textContent = card.sub;
+      // 스킬 이미지: 아틀라스에 없는 id면 숨김 (빈 네모 방지). 진화 카드는 금색 강조.
+      const iconEl = btn.querySelector<HTMLElement>('.card-icon .skill-icon');
+      if (iconEl) {
+        const shown = applySkillIcon(iconEl, card.iconId);
+        btn.classList.toggle('card-evolved', shown && card.id.startsWith('evo:'));
+      }
     }
   }
 

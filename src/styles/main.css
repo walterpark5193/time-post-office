@@ -605,10 +605,18 @@ body[data-app-mode="game"] .menu-hint-box {
 .card-btn {
   text-align: left;
   min-height: 60px;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-areas:
+    "icon head"
+    "sub sub";
+  column-gap: 10px;
+  row-gap: 5px;
+  align-items: center;
   background-color: #2f2420;
   border: 1px solid rgba(245, 232, 208, 0.25);
   border-radius: 12px;
-  padding: 12px;
+  padding: 10px;
   transition: transform 0.1s ease, border-color 0.12s ease, opacity 0.12s ease;
 }
 .card-btn:hover:not([data-locked="true"]) {
@@ -621,6 +629,26 @@ body[data-app-mode="game"] .menu-hint-box {
   opacity: 0.5;
   cursor: not-allowed;
 }
+/* 스킬 이미지 슬롯 (카드) — 아이콘과 태그·이름이 한 줄, 설명은 아래 전폭 */
+.card-icon {
+  grid-area: icon;
+  --icon-size: 40px;
+  width: 46px;
+  height: 46px;
+  display: grid;
+  place-items: center;
+  border-radius: 10px;
+  background-image: radial-gradient(circle at 50% 35%, rgba(251, 191, 36, 0.16), rgba(0, 0, 0, 0.28) 72%);
+  border: 1px solid rgba(245, 232, 208, 0.18);
+}
+.card-icon .skill-icon { --icon-size: 40px; }
+.card-evolved .card-icon {
+  border-color: var(--accent-amber-hi);
+  box-shadow: 0 0 0 1px rgba(251, 191, 36, 0.35), 0 0 12px rgba(251, 191, 36, 0.28);
+  background-image: radial-gradient(circle at 50% 35%, rgba(251, 191, 36, 0.34), rgba(0, 0, 0, 0.3) 74%);
+}
+.card-head { grid-area: head; min-width: 0; }
+.card-sub { grid-area: sub; }
 .card-tag { font-size: 11px; font-weight: 700; margin-bottom: 4px; }
 .card-name { font-size: 13px; font-weight: 700; color: var(--text-main); }
 .card-sub { font-size: 11px; color: var(--text-dim); margin-top: 4px; line-height: 1.4; white-space: pre-line; }
@@ -742,7 +770,66 @@ pre#vite-code-view {
 #game-timer { font-size: 16px; }
 #game-hp-track { height: 10px; background-color: var(--bg-slot); border-radius: 999px; overflow: hidden; margin-top: 6px; }
 #game-hp-fill { height: 100%; width: 100%; background-color: var(--accent-green); }
-#game-build { font-size: 10px; color: var(--text-sub); margin-top: 5px; line-height: 1.4; }
+#game-build {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 7px;
+  margin-top: 5px;
+  font-size: 10px;
+  color: var(--text-sub);
+  line-height: 1.4;
+  min-height: 0;
+}
+#game-build:empty { display: none; }
+.build-item {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1px 3px 1px 1px;
+  border-radius: 7px;
+  background-color: rgba(0, 0, 0, 0.24);
+  border: 1px solid rgba(245, 232, 208, 0.1);
+}
+.build-icon { --icon-size: 20px; display: block; }
+.build-pips { display: flex; gap: 1px; }
+.pip {
+  width: 4px;
+  height: 4px;
+  border-radius: 1px;
+  background-color: rgba(245, 232, 208, 0.16);
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.4);
+}
+.pip.on {
+  background-color: var(--accent-amber-hi);
+  box-shadow: 0 0 3px rgba(251, 191, 36, 0.6), inset 0 0 0 1px rgba(0, 0, 0, 0.25);
+}
+/* 진화 완료: 진화 아이콘 + 금색 테두리 + 붉은 레벨칸 */
+.build-item.is-evolved {
+  border-color: rgba(251, 191, 36, 0.8);
+  background-color: rgba(120, 53, 15, 0.42);
+  box-shadow: 0 0 7px rgba(251, 191, 36, 0.25);
+}
+.build-item.is-evolved .pip.on {
+  background-color: var(--accent-rose);
+  box-shadow: 0 0 3px rgba(251, 113, 133, 0.7), inset 0 0 0 1px rgba(0, 0, 0, 0.25);
+}
+@media (max-width: 400px) {
+  #game-build { gap: 3px 5px; }
+  .build-icon { --icon-size: 18px; }
+  .pip { width: 3px; height: 3px; }
+}
+
+/* 스킬 아이콘 아틀라스 (64px 셀 · 열/행 수는 SkillIcons.ts가 루트 변수로 주입) */
+.skill-icon {
+  display: block;
+  width: var(--icon-size, 24px);
+  height: var(--icon-size, 24px);
+  background-image: url('../assets/skill-icons.png');
+  background-repeat: no-repeat;
+  background-size: calc(var(--icon-size, 24px) * var(--skill-atlas-cols, 8)) calc(var(--icon-size, 24px) * var(--skill-atlas-rows, 5));
+  background-position: calc(var(--icon-size, 24px) * var(--icon-col, 0) * -1) calc(var(--icon-size, 24px) * var(--icon-row, 0) * -1);
+}
 #debug-panel { position: fixed; left: 8px; bottom: 8px; z-index: 25; padding: 10px; width: min(280px, 90vw); font-size: 11px; }
 .debug-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
 

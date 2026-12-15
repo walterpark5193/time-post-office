@@ -1,0 +1,164 @@
+{
+  "image": "skill-icons.png",
+  "cell": 64,
+  "cols": 8,
+  "rows": 5,
+  "frames": {
+    "parcel_box": {
+      "col": 0,
+      "row": 0
+    },
+    "stamp_bomb": {
+      "col": 1,
+      "row": 0
+    },
+    "letter_plane": {
+      "col": 2,
+      "row": 0
+    },
+    "telegraph": {
+      "col": 3,
+      "row": 0
+    },
+    "ink_puddle": {
+      "col": 4,
+      "row": 0
+    },
+    "postmark_stamp": {
+      "col": 5,
+      "row": 0
+    },
+    "compass_needle": {
+      "col": 6,
+      "row": 0
+    },
+    "mail_cart": {
+      "col": 7,
+      "row": 0
+    },
+    "hourglass": {
+      "col": 0,
+      "row": 1
+    },
+    "red_pen": {
+      "col": 1,
+      "row": 1
+    },
+    "brush": {
+      "col": 2,
+      "row": 1
+    },
+    "revolver": {
+      "col": 3,
+      "row": 1
+    },
+    "steam_umbrella": {
+      "col": 4,
+      "row": 1
+    },
+    "afterimage_blade": {
+      "col": 5,
+      "row": 1
+    },
+    "hologram_drone": {
+      "col": 6,
+      "row": 1
+    },
+    "fountain_pen": {
+      "col": 7,
+      "row": 1
+    },
+    "map": {
+      "col": 0,
+      "row": 2
+    },
+    "pocket_watch": {
+      "col": 1,
+      "row": 2
+    },
+    "magnifier": {
+      "col": 2,
+      "row": 2
+    },
+    "sealing_wax": {
+      "col": 3,
+      "row": 2
+    },
+    "magnet_album": {
+      "col": 4,
+      "row": 2
+    },
+    "leather_bag": {
+      "col": 5,
+      "row": 2
+    },
+    "umbrella": {
+      "col": 6,
+      "row": 2
+    },
+    "evo:stamp_bomb": {
+      "col": 7,
+      "row": 2
+    },
+    "evo:letter_plane": {
+      "col": 0,
+      "row": 3
+    },
+    "evo:telegraph": {
+      "col": 1,
+      "row": 3
+    },
+    "evo:ink_puddle": {
+      "col": 2,
+      "row": 3
+    },
+    "evo:postmark_stamp": {
+      "col": 3,
+      "row": 3
+    },
+    "evo:compass_needle": {
+      "col": 4,
+      "row": 3
+    },
+    "evo:mail_cart": {
+      "col": 5,
+      "row": 3
+    },
+    "evo:hourglass": {
+      "col": 6,
+      "row": 3
+    },
+    "evo:red_pen": {
+      "col": 7,
+      "row": 3
+    },
+    "evo:parcel_box": {
+      "col": 0,
+      "row": 4
+    },
+    "evo:brush": {
+      "col": 1,
+      "row": 4
+    },
+    "evo:revolver": {
+      "col": 2,
+      "row": 4
+    },
+    "evo:steam_umbrella": {
+      "col": 3,
+      "row": 4
+    },
+    "evo:afterimage_blade": {
+      "col": 4,
+      "row": 4
+    },
+    "evo:hologram_drone": {
+      "col": 5,
+      "row": 4
+    },
+    "heal": {
+      "col": 6,
+      "row": 4
+    }
+  }
+}
