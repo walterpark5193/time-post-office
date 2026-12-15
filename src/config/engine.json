@@ -5,7 +5,7 @@
       "maxFrameDeltaSec": 0.25
     },
     "viewport": {
-      "logicalShortSide": 540,
+      "logicalShortSide": 720,
       "maxDprDesktop": 2.0,
       "maxDprMobile": 1.5,
       "maxAtlasScale": 4.0,
