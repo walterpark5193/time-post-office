@@ -12,6 +12,7 @@ import { ART_ID, ArtAtlas } from '../render/ArtAtlas';
 import { ART_POSE, PoseAnim } from '../render/PoseAnim';
 import { InputManager } from '../input/InputManager';
 import { PopupCardModal } from '../ui/PopupGuard';
+import { applySkillIcon } from '../ui/SkillIcons';
 import { emitMenuSelection } from '../ui/menuSelection';
 import { showToast } from '../utils/uiHelpers';
 import { STAGES, STAGE_STORAGE_KEY, STAGE_UNLOCK_STORAGE_KEY, SOUND_STORAGE_KEY, EFFECT_DIM_STORAGE_KEY, DAMAGE_NUMBER_STORAGE_KEY, type StageDef } from './Stages';
@@ -32,7 +33,7 @@ import { STAGES, STAGE_STORAGE_KEY, STAGE_UNLOCK_STORAGE_KEY, SOUND_STORAGE_KEY,
  * - 범위 밖: 우체국 확장.
  */
 
-interface Choice { id: string; tag: string; name: string; sub: string }
+interface Choice { id: string; tag: string; name: string; sub: string; iconId?: string }
 
 const MAX_BEAMS = 32;
 
@@ -944,7 +945,8 @@ export class GameScene {
       return {
         id: 'evo:' + i, tag: '진화 가능',
         name: this.cfg.game.weapons[i].name + ' → ' + evo.name,
-        sub: '「' + evo.stampText + '」 · ' + (passive ? passive.name : '') + ' 공명'
+        sub: '「' + evo.stampText + '」 · ' + (passive ? passive.name : '') + ' 공명',
+        iconId: 'evo:' + this.cfg.game.weapons[i].id
       };
     });
     document.getElementById('card-popup-title')!.textContent =
@@ -1058,7 +1060,9 @@ export class GameScene {
         name: this.evolved[i] === 1 && this.evolutionByWeapon[i]
           ? this.evolutionByWeapon[i]!.name : w.name,
         sub: w.role + ' · 피해 ' + w.damage + ' · 재사용 ' + w.cooldownSec + '초 (1레벨 기준)'
-          + this.evolutionHintForWeapon(i)
+          + this.evolutionHintForWeapon(i),
+        iconId: this.evolved[i] === 1 && this.evolutionByWeapon[i]
+          ? 'evo:' + w.id : w.id
       });
     }
     for (let i = 0; i < g.passives.length; i++) {
@@ -1069,7 +1073,8 @@ export class GameScene {
       pool.push({
         id: 'p:' + i,
         tag: lv === 0 ? '새 보조 장비' : '보조 ' + lv + ' → ' + (lv + 1) + '레벨',
-        name: p.name, sub: p.desc + this.evolutionHintForPassive(i)
+        name: p.name, sub: p.desc + this.evolutionHintForPassive(i),
+        iconId: p.id
       });
     }
     return pool;
@@ -1092,7 +1097,10 @@ export class GameScene {
     }
     const choices = candidates.slice(0, 3);
     while (choices.length < 3) {
-      choices.push({ id: 'heal', tag: '보급', name: '우체국 커피', sub: '체력 +' + this.cfg.game.tuning.healAmount + ' 회복' });
+      choices.push({
+        id: 'heal', tag: '보급', name: '우체국 커피',
+        sub: '체력 +' + this.cfg.game.tuning.healAmount + ' 회복', iconId: 'heal'
+      });
     }
     return choices;
   }
@@ -2498,20 +2506,54 @@ export class GameScene {
       Math.min(100, this.exp / this.expNeeded() * 100) + '%';
     document.getElementById('game-hp-fill')!.style.width =
       Math.max(0, this.hp / this.maxHp * 100) + '%';
-    let build = '';
-    for (let i = 0; i < this.cfg.game.weapons.length; i++) {
-      if (this.weaponLevel[i] > 0) {
-        const nm = this.evolved[i] === 1 && this.evolutionByWeapon[i]
-          ? '★' + this.evolutionByWeapon[i]!.name : this.cfg.game.weapons[i].name;
-        build += nm + ' ' + this.weaponLevel[i] + '레벨  ';
+    this.renderBuildHud();
+  }
+
+  /**
+   * 획득 스킬 HUD — 스킬 아이콘 + 레벨 네모박스(무기 8칸 / 패시브 5칸).
+   * hudCache 키가 레벨·진화 상태를 포함하므로 상태가 바뀔 때만 다시 그린다.
+   * 진화 완료 무기는 진화 아이콘 + 금색 테두리로 강조한다.
+   */
+  private renderBuildHud(): void {
+    const el = document.getElementById('game-build');
+    if (!el) return;
+    const g = this.cfg.game;
+    const frag = document.createDocumentFragment();
+    const addItem = (iconId: string, label: string, level: number, max: number, evolved: boolean): void => {
+      const item = document.createElement('div');
+      item.className = evolved ? 'build-item is-evolved' : 'build-item';
+      item.setAttribute('aria-label', label + ' ' + level + '레벨');
+      item.title = label + ' ' + level + '/' + max + '레벨';
+      const iconWrap = document.createElement('span');
+      iconWrap.className = 'build-icon';
+      const icon = document.createElement('span');
+      iconWrap.appendChild(icon);
+      applySkillIcon(icon, iconId);
+      item.appendChild(iconWrap);
+      const pips = document.createElement('span');
+      pips.className = 'build-pips';
+      for (let i = 0; i < max; i++) {
+        const pip = document.createElement('i');
+        pip.className = i < level ? 'pip on' : 'pip';
+        pips.appendChild(pip);
       }
+      item.appendChild(pips);
+      frag.appendChild(item);
+    };
+    for (let i = 0; i < g.weapons.length; i++) {
+      const lv = this.weaponLevel[i];
+      if (lv <= 0) continue;
+      const evo = this.evolutionByWeapon[i];
+      const evolved = this.evolved[i] === 1 && !!evo;
+      addItem(evolved ? 'evo:' + g.weapons[i].id : g.weapons[i].id,
+        evolved && evo ? evo.name : g.weapons[i].name, lv, g.weaponMaxLevel, evolved);
     }
-    for (let i = 0; i < this.cfg.game.passives.length; i++) {
-      if (this.passiveLevel[i] > 0) {
-        build += this.cfg.game.passives[i].name + ' ' + this.passiveLevel[i] + '레벨  ';
-      }
+    for (let i = 0; i < g.passives.length; i++) {
+      const lv = this.passiveLevel[i];
+      if (lv <= 0) continue;
+      addItem(g.passives[i].id, g.passives[i].name, lv, g.passiveMaxLevel, false);
     }
-    document.getElementById('game-build')!.textContent = build;
+    el.replaceChildren(frag);
   }
 
   private tick(nowMs: number): void {
