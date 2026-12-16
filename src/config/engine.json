@@ -742,6 +742,32 @@
         "hourglassToneHz": 520,
         "bombToneHz": 160
       },
+      "deliveryMission": {
+        "firstAtSec": 90,
+        "intervalSec": 120,
+        "durationSec": 40,
+        "spawnMinDist": 520,
+        "spawnMaxDist": 680,
+        "pickupRadius": 42,
+        "rewardStamps": 10,
+        "rewardHeal": 25,
+        "magnetAllSec": 3.0,
+        "drawRadius": 26,
+        "floatAmpPx": 3.0,
+        "floatHz": 0.9,
+        "sparkleCount": 3,
+        "indicatorViewMarginPx": 48,
+        "pxPerM": 32,
+        "warnSec": 10,
+        "completeParticleCount": 26,
+        "completeShakeAmp": 3,
+        "completeShakeSec": 0.2,
+        "toneHz": 760,
+        "spawnToneHz": 560,
+        "failToneHz": 240,
+        "toneSec": 0.12,
+        "toneGain": 0.05
+      },
       "stageEvents": {
         "hq": [
           {

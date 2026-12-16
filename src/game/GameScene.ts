@@ -20,6 +20,7 @@ import {
 import {
   FIELD_ITEM_MAGNET, FIELD_ITEM_HEAL, FIELD_ITEM_HOURGLASS, FIELD_ITEM_BOMB, drawFieldItem
 } from '../render/FieldItems';
+import { drawDeliveryPostbox, drawDeliveryZone } from '../render/DeliveryMission';
 import { InputManager } from '../input/InputManager';
 import { PopupCardModal } from '../ui/PopupGuard';
 import { applySkillIcon, getSkillIconFrame, SKILL_ICONS_URL } from '../ui/SkillIcons';
@@ -168,6 +169,24 @@ export class GameScene {
   private bombFlashTtl = 0;
   /** 시간 정지 배너 DOM 텍스트 캐시 (바뀔 때만 갱신) */
   private timeStopUiText = '';
+  // 긴급 배달 미션 (돌발 목적지 퀘스트) — engine.json game.deliveryMission
+  /** 활성 미션 여부 · 우체통 월드 좌표 · 남은 시간(초) */
+  private deliveryActive = false;
+  private deliveryX = 0; private deliveryY = 0;
+  private deliveryRemainSec = 0;
+  /** 다음 미션 발동 시각(초) — 미션 종료 뒤 intervalSec 만큼 뒤로 밀린다 */
+  private deliveryNextAtSec = 0;
+  /** 배너 남은 시간 캐시 (-1 = 숨김, 정수 초가 바뀔 때만 DOM 텍스트 갱신) */
+  private deliveryBannerSec = -1;
+  private deliveryBannerTopSet = false;
+  private deliveryBannerWarn = false;
+  private deliveryBannerShifted = false;
+  // 배달 방향 표시기 캐시 (매 프레임 갱신은 transform만, 문자열은 m가 바뀔 때만)
+  private deliveryIndicatorShown = false;
+  private deliveryIndicatorMeters = -1;
+  private deliveryIndicatorHalfW = 0;
+  private deliveryIndicatorHalfH = 0;
+  private deliveryIndicatorTopInset = 0;
   // 보스 상태
   private bossEnemyId = -1; private bossDefIdx = -1; private bossMaxHp = 1;
   private readonly bossSpawned: Uint8Array;
@@ -1255,6 +1274,12 @@ export class GameScene {
       this.spawnFieldItemRing();
       showToast('디버그: 필드 아이템 4종 소환');
     });
+    mkBtn('btn-debug-delivery', '긴급 배달 소환', () => {
+      if (!this.started || this.over) return;
+      // 다음 발동 시각을 기다리지 않고 즉시 소환한다 (이미 활성 미션이면 새 위치로 다시 소환)
+      // 소환 순간의 미션 토스트(우선순위 1)가 안내를 겸한다
+      this.startDeliveryMission();
+    });
     document.body.appendChild(panel);
     this.updateDebugState();
     // 메인 메뉴·배달원/근무지 선택 화면에서는 보이지 않게 시작한다 (인게임 진입 시 표시)
@@ -1312,6 +1337,9 @@ export class GameScene {
     this.timeStopSec = 0; this.magnetAllSec = 0; this.bombFlashTtl = 0;
     this.timeStopUiText = '';
     document.getElementById('time-stop-overlay')?.classList.add('hidden');
+    // 긴급 배달 미션 상태·배너·방향 표시기 초기화 (다음 미션은 firstAtSec 뒤)
+    this.clearDeliveryMission();
+    this.deliveryNextAtSec = this.cfg.game.deliveryMission.firstAtSec;
     this.px = 0; this.py = 0; this.faceX = 1; this.faceY = 0;
     this.gameTime = 0; this.level = 1; this.exp = 0; this.kills = 0;
     this.pendingLevels = 0; this.over = false; this.iframe = 0;
@@ -1418,6 +1446,7 @@ export class GameScene {
     this.timeStopSec = 0; this.magnetAllSec = 0; this.bombFlashTtl = 0;
     this.timeStopUiText = '';
     document.getElementById('time-stop-overlay')?.classList.add('hidden');
+    this.clearDeliveryMission();
     this.syncDebugPanel();
     this.audio.stopBgm();
     this.input.resetAll();
@@ -2425,6 +2454,225 @@ export class GameScene {
     }
   }
 
+  /* ---------------- 긴급 배달 미션 (돌발 목적지 퀘스트) ---------------- */
+
+  /**
+   * 미션 주기·남은 시간·배달 완료 판정 — 고정 스텝에서 돈다 (벤치 씬은 GameScene을 쓰지 않아
+   * ?bench=1에는 미션이 개입하지 않는다).
+   * 황금 모래시계(timeStopSec > 0) 중에는 미션 남은 시간이 줄지 않고 새 미션도 뜨지 않는다.
+   * 일시정지·레벨업 팝업 중에는 고정 스텝 자체가 멈추므로 남은 시간도 멈춘다.
+   * 배달 판정은 시간 정지 중에도 정상 동작한다 (모래시계로 포위를 뚫고 도착하는 재미).
+   */
+  private updateDeliveryMission(dt: number, timeFrozen: boolean): void {
+    const dm = this.cfg.game.deliveryMission;
+    if (!this.deliveryActive) {
+      if (!timeFrozen && this.gameTime >= this.deliveryNextAtSec) this.startDeliveryMission();
+      return;
+    }
+    const dx = this.px - this.deliveryX;
+    const dy = this.py - this.deliveryY;
+    if (dx * dx + dy * dy <= dm.pickupRadius * dm.pickupRadius) {
+      this.completeDeliveryMission();
+      return;
+    }
+    if (timeFrozen) return;
+    this.deliveryRemainSec -= dt;
+    if (this.deliveryRemainSec <= 0) {
+      // 제한 시간 초과: 페널티 없이 미션만 취소한다
+      this.deliveryRemainSec = 0;
+      this.clearDeliveryMission();
+      this.deliveryNextAtSec = this.gameTime + dm.intervalSec;
+      this.audio.playTone(dm.failToneHz, dm.toneSec * 1.4, dm.toneGain, 'sawtooth');
+      showToast('시간 초과! 긴급 배달이 취소되었습니다', 1);
+    }
+  }
+
+  /**
+   * 미션 발동: 플레이어 기준 spawnMinDist~spawnMaxDist 거리의 임의 방향(화면 밖)에
+   * 수취인 우체통을 놓고 40초 카운트다운을 건다.
+   */
+  private startDeliveryMission(): void {
+    const dm = this.cfg.game.deliveryMission;
+    const angle = this.nextRand() * Math.PI * 2;
+    const dist = dm.spawnMinDist +
+      this.nextRand() * Math.max(0, dm.spawnMaxDist - dm.spawnMinDist);
+    this.deliveryX = this.px + Math.cos(angle) * dist;
+    this.deliveryY = this.py + Math.sin(angle) * dist;
+    this.deliveryActive = true;
+    this.deliveryRemainSec = dm.durationSec;
+    this.deliveryBannerSec = -1;
+    this.deliveryBannerTopSet = false;
+    this.deliveryBannerWarn = false;
+    this.hideDeliveryIndicator();
+    this.audio.playTone(dm.spawnToneHz, dm.toneSec, dm.toneGain, 'triangle');
+    showToast('긴급 배달! 수취인 우체통이 나타났습니다', 1);
+  }
+
+  /**
+   * 배달 완료: 전역 자석(맵 전체 경험치 우표 일괄 흡수) + 체력 회복 + 기념 우표.
+   * 소인 충격파·파티클·화면 흔들림·효과음은 연출 전용(engine.json 수치).
+   */
+  private completeDeliveryMission(): void {
+    const dm = this.cfg.game.deliveryMission;
+    const x = this.deliveryX; const y = this.deliveryY;
+    this.clearDeliveryMission();
+    this.deliveryNextAtSec = this.gameTime + dm.intervalSec;
+    // 대형 자석 우표와 같은 경로(전역 자석)로 맵 전체 우표를 끌어온다
+    this.magnetAllSec = Math.max(this.magnetAllSec, dm.magnetAllSec);
+    const before = this.hp;
+    this.hp = Math.min(this.maxHp, this.hp + dm.rewardHeal);
+    const healed = Math.round(this.hp - before);
+    this.save.addStamps(dm.rewardStamps);
+    this.hudCache = ''; this.updateHud(true);
+    // 소인 충격파 + 파티클 + 약한 화면 흔들림 (렌더 전용)
+    this.effects.spawn(EFFECT_STAMP, x, y, dm.pickupRadius * 2.1, 0.42, true, Math.random());
+    const pc = this.cfg.particle;
+    for (let k = 0; k < dm.completeParticleCount; k++) {
+      this.particles.spawn(x, y,
+        (this.nextRand() - 0.5) * pc.speedSpread * 2.4,
+        (this.nextRand() - 0.5) * pc.speedSpread * 2.4,
+        pc.lifeMinSec + this.nextRand() * (pc.lifeMaxSec - pc.lifeMinSec),
+        (this.nextRand() * this.cfg.colors.particles.length) | 0);
+    }
+    this.startShake(dm.completeShakeAmp, dm.completeShakeSec);
+    this.audio.playTone(dm.toneHz, dm.toneSec, dm.toneGain, 'triangle');
+    showToast('긴급 배달 완료! 기념 우표 +' + dm.rewardStamps + ' · 체력 +' + healed +
+      ' · 전체 흡수', 1);
+  }
+
+  /** 미션 상태·배너·방향 표시기 초기화 (완료·시간 초과·런 리셋/종료 공용) */
+  private clearDeliveryMission(): void {
+    this.deliveryActive = false;
+    this.deliveryRemainSec = 0;
+    this.deliveryBannerSec = -1;
+    this.deliveryBannerWarn = false;
+    this.deliveryBannerShifted = false;
+    const banner = document.getElementById('delivery-banner');
+    if (banner) {
+      banner.classList.add('hidden');
+      banner.classList.remove('is-warning');
+      banner.classList.remove('is-below-timestop');
+    }
+    this.hideDeliveryIndicator();
+  }
+
+  /** 배달 방향 표시기 숨김 (완료·시간 초과·화면 안·리셋 시) */
+  private hideDeliveryIndicator(): void {
+    if (this.deliveryIndicatorShown) {
+      document.getElementById('delivery-indicator')?.classList.add('hidden');
+      this.deliveryIndicatorShown = false;
+    }
+    this.deliveryIndicatorMeters = -1;
+  }
+
+  /**
+   * 미션 배너 DOM 동기화 (렌더마다 호출). 남은 시간 정수 초·경고 상태가 바뀔 때만 갱신하고,
+   * 시간 정지 배너가 함께 뜰 때는 클래스 토글(transform)만으로 그 아래로 내린다.
+   */
+  private updateDeliveryBanner(): void {
+    const banner = document.getElementById('delivery-banner');
+    const secEl = document.getElementById('delivery-banner-sec');
+    if (!banner || !secEl) return;
+    const dm = this.cfg.game.deliveryMission;
+    const active = this.deliveryActive && this.started && !this.over && !this.paused;
+    if (!active) {
+      if (this.deliveryBannerSec !== -1) {
+        banner.classList.add('hidden');
+        this.deliveryBannerSec = -1;
+      }
+      return;
+    }
+    const sec = Math.max(0, Math.ceil(this.deliveryRemainSec));
+    if (sec !== this.deliveryBannerSec) {
+      if (this.deliveryBannerSec === -1) {
+        // 표시 직후 상단 HUD의 실제 하단 아래로 내려 모바일에서도 겹치지 않게 한다
+        if (!this.deliveryBannerTopSet) {
+          const hud = document.getElementById('game-hud');
+          const hudBottom = hud ? hud.getBoundingClientRect().bottom : 0;
+          banner.style.top = Math.max(108, Math.round(hudBottom) + 12) + 'px';
+          this.deliveryBannerTopSet = true;
+        }
+        banner.classList.remove('hidden');
+      }
+      this.deliveryBannerSec = sec;
+      secEl.textContent = sec + 's';
+    }
+    const shift = this.timeStopSec > 0;
+    if (shift !== this.deliveryBannerShifted) {
+      this.deliveryBannerShifted = shift;
+      banner.classList.toggle('is-below-timestop', shift);
+    }
+    const warn = sec <= dm.warnSec;
+    if (warn !== this.deliveryBannerWarn) {
+      this.deliveryBannerWarn = warn;
+      banner.classList.toggle('is-warning', warn);
+    }
+  }
+
+  /**
+   * 우체통이 화면 밖일 때 화면 가장자리에 방향 화살표 + 「수취인 18m」 표시.
+   * 매 프레임 DOM 스타일 변경은 transform만 사용하고, 문자열은 거리 정수 m가 바뀔 때만 갱신한다.
+   */
+  private updateDeliveryIndicator(baseCamX: number, baseCamY: number, lw: number, lh: number): void {
+    if (!this.deliveryActive || !this.started || this.over) {
+      this.hideDeliveryIndicator();
+      return;
+    }
+    const dm = this.cfg.game.deliveryMission;
+    const bx = this.deliveryX - baseCamX;
+    const by = this.deliveryY - baseCamY;
+    const margin = dm.indicatorViewMarginPx;
+    if (bx >= -margin && bx <= lw + margin && by >= -margin && by <= lh + margin) {
+      this.hideDeliveryIndicator();
+      return;
+    }
+    const el = document.getElementById('delivery-indicator');
+    const arrow = document.getElementById('delivery-indicator-arrow');
+    const label = document.getElementById('delivery-indicator-label');
+    if (!el || !arrow || !label) return;
+
+    const dx = this.deliveryX - this.px;
+    const dy = this.deliveryY - this.py;
+    const dist = Math.sqrt(dx * dx + dy * dy);
+    const meters = Math.max(1, Math.round(dist / dm.pxPerM));
+    if (!this.deliveryIndicatorShown) {
+      // 상단 HUD 아래로 내리고, 보스 방향 표시기가 함께 떠 있으면 그 아래로 한 칸 더 내린다
+      const hud = document.getElementById('game-hud');
+      const hudBottom = hud ? hud.getBoundingClientRect().bottom : 0;
+      this.deliveryIndicatorTopInset =
+        Math.max(54, hudBottom + 16) + (this.bossIndicatorShown ? 34 : 0);
+      el.classList.remove('hidden');
+      this.deliveryIndicatorShown = true;
+      this.deliveryIndicatorMeters = meters;
+      label.textContent = '수취인 ' + meters + 'm';
+      this.deliveryIndicatorHalfW = Math.max(44, el.offsetWidth * 0.5);
+      this.deliveryIndicatorHalfH = Math.max(13, el.offsetHeight * 0.5);
+    } else if (meters !== this.deliveryIndicatorMeters) {
+      // 거리 정수 m가 바뀔 때만 문자열·크기 갱신
+      this.deliveryIndicatorMeters = meters;
+      label.textContent = '수취인 ' + meters + 'm';
+      this.deliveryIndicatorHalfW = Math.max(44, el.offsetWidth * 0.5);
+      this.deliveryIndicatorHalfH = Math.max(13, el.offsetHeight * 0.5);
+    }
+
+    // CSS 픽셀 기준 가장자리 안쪽 직사각형에 레이캐스트 (보스 표시기와 같은 방식)
+    const cssW = this.vp.cssW; const cssH = this.vp.cssH;
+    const cx = cssW * 0.5; const cy = cssH * 0.5;
+    const hw = this.deliveryIndicatorHalfW; const hh = this.deliveryIndicatorHalfH;
+    const left = hw + 8; const right = cssW - hw - 8;
+    const top = this.deliveryIndicatorTopInset + hh;
+    const bottom = cssH - hh - 10;
+    let tx = Infinity; let ty = Infinity;
+    if (dx > 0) tx = (right - cx) / dx; else if (dx < 0) tx = (left - cx) / dx;
+    if (dy > 0) ty = (bottom - cy) / dy; else if (dy < 0) ty = (top - cy) / dy;
+    const t = Math.min(tx, ty);
+    let ix = cx + dx * t; let iy = cy + dy * t;
+    if (!(ix >= left && ix <= right)) ix = Math.max(left, Math.min(right, ix));
+    if (!(iy >= top && iy <= bottom)) iy = Math.max(top, Math.min(bottom, iy));
+    el.style.transform = 'translate3d(' + Math.round(ix - hw) + 'px,' + Math.round(iy - hh) + 'px,0)';
+    arrow.style.transform = 'rotate(' + Math.atan2(dy, dx) + 'rad)';
+  }
+
   private addBeam(x1: number, y1: number, x2: number, y2: number, kind: number,
     evolved = false): void {
     const i = this.beamCursor;
@@ -2694,6 +2942,9 @@ export class GameScene {
       this.faceX = this.input.moveX / m;
       this.faceY = this.input.moveY / m;
     }
+
+    // 긴급 배달 미션: 발동 주기·남은 시간·배달 완료 판정 (이동 뒤 위치로 판정)
+    this.updateDeliveryMission(dt, timeFrozen);
 
     // 스폰·보스 패턴은 황금 모래시계의 시간 정지 중 정지한다 (플레이어 이동·무기·우표 흡수는 정상)
     if (!timeFrozen) {
@@ -3251,6 +3502,8 @@ export class GameScene {
     const camX = baseCamX + shakeX;
     const camY = baseCamY + shakeY;
     this.updateBossIndicator(baseCamX, baseCamY, lw, lh);
+    this.updateDeliveryIndicator(baseCamX, baseCamY, lw, lh);
+    this.updateDeliveryBanner();
     const cell = this.cfg.grid.cellSize;
     ctx.strokeStyle = stage.tileLine;
     ctx.lineWidth = 1;
@@ -3320,6 +3573,15 @@ export class GameScene {
       ctx.moveTo(sx - 14, sy); ctx.lineTo(sx + 14, sy);
       ctx.moveTo(sx, sy - 11); ctx.lineTo(sx, sy + 11);
       ctx.stroke();
+    }
+    // 긴급 배달 미션 배달 구역 (지면 층 — 적 아래): 반짝이는 원형 배달 구역
+    if (this.deliveryActive) {
+      const gx = this.deliveryX - camX; const gy = this.deliveryY - camY;
+      const dm = this.cfg.game.deliveryMission;
+      const cull = dm.pickupRadius + 16;
+      if (gx > -cull && gx < lw + cull && gy > -cull && gy < lh + cull) {
+        drawDeliveryZone(ctx, gx, gy, dm.pickupRadius, this.gameTime);
+      }
     }
     // 반송왕 소인 찍기 예고 원
     if (this.bossState === 3 && this.bossDefIdx >= 0) {
@@ -3422,6 +3684,16 @@ export class GameScene {
         ctx.beginPath();
         ctx.arc(this.px - camX + this.faceX * 16, this.py - camY + this.faceY * 16, 3, 0, Math.PI * 2);
         ctx.fill();
+      }
+    }
+    // 긴급 배달 미션 수취인 우체통 (적·플레이어 위 층 — 항상 목표가 보이도록)
+    if (this.deliveryActive) {
+      const gx = this.deliveryX - camX; const gy = this.deliveryY - camY;
+      const dm = this.cfg.game.deliveryMission;
+      const cull = dm.drawRadius * 3;
+      if (gx > -cull && gx < lw + cull && gy > -cull && gy < lh + cull) {
+        drawDeliveryPostbox(ctx, gx, gy, dm.drawRadius, this.gameTime,
+          dm.floatAmpPx, dm.sparkleCount);
       }
     }
     if (this.invincible) {

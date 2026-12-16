@@ -2440,6 +2440,85 @@ body[data-app-mode="game"] #start-overlay[data-menu-screen="codex"] [data-screen
 }
 .boss-indicator-label { letter-spacing: 0.01em; }
 
+/* ==================== 긴급 배달 미션 ====================
+ * 배너는 상단 HUD 아래(시간 정지 배너와 겹치면 그 아래로)에, 방향 표시기는 보스 표시기와
+ * 같은 방식으로 화면 가장자리에 표시한다. 위치·회전은 JS가 transform으로만 갱신한다.
+ * 붉은-황동 계열로 배달원/적과 섞여도 눈에 띄게 한다. */
+#delivery-banner {
+  position: fixed;
+  top: calc(108px + env(safe-area-inset-top, 0px));
+  left: 50%;
+  z-index: 23;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 14px 6px 11px;
+  border-radius: 999px;
+  background-color: rgba(38, 20, 20, 0.92);
+  border: 1.5px solid rgba(248, 113, 113, 0.9);
+  box-shadow: 0 0 14px rgba(220, 38, 38, 0.4), 0 6px 18px rgba(0, 0, 0, 0.42);
+  color: #fecaca;
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: 0.2px;
+  white-space: nowrap;
+  pointer-events: none;
+  transform: translateX(-50%);
+  animation: delivery-banner-pulse 1.5s ease-in-out infinite alternate;
+}
+#delivery-banner .delivery-banner-icon { font-size: 14px; line-height: 1; }
+#delivery-banner-sec { font-variant-numeric: tabular-nums; color: #fef2f2; }
+/* 시간 정지 배너와 동시에 표시될 때만 그 아래로 내린다 (JS는 클래스만 토글) */
+#delivery-banner.is-below-timestop { transform: translate(-50%, 42px); }
+/* 남은 시간이 warnSec 이하: 노랑-주황으로 조여 오는 경고 표시 */
+#delivery-banner.is-warning {
+  border-color: rgba(251, 191, 36, 0.95);
+  color: #fde68a;
+  box-shadow: 0 0 16px rgba(245, 158, 11, 0.45), 0 6px 18px rgba(0, 0, 0, 0.42);
+  animation-duration: 0.6s;
+}
+@keyframes delivery-banner-pulse {
+  from { opacity: 0.9; }
+  to { opacity: 1; }
+}
+
+#delivery-indicator {
+  position: fixed;
+  left: 0; top: 0;
+  z-index: 24;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 9px 4px 7px;
+  border-radius: 999px;
+  background-color: rgba(38, 20, 20, 0.94);
+  border: 1.5px solid rgba(251, 146, 60, 0.9);
+  box-shadow: 0 0 12px rgba(234, 88, 12, 0.42), 0 2px 8px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(254, 215, 170, 0.14);
+  color: #fed7aa;
+  font-size: 11.5px;
+  font-weight: 800;
+  line-height: 1.2;
+  white-space: nowrap;
+  pointer-events: none;
+  will-change: transform;
+  transform: translate3d(-9999px, -9999px, 0);
+}
+.delivery-indicator-arrow {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px; height: 20px;
+  border-radius: 50%;
+  background-color: rgba(124, 45, 18, 0.72);
+  color: #fdba74;
+  flex: 0 0 auto;
+  will-change: transform;
+}
+.delivery-indicator-label { letter-spacing: 0.01em; }
+@media (prefers-reduced-motion: reduce) {
+  #delivery-banner { animation: none; }
+}
+
 /* ==================== 소포 상자 개봉 연출 모달 ====================
  * 다크 슬레이트(#15100e·#221a17) + 앰버-브론즈(#f0c987·#f59e0b) 톤.
  * 상자가 짧게 흔들리다 커지는 CSS 키프레임(0.72s) 뒤 결과가 나타난다. */

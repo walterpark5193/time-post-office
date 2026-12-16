@@ -426,6 +426,37 @@ export interface FieldItemsConfig {
   magnetToneHz: number; healToneHz: number; hourglassToneHz: number; bombToneHz: number;
 }
 
+/**
+ * 긴급 배달 미션 (돌발 목적지 퀘스트) — engine.json game.deliveryMission.
+ * 빨간/황동 우체통이 플레이어 주변 화면 밖에 나타나고, 제한 시간 안에 배달 구역에 닿으면
+ * 전역 자석·체력 회복·기념 우표를 준다. 수치는 여기서만 바꾼다.
+ */
+export interface DeliveryMissionConfig {
+  /** 첫 미션 발동 시각(초) · 미션 종료 뒤 다음 미션까지 간격(초) */
+  firstAtSec: number; intervalSec: number;
+  /** 미션 제한 시간(초) — 황금 모래시계 시간 정지·일시정지 중에는 줄지 않는다 */
+  durationSec: number;
+  /** 플레이어 기준 우체통 생성 거리 범위(논리 px) — 화면 밖에 놓이도록 */
+  spawnMinDist: number; spawnMaxDist: number;
+  /** 배달 완료 판정 반경(논리 px) */
+  pickupRadius: number;
+  /** 완료 보상: 기념 우표·체력 회복·전역 자석 유지 시간(초) */
+  rewardStamps: number; rewardHeal: number; magnetAllSec: number;
+  /** 캔버스 렌더: 우체통 배지 반지름·부유 애니메이션(렌더 전용) */
+  drawRadius: number; floatAmpPx: number; floatHz: number;
+  /** 배달 구역을 도는 반짝임 개수 (렌더 전용) */
+  sparkleCount: number;
+  /** 방향 표시기: 화면 밖 판정 여유(논리 px) · 거리 환산(논리 px = 1m) */
+  indicatorViewMarginPx: number; pxPerM: number;
+  /** 남은 시간이 이 값 이하로 줄면 배너를 경고 색으로 강조(초) */
+  warnSec: number;
+  /** 완료 연출: 파티클 수·화면 흔들림(렌더 전용) */
+  completeParticleCount: number; completeShakeAmp: number; completeShakeSec: number;
+  /** 효과음: 완료·등장·시간 초과 주파수, 공통 수명·게인 */
+  toneHz: number; spawnToneHz: number; failToneHz: number;
+  toneSec: number; toneGain: number;
+}
+
 /** 본게임 튜닝 상수 — 코드 하드코딩 금지, 전부 engine.json game.tuning */
 export interface GameTuningConfig {
   healAmount: number; regenPerLevel: number; minCooldownMultiplier: number;
@@ -507,6 +538,8 @@ export interface GameConfig {
   tuning: GameTuningConfig;
   /** 필드 드롭 아이템 4종 (대형 자석 우표·회복 소포·황금 모래시계·특급 소인 폭탄) */
   fieldItems: FieldItemsConfig;
+  /** 긴급 배달 미션 (돌발 목적지 퀘스트) */
+  deliveryMission: DeliveryMissionConfig;
   /** 스테이지 id별 스폰 이벤트 (PR-B Minor: Stages.ts 하드코딩에서 이관) */
   stageEvents: Record<string, SpawnEventDef[]>;
   debug: { spawnBurst: number; speeds: number[] };
