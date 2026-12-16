@@ -20,20 +20,13 @@ export function startMainGame(cfg: EngineConfig): void {
 
   const desc = document.getElementById('start-desc');
   if (desc) {
-    desc.textContent = '전하지 못한 마음을 배달합니다. 이동만 하면 공격은 자동으로 펼쳐집니다.';
+    desc.textContent = '전하지 못한 마음을 배달합니다.';
   }
 
   const isCoarsePointer =
     typeof window !== 'undefined' &&
     typeof window.matchMedia === 'function' &&
     window.matchMedia('(pointer: coarse)').matches;
-
-  const infoBox = document.querySelector<HTMLElement>('#start-overlay .info-box');
-  if (infoBox) {
-    infoBox.textContent = isCoarsePointer
-      ? '화면을 드래그해 이동하세요 · 공격은 자동으로 펼쳐집니다'
-      : 'WASD 또는 방향키로 이동 · 공격은 자동 · 일시정지 ESC / P';
-  }
 
   const startBtn = document.getElementById('btn-start-bench');
   if (startBtn) startBtn.textContent = '배달 출발!';
