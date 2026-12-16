@@ -1,5 +1,6 @@
 import engineConfig from './engine.json';
 import type { EngineConfig } from './types';
+import { STAGE_IDS } from '../game/Stages';
 
 /**
  * src/config/loadConfig.ts
@@ -49,8 +50,6 @@ const BOSS_PATTERNS = ['dash', 'parcelRain', 'postmark', 'radial', 'summon', 'ai
 const SPAWN_EVENT_FORMS = ['line', 'sides', 'cross', 'ring', 'cluster'];
 // 배달원 고유 특성 수치 키 (CharacterTrait와 동기화)
 const TRAIT_KEYS = ['attack', 'speed', 'haste', 'crit', 'armor', 'magnet', 'vitality'];
-// Stages.ts STAGES의 id 목록과 동기화 유지 (순환 import 회피로 상수 복제)
-const STAGE_IDS = ['hq', 'hanyang', 'west'];
 
 export function validateEngineConfig(raw: unknown): EngineConfig {
   if (!isObj(raw)) fail('(root)', '객체');

@@ -13,7 +13,7 @@ import {
 } from '../render/ArtAtlas';
 import { ART_POSE, PoseAnim } from '../render/PoseAnim';
 import { ProjectileIconSheet } from '../render/ProjectileIcons';
-import { ExpStampSheet, expStampKindForExp } from '../render/ExpStampIcons';
+import { ExpStampSheet, expStampKindForEnemy, expStampKindForExp } from '../render/ExpStampIcons';
 import {
   EffectPool, EFFECT_BLADE, EFFECT_HOURGLASS, EFFECT_INK, EFFECT_STAMP, EFFECT_STEAM,
   drawInkZone, drawLaserBeam, drawLightningBeam
@@ -2464,8 +2464,11 @@ export class GameScene {
       const sid = this.stamps.spawn(ex, ey, tier);
       if (sid >= 0) {
         this.stamps.expValue[sid] = expVal;
-        // 표시 전용: 경험치 값별 우표 아이콘 종류 (engine.json exp 1·2·3·15·20·60·80)
-        this.stamps.kind[sid] = expStampKindForExp(expVal);
+        // 표시 전용: 우표 아이콘 종류 — 일반 적은 적 종류 기반(스팸 전단지→flyer,
+        // 찢어진 사진→photo), 엘리트·보스는 기존 경험치 값 매핑(15·20·60·80)
+        this.stamps.kind[sid] = bossIdx < 0 && !wasElite
+          ? expStampKindForEnemy(this.cfg.game.enemies[deadKind]?.id ?? '', expVal)
+          : expStampKindForExp(expVal);
       }
       // 필드 드롭 아이템 4종: 보스/엘리트/일반 확률·가중치는 engine.json game.fieldItems
       this.tryDropFieldItem(ex, ey, bossIdx >= 0 ? 2 : wasElite ? 1 : 0);
