@@ -3,8 +3,8 @@ import { SaveManager } from '../save/SaveManager';
 import { AudioUnlock } from '../audio/AudioUnlock';
 import { SpatialGrid } from '../core/SpatialGrid';
 import {
-  DamageNumberPool, EnemyPool, HazardZonePool, ParticlePool, ProjectilePool, StampPool,
-  PROJECTILE_HIT_LIST_MAX
+  DamageNumberPool, EnemyPool, FieldItemPool, HazardZonePool, ParticlePool, ProjectilePool,
+  StampPool, PROJECTILE_HIT_LIST_MAX
 } from '../ecs/Pools';
 import { BitmapNumberAtlas } from '../render/BitmapNumberAtlas';
 import { SPRITE_ID, SpriteAtlas } from '../render/SpriteAtlas';
@@ -17,6 +17,9 @@ import {
   EffectPool, EFFECT_BLADE, EFFECT_HOURGLASS, EFFECT_INK, EFFECT_STAMP, EFFECT_STEAM,
   drawInkZone, drawLaserBeam, drawLightningBeam
 } from '../render/WeaponEffects';
+import {
+  FIELD_ITEM_MAGNET, FIELD_ITEM_HEAL, FIELD_ITEM_HOURGLASS, FIELD_ITEM_BOMB, drawFieldItem
+} from '../render/FieldItems';
 import { InputManager } from '../input/InputManager';
 import { PopupCardModal } from '../ui/PopupGuard';
 import { applySkillIcon, getSkillIconFrame, SKILL_ICONS_URL } from '../ui/SkillIcons';
@@ -155,6 +158,16 @@ export class GameScene {
   private readonly chestX: Float32Array;
   private readonly chestY: Float32Array;
   private readonly chestActive: Uint8Array;
+  // 필드 드롭 아이템 4종 풀 (고정 TypedArray) — 대형 자석 우표·회복 소포·황금 모래시계·특급 소인 폭탄
+  private readonly fieldItems: FieldItemPool;
+  /** 황금 모래시계: 남은 시간 정지 시간(초) — >0이면 적 이동·공격·스폰·적 탄환이 모두 정지 */
+  private timeStopSec = 0;
+  /** 대형 자석 우표: 맵 전체 우표 강제 흡인 남은 시간(초) */
+  private magnetAllSec = 0;
+  /** 특급 소인 폭탄: 화면 플래시 잔여 시간(초) — 렌더 전용 */
+  private bombFlashTtl = 0;
+  /** 시간 정지 배너 DOM 텍스트 캐시 (바뀔 때만 갱신) */
+  private timeStopUiText = '';
   // 보스 상태
   private bossEnemyId = -1; private bossDefIdx = -1; private bossMaxHp = 1;
   private readonly bossSpawned: Uint8Array;
@@ -277,6 +290,7 @@ export class GameScene {
     this.chestX = new Float32Array(cfg.game.tuning.chestPoolSize);
     this.chestY = new Float32Array(cfg.game.tuning.chestPoolSize);
     this.chestActive = new Uint8Array(cfg.game.tuning.chestPoolSize);
+    this.fieldItems = new FieldItemPool(cfg.pools.fieldItems);
     this.bossSpawned = new Uint8Array(cfg.game.bosses.length);
     this.weaponLevel = new Uint8Array(cfg.game.weapons.length);
     this.weaponTimer = new Float32Array(cfg.game.weapons.length);
@@ -1236,6 +1250,11 @@ export class GameScene {
       this.hudCache = ''; this.updateHud(true);
       showToast('디버그: 기념 우표 ' + this.save.data.commemorativeStamps + '개');
     });
+    mkBtn('btn-debug-field-items', '아이템 소환', () => {
+      if (!this.started || this.over) return;
+      this.spawnFieldItemRing();
+      showToast('디버그: 필드 아이템 4종 소환');
+    });
     document.body.appendChild(panel);
     this.updateDebugState();
     // 메인 메뉴·배달원/근무지 선택 화면에서는 보이지 않게 시작한다 (인게임 진입 시 표시)
@@ -1288,6 +1307,11 @@ export class GameScene {
     this.enemies.clear(); this.projectiles.clear(); this.stamps.clear();
     this.particles.clear(); this.dmgNums.clear(); this.zones.clearZones(); this.inkTtl.fill(0);
     this.beamTtl.fill(0); this.effects.clear(); this.zoneEvolved.fill(0);
+    // 필드 드롭 아이템 풀·시간 정지·전역 자석·화면 플래시 초기화
+    this.fieldItems.clear();
+    this.timeStopSec = 0; this.magnetAllSec = 0; this.bombFlashTtl = 0;
+    this.timeStopUiText = '';
+    document.getElementById('time-stop-overlay')?.classList.add('hidden');
     this.px = 0; this.py = 0; this.faceX = 1; this.faceY = 0;
     this.gameTime = 0; this.level = 1; this.exp = 0; this.kills = 0;
     this.pendingLevels = 0; this.over = false; this.iframe = 0;
@@ -1391,6 +1415,9 @@ export class GameScene {
   private endRun(cleared: boolean, librarianBonus = false): void {
     if (this.over) return;
     this.over = true; this.paused = true;
+    this.timeStopSec = 0; this.magnetAllSec = 0; this.bombFlashTtl = 0;
+    this.timeStopUiText = '';
+    document.getElementById('time-stop-overlay')?.classList.add('hidden');
     this.syncDebugPanel();
     this.audio.stopBgm();
     this.input.resetAll();
@@ -2184,16 +2211,18 @@ export class GameScene {
   /* ---------------- 피해 ---------------- */
 
   private damageEnemy(id: number, rawDamage: number, knockX: number, knockY: number,
-    forceCrit: boolean, weaponIdx: number): void {
+    forceCrit: boolean, weaponIdx: number, flat = false): void {
     const en = this.enemies;
     if (en.active[id] === 0) return;
-    const isCrit = forceCrit || this.nextRand() < this.critChance;
+    // flat: 공격력 배율·치명타를 타지 않는 고정 피해 (특급 소인 폭탄 전용)
+    const isCrit = !flat && (forceCrit || this.nextRand() < this.critChance);
     if (isCrit && this.critShakeCooldown <= 0) {
       // 잦은 연타로 화면이 계속 떨리지 않도록 짧은 쿨다운을 둔 약한 흔들림
       this.startShake(2, 0.15);
       this.critShakeCooldown = 0.28;
     }
-    const dmg = rawDamage * this.dmgMul * (isCrit ? this.cfg.projectile.critMultiplier : 1);
+    const dmg = flat ? rawDamage
+      : rawDamage * this.dmgMul * (isCrit ? this.cfg.projectile.critMultiplier : 1);
     // 무기별 누적 피해 — 실제로 HP에서 줄어든 양(과잉 피해 제외). 핫패스에서는 숫자 누적만 한다.
     if (weaponIdx >= 0 && weaponIdx < this.weaponDamage.length) {
       const dealt = dmg < en.hp[id] ? dmg : en.hp[id];
@@ -2239,6 +2268,8 @@ export class GameScene {
       const tier = expVal >= tun.stampTierHighExp ? 2 : expVal >= tun.stampTierMidExp ? 1 : 0;
       const sid = this.stamps.spawn(ex, ey, tier);
       if (sid >= 0) this.stamps.expValue[sid] = expVal;
+      // 필드 드롭 아이템 4종: 보스/엘리트/일반 확률·가중치는 engine.json game.fieldItems
+      this.tryDropFieldItem(ex, ey, bossIdx >= 0 ? 2 : wasElite ? 1 : 0);
     }
   }
 
@@ -2265,6 +2296,132 @@ export class GameScene {
       ? this.shakeAmp * (this.shakeTimeLeft / this.shakeDur) : 0;
     if (amp >= remaining) {
       this.shakeAmp = amp; this.shakeDur = durSec; this.shakeTimeLeft = durSec;
+    }
+  }
+
+  /* ---------------- 필드 드롭 아이템 4종 ---------------- */
+
+  /**
+   * 처치 시 확률 판정 후 4종(대형 자석 우표·회복 소포·황금 모래시계·특급 소인 폭탄) 중
+   * 하나를 가중 추첨해 고정 풀에 배치한다. tier: 0=일반 1=엘리트 2=보스.
+   */
+  private tryDropFieldItem(x: number, y: number, tier: 0 | 1 | 2): void {
+    const fi = this.cfg.game.fieldItems;
+    const chance = tier === 2 ? fi.bossDropChance
+      : tier === 1 ? fi.eliteDropChance : fi.normalDropChance;
+    if (chance <= 0 || this.nextRand() >= chance) return;
+    const w = fi.weights;
+    const total = w.magnet + w.heal + w.hourglass + w.bomb;
+    if (total <= 0) return;
+    let roll = this.nextRand() * total;
+    let kind = FIELD_ITEM_BOMB;
+    if (roll < w.magnet) kind = FIELD_ITEM_MAGNET;
+    else if ((roll -= w.magnet) < w.heal) kind = FIELD_ITEM_HEAL;
+    else if ((roll -= w.heal) < w.hourglass) kind = FIELD_ITEM_HOURGLASS;
+    this.fieldItems.spawn(x, y, kind, Math.random() * Math.PI * 2);
+  }
+
+  /** ?debug=1 아이템 소환: 플레이어 주변 4방향(위·오른쪽·아래·왼쪽)에 4종을 하나씩 배치 */
+  private spawnFieldItemRing(): void {
+    const r = this.cfg.game.fieldItems.debugSpawnRadius;
+    this.fieldItems.spawn(this.px, this.py - r, FIELD_ITEM_MAGNET, Math.random() * Math.PI * 2);
+    this.fieldItems.spawn(this.px + r, this.py, FIELD_ITEM_HEAL, Math.random() * Math.PI * 2);
+    this.fieldItems.spawn(this.px, this.py + r, FIELD_ITEM_HOURGLASS, Math.random() * Math.PI * 2);
+    this.fieldItems.spawn(this.px - r, this.py, FIELD_ITEM_BOMB, Math.random() * Math.PI * 2);
+  }
+
+  /** 아이템 획득 효과 적용 (획득 즉시) */
+  private applyFieldItem(kind: number): void {
+    const fi = this.cfg.game.fieldItems;
+    if (kind === FIELD_ITEM_MAGNET) {
+      // 맵 전체의 모든 활성 경험치 우표를 강하게 끌어와 흡수하는 전역 자석 모드
+      this.magnetAllSec = Math.max(this.magnetAllSec, fi.magnetAllSec);
+      this.audio.playTone(fi.magnetToneHz, fi.pickupToneSec, fi.pickupToneGain, 'triangle');
+      showToast('대형 자석 우표! 경험치 우표가 모두 끌려옵니다');
+    } else if (kind === FIELD_ITEM_HEAL) {
+      const heal = Math.max(fi.healAmount, this.maxHp * fi.healRatio);
+      const before = this.hp;
+      this.hp = Math.min(this.maxHp, this.hp + heal);
+      const actual = Math.round(this.hp - before);
+      this.audio.playTone(fi.healToneHz, fi.pickupToneSec, fi.pickupToneGain, 'sine');
+      showToast(actual > 0 ? '회복 소포! 체력 +' + actual : '회복 소포 — 체력이 이미 가득 찼습니다');
+      this.hudCache = ''; this.updateHud(true);
+    } else if (kind === FIELD_ITEM_HOURGLASS) {
+      this.timeStopSec = Math.max(this.timeStopSec, fi.timeStopSec);
+      this.audio.playTone(fi.hourglassToneHz, fi.pickupToneSec, fi.pickupToneGain, 'triangle');
+      showToast('황금 모래시계! ' + fi.timeStopSec.toFixed(1) + '초 동안 시간이 멈춥니다');
+    } else if (kind === FIELD_ITEM_BOMB) {
+      this.applyFieldBomb();
+    }
+  }
+
+  /**
+   * 특급 소인 폭탄: 현재 시야 안의 일반 적은 즉시 처치(처치 수·경험치 우표 정상 반영),
+   * 엘리트·보스는 고정 큰 피해. 화면 플래시·큰 소인·파티클·약한 화면 흔들림.
+   */
+  private applyFieldBomb(): void {
+    const fi = this.cfg.game.fieldItems;
+    const lw = this.vp.logicalW;
+    const lh = this.vp.logicalH;
+    const camX = Math.round(this.px - lw * 0.5);
+    const camY = Math.round(this.py - lh * 0.5);
+    const margin = fi.bombViewMarginPx;
+    const x0 = camX - margin; const x1 = camX + lw + margin;
+    const y0 = camY - margin; const y1 = camY + lh + margin;
+    const en = this.enemies;
+    for (let i = 0; i < en.cap; i++) {
+      if (en.active[i] === 0) continue;
+      if (en.x[i] < x0 || en.x[i] > x1 || en.y[i] < y0 || en.y[i] > y1) continue;
+      const heavy = en.elite[i] === 1 || en.boss[i] >= 0;
+      // 일반 적은 즉시 처치(현재 체력+1 고정 피해), 엘리트·보스는 고정 큰 피해
+      const dmg = heavy ? fi.bombDamage : en.hp[i] + 1;
+      this.damageEnemy(i, dmg, 0, 0, false, -1, true);
+    }
+    this.bombFlashTtl = fi.bombFlashSec;
+    this.startShake(fi.bombShakeAmp, fi.bombShakeSec);
+    // 화면을 덮는 큰 소인 충격파 (시각 효과만) + 시야 곳곳 파티클
+    this.effects.spawn(EFFECT_STAMP, this.px, this.py, Math.max(lw, lh) * 0.56, 0.46, true, Math.random());
+    const pc = this.cfg.particle;
+    for (let k = 0; k < fi.bombParticleCount; k++) {
+      const px = x0 + this.nextRand() * (x1 - x0);
+      const py = y0 + this.nextRand() * (y1 - y0);
+      this.particles.spawn(px, py,
+        (this.nextRand() - 0.5) * pc.speedSpread * 2,
+        (this.nextRand() - 0.5) * pc.speedSpread * 2,
+        pc.lifeMinSec + this.nextRand() * (pc.lifeMaxSec - pc.lifeMinSec),
+        (this.nextRand() * this.cfg.colors.particles.length) | 0);
+    }
+    this.audio.playTone(fi.bombToneHz, fi.pickupToneSec * 1.6, fi.pickupToneGain * 1.4, 'sawtooth');
+    showToast('특급 소인 폭탄! 시야 안의 적을 쓸어버립니다');
+    this.hudCache = ''; this.updateHud(true);
+  }
+
+  /** 시간 정지 테두리·배너 DOM 동기화 (렌더마다 호출, 텍스트는 바뀔 때만 갱신) */
+  private updateTimeStopUi(): void {
+    const el = document.getElementById('time-stop-overlay');
+    const secEl = document.getElementById('time-stop-sec');
+    if (!el || !secEl) return;
+    const active = this.started && !this.over && !this.paused && this.timeStopSec > 0;
+    if (!active) {
+      if (this.timeStopUiText !== '') {
+        el.classList.add('hidden');
+        this.timeStopUiText = '';
+      }
+      return;
+    }
+    const text = this.timeStopSec.toFixed(1) + 's';
+    if (text !== this.timeStopUiText) {
+      if (this.timeStopUiText === '') {
+        // 표시 직후 상단 HUD의 실제 하단 아래로 배너를 내려 모바일에서도 겹치지 않게 한다
+        const banner = document.getElementById('time-stop-banner');
+        const hud = document.getElementById('game-hud');
+        if (banner && hud) {
+          banner.style.top = Math.max(108, Math.round(hud.getBoundingClientRect().bottom) + 12) + 'px';
+        }
+      }
+      this.timeStopUiText = text;
+      secEl.textContent = text;
+      el.classList.remove('hidden');
     }
   }
 
@@ -2497,6 +2654,13 @@ export class GameScene {
       if (this.shakeTimeLeft <= 0) { this.shakeTimeLeft = 0; this.shakeAmp = 0; }
     }
     if (this.critShakeCooldown > 0) this.critShakeCooldown -= dt;
+    // 필드 드롭 아이템 타이머: 폭탄 플래시·황금 모래시계(시간 정지)·전역 자석
+    if (this.bombFlashTtl > 0) this.bombFlashTtl = Math.max(0, this.bombFlashTtl - dt);
+    if (this.timeStopSec > 0) {
+      this.timeStopSec = Math.max(0, this.timeStopSec - dt);
+      if (this.timeStopSec === 0) showToast('시간이 다시 흐릅니다');
+    }
+    const timeFrozen = this.timeStopSec > 0;
     if (this.gameTime >= g.runDurationSec) {
       this.endRun(true);
       return;
@@ -2531,171 +2695,182 @@ export class GameScene {
       this.faceY = this.input.moveY / m;
     }
 
-    // 스폰 (시간에 따라 간격 감소·배치 증가)
-    const tRatio = Math.min(1, this.gameTime / g.runDurationSec);
-    this.spawnTimer -= dt;
-    if (this.spawnTimer <= 0) {
-      const interval = (g.spawn.intervalStartSec +
-        (g.spawn.intervalEndSec - g.spawn.intervalStartSec) * tRatio)
-        * this.stage().spawnIntervalMul;
-      this.spawnTimer += interval;
-      let batch = Math.round(g.spawn.batchStart +
-        (g.spawn.batchEnd - g.spawn.batchStart) * tRatio);
-      // PR-B: 이벤트 스폰 총량을 일반 스폰에서 차감해 총량 유지
-      if (this.spawnDebt > 0) {
-        // 배치당 차감 상한 — 이벤트 직후 긴 공백 방지, 총량은 부채로 유지 (PR-B Minor)
-        const cut = Math.min(batch, this.spawnDebt,
-          Math.ceil(batch * g.tuning.spawnDebtCutMaxRatio));
-        batch -= cut; this.spawnDebt -= cut;
+    // 스폰·보스 패턴은 황금 모래시계의 시간 정지 중 정지한다 (플레이어 이동·무기·우표 흡수는 정상)
+    if (!timeFrozen) {
+      // 스폰 (시간에 따라 간격 감소·배치 증가)
+      const tRatio = Math.min(1, this.gameTime / g.runDurationSec);
+      this.spawnTimer -= dt;
+      if (this.spawnTimer <= 0) {
+        const interval = (g.spawn.intervalStartSec +
+          (g.spawn.intervalEndSec - g.spawn.intervalStartSec) * tRatio)
+          * this.stage().spawnIntervalMul;
+        this.spawnTimer += interval;
+        let batch = Math.round(g.spawn.batchStart +
+          (g.spawn.batchEnd - g.spawn.batchStart) * tRatio);
+        // PR-B: 이벤트 스폰 총량을 일반 스폰에서 차감해 총량 유지
+        if (this.spawnDebt > 0) {
+          // 배치당 차감 상한 — 이벤트 직후 긴 공백 방지, 총량은 부채로 유지 (PR-B Minor)
+          const cut = Math.min(batch, this.spawnDebt,
+            Math.ceil(batch * g.tuning.spawnDebtCutMaxRatio));
+          batch -= cut; this.spawnDebt -= cut;
+        }
+        for (let i = 0; i < batch; i++) this.spawnEnemy(false);
       }
-      for (let i = 0; i < batch; i++) this.spawnEnemy(false);
-    }
-    this.eliteTimer -= dt;
-    if (this.eliteTimer <= 0) {
-      this.eliteTimer += g.spawn.eliteIntervalSec;
-      this.spawnEnemy(true);
-      this.eliteCount++;
-      showToast('엘리트 등장! 반송된 소포가 다가옵니다.', 1);
-    }
-
-    // PR-B 스테이지 스폰 이벤트 (예고 3초 → 발동, 보스전 중이면 연기)
-    this.updateSpawnEvents();
-
-    // 보스 스폰 (7:00 반송왕 / 13:00 망각의 사서)
-    for (let i = 0; i < g.bosses.length; i++) {
-      if (this.bossSpawned[i] === 0 && this.gameTime >= g.bosses[i].spawnSec) {
-        this.spawnBoss(i);
+      this.eliteTimer -= dt;
+      if (this.eliteTimer <= 0) {
+        this.eliteTimer += g.spawn.eliteIntervalSec;
+        this.spawnEnemy(true);
+        this.eliteCount++;
+        showToast('엘리트 등장! 반송된 소포가 다가옵니다.', 1);
       }
-    }
-    this.updateBoss(dt);
-    if (this.over) return;
 
-    // 적 이동 + 그리드 등록
-    const en = this.enemies;
-    const grid = this.enemyGrid;
-    grid.clear();
-    for (let i = 0; i < en.cap; i++) {
-      if (en.active[i] === 0) continue;
-      if (en.hitFlash[i] > 0) en.hitFlash[i] = Math.max(0, en.hitFlash[i] - dt);
-      if (en.contactCd[i] > 0) en.contactCd[i] -= dt;
-      let slowMul = 1;
-      if (en.slowTimer[i] > 0) {
-        en.slowTimer[i] -= dt;
-        slowMul = 1 - en.slowFactor[i];
-        if (en.slowTimer[i] <= 0) en.slowFactor[i] = 0;
-      }
-      const dx = this.px - en.x[i];
-      const dy = this.py - en.y[i];
-      const dist = Math.hypot(dx, dy);
-      const def = g.enemies[en.kind[i]];
-      let moveMul = 1;
-      if (en.boss[i] >= 0) {
-        // 보스: 예고 중 정지, 돌진 중 고정 속도, 그 외 추격
-        if (this.bossState === 1 || this.bossState === 3) moveMul = 0;
-        else if (this.bossState === 2) {
-          en.vx[i] = this.bossDashVx; en.vy[i] = this.bossDashVy;
-          en.x[i] += en.vx[i] * dt; en.y[i] += en.vy[i] * dt;
-          grid.insert(i, en.x[i], en.y[i]);
-          continue;
+      // PR-B 스테이지 스폰 이벤트 (예고 3초 → 발동, 보스전 중이면 연기)
+      this.updateSpawnEvents();
+
+      // 보스 스폰 (7:00 반송왕 / 13:00 망각의 사서)
+      for (let i = 0; i < g.bosses.length; i++) {
+        if (this.bossSpawned[i] === 0 && this.gameTime >= g.bosses[i].spawnSec) {
+          this.spawnBoss(i);
         }
       }
-      if (def.rangedRange > 0 && dist < def.rangedRange) {
-        moveMul = g.tuning.rangedMoveMultiplier;
-        en.rangedCd[i] -= dt;
-        if (en.rangedCd[i] <= 0 && dist > 1) {
-          en.rangedCd[i] = def.rangedCooldownSec;
-          const pid = this.projectiles.spawn(en.x[i], en.y[i],
-            dx / dist * g.tuning.rangedProjectileSpeed,
-            dy / dist * g.tuning.rangedProjectileSpeed,
-            g.tuning.rangedProjectileRadius, g.tuning.rangedProjectileTtlSec);
-          if (pid >= 0) {
-            this.projectiles.hostile[pid] = 1;
-            this.projectiles.damage[pid] = en.damage[i];
+      this.updateBoss(dt);
+      if (this.over) return;
+    }
+
+    // 적 이동 + 그리드 등록 (시간 정지 중에는 위치 고정 — 무기 판정용 그리드만 재구성)
+    const en = this.enemies;
+    const grid = this.enemyGrid;
+    const shift = grid.cellShift;
+    const pCx = Math.floor(this.px) >> shift;
+    const pCy = Math.floor(this.py) >> shift;
+    const pRadius = this.cfg.player.radius;
+    grid.clear();
+    if (timeFrozen) {
+      for (let i = 0; i < en.cap; i++) {
+        if (en.active[i] === 0) continue;
+        if (en.hitFlash[i] > 0) en.hitFlash[i] = Math.max(0, en.hitFlash[i] - dt);
+        grid.insert(i, en.x[i], en.y[i]);
+      }
+    } else {
+      for (let i = 0; i < en.cap; i++) {
+        if (en.active[i] === 0) continue;
+        if (en.hitFlash[i] > 0) en.hitFlash[i] = Math.max(0, en.hitFlash[i] - dt);
+        if (en.contactCd[i] > 0) en.contactCd[i] -= dt;
+        let slowMul = 1;
+        if (en.slowTimer[i] > 0) {
+          en.slowTimer[i] -= dt;
+          slowMul = 1 - en.slowFactor[i];
+          if (en.slowTimer[i] <= 0) en.slowFactor[i] = 0;
+        }
+        const dx = this.px - en.x[i];
+        const dy = this.py - en.y[i];
+        const dist = Math.hypot(dx, dy);
+        const def = g.enemies[en.kind[i]];
+        let moveMul = 1;
+        if (en.boss[i] >= 0) {
+          // 보스: 예고 중 정지, 돌진 중 고정 속도, 그 외 추격
+          if (this.bossState === 1 || this.bossState === 3) moveMul = 0;
+          else if (this.bossState === 2) {
+            en.vx[i] = this.bossDashVx; en.vy[i] = this.bossDashVy;
+            en.x[i] += en.vx[i] * dt; en.y[i] += en.vy[i] * dt;
+            grid.insert(i, en.x[i], en.y[i]);
+            continue;
+          }
+        }
+        if (def.rangedRange > 0 && dist < def.rangedRange) {
+          moveMul = g.tuning.rangedMoveMultiplier;
+          en.rangedCd[i] -= dt;
+          if (en.rangedCd[i] <= 0 && dist > 1) {
+            en.rangedCd[i] = def.rangedCooldownSec;
+            const pid = this.projectiles.spawn(en.x[i], en.y[i],
+              dx / dist * g.tuning.rangedProjectileSpeed,
+              dy / dist * g.tuning.rangedProjectileSpeed,
+              g.tuning.rangedProjectileRadius, g.tuning.rangedProjectileTtlSec);
+            if (pid >= 0) {
+              this.projectiles.hostile[pid] = 1;
+              this.projectiles.damage[pid] = en.damage[i];
+            }
+          }
+        }
+        if (dist > 0.01) {
+          en.vx[i] = dx / dist * en.speed[i] * slowMul * moveMul;
+          en.vy[i] = dy / dist * en.speed[i] * slowMul * moveMul;
+          // PR-A: 찢어진 사진은 진행 방향 수직 사인파로 지그재그 접근
+          if (def.id === 'torn_photo' && en.boss[i] < 0 && en.elite[i] === 0) {
+            const sway = Math.sin(this.gameTime * g.tuning.tornPhotoZigzagFreqHz
+              * Math.PI * 2 + this.enemyPhase[i])
+              * en.speed[i] * g.tuning.tornPhotoZigzagSpeedRatio * slowMul;
+            en.vx[i] += -dy / dist * sway;
+            en.vy[i] += dx / dist * sway;
+          }
+        } else {
+          en.vx[i] = 0; en.vy[i] = 0;
+        }
+        en.x[i] += en.vx[i] * dt;
+        en.y[i] += en.vy[i] * dt;
+        grid.insert(i, en.x[i], en.y[i]);
+      }
+
+      // 적 분리 (9칸)
+      const sepForce = this.cfg.enemy.separationStrength * dt;
+      for (let i = 0; i < en.cap; i++) {
+        if (en.active[i] === 0) continue;
+        const baseCx = grid.entityCellX[i];
+        const baseCy = grid.entityCellY[i];
+        for (let oy = -1; oy <= 1; oy++) {
+          const cy = baseCy + oy;
+          for (let ox = -1; ox <= 1; ox++) {
+            const cx = baseCx + ox;
+            let j = grid.getHead(cx, cy);
+            while (j !== -1) {
+              const next = grid.nextNode[j];
+              if (j > i && en.active[j] === 1 &&
+                grid.entityCellX[j] === cx && grid.entityCellY[j] === cy) {
+                const dx = en.x[j] - en.x[i];
+                const dy = en.y[j] - en.y[i];
+                const minD = en.radius[i] + en.radius[j];
+                const dSq = dx * dx + dy * dy;
+                if (dSq < minD * minD && dSq > 0.0001) {
+                  const d = Math.sqrt(dSq);
+                  const push = Math.min((minD - d) * 0.5, sepForce);
+                  en.x[i] -= dx / d * push; en.y[i] -= dy / d * push;
+                  en.x[j] += dx / d * push; en.y[j] += dy / d * push;
+                }
+              }
+              j = next;
+            }
           }
         }
       }
-      if (dist > 0.01) {
-        en.vx[i] = dx / dist * en.speed[i] * slowMul * moveMul;
-        en.vy[i] = dy / dist * en.speed[i] * slowMul * moveMul;
-        // PR-A: 찢어진 사진은 진행 방향 수직 사인파로 지그재그 접근
-        if (def.id === 'torn_photo' && en.boss[i] < 0 && en.elite[i] === 0) {
-          const sway = Math.sin(this.gameTime * g.tuning.tornPhotoZigzagFreqHz
-            * Math.PI * 2 + this.enemyPhase[i])
-            * en.speed[i] * g.tuning.tornPhotoZigzagSpeedRatio * slowMul;
-          en.vx[i] += -dy / dist * sway;
-          en.vy[i] += dx / dist * sway;
-        }
-      } else {
-        en.vx[i] = 0; en.vy[i] = 0;
-      }
-      en.x[i] += en.vx[i] * dt;
-      en.y[i] += en.vy[i] * dt;
-      grid.insert(i, en.x[i], en.y[i]);
-    }
 
-    // 적 분리 (9칸)
-    const shift = grid.cellShift;
-    const sepForce = this.cfg.enemy.separationStrength * dt;
-    for (let i = 0; i < en.cap; i++) {
-      if (en.active[i] === 0) continue;
-      const baseCx = grid.entityCellX[i];
-      const baseCy = grid.entityCellY[i];
+      // 플레이어 접촉 피해 (적별 쿨타임 + i-frame)
       for (let oy = -1; oy <= 1; oy++) {
-        const cy = baseCy + oy;
+        const cy = pCy + oy;
         for (let ox = -1; ox <= 1; ox++) {
-          const cx = baseCx + ox;
+          const cx = pCx + ox;
           let j = grid.getHead(cx, cy);
           while (j !== -1) {
             const next = grid.nextNode[j];
-            if (j > i && en.active[j] === 1 &&
-              grid.entityCellX[j] === cx && grid.entityCellY[j] === cy) {
-              const dx = en.x[j] - en.x[i];
-              const dy = en.y[j] - en.y[i];
-              const minD = en.radius[i] + en.radius[j];
+            if (en.active[j] === 1 && grid.entityCellX[j] === cx && grid.entityCellY[j] === cy) {
+              const dx = en.x[j] - this.px;
+              const dy = en.y[j] - this.py;
+              const minD = pRadius + en.radius[j];
               const dSq = dx * dx + dy * dy;
-              if (dSq < minD * minD && dSq > 0.0001) {
-                const d = Math.sqrt(dSq);
-                const push = Math.min((minD - d) * 0.5, sepForce);
-                en.x[i] -= dx / d * push; en.y[i] -= dy / d * push;
-                en.x[j] += dx / d * push; en.y[j] += dy / d * push;
+              if (dSq < minD * minD) {
+                if (dSq > 0.0001) {
+                  const d = Math.sqrt(dSq);
+                  en.x[j] += dx / d * (minD - d);
+                  en.y[j] += dy / d * (minD - d);
+                }
+                if (en.contactCd[j] <= 0) {
+                  en.contactCd[j] = g.enemyContactCooldownSec;
+                  this.damagePlayer(en.damage[j]);
+                  if (this.over) return;
+                }
               }
             }
             j = next;
           }
-        }
-      }
-    }
-
-    // 플레이어 접촉 피해 (적별 쿨타임 + i-frame)
-    const pCx = Math.floor(this.px) >> shift;
-    const pCy = Math.floor(this.py) >> shift;
-    const pRadius = this.cfg.player.radius;
-    for (let oy = -1; oy <= 1; oy++) {
-      const cy = pCy + oy;
-      for (let ox = -1; ox <= 1; ox++) {
-        const cx = pCx + ox;
-        let j = grid.getHead(cx, cy);
-        while (j !== -1) {
-          const next = grid.nextNode[j];
-          if (en.active[j] === 1 && grid.entityCellX[j] === cx && grid.entityCellY[j] === cy) {
-            const dx = en.x[j] - this.px;
-            const dy = en.y[j] - this.py;
-            const minD = pRadius + en.radius[j];
-            const dSq = dx * dx + dy * dy;
-            if (dSq < minD * minD) {
-              if (dSq > 0.0001) {
-                const d = Math.sqrt(dSq);
-                en.x[j] += dx / d * (minD - d);
-                en.y[j] += dy / d * (minD - d);
-              }
-              if (en.contactCd[j] <= 0) {
-                en.contactCd[j] = g.enemyContactCooldownSec;
-                this.damagePlayer(en.damage[j]);
-                if (this.over) return;
-              }
-            }
-          }
-          j = next;
         }
       }
     }
@@ -2721,6 +2896,8 @@ export class GameScene {
     const pr = this.projectiles;
     for (let p = 0; p < pr.cap; p++) {
       if (pr.active[p] === 0) continue;
+      // 시간 정지 중에는 적 탄환(hostile)의 이동·수명·피격 판정이 모두 멈춘다
+      if (timeFrozen && pr.hostile[p] === 1) continue;
       if (pr.homing[p] === 1) {
         const t = pr.targetId[p];
         if (t >= 0 && en.active[t] === 1 && en.generation[t] === pr.targetGen[p]) {
@@ -2832,11 +3009,16 @@ export class GameScene {
     const magRange = Math.max(1, Math.ceil(this.magnetRadius / this.cfg.grid.cellSize));
     const magSq = this.magnetRadius * this.magnetRadius;
     const pickSq = this.cfg.stamp.pickupRadius * this.cfg.stamp.pickupRadius;
-    const magSpd = this.cfg.stamp.magnetSpeed * dt;
+    // 대형 자석 우표: 남은 시간 동안 맵 전체의 모든 활성 우표를 강한 속도로 끌어와 흡수한다
+    if (this.magnetAllSec > 0) this.magnetAllSec = Math.max(0, this.magnetAllSec - dt);
+    const magnetAll = this.magnetAllSec > 0;
+    const magSpd = (magnetAll ? g.fieldItems.magnetSpeed : this.cfg.stamp.magnetSpeed) * dt;
     let gained = 0;
-    // 자석에 붙은 우표는 그리드 조회 범위 밖으로 밀려나도 계속 따라오도록 별도 루프
+    // 자석에 붙은 우표(전역 자석 중이면 모든 활성 우표)는 그리드 조회 범위 밖으로 밀려나도 계속 따라온다
     for (let i = 0; i < st.cap; i++) {
-      if (st.active[i] === 0 || st.magnetized[i] === 0) continue;
+      if (st.active[i] === 0) continue;
+      if (!magnetAll && st.magnetized[i] === 0) continue;
+      if (magnetAll) st.magnetized[i] = 1;
       const dx = this.px - st.x[i];
       const dy = this.py - st.y[i];
       const dSq = dx * dx + dy * dy;
@@ -2849,29 +3031,31 @@ export class GameScene {
         st.y[i] += dy * invD * magSpd;
       }
     }
-    for (let oy = -magRange; oy <= magRange; oy++) {
-      const cy = pCy + oy;
-      for (let ox = -magRange; ox <= magRange; ox++) {
-        const cx = pCx + ox;
-        let s = sGrid.getHead(cx, cy);
-        while (s !== -1) {
-          const next = sGrid.nextNode[s];
-          if (st.active[s] === 1 && st.magnetized[s] === 0 &&
-            sGrid.entityCellX[s] === cx && sGrid.entityCellY[s] === cy) {
-            const dx = this.px - st.x[s];
-            const dy = this.py - st.y[s];
-            const dSq = dx * dx + dy * dy;
-            if (dSq <= pickSq) {
-              gained += st.expValue[s];
-              st.release(s);
-            } else if (dSq <= magSq) {
-              st.magnetized[s] = 1;
-              const invD = 1 / (Math.sqrt(dSq) || 1);
-              st.x[s] += dx * invD * magSpd;
-              st.y[s] += dy * invD * magSpd;
+    if (!magnetAll) {
+      for (let oy = -magRange; oy <= magRange; oy++) {
+        const cy = pCy + oy;
+        for (let ox = -magRange; ox <= magRange; ox++) {
+          const cx = pCx + ox;
+          let s = sGrid.getHead(cx, cy);
+          while (s !== -1) {
+            const next = sGrid.nextNode[s];
+            if (st.active[s] === 1 && st.magnetized[s] === 0 &&
+              sGrid.entityCellX[s] === cx && sGrid.entityCellY[s] === cy) {
+              const dx = this.px - st.x[s];
+              const dy = this.py - st.y[s];
+              const dSq = dx * dx + dy * dy;
+              if (dSq <= pickSq) {
+                gained += st.expValue[s];
+                st.release(s);
+              } else if (dSq <= magSq) {
+                st.magnetized[s] = 1;
+                const invD = 1 / (Math.sqrt(dSq) || 1);
+                st.x[s] += dx * invD * magSpd;
+                st.y[s] += dy * invD * magSpd;
+              }
             }
+            s = next;
           }
-          s = next;
         }
       }
     }
@@ -2889,6 +3073,20 @@ export class GameScene {
       }
     }
     if (this.pendingChests > 0) this.pumpPopups();
+
+    // 필드 드롭 아이템 획득 (픽업 반경) — 시간 정지 중에도 정상 동작
+    const fit = this.fieldItems;
+    const itemPickSq = g.fieldItems.pickupRadius * g.fieldItems.pickupRadius;
+    for (let i = 0; i < fit.cap; i++) {
+      if (fit.active[i] === 0) continue;
+      const dx = this.px - fit.x[i];
+      const dy = this.py - fit.y[i];
+      if (dx * dx + dy * dy <= itemPickSq) {
+        const kind = fit.kind[i];
+        fit.release(i);
+        this.applyFieldItem(kind);
+      }
+    }
 
     // 파티클/데미지 숫자/빔 수명
     const pt = this.particles;
@@ -3141,6 +3339,18 @@ export class GameScene {
     for (let i = 0; i < st.cap; i++) {
       if (st.active[i] === 1) this.drawSprite(ctx, camX, camY, lw, lh, SPRITE_ID.STAMP_BASE + st.tier[i], st.x[i], st.y[i]);
     }
+    // 필드 드롭 아이템 4종: 부유 애니메이션과 함께 스탬프 위·적 아래에 그린다
+    const fit = this.fieldItems;
+    const fiCfg = this.cfg.game.fieldItems;
+    const itemCull = fiCfg.drawRadius + 12 + fiCfg.floatAmpPx;
+    for (let i = 0; i < fit.cap; i++) {
+      if (fit.active[i] === 0) continue;
+      const sx = fit.x[i] - camX;
+      const sy = fit.y[i] - camY;
+      if (sx < -itemCull || sx > lw + itemCull || sy < -itemCull || sy > lh + itemCull) continue;
+      const bob = Math.sin(this.gameTime * fiCfg.floatHz * Math.PI * 2 + fit.phase[i]) * fiCfg.floatAmpPx;
+      drawFieldItem(ctx, sx, sy, fit.kind[i], fiCfg.drawRadius, bob);
+    }
     const en = this.enemies;
     const tuning = this.cfg.game.tuning;
     if (this.artAtlas.ready) {
@@ -3284,6 +3494,14 @@ export class GameScene {
       }
     }
 
+    // 특급 소인 폭탄: 화면 전체가 잠깐 밝아지는 플래시 (렌더 전용, globalAlpha만 사용)
+    if (this.bombFlashTtl > 0 && this.cfg.game.fieldItems.bombFlashSec > 0) {
+      ctx.globalAlpha = Math.min(1, this.bombFlashTtl / this.cfg.game.fieldItems.bombFlashSec) * 0.55;
+      ctx.fillStyle = '#FEF9C3';
+      ctx.fillRect(0, 0, lw, lh);
+      ctx.globalAlpha = 1;
+    }
+
     if (this.input.joyActive) {
       const jr = this.cfg.input.joystickRadius;
       ctx.fillStyle = 'rgba(42, 31, 29, 0.22)';
@@ -3296,6 +3514,7 @@ export class GameScene {
       ctx.arc(this.input.joyKnobX, this.input.joyKnobY, this.cfg.input.joystickKnobRadius, 0, Math.PI * 2);
       ctx.fill();
     }
+    this.updateTimeStopUi();
   }
 
   private drawSprite(ctx: CanvasRenderingContext2D, camX: number, camY: number,

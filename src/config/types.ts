@@ -27,6 +27,7 @@ export interface PoolExhaustionPolicyConfig {
   particles: PoolExhaustionPolicy;
   damageNumbers: PoolExhaustionPolicy;
   hazardZones: PoolExhaustionPolicy;
+  fieldItems: PoolExhaustionPolicy;
 }
 
 export interface PoolsConfig {
@@ -36,6 +37,7 @@ export interface PoolsConfig {
   particles: number;
   damageNumbers: number;
   hazardZones: number;
+  fieldItems: number;
   exhaustionPolicy: PoolExhaustionPolicyConfig;
 }
 
@@ -390,6 +392,40 @@ export interface GameSpawnConfig {
   ringJitterPx: number; eliteExpA: number; eliteExpB: number;
 }
 
+/** 필드 드롭 아이템 4종 가중치 (합 > 0, 0 이상 숫자) */
+export interface FieldItemWeights {
+  magnet: number; heal: number; hourglass: number; bomb: number;
+}
+
+/** 필드 드롭 아이템 4종 — engine.json game.fieldItems (수치는 여기서만 바꾼다) */
+export interface FieldItemsConfig {
+  /** 픽업 반경 (논리 px) */
+  pickupRadius: number;
+  /** 캔버스에 그리는 배지 반지름 (논리 px) */
+  drawRadius: number;
+  /** 부유 애니메이션 진폭(px)·주파수(Hz) — 렌더 전용 */
+  floatAmpPx: number; floatHz: number;
+  /** 일반/엘리트/보스 처치 시 드롭 확률 (0~1) */
+  normalDropChance: number; eliteDropChance: number; bossDropChance: number;
+  /** 4종 중 하나를 고르는 가중치 */
+  weights: FieldItemWeights;
+  /** 대형 자석 우표: 맵 전체 우표 흡인 속도(px/s)·전역 자석 유지 시간(초) */
+  magnetSpeed: number; magnetAllSec: number;
+  /** 회복 소포: 고정 회복량 + 최대 체력 비율(둘 중 큰 값) */
+  healAmount: number; healRatio: number;
+  /** 황금 모래시계: 적 동결 지속 시간(초) */
+  timeStopSec: number;
+  /** 특급 소인 폭탄: 엘리트·보스에게 입히는 고정 피해, 시야 여유 마진(px) */
+  bombDamage: number; bombViewMarginPx: number;
+  /** 특급 소인 폭탄: 화면 플래시 시간(초)·화면 흔들림·파티클 수 */
+  bombFlashSec: number; bombShakeAmp: number; bombShakeSec: number; bombParticleCount: number;
+  /** ?debug=1 아이템 소환 버튼이 플레이어 주변에 배치하는 반지름(px) */
+  debugSpawnRadius: number;
+  /** 획득 효과음 (수명·게인 공통, 종류별 주파수) */
+  pickupToneSec: number; pickupToneGain: number;
+  magnetToneHz: number; healToneHz: number; hourglassToneHz: number; bombToneHz: number;
+}
+
 /** 본게임 튜닝 상수 — 코드 하드코딩 금지, 전부 engine.json game.tuning */
 export interface GameTuningConfig {
   healAmount: number; regenPerLevel: number; minCooldownMultiplier: number;
@@ -469,6 +505,8 @@ export interface GameConfig {
   characters: CharacterDef[];
   meta: MetaConfig;
   tuning: GameTuningConfig;
+  /** 필드 드롭 아이템 4종 (대형 자석 우표·회복 소포·황금 모래시계·특급 소인 폭탄) */
+  fieldItems: FieldItemsConfig;
   /** 스테이지 id별 스폰 이벤트 (PR-B Minor: Stages.ts 하드코딩에서 이관) */
   stageEvents: Record<string, SpawnEventDef[]>;
   debug: { spawnBurst: number; speeds: number[] };
