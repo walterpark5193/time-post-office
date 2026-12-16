@@ -2,14 +2,17 @@ import type { InputConfig, ViewportMetrics } from '../config/types';
 
 /* =========================================================================
    [MODULE: src/input/InputManager.ts]
-   PC WASD+방향키(대각선 정규화) + ESC/P 일시정지
+   PC WASD+방향키(대각선 정규화) + ESC/P 일시정지 + Space/Shift 긴급 회피(대시)
    모바일 플로팅 조이스틱 (Pointer Events + pointerId, 60px, 데드존 10%, 50% 최대)
+   대시는 '요청'만 넘기고 발동 판정(진행 중·쿨타임·팝업)은 GameScene이 한다.
    ========================================================================= */
 export class InputManager {
   private readonly canvas: HTMLCanvasElement;
   private readonly cfg: InputConfig;
   private readonly getViewportMetrics: () => ViewportMetrics;
   private readonly onPauseToggle: () => void;
+  /** 대시 요청 — true를 돌려주면 이 키 입력을 소비한다(페이지 스크롤·버튼 클릭 방지) */
+  private readonly onDashRequest: () => boolean;
 
   private kUp: boolean;
   private kDown: boolean;
@@ -27,11 +30,13 @@ export class InputManager {
 
   moveX: number;
   moveY: number;
-  constructor(canvas: HTMLCanvasElement, inputCfg: InputConfig, getViewportMetrics: () => ViewportMetrics, onPauseToggle: () => void) {
+  constructor(canvas: HTMLCanvasElement, inputCfg: InputConfig, getViewportMetrics: () => ViewportMetrics, onPauseToggle: () => void, onDashRequest?: () => boolean) {
     this.canvas = canvas;
     this.cfg = inputCfg;
     this.getViewportMetrics = getViewportMetrics;
     this.onPauseToggle = onPauseToggle;
+    // 벤치 씬처럼 대시가 없는 화면은 콜백 없이 만든다 (키 입력은 그대로 통과)
+    this.onDashRequest = onDashRequest ?? (() => false);
 
     this.kUp = false;
     this.kDown = false;
@@ -61,6 +66,10 @@ export class InputManager {
       else if (e.code === 'KeyD' || e.code === 'ArrowRight') this.kRight = true;
       else if ((e.code === 'Escape' || e.code === 'KeyP') && !e.repeat) {
         this.onPauseToggle();
+      }
+      else if ((e.code === 'Space' || e.code === 'ShiftLeft' || e.code === 'ShiftRight') && !e.repeat) {
+        // 진행 중일 때만 소비한다 — 메뉴·일시정지에서는 Space의 기본 동작(스크롤·버튼 클릭)을 건드리지 않는다
+        if (this.onDashRequest()) e.preventDefault();
       }
     });
 

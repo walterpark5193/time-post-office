@@ -99,6 +99,16 @@
   </div>
 </div>
 
+<!-- 긴급 회피(대시) 버튼 — 터치(모바일)에서만 보이고, 배달 중에만 표시된다 (PC는 Space·Shift) -->
+<button id="btn-dash" type="button" class="dash-btn hidden" aria-label="긴급 회피 대시 · 준비 완료">
+  <svg class="dash-ring" viewBox="0 0 44 44" aria-hidden="true">
+    <circle class="dash-ring-track" cx="22" cy="22" r="20" />
+    <circle id="btn-dash-ring" class="dash-ring-fill" cx="22" cy="22" r="20" />
+  </svg>
+  <span class="dash-label">대시</span>
+  <span id="btn-dash-sec" class="dash-sec mono" aria-hidden="true"></span>
+</button>
+
 <!-- 황금 모래시계: 시간 정지 테두리·배너 (GameScene이 시간 정지 중에만 표시) -->
 <div id="time-stop-overlay" class="hidden" aria-hidden="true">
   <div id="time-stop-banner">
@@ -361,8 +371,8 @@
     <div class="settings-section">
       <div class="settings-section-title">조작 방법</div>
       <div id="settings-controls-guide" class="settings-list">
-        <div>• <b>PC:</b> WASD 또는 방향키로 이동, ESC / P로 일시정지</div>
-        <div>• <b>모바일:</b> 화면 아무 곳이나 누른 채 드래그해 이동</div>
+        <div>• <b>PC:</b> WASD 또는 방향키로 이동, ESC / P로 일시정지, Space / Shift로 긴급 회피</div>
+        <div>• <b>모바일:</b> 화면 아무 곳이나 누른 채 드래그해 이동, 오른쪽 아래 [대시]로 긴급 회피</div>
       </div>
     </div>
 

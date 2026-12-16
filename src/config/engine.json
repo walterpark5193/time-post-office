@@ -763,6 +763,21 @@
         "toneSec": 0.14,
         "toneGain": 0.05
       },
+      "dash": {
+        "cooldownSec": 3.0,
+        "durationSec": 0.18,
+        "speedMul": 4.0,
+        "invulnSec": 0.30,
+        "afterimageCount": 6,
+        "afterimageMs": 260,
+        "afterimageAlpha": 0.42,
+        "burstParticleCount": 7,
+        "shakeAmp": 1.4,
+        "shakeSec": 0.10,
+        "toneHz": 520,
+        "toneSec": 0.08,
+        "toneGain": 0.04
+      },
       "deliveryMission": {
         "firstAtSec": 90,
         "intervalSec": 120,

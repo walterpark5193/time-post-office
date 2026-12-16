@@ -575,6 +575,31 @@ export interface FeverConfig {
   toneHz: number; toneSec: number; toneGain: number;
 }
 
+/**
+ * 긴급 회피(대시) — engine.json game.dash.
+ * 짧게 튀어나가며 그동안 피해를 받지 않는다. 쿨타임은 발동 순간부터 흐른다.
+ * 이동 거리 ≈ player.speed × speedMul(패시브) × speedMul(이 값) × durationSec.
+ */
+export interface DashConfig {
+  /** 재발동까지 기다리는 시간(초) — 발동 순간부터 센다 */
+  cooldownSec: number;
+  /** 대시 지속 시간(초) — 이 동안 입력 방향 전환이 잠긴다 */
+  durationSec: number;
+  /** 대시 중 이동 속도 배율 (기본 이동속도 기준) */
+  speedMul: number;
+  /** 발동 순간부터의 무적 시간(초) — 0이면 무적 없음 */
+  invulnSec: number;
+  /** 잔상(고스트) 개수 상한(고정 배열 크기) · 잔상이 사라지기까지 걸리는 시간(ms) */
+  afterimageCount: number; afterimageMs: number;
+  /** 잔상 최대 불투명도 (0~1) */
+  afterimageAlpha: number;
+  /** 발동 시 발밑 먼지 파티클 개수 */
+  burstParticleCount: number;
+  /** 발동 연출: 화면 흔들림(진폭·시간) · 효과음(주파수·수명·게인) */
+  shakeAmp: number; shakeSec: number;
+  toneHz: number; toneSec: number; toneGain: number;
+}
+
 export interface GameConfig {
   runDurationSec: number;
   playerIframeSec: number;
@@ -600,6 +625,8 @@ export interface GameConfig {
   deliveryMission: DeliveryMissionConfig;
   /** 연속 처치 피버 (러시 게이지) */
   fever: FeverConfig;
+  /** 긴급 회피(대시) — 쿨타임·무적·잔상 연출 */
+  dash: DashConfig;
   /** 스테이지 id별 스폰 이벤트 (PR-B Minor: Stages.ts 하드코딩에서 이관) */
   stageEvents: Record<string, SpawnEventDef[]>;
   debug: { spawnBurst: number; speeds: number[] };
