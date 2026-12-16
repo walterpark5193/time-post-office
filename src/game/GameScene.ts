@@ -1,4 +1,4 @@
-import type { EngineConfig, EvolutionDef, ViewportMetrics } from '../config/types';
+import type { EngineConfig, EvolutionDef, StageEnvDef, ViewportMetrics } from '../config/types';
 import { SaveManager } from '../save/SaveManager';
 import { AudioUnlock } from '../audio/AudioUnlock';
 import { SpatialGrid } from '../core/SpatialGrid';
@@ -24,6 +24,9 @@ import {
 import { drawDeliveryPostbox, drawDeliveryZone } from '../render/DeliveryMission';
 import { drawDestructible } from '../render/Destructibles';
 import { drawDashAfterimages } from '../render/DashEffect';
+import {
+  drawBellPulse, drawWindStreaks, drawWindDirection, drawSandstormFog
+} from '../render/StageEnvFx';
 import { InputManager } from '../input/InputManager';
 import { PopupCardModal } from '../ui/PopupGuard';
 import { applySkillIcon, getSkillIconFrame, SKILL_ICONS_URL } from '../ui/SkillIcons';
@@ -221,6 +224,27 @@ export class GameScene {
   private deliveryBannerTopSet = false;
   private deliveryBannerWarn = false;
   private deliveryBannerShifted = false;
+  // 근무지별 환경 기믹 (engine.json game.stageEnv.<stageId>)
+  /** 현재 근무지의 기믹 정의 — 없으면 null (다른 스테이지 기믹은 동작하지 않는다) */
+  private envDef: StageEnvDef | null = null;
+  /** 발동 중 여부 · 다음 발동까지 남은 시간(초) · 발동 중 남은 지속 시간(초) */
+  private envActive = false;
+  private envTimer = 0;
+  private envRemainSec = 0;
+  /** 돌풍 방향 단위벡터·표시 화살표 — 발동 순간 고정 */
+  private envDirX = 0; private envDirY = 0; private envDirLabel = '';
+  /** 발동 중 효과 배율 (비활성 시 1) — 종료 시 원복 */
+  private envEnemySpeedActive = 1;
+  private envSpawnIntervalActive = 1;
+  private envMagnetActive = 1;
+  /** 돌풍 전용: 플레이어·투사체 밀림 속도(px/s) — 현재 근무지 기준으로 캐시 */
+  private envWindPlayerPx = 0;
+  private envWindProjectilePx = 0;
+  /** 환경 기믹 배너 DOM 캐시 */
+  private envBannerShown = false;
+  private envBannerText = '';
+  private envBannerBelowDelivery = false;
+  private envBannerBelowTimestop = false;
   // 배달 방향 표시기 캐시 (매 프레임 갱신은 transform만, 문자열은 m가 바뀔 때만)
   private deliveryIndicatorShown = false;
   private deliveryIndicatorMeters = -1;
@@ -1468,6 +1492,12 @@ export class GameScene {
       // 게이지 충전을 기다리지 않고 즉시 특급 피버를 발동한다 (발동 연출·배율은 본게임과 동일)
       this.startFever();
     });
+    mkBtn('btn-debug-stage-env', '환경 기믹 발동', () => {
+      if (!this.started || this.over || this.envDef === null) return;
+      // 주기·첫 발동 시각을 기다리지 않고 지금 바로 발동한다 (다음 주기는 지금부터 다시 센다)
+      this.startStageEnv(true);
+      showToast('디버그: ' + this.envDef.name + ' 발동');
+    });
     document.body.appendChild(panel);
     this.updateDebugState();
     // 메인 메뉴·배달원/근무지 선택 화면에서는 보이지 않게 시작한다 (인게임 진입 시에도 접힘)
@@ -1537,6 +1567,8 @@ export class GameScene {
     // 긴급 배달 미션 상태·배너·방향 표시기 초기화 (다음 미션은 firstAtSec 뒤)
     this.clearDeliveryMission();
     this.deliveryNextAtSec = this.cfg.game.deliveryMission.firstAtSec;
+    // 근무지별 환경 기믹 초기화 (현재 스테이지 기준 · 다음 발동은 firstAtSec 뒤)
+    this.resetStageEnv();
     this.px = 0; this.py = 0; this.faceX = 1; this.faceY = 0;
     this.gameTime = 0; this.level = 1; this.exp = 0; this.kills = 0;
     this.pendingLevels = 0; this.over = false; this.iframe = 0;
@@ -1616,7 +1648,8 @@ export class GameScene {
     this.critChance = this.cfg.projectile.critChance + p[3].perLevel * lv[3] + this.metaBonus('crit') + (tr.crit ?? 0);
     this.armor = p[4].perLevel * lv[4] + this.metaBonus('armor') + (tr.armor ?? 0);
     this.magnetRadius = this.cfg.game.baseMagnetRadius *
-      (1 + p[5].perLevel * lv[5] + this.metaBonus('magnet') + (tr.magnet ?? 0));
+      (1 + p[5].perLevel * lv[5] + this.metaBonus('magnet') + (tr.magnet ?? 0)) *
+      this.envMagnetActive;
     this.regenPerSec = this.cfg.game.tuning.regenPerLevel * lv[6] + this.metaBonus('regen');
     this.blockChance = p[7].perLevel * lv[7];
     const newMax = Math.round(this.cfg.player.maxHp *
@@ -1664,6 +1697,7 @@ export class GameScene {
     document.getElementById('time-stop-overlay')?.classList.add('hidden');
     this.resetFever();
     this.clearDeliveryMission();
+    this.resetStageEnv();
     // 맵 파괴 오브젝트도 전부 풀 회수·타이머 초기화
     this.destructibles.clear();
     this.destructSpawnTimer = this.cfg.game.destructibles.firstSpawnSec;
@@ -3171,6 +3205,142 @@ export class GameScene {
     bar.classList.toggle('is-active', active);
   }
 
+  /* ---------------- 근무지별 환경 기믹 (engine.json game.stageEnv) ---------------- */
+
+  /**
+   * 현재 근무지의 기믹 정의를 읽어 초기 상태로 되돌린다 (resetRun·endRun 공용).
+   * 다른 스테이지의 기믹은 읽지 않으므로 현재 스테이지의 기믹만 동작한다.
+   */
+  private resetStageEnv(): void {
+    const def = this.cfg.game.stageEnv[this.stage().id] ?? null;
+    this.envDef = def;
+    this.envActive = false;
+    this.envTimer = def ? def.firstAtSec : Infinity;
+    this.envRemainSec = 0;
+    this.envDirX = 0; this.envDirY = 0; this.envDirLabel = '';
+    this.envEnemySpeedActive = 1;
+    this.envSpawnIntervalActive = 1;
+    this.envMagnetActive = 1;
+    this.envWindPlayerPx = def !== null && def.kind === 'gust' ? def.windPlayerPxPerSec : 0;
+    this.envWindProjectilePx = def !== null && def.kind === 'gust' ? def.windProjectilePxPerSec : 0;
+    this.envBannerShown = false;
+    this.envBannerText = '';
+    this.envBannerBelowDelivery = false;
+    this.envBannerBelowTimestop = false;
+    const banner = document.getElementById('stage-env-banner');
+    if (banner) {
+      banner.classList.add('hidden');
+      banner.classList.remove('is-below-delivery', 'is-below-timestop',
+        'env-closingBell', 'env-gust', 'env-sandstorm');
+    }
+  }
+
+  /**
+   * 고정 스텝: 기믹 발동 주기(발동 시작 간격)와 지속 시간.
+   * 호출부에서 시간 정지(timeFrozen) 중에는 부르지 않고, 일시정지·레벨업/상자 팝업 중에는
+   * 고정 스텝 자체가 멈추므로 타이머도 멈춘다.
+   */
+  private updateStageEnv(dt: number): void {
+    const def = this.envDef;
+    if (def === null) return;
+    if (this.envActive) {
+      this.envRemainSec -= dt;
+      // 부동소수 잔차로 한 스텝 늦게 끝나지 않도록 아주 작은 여유를 둔다
+      if (this.envRemainSec <= 1e-6) this.endStageEnv();
+    }
+    this.envTimer -= dt;
+    if (this.envTimer <= 1e-6) {
+      this.envTimer += def.periodSec;
+      if (this.envTimer <= 0) this.envTimer = def.periodSec;
+      this.startStageEnv();
+    }
+  }
+
+  /** 기믹 발동: 지속 시간을 걸고 종류별 효과 배율을 켠다. debug=true면 다음 주기를 지금부터 다시 센다 */
+  private startStageEnv(debug = false): void {
+    const def = this.envDef;
+    if (def === null) return;
+    if (debug) this.envTimer = def.periodSec;
+    this.envActive = true;
+    this.envRemainSec = def.durationSec;
+    if (def.kind === 'gust') {
+      // 상·하·좌·우 중 무작위 방향 — 발동 순간 고정해 지속 중 흔들리지 않는다
+      const dir = (this.nextRand() * 4) | 0;
+      if (dir === 0) { this.envDirX = 1; this.envDirY = 0; this.envDirLabel = '→'; }
+      else if (dir === 1) { this.envDirX = -1; this.envDirY = 0; this.envDirLabel = '←'; }
+      else if (dir === 2) { this.envDirX = 0; this.envDirY = -1; this.envDirLabel = '↑'; }
+      else { this.envDirX = 0; this.envDirY = 1; this.envDirLabel = '↓'; }
+    } else if (def.kind === 'closingBell') {
+      this.envEnemySpeedActive = def.enemySpeedMul;
+      this.envSpawnIntervalActive = def.spawnIntervalMul;
+    } else {
+      this.envEnemySpeedActive = def.enemySpeedMul;
+      this.envMagnetActive = def.magnetRadiusMul;
+    }
+    this.recomputeStats();
+    this.audio.playTone(def.startToneHz, def.toneSec, def.toneGain,
+      def.kind === 'closingBell' ? 'triangle' : def.kind === 'gust' ? 'sine' : 'sawtooth');
+  }
+
+  /** 기믹 종료: 효과 배율을 원복하고 종료음을 낸다 */
+  private endStageEnv(): void {
+    if (!this.envActive) return;
+    const def = this.envDef;
+    this.envActive = false;
+    this.envRemainSec = 0;
+    this.envEnemySpeedActive = 1;
+    this.envSpawnIntervalActive = 1;
+    this.envMagnetActive = 1;
+    this.envDirX = 0; this.envDirY = 0; this.envDirLabel = '';
+    this.recomputeStats();
+    if (def !== null) this.audio.playTone(def.endToneHz, def.toneSec, def.toneGain, 'sine');
+  }
+
+  /** 환경 기믹 배너 DOM 동기화 (렌더마다 호출 — 표시 상태·문구·겹침 위치가 바뀔 때만 갱신) */
+  private updateStageEnvBanner(): void {
+    const banner = document.getElementById('stage-env-banner');
+    const textEl = document.getElementById('stage-env-banner-text');
+    if (!banner || !textEl) return;
+    const def = this.envDef;
+    const active = this.envActive && def !== null && this.started && !this.over && !this.paused;
+    if (!active) {
+      if (this.envBannerShown) {
+        banner.classList.add('hidden');
+        this.envBannerShown = false;
+      }
+      return;
+    }
+    if (!this.envBannerShown) {
+      // 표시 직후 상단 HUD의 실제 하단 아래로 내려 모바일에서도 겹치지 않게 한다
+      const hud = document.getElementById('game-hud');
+      const hudBottom = hud ? hud.getBoundingClientRect().bottom : 0;
+      banner.style.top = Math.max(108, Math.round(hudBottom) + 12) + 'px';
+      banner.classList.remove('hidden');
+      banner.classList.remove('env-closingBell', 'env-gust', 'env-sandstorm');
+      banner.classList.add('env-' + def.kind);
+      this.envBannerShown = true;
+      this.envBannerText = '';
+      this.envBannerBelowDelivery = false;
+      this.envBannerBelowTimestop = false;
+    }
+    const text = def.kind === 'gust' ? def.banner + ' ' + this.envDirLabel : def.banner;
+    if (text !== this.envBannerText) {
+      this.envBannerText = text;
+      textEl.textContent = text;
+    }
+    // 긴급 배달 배너·시간 정지 배너와 동시에 뜨면 그 아래로 내린다
+    const belowDelivery = this.deliveryActive;
+    if (belowDelivery !== this.envBannerBelowDelivery) {
+      this.envBannerBelowDelivery = belowDelivery;
+      banner.classList.toggle('is-below-delivery', belowDelivery);
+    }
+    const belowTs = this.timeStopSec > 0;
+    if (belowTs !== this.envBannerBelowTimestop) {
+      this.envBannerBelowTimestop = belowTs;
+      banner.classList.toggle('is-below-timestop', belowTs);
+    }
+  }
+
   /* ---------------- 긴급 배달 미션 (돌발 목적지 퀘스트) ---------------- */
 
   /**
@@ -3738,6 +3908,8 @@ export class GameScene {
 
     // 연속 처치 피버: 지속 시간·게이지 감쇠 (시간 정지 중에는 둘 다 멈춘다)
     if (!timeFrozen) this.updateFever(dt);
+    // 근무지별 환경 기믹: 주기·지속 시간 타이머 (시간 정지 중에는 멈춘다)
+    if (!timeFrozen) this.updateStageEnv(dt);
 
     // 플레이어 이동 (PR-A 잉크 웅덩이 위에서는 감속만, 피해 없음)
     this.input.sample();
@@ -3772,6 +3944,11 @@ export class GameScene {
         this.faceY = this.input.moveY / m;
       }
     }
+    // 한양 돌풍: 발동 중이면 플레이어가 바람 방향으로 밀린다 (windPlayerPxPerSec)
+    if (this.envActive && (this.envDirX !== 0 || this.envDirY !== 0)) {
+      this.px += this.envDirX * this.envWindPlayerPx * dt;
+      this.py += this.envDirY * this.envWindPlayerPx * dt;
+    }
 
     // 긴급 배달 미션: 발동 주기·남은 시간·배달 완료 판정 (이동 뒤 위치로 판정)
     this.updateDeliveryMission(dt, timeFrozen);
@@ -3786,7 +3963,7 @@ export class GameScene {
       if (this.spawnTimer <= 0) {
         const interval = (g.spawn.intervalStartSec +
           (g.spawn.intervalEndSec - g.spawn.intervalStartSec) * tRatio)
-          * this.stage().spawnIntervalMul;
+          * this.stage().spawnIntervalMul * this.envSpawnIntervalActive;
         this.spawnTimer += interval;
         let batch = Math.round(g.spawn.batchStart +
           (g.spawn.batchEnd - g.spawn.batchStart) * tRatio);
@@ -3824,6 +4001,8 @@ export class GameScene {
     const en = this.enemies;
     const grid = this.enemyGrid;
     const shift = grid.cellShift;
+    // 환경 기믹(마감 벨 상승·모래폭풍 감속) 배율 — 기존 slowMul·moveMul과 곱해진다
+    const envSpd = this.envEnemySpeedActive;
     const pCx = Math.floor(this.px) >> shift;
     const pCy = Math.floor(this.py) >> shift;
     const pRadius = this.cfg.player.radius;
@@ -3876,13 +4055,13 @@ export class GameScene {
           }
         }
         if (dist > 0.01) {
-          en.vx[i] = dx / dist * en.speed[i] * slowMul * moveMul;
-          en.vy[i] = dy / dist * en.speed[i] * slowMul * moveMul;
+          en.vx[i] = dx / dist * en.speed[i] * slowMul * moveMul * envSpd;
+          en.vy[i] = dy / dist * en.speed[i] * slowMul * moveMul * envSpd;
           // PR-A: 찢어진 사진은 진행 방향 수직 사인파로 지그재그 접근
           if (def.id === 'torn_photo' && en.boss[i] < 0 && en.elite[i] === 0) {
             const sway = Math.sin(this.gameTime * g.tuning.tornPhotoZigzagFreqHz
               * Math.PI * 2 + this.enemyPhase[i])
-              * en.speed[i] * g.tuning.tornPhotoZigzagSpeedRatio * slowMul;
+              * en.speed[i] * g.tuning.tornPhotoZigzagSpeedRatio * slowMul * envSpd;
             en.vx[i] += -dy / dist * sway;
             en.vy[i] += dx / dist * sway;
           }
@@ -3996,8 +4175,8 @@ export class GameScene {
           pr.vy[p] = pr.vy[p] / ns * spd;
         }
       }
-      pr.x[p] += pr.vx[p] * dt;
-      pr.y[p] += pr.vy[p] * dt;
+      pr.x[p] += (pr.vx[p] + this.envDirX * (pr.hostile[p] === 1 ? 0 : this.envWindProjectilePx)) * dt;
+      pr.y[p] += (pr.vy[p] + this.envDirY * (pr.hostile[p] === 1 ? 0 : this.envWindProjectilePx)) * dt;
       pr.ttl[p] -= dt;
       if (pr.ttl[p] <= 0) { pr.release(p); continue; }
 
@@ -4370,6 +4549,7 @@ export class GameScene {
     this.updateBossIndicator(baseCamX, baseCamY, lw, lh);
     this.updateDeliveryIndicator(baseCamX, baseCamY, lw, lh);
     this.updateDeliveryBanner();
+    this.updateStageEnvBanner();
     const cell = this.cfg.grid.cellSize;
     ctx.strokeStyle = stage.tileLine;
     ctx.lineWidth = 1;
@@ -4402,6 +4582,11 @@ export class GameScene {
     // 장판 (가시성 토글 시 옅게 — 보스 예고 원은 아래에서 제외)
     // 잉크 웅덩이 장판은 시각은 항상 동일한 층(가시성 토글은 dim 배율로만 반영)
     const dimMul = this.effectDim ? 0.35 : 1;
+    // 한양 돌풍: 바람 줄무늬 (지면 위·개체 아래 층)
+    if (this.envActive && this.envDef !== null && this.envDef.kind === 'gust') {
+      drawWindStreaks(ctx, lw, lh, this.gameTime, this.envDirX, this.envDirY,
+        this.envDef, this.prefersReducedMotion, dimMul);
+    }
     const z = this.zones;
     for (let i = 0; i < z.cap; i++) {
       if (z.active[i] === 0) continue;
@@ -4607,6 +4792,17 @@ export class GameScene {
       ctx.arc(this.px - camX, this.py - camY, 20, 0, Math.PI * 2);
       ctx.stroke();
     }
+    // 근무지 환경 기믹 캔버스 연출 (플레이어 위 층)
+    if (this.envActive && this.envDef !== null) {
+      const pcx = this.px - camX; const pcy = this.py - camY;
+      if (this.envDef.kind === 'closingBell') {
+        const elapsed = this.envDef.durationSec - this.envRemainSec;
+        drawBellPulse(ctx, pcx, pcy, elapsed, this.envDef, this.prefersReducedMotion, dimMul);
+      } else if (this.envDef.kind === 'gust') {
+        drawWindDirection(ctx, pcx, pcy, this.envDirX, this.envDirY, this.gameTime,
+          this.envDef, this.prefersReducedMotion, dimMul);
+      }
+    }
 
     const pr = this.projectiles;
     // 스킬 아이콘은 64px 셀을 22~50px로 축소해 그리므로 이 구간만 스무딩을 켠다.
@@ -4676,6 +4872,13 @@ export class GameScene {
       ctx.fillStyle = '#FEF9C3';
       ctx.fillRect(0, 0, lw, lh);
       ctx.globalAlpha = 1;
+    }
+    // 황야 모래폭풍: 화면 가장자리에서 번지는 반투명 모래 안개 (가독성 해치지 않게 가장자리만)
+    if (this.envActive && this.envDef !== null && this.envDef.kind === 'sandstorm') {
+      const elapsed = this.envDef.durationSec - this.envRemainSec;
+      const edgeFade = Math.min(1, elapsed / 0.5, this.envRemainSec / 0.5);
+      drawSandstormFog(ctx, lw, lh, this.gameTime, this.envDef,
+        this.prefersReducedMotion, dimMul * Math.max(0, edgeFade));
     }
 
     if (this.input.joyActive) {

@@ -913,6 +913,65 @@
           }
         ]
       },
+      "stageEnv": {
+        "hq": {
+          "kind": "closingBell",
+          "name": "마감 벨",
+          "firstAtSec": 45,
+          "periodSec": 60,
+          "durationSec": 8,
+          "enemySpeedMul": 1.2,
+          "spawnIntervalMul": 0.85,
+          "banner": "🔔 마감 벨 — 8초간 적이 몰려옵니다",
+          "startToneHz": 740,
+          "endToneHz": 420,
+          "toneSec": 0.28,
+          "toneGain": 0.055,
+          "pulseSpeedPxPerSec": 220,
+          "pulseMaxRadiusPx": 150,
+          "pulseWidthPx": 3,
+          "pulseCount": 3
+        },
+        "hanyang": {
+          "kind": "gust",
+          "name": "돌풍",
+          "firstAtSec": 30,
+          "periodSec": 45,
+          "durationSec": 6,
+          "windPlayerPxPerSec": 20,
+          "windProjectilePxPerSec": 60,
+          "banner": "🍃 한양 돌풍",
+          "startToneHz": 620,
+          "endToneHz": 360,
+          "toneSec": 0.18,
+          "toneGain": 0.045,
+          "streakCount": 26,
+          "streakLengthPx": 74,
+          "streakSpeedPx": 420,
+          "streakAlpha": 0.22,
+          "streakWidthPx": 1.6,
+          "arrowSizePx": 12,
+          "arrowGapPx": 16
+        },
+        "west": {
+          "kind": "sandstorm",
+          "name": "모래폭풍",
+          "firstAtSec": 35,
+          "periodSec": 50,
+          "durationSec": 10,
+          "enemySpeedMul": 0.85,
+          "magnetRadiusMul": 1.5,
+          "banner": "🌪 모래폭풍 — 자석 범위가 넓어집니다",
+          "startToneHz": 220,
+          "endToneHz": 160,
+          "toneSec": 0.32,
+          "toneGain": 0.05,
+          "fogDepthPx": 150,
+          "fogAlpha": 0.34,
+          "speckCount": 30,
+          "speckSpeedPx": 260
+        }
+      },
       "debug": {
         "spawnBurst": 50,
         "speeds": [

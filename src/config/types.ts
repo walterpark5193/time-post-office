@@ -654,6 +654,62 @@ export interface DestructiblesConfig {
   kinds: DestructibleKindDef[];
 }
 
+/**
+ * 근무지별 환경 기믹 — engine.json game.stageEnv.<stageId>.
+ * 세 근무지에 각각 하나의 주기적 기믹을 둔다. 타이머는 진행 중에만 흐르고
+ * 일시정지·레벨업/상자 팝업·시간 정지 중에는 멈춘다. 현재 스테이지의 기믹만 동작한다.
+ */
+export type StageEnvKind = 'closingBell' | 'gust' | 'sandstorm';
+
+interface StageEnvCommon {
+  /** 표시 이름 (예: 마감 벨) */
+  name: string;
+  /** 첫 발동 시각(초) · 발동 주기(초, 발동 시작 간격) · 지속 시간(초) */
+  firstAtSec: number; periodSec: number; durationSec: number;
+  /** 발동 배너 문구 (돌풍은 방향 화살표를 런타임에 덧붙인다) */
+  banner: string;
+  /** 발동·종료 효과음 (주파수 Hz·수명 초·게인) */
+  startToneHz: number; endToneHz: number; toneSec: number; toneGain: number;
+}
+
+/** 본관 「마감 벨」: 8초간 적 이동속도·스폰 간격 배율 + 종소리 파동 연출 */
+export interface ClosingBellEnvDef extends StageEnvCommon {
+  kind: 'closingBell';
+  /** 발동 중 적 이동 속도 배율 */
+  enemySpeedMul: number;
+  /** 발동 중 스폰 간격 배율 (1 미만이면 더 몰려옴) */
+  spawnIntervalMul: number;
+  /** 벨 파동 연출: 확산 속도(px/s)·최대 반지름(px)·선 두께(px)·동시 파동 수 */
+  pulseSpeedPxPerSec: number; pulseMaxRadiusPx: number; pulseWidthPx: number; pulseCount: number;
+}
+
+/** 한양 「돌풍」: 상·하·좌·우 무작위 방향으로 플레이어·투사체 밀림 + 바람 줄무늬 연출 */
+export interface GustEnvDef extends StageEnvCommon {
+  kind: 'gust';
+  /** 바람 방향으로 밀리는 플레이어 이동 속도(px/s) */
+  windPlayerPxPerSec: number;
+  /** 바람 방향으로 쏠리는 플레이어 투사체 속도(px/s) */
+  windProjectilePxPerSec: number;
+  /** 바람 줄무늬 연출: 개수·길이(px)·이동 속도(px/s)·투명도·선 두께(px) */
+  streakCount: number; streakLengthPx: number; streakSpeedPx: number;
+  streakAlpha: number; streakWidthPx: number;
+  /** 플레이어 앞 방향 갈매기 표시: 크기(px)·간격(px) */
+  arrowSizePx: number; arrowGapPx: number;
+}
+
+/** 황야 「모래폭풍」: 적 감속·자석 흡인 반경 확대 + 가장자리 모래 안개 연출 */
+export interface SandstormEnvDef extends StageEnvCommon {
+  kind: 'sandstorm';
+  /** 발동 중 적 이동 속도 배율 */
+  enemySpeedMul: number;
+  /** 발동 중 자석 우표 흡인 반경 배율 */
+  magnetRadiusMul: number;
+  /** 모래 안개 연출: 가장자리 깊이(px)·최대 불투명도·모래 알갱이 수·이동 속도(px/s) */
+  fogDepthPx: number; fogAlpha: number; speckCount: number; speckSpeedPx: number;
+}
+
+export type StageEnvDef = ClosingBellEnvDef | GustEnvDef | SandstormEnvDef;
+
 export interface GameConfig {
   runDurationSec: number;
   playerIframeSec: number;
@@ -687,5 +743,7 @@ export interface GameConfig {
   destructibles: DestructiblesConfig;
   /** 스테이지 id별 스폰 이벤트 (PR-B Minor: Stages.ts 하드코딩에서 이관) */
   stageEvents: Record<string, SpawnEventDef[]>;
+  /** 스테이지 id별 환경 기믹 (본관 마감 벨·한양 돌풍·황야 모래폭풍) */
+  stageEnv: Record<string, StageEnvDef>;
   debug: { spawnBurst: number; speeds: number[] };
 }

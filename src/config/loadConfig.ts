@@ -226,6 +226,58 @@ export function validateEngineConfig(raw: unknown): EngineConfig {
       (tuning.bossAimedFanCount as number) % 2 === 0) {
     fail('game.tuning.bossAimedFanCount', '양의 홀수 정수');
   }
+  // 스테이지별 환경 기믹 (game.stageEnv) — 주기·지속·종류별 효과·연출 수치 검증
+  const stageEnv = section(game, 'stageEnv');
+  const ENV_KINDS = ['closingBell', 'gust', 'sandstorm'];
+  for (const stageId of Object.keys(stageEnv)) {
+    if (!STAGE_IDS.includes(stageId)) {
+      fail('game.stageEnv.' + stageId, 'STAGES id 중 하나 (' + STAGE_IDS.join('/') + ')');
+    }
+  }
+  for (const stageId of STAGE_IDS) {
+    if (!(stageId in stageEnv)) fail('game.stageEnv.' + stageId, '스테이지별 환경 기믹');
+  }
+  for (const [stageId, env] of Object.entries(stageEnv)) {
+    const p = 'game.stageEnv.' + stageId;
+    if (!isObj(env)) fail(p, '객체');
+    const o = env as Record<string, unknown>;
+    if (!ENV_KINDS.includes(o.kind as string)) fail(p + '.kind', ENV_KINDS.join(' | '));
+    str(o, 'name', p); str(o, 'banner', p);
+    num(o, 'firstAtSec', p, true); num(o, 'periodSec', p, true); num(o, 'durationSec', p, true);
+    num(o, 'startToneHz', p, true); num(o, 'endToneHz', p, true);
+    num(o, 'toneSec', p, true); num(o, 'toneGain', p, true);
+    if ((o.durationSec as number) >= (o.periodSec as number)) {
+      fail(p + '.durationSec', 'periodSec 미만 (발동이 겹치지 않도록)');
+    }
+    if (o.kind === 'closingBell') {
+      num(o, 'enemySpeedMul', p, true); num(o, 'spawnIntervalMul', p, true);
+      num(o, 'pulseSpeedPxPerSec', p, true); num(o, 'pulseMaxRadiusPx', p, true);
+      num(o, 'pulseWidthPx', p, true); num(o, 'pulseCount', p);
+      const pc = o.pulseCount as number;
+      if (!Number.isInteger(pc) || pc < 1 || pc > 8) fail(p + '.pulseCount', '1 이상 8 이하 정수');
+    } else if (o.kind === 'gust') {
+      num(o, 'windPlayerPxPerSec', p, true); num(o, 'windProjectilePxPerSec', p, true);
+      for (const k of ['streakCount', 'streakLengthPx', 'streakSpeedPx', 'streakAlpha',
+        'streakWidthPx', 'arrowSizePx', 'arrowGapPx']) num(o, k, p);
+      const sc = o.streakCount as number;
+      if (!Number.isInteger(sc) || sc < 0 || sc > 64) fail(p + '.streakCount', '0 이상 64 이하 정수');
+      for (const k of ['streakLengthPx', 'streakSpeedPx', 'streakWidthPx', 'arrowSizePx', 'arrowGapPx']) {
+        if ((o[k] as number) <= 0) fail(p + '.' + k, '양수');
+      }
+      if ((o.streakAlpha as number) < 0 || (o.streakAlpha as number) > 1) {
+        fail(p + '.streakAlpha', '0 이상 1 이하');
+      }
+    } else {
+      num(o, 'enemySpeedMul', p, true); num(o, 'magnetRadiusMul', p, true);
+      num(o, 'fogDepthPx', p, true); num(o, 'fogAlpha', p, true);
+      num(o, 'speckCount', p); num(o, 'speckSpeedPx', p);
+      if ((o.magnetRadiusMul as number) < 1) fail(p + '.magnetRadiusMul', '1 이상');
+      if ((o.fogAlpha as number) < 0 || (o.fogAlpha as number) > 1) fail(p + '.fogAlpha', '0 이상 1 이하');
+      const spc = o.speckCount as number;
+      if (!Number.isInteger(spc) || spc < 0 || spc > 80) fail(p + '.speckCount', '0 이상 80 이하 정수');
+      if ((o.speckSpeedPx as number) < 0) fail(p + '.speckSpeedPx', '0 이상');
+    }
+  }
   // 연쇄 방문 배열 상한: 무기 chain + 레벨 보너스 최대 2가 상한을 넘으면 거부
   weapons.forEach((w, i) => {
     const o = w as Record<string, unknown>;
