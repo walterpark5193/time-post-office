@@ -18,13 +18,15 @@
       "particles": 500,
       "damageNumbers": 64,
       "hazardZones": 8,
+      "fieldItems": 24,
       "exhaustionPolicy": {
         "enemies": "skip",
         "projectiles": "skip",
         "stamps": "skip",
         "particles": "recycleOldest",
         "damageNumbers": "recycleOldest",
-        "hazardZones": "skip"
+        "hazardZones": "skip",
+        "fieldItems": "recycleOldest"
       }
     },
     "grid": {
@@ -711,6 +713,34 @@
         "bossAimedFanRepeatSec": 0.45,
         "bossSpiralStepRad": 0.35,
         "spawnDebtCutMaxRatio": 0.5
+      },
+      "fieldItems": {
+        "pickupRadius": 28,
+        "drawRadius": 15,
+        "floatAmpPx": 3.5,
+        "floatHz": 1.4,
+        "normalDropChance": 0.012,
+        "eliteDropChance": 0.45,
+        "bossDropChance": 0,
+        "weights": { "magnet": 1, "heal": 1, "hourglass": 1, "bomb": 1 },
+        "magnetSpeed": 1500,
+        "magnetAllSec": 3.0,
+        "healAmount": 35,
+        "healRatio": 0.3,
+        "timeStopSec": 4.0,
+        "bombDamage": 300,
+        "bombViewMarginPx": 40,
+        "bombFlashSec": 0.32,
+        "bombShakeAmp": 5,
+        "bombShakeSec": 0.28,
+        "bombParticleCount": 40,
+        "debugSpawnRadius": 78,
+        "pickupToneSec": 0.09,
+        "pickupToneGain": 0.05,
+        "magnetToneHz": 740,
+        "healToneHz": 620,
+        "hourglassToneHz": 520,
+        "bombToneHz": 160
       },
       "stageEvents": {
         "hq": [

@@ -66,11 +66,11 @@ export function validateEngineConfig(raw: unknown): EngineConfig {
   }
 
   const pools = section(root, 'pools');
-  for (const k of ['enemies', 'projectiles', 'stamps', 'particles', 'damageNumbers', 'hazardZones']) {
+  for (const k of ['enemies', 'projectiles', 'stamps', 'particles', 'damageNumbers', 'hazardZones', 'fieldItems']) {
     num(pools, k, 'pools', true);
   }
   const policy = section(pools, 'exhaustionPolicy');
-  for (const k of ['enemies', 'projectiles', 'stamps', 'particles', 'damageNumbers', 'hazardZones']) {
+  for (const k of ['enemies', 'projectiles', 'stamps', 'particles', 'damageNumbers', 'hazardZones', 'fieldItems']) {
     if (!POLICIES.includes(policy[k] as string)) {
       fail('pools.exhaustionPolicy.' + k, "'skip' | 'recycleOldest'");
     }
@@ -345,6 +345,39 @@ export function validateEngineConfig(raw: unknown): EngineConfig {
       fail('game.meta.upgrades[' + i + '].costs', '양수 배열');
     }
   });
+
+  // 필드 드롭 아이템 4종 (game.fieldItems) — 수치·확률·가중치 검증
+  const fieldItems = section(game, 'fieldItems');
+  const FIELD_ITEM_NUM_KEYS = [
+    'pickupRadius', 'drawRadius', 'floatAmpPx', 'floatHz',
+    'normalDropChance', 'eliteDropChance', 'bossDropChance',
+    'magnetSpeed', 'magnetAllSec', 'healAmount', 'healRatio', 'timeStopSec',
+    'bombDamage', 'bombViewMarginPx', 'bombFlashSec', 'bombShakeAmp', 'bombShakeSec',
+    'bombParticleCount', 'debugSpawnRadius', 'pickupToneSec', 'pickupToneGain',
+    'magnetToneHz', 'healToneHz', 'hourglassToneHz', 'bombToneHz'
+  ];
+  for (const k of FIELD_ITEM_NUM_KEYS) num(fieldItems, k, 'game.fieldItems');
+  for (const k of ['pickupRadius', 'drawRadius', 'floatHz', 'magnetSpeed', 'magnetAllSec',
+    'healAmount', 'timeStopSec', 'bombDamage', 'bombParticleCount', 'debugSpawnRadius',
+    'pickupToneSec', 'pickupToneGain']) {
+    num(fieldItems, k, 'game.fieldItems', true);
+  }
+  for (const k of ['floatAmpPx', 'healRatio', 'bombViewMarginPx', 'bombFlashSec',
+    'bombShakeAmp', 'bombShakeSec', 'magnetToneHz', 'healToneHz', 'hourglassToneHz', 'bombToneHz']) {
+    if ((fieldItems[k] as number) < 0) fail('game.fieldItems.' + k, '0 이상');
+  }
+  for (const k of ['normalDropChance', 'eliteDropChance', 'bossDropChance']) {
+    const v = fieldItems[k] as number;
+    if (v < 0 || v > 1) fail('game.fieldItems.' + k, '0 이상 1 이하 확률');
+  }
+  const weights = section(fieldItems, 'weights');
+  let weightTotal = 0;
+  for (const k of ['magnet', 'heal', 'hourglass', 'bomb']) {
+    num(weights, k, 'game.fieldItems.weights');
+    if ((weights[k] as number) < 0) fail('game.fieldItems.weights.' + k, '0 이상');
+    weightTotal += weights[k] as number;
+  }
+  if (weightTotal <= 0) fail('game.fieldItems.weights', '가중치 합 양수');
 
   const debug = section(game, 'debug');
   num(debug, 'spawnBurst', 'game.debug', true);

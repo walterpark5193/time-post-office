@@ -562,3 +562,62 @@ export class HazardZonePool {
     }
   }
 }
+
+/**
+ * 필드 드롭 아이템 풀 (대형 자석 우표 · 회복 소포 · 황금 모래시계 · 특급 소인 폭탄)
+ * 고정 TypedArray SoA — 픽업/렌더 핫패스에서 객체·배열 할당 없음.
+ * 빈 칸이 있으면 커서부터 빈 칸을 쓰고, 가득 차면 가장 오래된 칸(커서)을 덮어쓴다.
+ */
+export class FieldItemPool {
+  readonly cap: number;
+  count: number;
+  readonly active: Uint8Array;
+  readonly x: Float32Array;
+  readonly y: Float32Array;
+  readonly kind: Uint8Array;
+  /** 부유 애니메이션 위상 (렌더 전용, 스폰 시 1회 배정) */
+  readonly phase: Float32Array;
+  private cursor: number;
+  constructor(cap: number) {
+    this.cap = cap;
+    this.count = 0;
+    this.active = new Uint8Array(cap);
+    this.x = new Float32Array(cap);
+    this.y = new Float32Array(cap);
+    this.kind = new Uint8Array(cap);
+    this.phase = new Float32Array(cap);
+    this.cursor = 0;
+  }
+
+  spawn(x: number, y: number, kind: number, phase: number): number {
+    let slot = -1;
+    for (let n = 0; n < this.cap; n++) {
+      const i = (this.cursor + n) % this.cap;
+      if (this.active[i] === 0) { slot = i; break; }
+    }
+    if (slot < 0) {
+      slot = this.cursor; // recycleOldest: 가장 먼저 배치된 칸을 덮어쓴다
+    } else {
+      this.count++;
+    }
+    this.cursor = (slot + 1) % this.cap;
+    this.active[slot] = 1;
+    this.x[slot] = x;
+    this.y[slot] = y;
+    this.kind[slot] = kind;
+    this.phase[slot] = phase;
+    return slot;
+  }
+
+  release(id: number): void {
+    if (this.active[id] === 0) return;
+    this.active[id] = 0;
+    this.count--;
+  }
+
+  clear(): void {
+    this.active.fill(0);
+    this.count = 0;
+    this.cursor = 0;
+  }
+}
