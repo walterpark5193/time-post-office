@@ -455,6 +455,26 @@ export function validateEngineConfig(raw: unknown): EngineConfig {
     fail('game.dash.afterimageCount', '정수 (고정 배열 크기)');
   }
 
+  // 레벨업 카드 제외·건너뛰기 (game.levelUp) — 판당 횟수·보상·효과음 수치 검증
+  const levelUp = section(game, 'levelUp');
+  const LEVELUP_NUM_KEYS = [
+    'banishPerRun', 'skipPerRun', 'skipStampReward', 'skipHealAmount',
+    'banishToneHz', 'banishToneSec', 'banishToneGain',
+    'skipToneHz', 'skipToneSec', 'skipToneGain'
+  ];
+  for (const k of LEVELUP_NUM_KEYS) num(levelUp, k, 'game.levelUp');
+  for (const k of ['banishToneHz', 'banishToneSec', 'banishToneGain',
+    'skipToneHz', 'skipToneSec', 'skipToneGain']) {
+    num(levelUp, k, 'game.levelUp', true);
+  }
+  // 횟수·보상은 버튼 라벨에 그대로 쓰고 소모 횟수라 정수여야 하며, 판당 상한을 둔다
+  for (const k of ['banishPerRun', 'skipPerRun', 'skipStampReward', 'skipHealAmount']) {
+    if ((levelUp[k] as number) < 0) fail('game.levelUp.' + k, '0 이상');
+    if ((levelUp[k] as number) % 1 !== 0) fail('game.levelUp.' + k, '정수');
+  }
+  if ((levelUp.banishPerRun as number) > 9) fail('game.levelUp.banishPerRun', '9 이하 (판당 제외 횟수)');
+  if ((levelUp.skipPerRun as number) > 9) fail('game.levelUp.skipPerRun', '9 이하 (판당 건너뛰기 횟수)');
+
   const debug = section(game, 'debug');
   num(debug, 'spawnBurst', 'game.debug', true);
   if (!Array.isArray(debug.speeds) || debug.speeds.length === 0) {
