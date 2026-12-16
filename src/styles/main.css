@@ -210,6 +210,7 @@ button {
   color: var(--text-main);
 }
 
+/* 기본 버튼 — 타이틀 보조 버튼과 같은 다크 슬레이트(#241b17) + 얇은 라이트 엣지 */
 .btn {
   display: inline-flex;
   align-items: center;
@@ -218,11 +219,17 @@ button {
   font-size: 12px;
   border-radius: 9px;
   padding: 8px 12px;
-  background-color: var(--bg-btn);
-  border: 1px solid var(--border-soft);
-  transition: background-color 0.14s ease, border-color 0.14s ease, transform 0.08s ease;
+  color: #f3e7d6;
+  background-color: #241b17;
+  background-image: linear-gradient(180deg, rgba(255, 240, 215, 0.04) 0%, rgba(0, 0, 0, 0) 55%);
+  border: 1px solid rgba(245, 232, 208, 0.16);
+  box-shadow: inset 0 1px 0 rgba(255, 240, 215, 0.05);
+  transition: background-color 0.14s ease, border-color 0.14s ease, box-shadow 0.14s ease, transform 0.08s ease;
 }
-.btn:hover { background-color: var(--bg-btn-hover); border-color: rgba(245, 232, 208, 0.32); }
+.btn:hover {
+  background-color: #2c221d;
+  border-color: rgba(245, 232, 208, 0.32);
+}
 .btn:active { transform: scale(0.97); }
 .btn-flex { flex: 1; }
 .btn-amber { background-color: #a96f2a; border-color: rgba(243, 199, 132, 0.55); color: #fff6e6; }
@@ -325,8 +332,12 @@ button {
   padding: 20px;
   border-radius: 16px;
   background-color: var(--bg-panel);
-  border: 1px solid var(--border-soft);
-  box-shadow: 0 18px 44px rgba(0, 0, 0, 0.65);
+  background-image: radial-gradient(120% 80% at 50% 0%, rgba(72, 48, 30, 0.34), rgba(0, 0, 0, 0) 68%);
+  border: 1px solid rgba(243, 199, 132, 0.24);
+  box-shadow:
+    0 24px 60px rgba(0, 0, 0, 0.72),
+    inset 0 0 0 1px rgba(255, 222, 150, 0.07),
+    inset 0 1px 0 rgba(253, 230, 138, 0.16);
 }
 .modal-box.sm { max-width: 360px; text-align: center; }
 .modal-box.lg { max-width: 540px; }
@@ -341,11 +352,12 @@ button {
   display: inline-block;
   padding: 4px 12px;
   border-radius: 999px;
-  background-color: #3b2810;
-  border: 1px solid rgba(251, 191, 36, 0.42);
-  color: #fde68a;
+  background-color: #2a1d13;
+  border: 1px solid rgba(243, 199, 132, 0.45);
+  color: #f3d089;
   font-size: 11px;
   font-weight: 700;
+  letter-spacing: 0.08em;
   margin-bottom: 10px;
 }
 
@@ -353,14 +365,15 @@ button {
   margin: 0 0 8px 0;
   font-size: 19px;
   font-weight: 800;
-  color: var(--text-main);
+  letter-spacing: 0.01em;
+  color: #f7ecdc;
 }
 
 .modal-desc {
   margin: 0 0 14px 0;
   font-size: 13px;
   line-height: 1.55;
-  color: var(--text-sub);
+  color: #c9b69c;
 }
 
 #death-desc {
@@ -369,7 +382,7 @@ button {
 
 .info-box {
   background-color: var(--bg-slot);
-  border: 1px solid rgba(245, 232, 208, 0.12);
+  border: 1px solid rgba(245, 232, 208, 0.1);
   border-radius: 10px;
   padding: 10px 12px;
   font-size: 12px;
@@ -407,6 +420,13 @@ body[data-app-mode="game"] #start-overlay .menu-box {
   max-height: calc(100vh - 20px);
   text-align: center;
   padding: 16px 22px 18px;
+  /* 네 하위 화면(배달원·근무지·스킬 레벨업)도 타이틀과 같은 황동 테두리·상단 앰버 광원을 쓴다 */
+  background-image: radial-gradient(120% 80% at 50% 0%, rgba(72, 48, 30, 0.55), rgba(0, 0, 0, 0) 68%);
+  border: 1px solid rgba(251, 191, 36, 0.3);
+  box-shadow:
+    0 24px 60px rgba(0, 0, 0, 0.72),
+    inset 0 0 0 1px rgba(255, 222, 150, 0.1),
+    inset 0 1px 0 rgba(253, 230, 138, 0.22);
 }
 
 /* 화면별 적정 가로폭: 타이틀은 히어로 아트가 넓게 펼쳐지는 폭, 스킬 레벨업은 카드 4장이 한 줄에 */
@@ -449,13 +469,16 @@ body[data-app-mode="game"] #start-overlay[data-menu-screen="upgrades"] [data-scr
   font-size: 12px;
   font-weight: 700;
   border-radius: 9px;
+  color: #e9d9c2;
 }
+.menu-back-btn:hover { border-color: rgba(243, 199, 132, 0.45); }
 
 .menu-step-title {
   flex: 1;
   font-size: 15px;
   font-weight: 800;
-  color: var(--text-main);
+  letter-spacing: 0.02em;
+  color: #f7ecdc;
   text-align: center;
 }
 
@@ -463,11 +486,12 @@ body[data-app-mode="game"] #start-overlay[data-menu-screen="upgrades"] [data-scr
   margin-left: auto;
   padding: 5px 11px;
   border-radius: 999px;
-  background-color: #2f2214;
-  border: 1px solid var(--border-strong);
+  background-color: #241b17;
+  border: 1px solid rgba(243, 199, 132, 0.5);
+  box-shadow: inset 0 1px 0 rgba(255, 240, 215, 0.07);
   font-size: 12px;
   font-weight: 700;
-  color: var(--accent-amber-hi);
+  color: #f0c987;
   white-space: nowrap;
 }
 
@@ -919,11 +943,12 @@ body:not([data-app-mode="game"]) .hero-copy .hero-pill {
   margin: 0 0 10px 0;
   font-size: 12px;
   line-height: 1.5;
-  color: var(--text-sub);
+  color: #c9b69c;
   text-align: left;
-  background-color: var(--bg-slot);
-  border: 1px solid rgba(245, 232, 208, 0.12);
-  border-radius: 10px;
+  background-color: #191311;
+  border: 1px solid rgba(245, 232, 208, 0.1);
+  border-left: 2px solid rgba(243, 199, 132, 0.5);
+  border-radius: 8px;
   padding: 9px 12px;
 }
 
@@ -937,7 +962,8 @@ body:not([data-app-mode="game"]) .hero-copy .hero-pill {
 .menu-summary-text {
   font-size: 12px;
   font-weight: 700;
-  color: #fde68a;
+  letter-spacing: 0.01em;
+  color: #e8c48a;
   text-align: center;
 }
 
@@ -948,9 +974,9 @@ body:not([data-app-mode="game"]) .hero-copy .hero-pill {
 
 /* 설정 모달 섹션 */
 .settings-section {
-  background-color: var(--bg-slot);
-  border: 1px solid rgba(245, 232, 208, 0.14);
-  border-radius: 12px;
+  background-color: #191311;
+  border: 1px solid rgba(245, 232, 208, 0.1);
+  border-radius: 10px;
   padding: 12px 14px;
   margin-bottom: 10px;
   text-align: left;
@@ -962,7 +988,8 @@ body:not([data-app-mode="game"]) .hero-copy .hero-pill {
 .settings-section-title {
   font-size: 11px;
   font-weight: 800;
-  color: var(--accent-amber-hi);
+  letter-spacing: 0.08em;
+  color: #e0b274;
   margin-bottom: 8px;
 }
 
@@ -976,12 +1003,12 @@ body:not([data-app-mode="game"]) .hero-copy .hero-pill {
 .settings-item-name {
   font-size: 13px;
   font-weight: 700;
-  color: var(--text-main);
+  color: #f7ecdc;
 }
 
 .settings-item-desc {
   font-size: 11px;
-  color: var(--text-dim);
+  color: #a99780;
   margin-top: 2px;
   line-height: 1.4;
 }
@@ -992,6 +1019,11 @@ body:not([data-app-mode="game"]) .hero-copy .hero-pill {
   font-size: 12.5px;
   font-weight: 700;
   flex-shrink: 0;
+  color: #f3e7d6;
+  border-color: rgba(243, 199, 132, 0.4);
+}
+.settings-toggle-btn:hover {
+  border-color: rgba(253, 220, 160, 0.75);
 }
 
 .settings-list {
@@ -1000,7 +1032,7 @@ body:not([data-app-mode="game"]) .hero-copy .hero-pill {
   gap: 4px;
   font-size: 12px;
   line-height: 1.5;
-  color: var(--text-sub);
+  color: #c2b097;
 }
 
 /* 카드 가드 팝업 */
@@ -1014,7 +1046,7 @@ body:not([data-app-mode="game"]) .hero-copy .hero-pill {
 }
 .lock-fill {
   height: 100%;
-  background-color: var(--accent-amber-hi);
+  background-color: #e0b274;
   width: 100%;
 }
 
@@ -1038,14 +1070,21 @@ body:not([data-app-mode="game"]) .hero-copy .hero-pill {
   column-gap: 10px;
   row-gap: 5px;
   align-items: center;
-  background-color: #2f2420;
-  border: 1px solid rgba(245, 232, 208, 0.25);
-  border-radius: 12px;
+  background-color: #241b17;
+  background-image: linear-gradient(180deg, rgba(255, 240, 215, 0.035) 0%, rgba(0, 0, 0, 0) 45%);
+  border: 1px solid rgba(245, 232, 208, 0.14);
+  border-radius: 10px;
+  box-shadow: inset 0 1px 0 rgba(255, 240, 215, 0.05), 0 1px 2px rgba(0, 0, 0, 0.35);
   padding: 10px;
-  transition: transform 0.1s ease, border-color 0.12s ease, opacity 0.12s ease;
+  transition: transform 0.1s ease, border-color 0.14s ease, background-color 0.14s ease, box-shadow 0.14s ease, opacity 0.12s ease;
 }
 .card-btn:hover:not([data-locked="true"]) {
-  border-color: var(--accent-amber-hi);
+  background-color: #2c221d;
+  border-color: rgba(243, 199, 132, 0.62);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 240, 210, 0.08),
+    0 0 0 1px rgba(245, 190, 100, 0.14),
+    0 8px 22px -14px rgba(226, 158, 68, 0.55);
 }
 .card-btn:active:not([data-locked="true"]) {
   transform: scale(0.97);
@@ -1063,8 +1102,8 @@ body:not([data-app-mode="game"]) .hero-copy .hero-pill {
   display: grid;
   place-items: center;
   border-radius: 10px;
-  background-image: radial-gradient(circle at 50% 35%, rgba(251, 191, 36, 0.16), rgba(0, 0, 0, 0.28) 72%);
-  border: 1px solid rgba(245, 232, 208, 0.18);
+  background-image: radial-gradient(circle at 50% 35%, rgba(251, 191, 36, 0.14), rgba(0, 0, 0, 0.28) 72%);
+  border: 1px solid rgba(243, 199, 132, 0.22);
 }
 .card-icon .skill-icon { --icon-size: 40px; }
 .card-evolved .card-icon {
@@ -1075,8 +1114,8 @@ body:not([data-app-mode="game"]) .hero-copy .hero-pill {
 .card-head { grid-area: head; min-width: 0; }
 .card-sub { grid-area: sub; }
 .card-tag { font-size: 11px; font-weight: 700; margin-bottom: 4px; }
-.card-name { font-size: 13px; font-weight: 700; color: var(--text-main); }
-.card-sub { font-size: 11px; color: var(--text-dim); margin-top: 4px; line-height: 1.4; white-space: pre-line; }
+.card-name { font-size: 13px; font-weight: 700; color: #f7ecdc; }
+.card-sub { font-size: 11px; color: #a99780; margin-top: 4px; line-height: 1.4; white-space: pre-line; }
 .card-reroll-btn { width: 100%; margin-top: 10px; }
 .card-reroll-btn:disabled { opacity: .5; cursor: not-allowed; }
 
@@ -1167,9 +1206,9 @@ pre#vite-code-view {
 }
 #toast-box.show { opacity: 1; }
 #toast-text {
-  background-color: #291f1c;
-  border: 1px solid var(--border-strong);
-  color: var(--text-main);
+  background-color: #241b17;
+  border: 1px solid rgba(243, 199, 132, 0.45);
+  color: #f7ecdc;
   font-size: 12px;
   font-weight: 600;
   padding: 8px 16px;
@@ -1280,27 +1319,39 @@ pre#vite-code-view {
   #meta-upgrades { grid-template-columns: repeat(4, 1fr); }
 }
 
+/* 배달원·근무지·스킬 레벨업 카드 — 타이틀 톤의 다크 슬레이트 판.
+ * 선택 카드는 어두운 앰버-브론즈 면 + 1px 라이트 엣지 + 은은한 하이라이트로 강조한다. */
 .char-btn {
   text-align: left;
   min-height: 0;
   display: flex;
   flex-direction: column;
-  background-color: #2f2420;
-  border: 1px solid rgba(245, 232, 208, 0.25);
-  border-radius: 12px;
+  background-color: #241b17;
+  background-image: linear-gradient(180deg, rgba(255, 240, 215, 0.035) 0%, rgba(0, 0, 0, 0) 45%);
+  border: 1px solid rgba(245, 232, 208, 0.14);
+  border-radius: 10px;
   padding: 10px 11px;
-  color: var(--text-main);
+  color: #f7ecdc;
+  box-shadow: inset 0 1px 0 rgba(255, 240, 215, 0.05), 0 1px 2px rgba(0, 0, 0, 0.35);
   cursor: pointer;
   font-family: inherit;
-  transition: border-color 0.12s ease, background-color 0.12s ease, transform 0.08s ease;
+  transition: border-color 0.14s ease, background-color 0.14s ease, box-shadow 0.14s ease, transform 0.08s ease;
 }
-.char-btn:hover { border-color: rgba(251, 191, 36, 0.65); }
+.char-btn:hover {
+  background-color: #2c221d;
+  border-color: rgba(245, 232, 208, 0.34);
+}
 .char-btn:active { transform: scale(0.98); }
 .char-btn.selected {
-  border-color: var(--accent-amber-hi);
-  background-color: #3d2c19;
-  box-shadow: inset 0 0 0 1px rgba(251, 191, 36, 0.35);
+  border-color: rgba(243, 199, 132, 0.72);
+  background-color: #33261a;
+  background-image: linear-gradient(180deg, #43301d 0%, #33261a 55%, #2a1f16 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 232, 190, 0.16),
+    0 0 0 1px rgba(245, 190, 100, 0.14),
+    0 8px 22px -14px rgba(226, 158, 68, 0.55);
 }
+.char-btn.selected:hover { border-color: rgba(253, 220, 160, 0.88); }
 .char-portrait {
   display: block;
   width: 62px;
@@ -1310,7 +1361,7 @@ pre#vite-code-view {
 }
 .char-btn.locked .char-portrait {
   /* 잠긴 배달원: 색·표정·무기 디테일을 전부 지우고 생김새 윤곽만 남긴 단색 실루엣.
-   * 카드 배경(#2f2420)이 어두워 검정만 쓰면 묻히므로, 1px 안팎의 밝은 외곽선(상하좌우)과
+   * 카드 배경(#241b17)이 어두워 검정만 쓰면 묻히므로, 1px 안팎의 밝은 외곽선(상하좌우)과
    * 부드러운 광을 drop-shadow 로 얹어 윤곽이 배경과 또렷이 분리되게 한다. */
   filter: brightness(0)
     drop-shadow(0.8px 0 0 rgba(255, 246, 228, 0.9))
@@ -1325,10 +1376,11 @@ pre#vite-code-view {
   color: var(--text-dim);
   letter-spacing: 0.28em;
 }
-.char-name { font-size: 13.5px; font-weight: 800; line-height: 1.25; }
-.char-era { font-size: 10px; color: var(--accent-sky); font-weight: 700; margin-top: 1px; }
-.char-sub { font-size: 10.5px; color: var(--text-sub); line-height: 1.4; margin-top: 3px; }
-.char-cost { font-size: 10.5px; font-weight: 700; color: var(--accent-amber-hi); margin-top: auto; padding-top: 5px; }
+.char-name { font-size: 13.5px; font-weight: 800; line-height: 1.25; color: #f7ecdc; }
+.char-era { font-size: 10px; color: #e0b274; font-weight: 700; margin-top: 1px; }
+.char-sub { font-size: 10.5px; color: #c2b097; line-height: 1.4; margin-top: 3px; }
+.char-cost { font-size: 10.5px; font-weight: 700; color: #f0c987; margin-top: auto; padding-top: 5px; }
+.char-btn.selected .char-cost { color: #ffe3b4; }
 
 /* 배달원 카드 설명은 두 줄까지만 보인다 — 여섯 장이 두 행에 들어가는 높이를 지키기 위해서다.
  * (근무지 카드 설명은 카드가 세로로 긴 한 행이라 그대로 다 보인다) */
