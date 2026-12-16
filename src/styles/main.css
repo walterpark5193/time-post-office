@@ -410,7 +410,7 @@ button {
 
 /* 메뉴 오버레이는 화면을 최대한 쓴다. 타이틀·배달원·근무지·스킬 네 화면이
  * 스크롤 없이 한 화면에 들어오도록 폭·높이·카드 밀도를 함께 맞췄다.
- * (배달원 선택은 960px 폭에서 3열×2행, 스킬 레벨업은 4열 1행으로 펼쳐진다) */
+ * (배달원 선택은 960px 폭에서 3열×2행, 스킬 레벨업은 4열×2행으로 펼쳐진다) */
 body[data-app-mode="game"] #start-overlay {
   padding: 10px;
 }
@@ -1298,8 +1298,8 @@ pre#vite-code-view {
 .debug-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
 
 /* 캐릭터 / 스테이지 / 스킬 레벨업 카드 그리드
- * - 넓은 화면(860px↑): 배달원 3열, 스킬 레벨업 4열 1행
- * - 좁은 화면(540px↓): 배달원 2열 3행, 근무지·스킬 1열 */
+ * - 넓은 화면(860px↑): 배달원 3열, 스킬 레벨업 4열×2행
+ * - 좁은 화면(540px↓): 배달원 2열 3행, 근무지 1열, 스킬 레벨업 2열×4행 */
 #stage-select {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
@@ -1382,6 +1382,144 @@ pre#vite-code-view {
 .char-cost { font-size: 10.5px; font-weight: 700; color: #f0c987; margin-top: auto; padding-top: 5px; }
 .char-btn.selected .char-cost { color: #ffe3b4; }
 
+/* ── 영구 강화(스킬 레벨업) 카드 — 아이콘 + 이름·효과 + 5칸 네모 게이지 + 비용 배지 ──
+ * PC 4열×2행 / 좁은 화면 2열×4행. 다크 슬레이트 바탕에 앰버-브론즈 포인트. */
+.upgrade-card {
+  gap: 6px;
+  padding: 9px 10px 10px;
+  min-width: 0;
+  background-color: #1c1c22;
+  background-image: linear-gradient(180deg, rgba(255, 240, 215, 0.04) 0%, rgba(0, 0, 0, 0) 55%);
+  border-color: rgba(148, 163, 184, 0.24);
+}
+.upgrade-card:hover {
+  background-color: #24242c;
+  border-color: rgba(243, 199, 132, 0.45);
+}
+.upgrade-card.maxed {
+  border-color: rgba(243, 199, 132, 0.72);
+  background-color: #2f2418;
+  background-image: linear-gradient(180deg, #43301d 0%, #2f2418 58%, #261d14 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 232, 190, 0.16),
+    0 0 0 1px rgba(245, 190, 100, 0.14),
+    0 8px 22px -14px rgba(226, 158, 68, 0.55);
+}
+.upgrade-card.maxed:hover { border-color: rgba(253, 220, 160, 0.88); }
+
+.upgrade-top {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  text-align: left;
+  min-width: 0;
+}
+.upgrade-body { min-width: 0; flex: 1; }
+.upgrade-name {
+  font-size: 13px;
+  font-weight: 800;
+  line-height: 1.2;
+  letter-spacing: -0.01em;
+  color: #f7ecdc;
+  word-break: keep-all;
+}
+.upgrade-desc {
+  margin-top: 2px;
+  font-size: 10.5px;
+  line-height: 1.35;
+  color: #c2b097;
+  word-break: keep-all;
+}
+
+/* 아틀라스(512×256, 128px 셀 4×2)를 <img> 한 장으로 얹고 래퍼가 한 셀만 잘라 보여준다 */
+.meta-icon {
+  --icon-size: 48px;
+  position: relative;
+  display: block;
+  flex: 0 0 auto;
+  width: var(--icon-size);
+  height: var(--icon-size);
+  overflow: hidden;
+  border-radius: 10px;
+  background-color: rgba(10, 12, 18, 0.6);
+  background-image: radial-gradient(circle at 50% 38%, rgba(245, 190, 100, 0.16), rgba(0, 0, 0, 0) 72%);
+  box-shadow:
+    inset 0 0 0 1px rgba(245, 232, 208, 0.16),
+    inset 0 1px 0 rgba(255, 240, 215, 0.07),
+    0 1px 2px rgba(0, 0, 0, 0.45);
+}
+.meta-icon-img {
+  display: block;
+  width: calc(var(--icon-size) * var(--meta-atlas-cols, 4));
+  height: calc(var(--icon-size) * var(--meta-atlas-rows, 2));
+  max-width: none;
+  transform: translate(
+    calc(var(--icon-size) * var(--icon-col, 0) * -1),
+    calc(var(--icon-size) * var(--icon-row, 0) * -1)
+  );
+  pointer-events: none;
+}
+
+/* 5칸 네모박스 레벨 게이지 — #game-build 네모칸 감성(달성=금색/앰버, 미달성=다크 슬레이트) */
+.upgrade-level-gauge {
+  display: flex;
+  gap: 4px;
+  margin-top: 1px;
+}
+.level-box {
+  width: 15px;
+  height: 15px;
+  border-radius: 2px;
+  border: 1px solid rgba(100, 116, 139, 0.6);
+  background-color: rgba(30, 41, 59, 0.6);
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.5);
+  transition: background-color 0.16s ease, box-shadow 0.16s ease, border-color 0.16s ease;
+}
+.level-box.on {
+  border-color: rgba(253, 224, 140, 0.92);
+  background-color: var(--accent-amber-hi);
+  background-image: linear-gradient(180deg, #fde68a 0%, #f59e0b 58%, #c2740a 100%);
+  box-shadow:
+    0 0 6px rgba(251, 191, 36, 0.55),
+    inset 0 1px 0 rgba(255, 246, 214, 0.55),
+    inset 0 0 0 1px rgba(0, 0, 0, 0.2);
+}
+
+.upgrade-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin-top: auto;
+  padding-top: 1px;
+}
+.upgrade-lv {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  color: #9aa6b8;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.upgrade-cost {
+  padding: 3px 7px;
+  border-radius: 999px;
+  background-color: rgba(245, 158, 11, 0.1);
+  border: 1px solid rgba(243, 199, 132, 0.38);
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1.25;
+  color: #f3d089;
+  white-space: nowrap;
+}
+.upgrade-card.maxed .upgrade-cost.is-max {
+  color: #2a1a08;
+  background-color: #f6c667;
+  background-image: linear-gradient(180deg, #fde68a 0%, #f0b24a 100%);
+  border-color: rgba(255, 226, 150, 0.92);
+  box-shadow: 0 0 8px rgba(251, 191, 36, 0.35);
+}
+
 /* 배달원 카드 설명은 두 줄까지만 보인다 — 여섯 장이 두 행에 들어가는 높이를 지키기 위해서다.
  * (근무지 카드 설명은 카드가 세로로 긴 한 행이라 그대로 다 보인다) */
 #character-select .char-sub {
@@ -1396,7 +1534,16 @@ pre#vite-code-view {
 @media (max-width: 540px) {
   #stage-select { grid-template-columns: 1fr; }
   #character-select { grid-template-columns: repeat(2, 1fr); gap: 8px; }
-  #meta-upgrades { grid-template-columns: 1fr; }
+  #meta-upgrades { grid-template-columns: repeat(2, 1fr); gap: 8px; }
+  .upgrade-card { padding: 8px 9px 9px; gap: 5px; }
+  .meta-icon { --icon-size: 40px; border-radius: 8px; }
+  .upgrade-top { gap: 7px; }
+  .upgrade-name { font-size: 12px; }
+  .upgrade-desc { font-size: 9.5px; margin-top: 1px; }
+  .upgrade-level-gauge { gap: 3px; }
+  .level-box { width: 12px; height: 12px; }
+  .upgrade-cost { font-size: 9.5px; padding: 2px 6px; }
+  .upgrade-lv { font-size: 9px; }
   body[data-app-mode="game"] #start-overlay .menu-box { padding: 12px 12px 14px; }
   .menu-topbar { min-height: 32px; margin-bottom: 8px; }
   .menu-step-title { font-size: 14px; }
@@ -1413,11 +1560,27 @@ pre#vite-code-view {
   .char-btn { padding: 6px 8px; }
   .char-portrait { width: 42px; height: 42px; margin-bottom: 3px; }
   #character-select .char-sub { -webkit-line-clamp: 1; }
+  .upgrade-card { padding: 6px 7px 7px; gap: 4px; }
+  .upgrade-name { font-size: 11.5px; }
+  .upgrade-desc { font-size: 9px; line-height: 1.25; }
+  .level-box { width: 11px; height: 11px; }
+  .upgrade-cost { font-size: 9px; padding: 1px 5px; }
+  .upgrade-lv { font-size: 8.5px; }
   .menu-guide { font-size: 10.5px; padding: 6px 9px; margin-bottom: 6px; }
   .menu-topbar { margin-bottom: 6px; }
   .menu-footer-bar { margin-top: 7px; gap: 4px; }
   .menu-summary-text { font-size: 11px; }
   #start-overlay .btn-primary { min-height: 42px; }
+}
+
+/* 아주 좁은 휴대폰(360px 이하): 아이콘을 34px로 줄여 2열×4행 한 화면 유지 */
+@media (max-width: 360px) {
+  #meta-upgrades { gap: 6px; }
+  .meta-icon { --icon-size: 34px; border-radius: 7px; }
+  .upgrade-top { gap: 5px; }
+  .upgrade-name { font-size: 11px; }
+  .upgrade-desc { font-size: 8.5px; }
+  .upgrade-lv { display: none; }
 }
 
 /* 보스 HP 바 */

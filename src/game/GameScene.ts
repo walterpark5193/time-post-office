@@ -18,6 +18,7 @@ import {
 import { InputManager } from '../input/InputManager';
 import { PopupCardModal } from '../ui/PopupGuard';
 import { applySkillIcon } from '../ui/SkillIcons';
+import { createMetaIcon } from '../ui/MetaIcons';
 import { emitMenuSelection } from '../ui/menuSelection';
 import { showToast } from '../utils/uiHelpers';
 import { STAGES, STAGE_STORAGE_KEY, STAGE_UNLOCK_STORAGE_KEY, SOUND_STORAGE_KEY, EFFECT_DIM_STORAGE_KEY, DAMAGE_NUMBER_STORAGE_KEY, type StageDef } from './Stages';
@@ -638,17 +639,55 @@ export class GameScene {
     wrap.textContent = '';
     for (const up of this.cfg.game.meta.upgrades) {
       const lv = this.save.upgradeLevel(up.id);
-      const maxed = lv >= up.costs.length;
+      const maxLv = up.costs.length;
+      const maxed = lv >= maxLv;
       const btn = document.createElement('button');
       btn.type = 'button';
-      btn.className = 'char-btn' + (maxed ? ' selected' : '');
-      const name = document.createElement('div'); name.className = 'char-name';
-      name.textContent = up.name + ' ' + lv + ' / ' + up.costs.length + '레벨';
-      const sub = document.createElement('div'); sub.className = 'char-sub';
+      btn.className = 'char-btn upgrade-card' + (maxed ? ' maxed' : '');
+      btn.dataset.upgradeId = up.id;
+      btn.setAttribute('aria-label',
+        up.name + ', ' + up.desc + ', ' + lv + '/' + maxLv + '단계, ' +
+        (maxed ? '최대 단계' : '기념 우표 ' + up.costs[lv] + '개'));
+
+      // 1) 아이콘 이미지(48px · 모바일 40px) + 2) 이름·한 줄 효과 설명
+      const top = document.createElement('div');
+      top.className = 'upgrade-top';
+      const icon = createMetaIcon(up.id);
+      if (icon) top.appendChild(icon);
+      const body = document.createElement('div');
+      body.className = 'upgrade-body';
+      const name = document.createElement('div'); name.className = 'char-name upgrade-name';
+      name.textContent = up.name;
+      const sub = document.createElement('div'); sub.className = 'char-sub upgrade-desc';
       sub.textContent = up.desc;
-      const cost = document.createElement('div'); cost.className = 'char-cost';
-      cost.textContent = maxed ? '최대 단계' : '강화: 기념 우표 ' + up.costs[lv] + '개';
-      btn.appendChild(name); btn.appendChild(sub); btn.appendChild(cost);
+      body.appendChild(name); body.appendChild(sub);
+      top.appendChild(body);
+
+      // 3) 5칸 네모박스 레벨 게이지 (달성 칸 = 금색/앰버 채움, 미달성 = 다크 슬레이트 테두리)
+      const gauge = document.createElement('div');
+      gauge.className = 'upgrade-level-gauge';
+      gauge.setAttribute('role', 'img');
+      gauge.setAttribute('aria-label', '레벨 ' + lv + ' / ' + maxLv);
+      for (let i = 0; i < maxLv; i++) {
+        const box = document.createElement('span');
+        box.className = 'level-box' + (i < lv ? ' on' : '');
+        gauge.appendChild(box);
+      }
+
+      // 4) 강화 비용 배지 (기념 우표 N개 또는 최대 단계)
+      const foot = document.createElement('div');
+      foot.className = 'upgrade-foot';
+      const lvText = document.createElement('span');
+      lvText.className = 'upgrade-lv';
+      lvText.textContent = 'Lv.' + lv + '/' + maxLv;
+      const cost = document.createElement('span');
+      cost.className = 'upgrade-cost' + (maxed ? ' is-max' : '');
+      cost.textContent = maxed ? '최대 단계' : '기념 우표 ' + up.costs[lv] + '개';
+      foot.appendChild(lvText); foot.appendChild(cost);
+
+      btn.appendChild(top);
+      btn.appendChild(gauge);
+      btn.appendChild(foot);
       btn.addEventListener('click', () => {
         if (maxed) { showToast(up.name + ' 최대 단계입니다'); return; }
         if (this.save.buyUpgrade(up.id, up.costs)) {
@@ -854,12 +893,13 @@ export class GameScene {
     const lv = this.passiveLevel;
     this.dmgMul = 1 + p[0].perLevel * lv[0] + this.metaBonus('attack');
     this.speedMul = 1 + p[1].perLevel * lv[1] + this.metaBonus('speed');
-    this.cdMul = Math.max(this.cfg.game.tuning.minCooldownMultiplier, 1 - p[2].perLevel * lv[2]);
-    this.critChance = this.cfg.projectile.critChance + p[3].perLevel * lv[3];
-    this.armor = p[4].perLevel * lv[4];
+    this.cdMul = Math.max(this.cfg.game.tuning.minCooldownMultiplier,
+      1 - p[2].perLevel * lv[2] - this.metaBonus('haste'));
+    this.critChance = this.cfg.projectile.critChance + p[3].perLevel * lv[3] + this.metaBonus('crit');
+    this.armor = p[4].perLevel * lv[4] + this.metaBonus('armor');
     this.magnetRadius = this.cfg.game.baseMagnetRadius *
       (1 + p[5].perLevel * lv[5] + this.metaBonus('magnet'));
-    this.regenPerSec = this.cfg.game.tuning.regenPerLevel * lv[6];
+    this.regenPerSec = this.cfg.game.tuning.regenPerLevel * lv[6] + this.metaBonus('regen');
     this.blockChance = p[7].perLevel * lv[7];
     const newMax = Math.round(this.cfg.player.maxHp *
       (1 + p[6].perLevel * lv[6] + this.metaBonus('vitality')));
