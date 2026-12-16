@@ -114,6 +114,11 @@ export class GameScene {
   private effectDim = false;
   private damageNumbers = true;
   private readonly evolved: Uint8Array;
+  /** 무기별 누적 피해량·첫 획득 시각(초) — 일시정지·결과 화면 딜량 리포트용 (핫패스는 숫자 누적만) */
+  private readonly weaponDamage: number[];
+  private readonly weaponFirstTimeSec: number[];
+  /** 장판(잉크 웅덩이)별 발사 무기 인덱스 (-1=없음) — 장판 틱 피해를 해당 무기에 반영 */
+  private readonly zoneWeaponIdx: Int8Array;
   private pendingChests = 0;
   private evolutionStampTimer: ReturnType<typeof setTimeout> | null = null;
   private pendingClear = false; // 사서 처치: 상자 개봉 후 클리어
@@ -196,6 +201,7 @@ export class GameScene {
     this.dmgNums = new DamageNumberPool(cfg.pools.damageNumbers, cfg.damageNumber.riseSpeedY, cfg.damageNumber.lifeSec, pol.damageNumbers);
     this.zones = new HazardZonePool(cfg.pools.hazardZones, pol.hazardZones);
     this.zoneEvolved = new Uint8Array(cfg.pools.hazardZones);
+    this.zoneWeaponIdx = new Int8Array(cfg.pools.hazardZones).fill(-1);
     this.enemyGrid = new SpatialGrid(cfg.pools.enemies, cfg.grid.cellShift, cfg.grid.tableSize);
     this.stampGrid = new SpatialGrid(cfg.pools.stamps, cfg.grid.cellShift, cfg.grid.tableSize);
     this.chainVisited = new Int16Array(cfg.game.tuning.maxChainTargets);
@@ -241,6 +247,8 @@ export class GameScene {
     this.bossSpawned = new Uint8Array(cfg.game.bosses.length);
     this.weaponLevel = new Uint8Array(cfg.game.weapons.length);
     this.weaponTimer = new Float32Array(cfg.game.weapons.length);
+    this.weaponDamage = new Array<number>(cfg.game.weapons.length).fill(0);
+    this.weaponFirstTimeSec = new Array<number>(cfg.game.weapons.length).fill(-1);
     this.passiveLevel = new Uint8Array(cfg.game.passives.length);
     this.vp = {
       cssW: 1, cssH: 1, logicalW: cfg.viewport.logicalShortSide,
@@ -871,9 +879,13 @@ export class GameScene {
     this.runUnlockedStageNames.length = 0;
     this.nextUnlockAtSec = this.nextUnlockReachSec();
     this.weaponLevel.fill(0); this.weaponTimer.fill(0); this.passiveLevel.fill(0);
+    this.zoneWeaponIdx.fill(-1);
+    this.weaponDamage.fill(0); this.weaponFirstTimeSec.fill(-1);
     const ch = this.cfg.game.characters[this.selectedCharacterIdx()];
     const startIdx = this.cfg.game.weapons.findIndex((w) => w.id === ch.startWeaponId);
-    this.weaponLevel[startIdx >= 0 ? startIdx : 0] = 1; // 선택 캐릭터 시작 무기
+    const startWeaponIdx = startIdx >= 0 ? startIdx : 0;
+    this.weaponLevel[startWeaponIdx] = 1; // 선택 캐릭터 시작 무기
+    this.weaponFirstTimeSec[startWeaponIdx] = 0;
     this.maxHp = 0; this.hp = 0;
     this.recomputeStats(); // 영구 강화(최대 체력 포함) 반영
     this.hp = this.maxHp;
@@ -922,6 +934,7 @@ export class GameScene {
     this.input.resetAll();
     this.accumulator = 0; this.lastRafMs = 0;
     document.getElementById('pause-reason')!.textContent = reason;
+    this.renderPauseBuild();
     document.getElementById('pause-modal')!.classList.remove('hidden');
   }
 
@@ -965,6 +978,7 @@ export class GameScene {
       + (unlockedStageName ? ' · 새 스테이지 해금: ' + unlockedStageName : '')
       + this.nextUnlockGoalText();
     this.hudCache = '';
+    this.renderDeathReport();
     document.getElementById('death-overlay')!.classList.remove('hidden');
     const t = this.cfg.game.tuning;
     this.audio.playTone(cleared ? t.endRunClearToneHz : t.endRunFailToneHz,
@@ -1259,7 +1273,13 @@ export class GameScene {
       this.hp = Math.min(this.maxHp, this.hp + this.cfg.game.tuning.healAmount);
     } else if (cardId.startsWith('w:')) {
       const idx = Number(cardId.slice(2));
-      if (this.weaponLevel[idx] < this.cfg.game.weaponMaxLevel) this.weaponLevel[idx]++;
+      if (this.weaponLevel[idx] < this.cfg.game.weaponMaxLevel) {
+        // 새 무기 최초 획득 시각 — DPS 분모(무기 획득 후 경과 시간) 기준
+        if (this.weaponLevel[idx] === 0 && this.weaponFirstTimeSec[idx] < 0) {
+          this.weaponFirstTimeSec[idx] = this.gameTime;
+        }
+        this.weaponLevel[idx]++;
+      }
     } else if (cardId.startsWith('evo:')) {
       this.evolve(Number(cardId.slice(4)));
       this.pumpPopups();
@@ -1628,11 +1648,17 @@ export class GameScene {
 
   /* ---------------- 피해 ---------------- */
 
-  private damageEnemy(id: number, rawDamage: number, knockX: number, knockY: number, forceCrit: boolean): void {
+  private damageEnemy(id: number, rawDamage: number, knockX: number, knockY: number,
+    forceCrit: boolean, weaponIdx: number): void {
     const en = this.enemies;
     if (en.active[id] === 0) return;
     const isCrit = forceCrit || this.nextRand() < this.critChance;
     const dmg = rawDamage * this.dmgMul * (isCrit ? this.cfg.projectile.critMultiplier : 1);
+    // 무기별 누적 피해 — 실제로 HP에서 줄어든 양(과잉 피해 제외). 핫패스에서는 숫자 누적만 한다.
+    if (weaponIdx >= 0 && weaponIdx < this.weaponDamage.length) {
+      const dealt = dmg < en.hp[id] ? dmg : en.hp[id];
+      this.weaponDamage[weaponIdx] += dealt > 0 ? dealt : 0;
+    }
     en.hp[id] -= dmg;
     en.hitFlash[id] = this.cfg.enemy.hitFlashSec;
     // 보스 넉백 배율 (engine.json tuning, 기본 0 = 넉백 없음)
@@ -1708,7 +1734,7 @@ export class GameScene {
 
   /** 그리드 범위 내 적에게 광역 피해. 중심/반경 기준. */
   private aoeDamage(cx: number, cy: number, radius: number, damage: number,
-    knockback: number, slowFactor: number, slowSec: number): void {
+    knockback: number, slowFactor: number, slowSec: number, weaponIdx: number): void {
     const en = this.enemies;
     const grid = this.enemyGrid;
     const shift = grid.cellShift;
@@ -1732,7 +1758,7 @@ export class GameScene {
                 en.slowFactor[j] = Math.max(en.slowFactor[j], slowFactor);
                 en.slowTimer[j] = Math.max(en.slowTimer[j], slowSec);
               }
-              this.damageEnemy(j, damage, dx / d * knockback * this.cfg.game.tuning.knockbackDistanceFactor, dy / d * knockback * this.cfg.game.tuning.knockbackDistanceFactor, false);
+              this.damageEnemy(j, damage, dx / d * knockback * this.cfg.game.tuning.knockbackDistanceFactor, dy / d * knockback * this.cfg.game.tuning.knockbackDistanceFactor, false, weaponIdx);
             }
           }
           j = next;
@@ -1842,7 +1868,7 @@ export class GameScene {
             this.evolved[idx] === 1);
           fromX = this.enemies.x[target]; fromY = this.enemies.y[target];
           jumpRange = w.blastRadius * areaMul;
-          this.damageEnemy(target, dmg, 0, 0, false);
+          this.damageEnemy(target, dmg, 0, 0, false, idx);
         }
         break;
       }
@@ -1851,14 +1877,17 @@ export class GameScene {
         if (target < 0) return;
         this.addBeam(this.px, this.py, this.enemies.x[target], this.enemies.y[target], 0,
           this.evolved[idx] === 1);
-        this.damageEnemy(target, dmg, 0, 0, this.nextRand() < g.tuning.beamCritChance);
+        this.damageEnemy(target, dmg, 0, 0, this.nextRand() < g.tuning.beamCritChance, idx);
         break;
       }
       case 'trail': {
         const slot = this.zones.spawnZone(this.px, this.py, w.radius * areaMul, w.ttlSec,
           dmg * g.tuning.trailDpsMultiplier, w.slowFactor);
         // 진화(만년필의 바다) 금테 표시 — 장판 풀 칸에 진화 여부만 기억한다
-        if (slot >= 0) this.zoneEvolved[slot] = this.evolved[idx];
+        if (slot >= 0) {
+          this.zoneEvolved[slot] = this.evolved[idx];
+          this.zoneWeaponIdx[slot] = idx;
+        }
         break;
       }
       case 'radial': {
@@ -1871,7 +1900,7 @@ export class GameScene {
         } else {
           this.effects.spawn(EFFECT_BLADE, this.px, this.py, radius, 0.34, evolved, Math.random());
         }
-        this.aoeDamage(this.px, this.py, radius, dmg, w.knockback, 0, 0);
+        this.aoeDamage(this.px, this.py, radius, dmg, w.knockback, 0, 0, idx);
         break;
       }
       case 'slowPulse': {
@@ -1883,7 +1912,7 @@ export class GameScene {
         } else {
           this.effects.spawn(EFFECT_STEAM, this.px, this.py, radius, 0.5, evolved, Math.random());
         }
-        this.aoeDamage(this.px, this.py, radius, dmg, 0, w.slowFactor, w.slowSec);
+        this.aoeDamage(this.px, this.py, radius, dmg, 0, w.slowFactor, w.slowSec, idx);
         break;
       }
     }
@@ -2193,6 +2222,7 @@ export class GameScene {
                 pr.recordHit(p, j);
                 en.lastHitSeq[j] = pr.seq[p];
                 const projDamage = pr.damage[p];
+                const projWeaponIdx = pr.weaponIdx[p];
                 const projKnockback = pr.knockback[p];
                 const projBlast = pr.blastRadius[p];
                 const projX = pr.x[p]; const projY = pr.y[p];
@@ -2202,10 +2232,10 @@ export class GameScene {
                 if (projBlast > 0) {
                   pr.release(p);
                   this.aoeDamage(projX, projY, projBlast,
-                    projDamage, projKnockback, 0, 0);
+                    projDamage, projKnockback, 0, 0, projWeaponIdx);
                   consumed = true;
                 } else {
-                  this.damageEnemy(j, projDamage, kx, ky, false);
+                  this.damageEnemy(j, projDamage, kx, ky, false, projWeaponIdx);
                   if (pr.pierce[p] > 0) {
                     pr.pierce[p]--;
                   } else {
@@ -2232,7 +2262,7 @@ export class GameScene {
       if (z.tickCd[i] <= 0) {
         z.tickCd[i] = g.tuning.zoneTickSec;
         this.aoeDamage(z.x[i], z.y[i], z.radius[i], z.dps[i] * g.tuning.zoneTickSec, 0,
-          z.slowFactor[i], g.tuning.zoneSlowSec);
+          z.slowFactor[i], g.tuning.zoneSlowSec, this.zoneWeaponIdx[i]);
       }
     }
 
@@ -2711,6 +2741,257 @@ export class GameScene {
       addItem(g.passives[i].id, g.passives[i].name, lv, g.passiveMaxLevel, false);
     }
     el.replaceChildren(frag);
+  }
+
+  /* ---------------- 딜량 리포트 (일시정지 · 결과) ---------------- */
+
+  private fmtDamage(n: number): string {
+    return Math.round(n).toLocaleString('ko-KR');
+  }
+
+  private fmtShare(share: number): string {
+    if (!(share > 0)) return '0%';
+    if (share >= 10) return Math.round(share) + '%';
+    return (Math.round(share * 10) / 10) + '%';
+  }
+
+  /** DPS 표시 — 10 미만은 소수 첫째 자리까지(적 HP 1 테스트 모드에서도 0으로 보이지 않게) */
+  private fmtDps(dps: number): string {
+    if (dps >= 10) return Math.round(dps).toLocaleString('ko-KR');
+    return (Math.round(dps * 10) / 10).toLocaleString('ko-KR');
+  }
+
+  /** 무기별 DPS — 해당 무기 최초 획득 뒤 흐른 시간 기준(최소 1초) */
+  private weaponDps(idx: number): number {
+    const first = this.weaponFirstTimeSec[idx];
+    const elapsed = Math.max(1, this.gameTime - (first >= 0 ? first : 0));
+    return this.weaponDamage[idx] / elapsed;
+  }
+
+  private totalWeaponDamage(): number {
+    let total = 0;
+    for (let i = 0; i < this.weaponDamage.length; i++) total += this.weaponDamage[i];
+    return total;
+  }
+
+  /** 보유 무기 인덱스 — 누적 딜량 높은 순(동률이면 무기 슬롯 순) */
+  private ownedWeaponSortedByDamage(): number[] {
+    const out: number[] = [];
+    for (let i = 0; i < this.weaponLevel.length; i++) {
+      if (this.weaponLevel[i] > 0) out.push(i);
+    }
+    out.sort((a, b) => this.weaponDamage[b] - this.weaponDamage[a] || a - b);
+    return out;
+  }
+
+  private buildStatHead(titleText: string, total: number, subText = ''): HTMLElement {
+    const head = document.createElement('div');
+    head.className = 'pb-section-head';
+    const title = document.createElement('span');
+    title.className = 'pb-section-title';
+    title.textContent = titleText;
+    const right = document.createElement('span');
+    if (subText) {
+      right.className = 'pb-sub';
+      right.textContent = subText;
+    } else {
+      right.className = 'pb-total';
+      right.append('총 피해 ');
+      const b = document.createElement('b');
+      b.textContent = this.fmtDamage(total);
+      right.append(b);
+    }
+    head.append(title, right);
+    return head;
+  }
+
+  /** 무기 한 줄(아이콘 + 이름/레벨 + 피해량 + DPS + 비중 막대) — 일시정지·결과 화면 공용 */
+  private buildDamageRow(idx: number, total: number): HTMLElement {
+    const g = this.cfg.game;
+    const w = g.weapons[idx];
+    const evo = this.evolutionByWeapon[idx];
+    const evolved = this.evolved[idx] === 1 && !!evo;
+    const name = evolved && evo ? evo.name : w.name;
+    const dmg = this.weaponDamage[idx];
+    const dps = this.weaponDps(idx);
+    const share = total > 0 ? dmg / total * 100 : 0;
+
+    const row = document.createElement('div');
+    row.className = 'dmg-row' + (evolved ? ' is-evolved' : '');
+    row.dataset.weaponId = w.id;
+    row.setAttribute('aria-label',
+      name + ' Lv.' + this.weaponLevel[idx] + ' · 피해 ' + this.fmtDamage(dmg) +
+      ' · DPS ' + this.fmtDps(dps) + ' · 비중 ' + this.fmtShare(share));
+
+    const ico = document.createElement('span');
+    ico.className = 'dmg-ico';
+    const icon = document.createElement('span');
+    applySkillIcon(icon, evolved ? 'evo:' + w.id : w.id);
+    ico.appendChild(icon);
+
+    const main = document.createElement('div');
+    main.className = 'dmg-main';
+    const line = document.createElement('div');
+    line.className = 'dmg-line';
+    const nameEl = document.createElement('span');
+    nameEl.className = 'dmg-name';
+    nameEl.textContent = name;
+    const lvEl = document.createElement('span');
+    lvEl.className = 'dmg-lv';
+    lvEl.textContent = 'Lv.' + this.weaponLevel[idx];
+    const pctEl = document.createElement('span');
+    pctEl.className = 'dmg-pct';
+    pctEl.textContent = this.fmtShare(share);
+    line.append(nameEl, lvEl, pctEl);
+    const bar = document.createElement('div');
+    bar.className = 'dmg-bar';
+    const fill = document.createElement('span');
+    fill.className = 'dmg-bar-fill';
+    fill.style.width = (dmg > 0 ? Math.min(100, Math.max(2, share)) : 0) + '%';
+    bar.appendChild(fill);
+    main.append(line, bar);
+
+    const nums = document.createElement('div');
+    nums.className = 'dmg-nums';
+    const totalEl = document.createElement('span');
+    totalEl.className = 'dmg-total';
+    totalEl.textContent = this.fmtDamage(dmg);
+    const dpsEl = document.createElement('span');
+    dpsEl.className = 'dmg-dps';
+    dpsEl.textContent = this.fmtDps(dps) + ' DPS';
+    nums.append(totalEl, dpsEl);
+
+    row.append(ico, main, nums);
+    return row;
+  }
+
+  private buildDamageList(total: number): HTMLElement {
+    const list = document.createElement('div');
+    list.className = 'pb-weapon-list';
+    const order = this.ownedWeaponSortedByDamage();
+    if (order.length === 0) {
+      const empty = document.createElement('div');
+      empty.className = 'pb-empty';
+      empty.textContent = '보유한 무기가 없습니다.';
+      list.appendChild(empty);
+      return list;
+    }
+    for (const idx of order) list.appendChild(this.buildDamageRow(idx, total));
+    return list;
+  }
+
+  /** 진화 조합 한 줄: 무기 + 대응 패시브 → 진화 무기 (보유/미보유/진화 완료 상태) */
+  private buildEvoRow(idx: number, evo: EvolutionDef): HTMLElement {
+    const g = this.cfg.game;
+    const w = g.weapons[idx];
+    const pIdx = this.evoPassiveIdx[idx];
+    const passive = pIdx >= 0 ? g.passives[pIdx] : null;
+    const passiveLv = pIdx >= 0 ? this.passiveLevel[pIdx] : 0;
+    const passiveOwned = passiveLv >= 1;
+    const evolved = this.evolved[idx] === 1;
+    const state = evolved ? 'evolved' : passiveOwned ? 'ready' : 'locked';
+    const row = document.createElement('div');
+    row.className = 'evo-row is-' + state;
+    row.dataset.weaponId = w.id;
+
+    const parts = document.createElement('div');
+    parts.className = 'evo-parts';
+    const mkPart = (kind: string, iconId: string, name: string, lvText: string): HTMLElement => {
+      const part = document.createElement('span');
+      part.className = 'evo-part is-' + kind;
+      const ico = document.createElement('span');
+      ico.className = 'evo-ico';
+      const icon = document.createElement('span');
+      applySkillIcon(icon, iconId);
+      ico.appendChild(icon);
+      const nameEl = document.createElement('span');
+      nameEl.className = 'evo-part-name';
+      nameEl.textContent = name;
+      part.append(ico, nameEl);
+      if (lvText) {
+        const lvEl = document.createElement('span');
+        lvEl.className = 'evo-part-lv';
+        lvEl.textContent = lvText;
+        part.appendChild(lvEl);
+      }
+      return part;
+    };
+    const mkOp = (text: string): HTMLElement => {
+      const op = document.createElement('span');
+      op.className = 'evo-op';
+      op.textContent = text;
+      return op;
+    };
+
+    const weaponPart = mkPart('weapon', w.id, w.name, 'Lv.' + this.weaponLevel[idx]);
+    const passivePart = mkPart('passive', passive ? passive.id : evo.passiveId,
+      passive ? passive.name : evo.passiveId, passiveOwned ? 'Lv.' + passiveLv : '');
+    if (!passiveOwned) passivePart.classList.add('is-missing');
+    const resultPart = mkPart('result', 'evo:' + w.id, evo.name, '');
+    parts.append(weaponPart, mkOp('+'), passivePart, mkOp('→'), resultPart);
+
+    const badge = document.createElement('span');
+    badge.className = 'evo-badge';
+    badge.textContent = evolved ? '진화 완료' : passiveOwned ? '재료 보유' : '보조 미보유';
+    row.setAttribute('aria-label',
+      w.name + ' + ' + (passive ? passive.name : evo.passiveId) + ' → ' + evo.name + ' · ' + badge.textContent);
+    row.append(parts, badge);
+    return row;
+  }
+
+  /** 일시정지 모달의 현재 빌드 요약(무기별 딜량·DPS + 진화 조합표)을 그린다 */
+  private renderPauseBuild(): void {
+    const wrap = document.getElementById('pause-build');
+    if (!wrap) return;
+    const g = this.cfg.game;
+    const total = this.totalWeaponDamage();
+    const root = document.createElement('div');
+    root.className = 'pb-root';
+
+    const dmgSection = document.createElement('section');
+    dmgSection.className = 'pb-section';
+    dmgSection.id = 'pause-dmg-section';
+    dmgSection.append(this.buildStatHead('무기별 딜량 · DPS', total), this.buildDamageList(total));
+    root.appendChild(dmgSection);
+
+    const evoSection = document.createElement('section');
+    evoSection.className = 'pb-section';
+    evoSection.id = 'pause-evo-section';
+    const evoList = document.createElement('div');
+    evoList.className = 'pb-evo-list';
+    let evoCount = 0;
+    for (let i = 0; i < g.weapons.length; i++) {
+      if (this.weaponLevel[i] <= 0) continue;
+      const evo = this.evolutionByWeapon[i];
+      if (!evo) continue;
+      evoList.appendChild(this.buildEvoRow(i, evo));
+      evoCount++;
+    }
+    if (evoCount === 0) {
+      const empty = document.createElement('div');
+      empty.className = 'pb-empty';
+      empty.textContent = '진화 가능한 무기가 없습니다.';
+      evoList.appendChild(empty);
+    }
+    evoSection.append(
+      this.buildStatHead('진화 조합표', 0, 'Lv.8 + 보조 장비 + 소포 상자'), evoList);
+    root.appendChild(evoSection);
+
+    wrap.replaceChildren(root);
+    wrap.scrollTop = 0;
+  }
+
+  /** 결과 화면의 무기별 최종 딜량 리포트를 그린다 (딜량 높은 순) */
+  private renderDeathReport(): void {
+    const wrap = document.getElementById('death-report');
+    if (!wrap) return;
+    const total = this.totalWeaponDamage();
+    const section = document.createElement('section');
+    section.className = 'pb-section';
+    section.id = 'death-dmg-section';
+    section.append(this.buildStatHead('무기별 최종 딜량', total), this.buildDamageList(total));
+    wrap.replaceChildren(section);
+    wrap.scrollTop = 0;
   }
 
   private tick(nowMs: number): void {
