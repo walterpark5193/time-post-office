@@ -1152,7 +1152,7 @@ export class GameScene {
       const desc = b.id === 'return_king'
         ? '모든 근무지에서 ' + minutes + '분에 등장하는 첫 보스. 돌진·소포 낙하·소인 공격을 사용하며, 체력 '
           + phase1 + '%·' + phase2 + '%에서 공격이 빨라집니다.'
-        : '모든 근무지에서 ' + minutes + '분에 등장하는 최종 보스. 방사형 탄막·소환·조준 부채꼴 공격을 사용합니다. 물리치면 즉시 배달 완료!';
+        : '모든 근무지에서 ' + minutes + '분에 등장하는 최종 보스. 방사형 탄막, 소환, 조준 부채꼴 공격을 사용합니다. 물리치면 즉시 배달 완료!';
       addCard('boss', b.name, b.artFrame, desc);
     }
     return grid;
