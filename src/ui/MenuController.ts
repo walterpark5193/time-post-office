@@ -12,11 +12,13 @@
 
 import { STAGES } from '../game/Stages';
 import {
+  MENU_SCREEN_EVENT,
   MENU_SELECTION_EVENT,
+  type MenuScreenDetail,
   type MenuSelectionDetail,
 } from './menuSelection';
 
-export type MenuScreen = 'title' | 'character' | 'stage' | 'upgrades';
+export type MenuScreen = 'title' | 'character' | 'stage' | 'upgrades' | 'codex';
 
 export interface MenuControllerHandle {
   setScreen: (screen: MenuScreen) => void;
@@ -33,6 +35,7 @@ const SCREEN_TITLES: Readonly<Record<MenuScreen, string>> = {
   character: '배달원 선택',
   stage: '난이도 · 근무지 선택',
   upgrades: '스킬 레벨업',
+  codex: '도감',
 };
 
 export function initMainMenu(
@@ -48,6 +51,8 @@ export function initMainMenu(
 
   const btnPlay = document.getElementById('btn-menu-play');
   const btnUpgrades = document.getElementById('btn-menu-upgrades');
+  const btnCodex = document.getElementById('btn-menu-codex');
+  const btnCodexDone = document.getElementById('btn-codex-done');
   const btnSettings = document.getElementById('btn-menu-settings');
   const btnPauseSettings = document.getElementById('btn-pause-settings');
   const btnCloseSettings = document.getElementById('btn-close-settings');
@@ -113,12 +118,15 @@ export function initMainMenu(
     if (screen === 'character' || screen === 'stage') {
       syncSelectionSummary();
     }
+    window.dispatchEvent(
+      new CustomEvent<MenuScreenDetail>(MENU_SCREEN_EVENT, { detail: { screen } }),
+    );
   }
 
   function goBack(): void {
     if (currentScreen === 'stage') {
       setScreen('character');
-    } else if (currentScreen === 'character' || currentScreen === 'upgrades') {
+    } else if (currentScreen === 'character' || currentScreen === 'upgrades' || currentScreen === 'codex') {
       setScreen('title');
     }
   }
@@ -135,6 +143,8 @@ export function initMainMenu(
   btnToStage?.addEventListener('click', () => setScreen('stage'));
   btnUpgrades?.addEventListener('click', () => setScreen('upgrades'));
   btnUpgradesDone?.addEventListener('click', () => setScreen('title'));
+  btnCodex?.addEventListener('click', () => setScreen('codex'));
+  btnCodexDone?.addEventListener('click', () => setScreen('title'));
   backBtn?.addEventListener('click', goBack);
 
   btnSettings?.addEventListener('click', openSettings);

@@ -8,7 +8,9 @@ import {
 } from '../ecs/Pools';
 import { BitmapNumberAtlas } from '../render/BitmapNumberAtlas';
 import { SPRITE_ID, SpriteAtlas } from '../render/SpriteAtlas';
-import { ART_ID, ArtAtlas } from '../render/ArtAtlas';
+import {
+  ART_ID, ArtAtlas, ATLAS_V2_URL, ATLAS_V2_WIDTH, ATLAS_V2_HEIGHT, getAtlasFrameRect
+} from '../render/ArtAtlas';
 import { ART_POSE, PoseAnim } from '../render/PoseAnim';
 import { ProjectileIconSheet } from '../render/ProjectileIcons';
 import {
@@ -17,9 +19,9 @@ import {
 } from '../render/WeaponEffects';
 import { InputManager } from '../input/InputManager';
 import { PopupCardModal } from '../ui/PopupGuard';
-import { applySkillIcon } from '../ui/SkillIcons';
+import { applySkillIcon, getSkillIconFrame, SKILL_ICONS_URL } from '../ui/SkillIcons';
 import { createMetaIcon } from '../ui/MetaIcons';
-import { emitMenuSelection } from '../ui/menuSelection';
+import { emitMenuSelection, MENU_SCREEN_EVENT } from '../ui/menuSelection';
 import { showToast } from '../utils/uiHelpers';
 import { STAGES, STAGE_STORAGE_KEY, STAGE_UNLOCK_STORAGE_KEY, SOUND_STORAGE_KEY, EFFECT_DIM_STORAGE_KEY, DAMAGE_NUMBER_STORAGE_KEY, type StageDef } from './Stages';
 
@@ -40,6 +42,12 @@ import { STAGES, STAGE_STORAGE_KEY, STAGE_UNLOCK_STORAGE_KEY, SOUND_STORAGE_KEY,
  */
 
 interface Choice { id: string; tag: string; name: string; sub: string; iconId?: string }
+
+type CodexTab = 'weapons' | 'passives' | 'enemies' | 'characters';
+const CODEX_ICON_CELL_PX = 34;
+const CODEX_ICON_SM_CELL_PX = 20;
+const CODEX_ATLAS_BOX_PX = 64;
+const CODEX_ATLAS_FIT_PX = 56;
 
 const MAX_BEAMS = 32;
 
@@ -171,6 +179,8 @@ export class GameScene {
   private readonly chainVisited: Int16Array;
   private lastHudMs = 0;
   private hudCache = '';
+  /** 도감 화면에서 마지막으로 보고 있던 탭 (화면 진입 시마다 내용을 다시 그린다) */
+  private codexTab: CodexTab = 'weapons';
 
   constructor(cfg: EngineConfig) {
     this.cfg = cfg;
@@ -549,6 +559,8 @@ export class GameScene {
     window.addEventListener('pointerup', retryUnlock);
     this.renderStageSelect();
     this.renderCharacterSelect();
+    this.bindCodexUi();
+    this.renderCodex();
     // 메뉴 요약 초기값 — DOM 렌더 뒤 실제 선택 상태에서 한 번 알린다.
     this.syncMenuSelection();
     // 디버그 버튼/패널은 ?debug=1일 때만 생성한다 (일반 플레이에는 DOM 자체가 없음)
@@ -644,6 +656,381 @@ export class GameScene {
       wrap.appendChild(btn);
     }
     this.renderMetaUpgrades();
+  }
+
+  /* ---------------- 도감(아카이브) ---------------- */
+
+  /**
+   * 도감 화면 — 상단 탭 4종(무기·진화 / 보조 장비 / 적·보스 / 배달원)과 내부 스크롤 목록.
+   * 데이터는 engine.json(game.*)을 그대로 읽고, 아이콘은 기존 skill-icons.png와
+   * atlas-v2.png Pose1 프레임을 <img> 크롭으로 재사용한다(새 이미지 생성 없음).
+   */
+  private bindCodexUi(): void {
+    const tabs = document.getElementById('codex-tabs');
+    tabs?.addEventListener('click', (e: MouseEvent) => {
+      const target = e.target as HTMLElement | null;
+      const btn = target?.closest<HTMLButtonElement>('.codex-tab');
+      if (!btn) return;
+      const tab = btn.dataset.codexTab;
+      if (tab !== 'weapons' && tab !== 'passives' && tab !== 'enemies' && tab !== 'characters') return;
+      if (tab === this.codexTab) return;
+      this.codexTab = tab;
+      this.renderCodex();
+      const body = document.getElementById('codex-body');
+      if (body) body.scrollTop = 0;
+    });
+    // 도감 화면에 들어올 때마다 다시 그린다 — 배달원 해금 상태가 바뀌었을 수 있다.
+    window.addEventListener(MENU_SCREEN_EVENT, (e: Event) => {
+      const detail = (e as CustomEvent<{ screen?: string }>).detail;
+      if (detail?.screen !== 'codex') return;
+      this.renderCodex();
+      const body = document.getElementById('codex-body');
+      if (body) body.scrollTop = 0;
+    });
+  }
+
+  private renderCodex(): void {
+    const tabs = document.querySelectorAll<HTMLButtonElement>('#codex-tabs .codex-tab');
+    tabs.forEach((btn) => {
+      const active = btn.dataset.codexTab === this.codexTab;
+      btn.classList.toggle('active', active);
+      btn.setAttribute('aria-selected', active ? 'true' : 'false');
+    });
+    const body = document.getElementById('codex-body');
+    if (!body) return;
+    const g = this.cfg.game;
+    body.dataset.codexTab = this.codexTab;
+    body.textContent = '';
+    const intro = document.createElement('p');
+    intro.className = 'codex-intro';
+    if (this.codexTab === 'weapons') {
+      intro.textContent = '무기 ' + g.weapons.length + '종 · 진화 ' + g.evolutions.length
+        + '종 — 무기 Lv.' + g.weaponMaxLevel + ' + 보조 장비 Lv.1 + 소포 상자로 진화합니다.';
+      body.append(intro, this.buildCodexWeapons());
+    } else if (this.codexTab === 'passives') {
+      intro.textContent = '보조 장비 ' + g.passives.length
+        + '종 — 각 장비에 대응하는 진화 무기를 함께 볼 수 있습니다.';
+      body.append(intro, this.buildCodexPassives());
+    } else if (this.codexTab === 'enemies') {
+      intro.textContent = '적 ' + (g.enemies.length + g.eliteArtFrames.length + g.bosses.length)
+        + '종 — 일반 적 ' + g.enemies.length + '종 · 엘리트 ' + g.eliteArtFrames.length
+        + '종 · 보스 ' + g.bosses.length + '종';
+      body.append(intro, this.buildCodexEnemies());
+    } else {
+      intro.textContent = '배달원 ' + g.characters.length
+        + '종 — 잠긴 배달원은 ???로 가려집니다.';
+      body.append(intro, this.buildCodexCharacters());
+    }
+  }
+
+  /** skill-icons.png를 자르지 않고 <img>로 표시하기 위한 크롭 이미지 (naturalWidth = 원본 512) */
+  private buildCodexSkillImg(iconId: string, cellPx: number): HTMLElement | null {
+    const frame = getSkillIconFrame(iconId);
+    if (!frame) return null;
+    const img = document.createElement('img');
+    img.className = 'codex-skill-img';
+    img.src = SKILL_ICONS_URL;
+    img.alt = '';
+    img.draggable = false;
+    img.dataset.icon = iconId;
+    img.style.width = (frame.cols * cellPx) + 'px';
+    img.style.height = (frame.rows * cellPx) + 'px';
+    img.style.left = (-frame.col * cellPx) + 'px';
+    img.style.top = (-frame.row * cellPx) + 'px';
+    return img;
+  }
+
+  private createCodexIcon(iconId: string, size: 'lg' | 'sm'): HTMLElement {
+    const box = document.createElement('span');
+    box.className = size === 'lg' ? 'codex-ico' : 'codex-ico codex-ico-sm';
+    const clip = document.createElement('span');
+    clip.className = 'codex-icon-clip';
+    const img = this.buildCodexSkillImg(iconId, size === 'lg' ? CODEX_ICON_CELL_PX : CODEX_ICON_SM_CELL_PX);
+    if (img) clip.appendChild(img);
+    box.appendChild(clip);
+    return box;
+  }
+
+  /** atlas-v2.png의 Pose1 프레임 trim 영역을 64px 상자 안에 맞춰 크롭 표시하는 <img> */
+  private buildCodexAtlasImg(frameName: string): HTMLElement {
+    const box = document.createElement('span');
+    box.className = 'codex-monster';
+    const rect = getAtlasFrameRect(frameName);
+    if (!rect) return box;
+    const scale = CODEX_ATLAS_FIT_PX / Math.max(rect.w, rect.h);
+    const img = document.createElement('img');
+    img.className = 'codex-atlas-img';
+    img.src = ATLAS_V2_URL;
+    img.alt = '';
+    img.draggable = false;
+    img.dataset.frame = frameName;
+    img.style.width = (ATLAS_V2_WIDTH * scale).toFixed(2) + 'px';
+    img.style.height = (ATLAS_V2_HEIGHT * scale).toFixed(2) + 'px';
+    img.style.left = ((CODEX_ATLAS_BOX_PX - rect.w * scale) / 2 - rect.x * scale).toFixed(2) + 'px';
+    img.style.top = ((CODEX_ATLAS_BOX_PX - rect.h * scale) / 2 - rect.y * scale).toFixed(2) + 'px';
+    // 바깥 상자와 같은 크기의 클리핑 래퍼 — 잠긴 배달원 실루엣 필터를 이 프레임에만 적용한다
+    const clip = document.createElement('span');
+    clip.className = 'codex-monster-clip';
+    clip.appendChild(img);
+    box.appendChild(clip);
+    return box;
+  }
+
+  /** 조합 한 칸: [작은 아이콘 + 이름] (무기 / 보조 장비 / 진화 무기 공용) */
+  private makeCodexRecipePart(iconId: string, name: string, extraClass = ''): HTMLElement {
+    const part = document.createElement('span');
+    part.className = 'codex-part' + (extraClass ? ' ' + extraClass : '');
+    part.appendChild(this.createCodexIcon(iconId, 'sm'));
+    const nameEl = document.createElement('span');
+    nameEl.className = 'codex-part-name';
+    nameEl.textContent = name;
+    part.appendChild(nameEl);
+    return part;
+  }
+
+  private buildCodexWeapons(): HTMLElement {
+    const g = this.cfg.game;
+    const grid = document.createElement('div');
+    grid.className = 'codex-list codex-grid-weapons';
+    for (let i = 0; i < g.weapons.length; i++) {
+      const w = g.weapons[i];
+      const evo = this.evolutionByWeapon[i];
+      const passive = evo ? g.passives.find((p) => p.id === evo.passiveId) : null;
+      const card = document.createElement('article');
+      card.className = 'codex-card codex-weapon-card';
+      card.dataset.weaponId = w.id;
+
+      const head = document.createElement('div');
+      head.className = 'codex-card-head';
+      head.appendChild(this.createCodexIcon(w.id, 'lg'));
+      const titleWrap = document.createElement('div');
+      titleWrap.className = 'codex-card-title';
+      const name = document.createElement('div');
+      name.className = 'codex-name';
+      name.textContent = w.name;
+      const desc = document.createElement('div');
+      desc.className = 'codex-desc';
+      desc.textContent = w.role;
+      titleWrap.append(name, desc);
+      head.appendChild(titleWrap);
+      card.appendChild(head);
+
+      const recipe = document.createElement('div');
+      recipe.className = 'codex-recipe';
+      const label = document.createElement('span');
+      label.className = 'codex-recipe-label';
+      label.textContent = '진화 조합';
+      recipe.appendChild(label);
+      if (evo) {
+        const op = document.createElement('span');
+        op.className = 'codex-op';
+        op.textContent = '+';
+        recipe.appendChild(op);
+        const passiveName = passive ? passive.name : evo.passiveId;
+        recipe.appendChild(this.makeCodexRecipePart(evo.passiveId, passiveName));
+        const arrow = document.createElement('span');
+        arrow.className = 'codex-op codex-arrow';
+        arrow.textContent = '→';
+        recipe.appendChild(arrow);
+        recipe.appendChild(this.makeCodexRecipePart('evo:' + w.id, evo.name, 'codex-part-evo'));
+        card.setAttribute('aria-label',
+          w.name + ' — ' + w.role + ' · 진화 조합: ' + passiveName + ' → ' + evo.name);
+      } else {
+        const none = document.createElement('span');
+        none.className = 'codex-none';
+        none.textContent = '진화 없음';
+        recipe.appendChild(none);
+        card.setAttribute('aria-label', w.name + ' — ' + w.role + ' · 진화 없음');
+      }
+      card.appendChild(recipe);
+      grid.appendChild(card);
+    }
+    return grid;
+  }
+
+  private buildCodexPassives(): HTMLElement {
+    const g = this.cfg.game;
+    const grid = document.createElement('div');
+    grid.className = 'codex-list codex-grid-passives';
+    for (const p of g.passives) {
+      const card = document.createElement('article');
+      card.className = 'codex-card codex-passive-card';
+      card.dataset.passiveId = p.id;
+
+      const head = document.createElement('div');
+      head.className = 'codex-card-head';
+      head.appendChild(this.createCodexIcon(p.id, 'lg'));
+      const titleWrap = document.createElement('div');
+      titleWrap.className = 'codex-card-title';
+      const name = document.createElement('div');
+      name.className = 'codex-name';
+      name.textContent = p.name;
+      const desc = document.createElement('div');
+      desc.className = 'codex-desc';
+      desc.textContent = p.desc;
+      titleWrap.append(name, desc);
+      head.appendChild(titleWrap);
+      card.appendChild(head);
+
+      const links = document.createElement('div');
+      links.className = 'codex-evlinks';
+      const label = document.createElement('span');
+      label.className = 'codex-recipe-label';
+      label.textContent = '대응 진화';
+      links.appendChild(label);
+      let count = 0;
+      for (let i = 0; i < g.weapons.length; i++) {
+        const evo = this.evolutionByWeapon[i];
+        if (!evo || evo.passiveId !== p.id) continue;
+        const w = g.weapons[i];
+        const row = document.createElement('div');
+        row.className = 'codex-evlink';
+        row.dataset.weaponId = w.id;
+        row.appendChild(this.makeCodexRecipePart(w.id, w.name));
+        const arrow = document.createElement('span');
+        arrow.className = 'codex-op codex-arrow';
+        arrow.textContent = '→';
+        row.appendChild(arrow);
+        row.appendChild(this.makeCodexRecipePart('evo:' + w.id, evo.name, 'codex-part-evo'));
+        links.appendChild(row);
+        count++;
+      }
+      if (count === 0) {
+        const none = document.createElement('span');
+        none.className = 'codex-none';
+        none.textContent = '대응 진화 없음';
+        links.appendChild(none);
+      }
+      card.appendChild(links);
+      grid.appendChild(card);
+    }
+    return grid;
+  }
+
+  private buildCodexEnemies(): HTMLElement {
+    const g = this.cfg.game;
+    const grid = document.createElement('div');
+    grid.className = 'codex-list codex-grid-enemies';
+    const addCard = (kind: 'normal' | 'elite' | 'boss', name: string, artFrame: string, desc: string): void => {
+      const card = document.createElement('article');
+      card.className = 'codex-card codex-monster-card is-' + kind;
+      card.dataset.kind = kind;
+      card.dataset.artFrame = artFrame;
+      card.appendChild(this.buildCodexAtlasImg(artFrame));
+
+      const titleWrap = document.createElement('div');
+      titleWrap.className = 'codex-card-title';
+      const row = document.createElement('div');
+      row.className = 'codex-badge-row';
+      const badge = document.createElement('span');
+      badge.className = 'codex-badge is-' + kind;
+      badge.textContent = kind === 'normal' ? '일반 적' : kind === 'elite' ? '엘리트' : '보스';
+      const nameEl = document.createElement('span');
+      nameEl.className = 'codex-name';
+      nameEl.textContent = name;
+      row.append(badge, nameEl);
+      const descEl = document.createElement('div');
+      descEl.className = 'codex-desc';
+      descEl.textContent = desc;
+      titleWrap.append(row, descEl);
+      card.appendChild(titleWrap);
+      grid.appendChild(card);
+    };
+
+    const hanyang = STAGES.find((s) => s.id === 'hanyang');
+    const hanyangEliteFirst = Math.round(g.spawn.eliteFirstSec * (hanyang ? hanyang.eliteFirstMul : 1));
+    for (const e of g.enemies) {
+      const openMin = Math.round(e.unlockSec / 60);
+      let desc: string;
+      if (e.id === 'crumpled_letter') {
+        desc = openMin + '분부터 모든 근무지에 등장하는 기본 적. 가볍고 빠르게 다가옵니다.';
+      } else if (e.id === 'torn_photo') {
+        desc = openMin + '분부터 등장. 좌우로 지그재그 접근하며, 조선 한양에서 비중이 높습니다.';
+      } else if (e.id === 'ink_blob') {
+        desc = openMin + '분부터 등장. 느리지만 체력이 높고, 처치하면 감속 웅덩이를 남깁니다. 서부 황야에서 비중이 높습니다.';
+      } else if (e.id === 'spam_flyer') {
+        desc = openMin + '분부터 등장. 멀리서 탄을 발사하며, 서부 황야에서 비중이 높습니다.';
+      } else {
+        desc = openMin + '분부터 등장하는 적.';
+      }
+      addCard('normal', e.name, e.artFrame, desc);
+    }
+
+    const eliteNames = ['반송된 소포', '녹슨 우체통'];
+    for (let i = 0; i < g.eliteArtFrames.length; i++) {
+      const name = eliteNames[i] ?? '엘리트';
+      const desc = i === 0
+        ? '모든 근무지에서 ' + g.spawn.eliteFirstSec + '초부터 ' + g.spawn.eliteIntervalSec
+          + '초마다 등장하는 엘리트. 처치하면 소포 상자가 나옵니다. 조선 한양은 '
+          + hanyangEliteFirst + '초부터 등장합니다.'
+        : '모든 근무지에서 반송된 소포와 번갈아 등장하는 엘리트. 처치하면 소포 상자가 나옵니다.';
+      addCard('elite', name, g.eliteArtFrames[i], desc);
+    }
+
+    const phase1 = Math.round(g.tuning.bossPhase1HpRatio * 100);
+    const phase2 = Math.round(g.tuning.bossPhase2HpRatio * 100);
+    for (const b of g.bosses) {
+      const minutes = Math.round(b.spawnSec / 60);
+      const desc = b.id === 'return_king'
+        ? '모든 근무지에서 ' + minutes + '분에 등장하는 첫 보스. 돌진·소포 낙하·소인 공격을 사용하며, 체력 '
+          + phase1 + '%·' + phase2 + '%에서 공격이 빨라집니다.'
+        : '모든 근무지에서 ' + minutes + '분에 등장하는 최종 보스. 방사형 탄막·소환·조준 부채꼴 공격을 사용합니다. 물리치면 즉시 배달 완료!';
+      addCard('boss', b.name, b.artFrame, desc);
+    }
+    return grid;
+  }
+
+  private buildCodexCharacters(): HTMLElement {
+    const g = this.cfg.game;
+    const grid = document.createElement('div');
+    grid.className = 'codex-list codex-grid-chars';
+    for (const ch of g.characters) {
+      const unlocked = this.save.isUnlocked(ch.id);
+      const weapon = g.weapons.find((w) => w.id === ch.startWeaponId);
+      const card = document.createElement('article');
+      card.className = 'codex-card codex-char-card' + (unlocked ? '' : ' is-locked');
+      card.dataset.characterId = ch.id;
+      card.appendChild(this.buildCodexAtlasImg(ch.artFrame));
+
+      const wrap = document.createElement('div');
+      wrap.className = 'codex-card-title';
+      const top = document.createElement('div');
+      top.className = 'codex-badge-row';
+      const era = document.createElement('span');
+      era.className = 'codex-badge is-era' + (unlocked ? '' : ' obscured');
+      era.textContent = unlocked ? ch.era : '???';
+      const name = document.createElement('span');
+      name.className = 'codex-name' + (unlocked ? '' : ' obscured');
+      name.textContent = unlocked ? ch.name : '???';
+      top.append(era, name);
+      const desc = document.createElement('div');
+      desc.className = 'codex-desc' + (unlocked ? '' : ' obscured');
+      desc.textContent = unlocked ? ch.desc : '???';
+      const trait = document.createElement('div');
+      trait.className = 'codex-trait' + (unlocked ? '' : ' obscured');
+      trait.textContent = unlocked ? ch.passiveLabel : '???';
+      wrap.append(top, desc, trait);
+
+      if (unlocked) {
+        const weaponRow = document.createElement('div');
+        weaponRow.className = 'codex-char-weapon';
+        const wl = document.createElement('span');
+        wl.className = 'codex-char-weapon-label';
+        wl.textContent = '시작 무기';
+        weaponRow.appendChild(wl);
+        if (weapon) weaponRow.appendChild(this.makeCodexRecipePart(weapon.id, weapon.name));
+        wrap.appendChild(weaponRow);
+      } else {
+        const cost = document.createElement('div');
+        cost.className = 'codex-cost';
+        cost.textContent = '해금: 기념 우표 ' + ch.unlockCost + '개';
+        wrap.appendChild(cost);
+        card.setAttribute('aria-label', '잠긴 배달원 · 해금: 기념 우표 ' + ch.unlockCost + '개');
+      }
+      card.appendChild(wrap);
+      grid.appendChild(card);
+    }
+    return grid;
   }
 
   private renderMetaUpgrades(): void {

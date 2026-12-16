@@ -1,4 +1,5 @@
 import atlasData from '../assets/skill-icons.json';
+import skillIconsUrl from '../assets/skill-icons.png?url';
 
 /**
  * [MODULE: src/ui/SkillIcons.ts]
@@ -52,4 +53,22 @@ export function applySkillIcon(el: HTMLElement, iconId: string | null | undefine
 /** 아틀라스 프레임 이름 목록 (검증·디버그용) */
 export function skillIconIds(): string[] {
   return Object.keys(DATA.frames);
+}
+
+/** 스킬 아이콘 아틀라스 이미지 URL 및 셀 격자 정보 (도감의 <img> 크롭용) */
+export const SKILL_ICONS_URL = skillIconsUrl;
+
+export interface SkillIconFrameInfo {
+  col: number;
+  row: number;
+  cols: number;
+  rows: number;
+}
+
+/** 아이콘 id의 아틀라스 셀 좌표·격자 — 프레임이 없으면 null */
+export function getSkillIconFrame(iconId: string | null | undefined): SkillIconFrameInfo | null {
+  if (!iconId) return null;
+  const frame = DATA.frames[iconId];
+  if (!frame) return null;
+  return { col: frame.col, row: frame.row, cols: DATA.cols, rows: DATA.rows };
 }

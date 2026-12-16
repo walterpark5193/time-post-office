@@ -22,3 +22,13 @@ export function emitMenuSelection(detail: MenuSelectionDetail): void {
     new CustomEvent<MenuSelectionDetail>(MENU_SELECTION_EVENT, { detail }),
   );
 }
+
+/**
+ * 메뉴 화면 전환 통지 — MenuController 가 화면을 바꿀 때 알리고,
+ * GameScene 은 도감(codex) 화면 진입 시 해금 상태를 반영해 내용을 다시 그린다.
+ */
+export const MENU_SCREEN_EVENT = 'tpo:menu-screen';
+
+export interface MenuScreenDetail {
+  screen: string;
+}
