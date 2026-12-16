@@ -1,0 +1,36 @@
+{
+  "image": "exp-stamps.png",
+  "cell": 128,
+  "cols": 4,
+  "rows": 2,
+  "frames": {
+    "letter": {
+      "col": 0,
+      "row": 0
+    },
+    "photo": {
+      "col": 1,
+      "row": 0
+    },
+    "ink": {
+      "col": 2,
+      "row": 0
+    },
+    "registered": {
+      "col": 3,
+      "row": 0
+    },
+    "express": {
+      "col": 0,
+      "row": 1
+    },
+    "returnking": {
+      "col": 1,
+      "row": 1
+    },
+    "librarian": {
+      "col": 2,
+      "row": 1
+    }
+  }
+}
