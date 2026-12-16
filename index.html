@@ -180,6 +180,18 @@
             <span class="menu-action-sub">기념 우표로 영구 능력 강화</span>
           </span>
         </button>
+        <button id="btn-menu-codex" type="button" class="btn menu-action-btn">
+          <span class="menu-action-ico" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M4 5.4c2.6-.8 5.3-.8 8 .6 2.7-1.4 5.4-1.4 8-.6v12.2c-2.6-.8-5.3-.8-8 .6-2.7-1.4-5.4-1.4-8-.6z" />
+              <path d="M12 6v12.2" />
+            </svg>
+          </span>
+          <span class="menu-action-text">
+            <span class="menu-action-label">도감</span>
+            <span class="menu-action-sub">무기 · 보조 장비 · 적</span>
+          </span>
+        </button>
         <button id="btn-menu-settings" type="button" class="btn menu-action-btn">
           <span class="menu-action-ico" aria-hidden="true">
             <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round">
@@ -191,7 +203,7 @@
           </span>
           <span class="menu-action-text">
             <span class="menu-action-label">게임 설정</span>
-            <span class="menu-action-sub">소리 · 화면 · 조작 안내 · 배달 규칙</span>
+            <span class="menu-action-sub">소리 · 화면 · 조작 안내</span>
           </span>
         </button>
       </div>
@@ -238,6 +250,20 @@
       <div id="meta-upgrades"></div>
       <div class="menu-footer-bar menu-only">
         <button id="btn-upgrades-done" type="button" class="btn btn-menu-sub">메인 화면으로</button>
+      </div>
+    </section>
+
+    <!-- 화면 5: 도감(아카이브) — 상단 탭 고정 · 내부 목록만 스크롤 -->
+    <section data-screen="codex" class="menu-screen codex-screen">
+      <div id="codex-tabs" class="codex-tabs" role="tablist" aria-label="도감">
+        <button type="button" class="codex-tab active" role="tab" aria-selected="true" data-codex-tab="weapons">무기 · 진화</button>
+        <button type="button" class="codex-tab" role="tab" aria-selected="false" data-codex-tab="passives">보조 장비</button>
+        <button type="button" class="codex-tab" role="tab" aria-selected="false" data-codex-tab="enemies">적 · 보스</button>
+        <button type="button" class="codex-tab" role="tab" aria-selected="false" data-codex-tab="characters">배달원</button>
+      </div>
+      <div id="codex-body" class="codex-body modal-scroll" role="tabpanel" tabindex="0"></div>
+      <div class="menu-footer-bar menu-only codex-footer">
+        <button id="btn-codex-done" type="button" class="btn btn-menu-sub">메인 화면으로</button>
       </div>
     </section>
 

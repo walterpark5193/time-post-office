@@ -76,6 +76,21 @@ interface AtlasFrame {
   cell: number[];
 }
 
+/** 아틀라스 원본 이미지 URL·크기 (도감의 <img> 크롭용 — 이미지 로드와 무관하게 참조 가능) */
+export const ATLAS_V2_URL = atlasUrl;
+export const ATLAS_V2_WIDTH = atlasData.size[0];
+export const ATLAS_V2_HEIGHT = atlasData.size[1];
+
+export interface AtlasFrameRect {
+  x: number; y: number; w: number; h: number;
+}
+
+/** 프레임 이름(예: enemy1-crumpled-letter, char-pose1)의 trim 영역 — 없으면 null */
+export function getAtlasFrameRect(frameName: string): AtlasFrameRect | null {
+  const f = (atlasData.frames as Record<string, AtlasFrame>)[frameName];
+  return f ? { x: f.x, y: f.y, w: f.w, h: f.h } : null;
+}
+
 export class ArtAtlas {
   ready = false;
   /** 로드 최종 실패 (재시도 소진) — 호출측이 사용자에게 표시해야 한다 */
