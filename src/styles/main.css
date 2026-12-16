@@ -1198,6 +1198,35 @@ body:not([data-app-mode="game"]) .menu-hero.title-hero {
   .card-grid { grid-template-columns: 1fr; }
 }
 
+/* 카드 한 장 = 선택 버튼 + 제외 버튼 (버튼 안에 버튼을 넣지 않는 구조) */
+.card-cell {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  gap: 4px;
+}
+.card-cell.hidden { display: none; }
+.card-banish-btn {
+  justify-self: end;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  padding: 3px 12px;
+  min-height: 0;
+  background-color: var(--paper);
+  background-image: none;
+  color: var(--ink-3);
+  border: 1px solid var(--rule);
+  border-radius: 2px;
+  box-shadow: none;
+  cursor: pointer;
+  transition: color 0.12s ease, border-color 0.12s ease, opacity 0.12s ease;
+}
+.card-banish-btn:hover:not(:disabled) { color: var(--red); border-color: var(--red); }
+.card-banish-btn:active:not(:disabled) { transform: translateY(1px); }
+.card-banish-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+.card-banish-btn.hidden { display: none; }
+
 .card-btn {
   text-align: left;
   min-height: 60px;
@@ -1263,8 +1292,28 @@ body:not([data-app-mode="game"]) .menu-hero.title-hero {
   color: var(--ink);
 }
 .card-sub { font-size: 11px; color: var(--ink-2); margin-top: 4px; line-height: 1.4; white-space: pre-line; }
-.card-reroll-btn { width: 100%; margin-top: 10px; }
-.card-reroll-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+.card-tools {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-top: 10px;
+}
+.card-tool-btn { width: 100%; margin: 0; }
+.card-tool-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+.card-tool-btn.hidden { display: none; }
+.card-banish-state {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 10.5px;
+  letter-spacing: 0.1em;
+  color: var(--ink-3);
+  margin: 8px 0 0;
+  text-align: right;
+}
+.card-banish-state.hidden { display: none; }
+@media (max-width: 540px) {
+  .card-tools { grid-template-columns: 1fr; }
+  .card-banish-state { text-align: left; }
+}
 
 /* ── 저장 · Vite 모달 (개발 도구) ────────────────────────────────────── */
 .modal-scroll {

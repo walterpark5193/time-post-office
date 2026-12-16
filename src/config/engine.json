@@ -778,6 +778,18 @@
         "toneSec": 0.08,
         "toneGain": 0.04
       },
+      "levelUp": {
+        "banishPerRun": 3,
+        "skipPerRun": 3,
+        "skipStampReward": 8,
+        "skipHealAmount": 12,
+        "banishToneHz": 320,
+        "banishToneSec": 0.09,
+        "banishToneGain": 0.045,
+        "skipToneHz": 660,
+        "skipToneSec": 0.12,
+        "skipToneGain": 0.05
+      },
       "deliveryMission": {
         "firstAtSec": 90,
         "intervalSec": 120,

@@ -142,12 +142,16 @@ export class PopupCardModal {
     for (let i = 0; i < this.cards.length; i++) {
       const btn = this.cards[i];
       const card = cards[i];
+      // 카드 한 장은 .card-cell 래퍼 안에 있다 (제외 버튼과 나란히). 빈 자리는 래퍼째 숨긴다.
+      const cell = btn.parentElement;
       if (!card) {
         btn.classList.add('hidden');
         btn.dataset.cardId = '';
+        if (cell && cell.classList.contains('card-cell')) cell.classList.add('hidden');
         continue;
       }
       btn.classList.remove('hidden');
+      if (cell && cell.classList.contains('card-cell')) cell.classList.remove('hidden');
       btn.dataset.cardId = card.id;
       const tag = btn.querySelector('.card-tag');
       const name = btn.querySelector('.card-name');

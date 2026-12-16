@@ -122,10 +122,17 @@ export class GameScene {
   private gameTime = 0;
   private level = 1; private exp = 0; private kills = 0;
   private pendingLevels = 0;
-  // 리롤 (P0-3): 런당 3회, 레벨업 카드 전용 — 저장값 무변경, 밴·스킵 없음
+  // 리롤 (P0-3): 런당 3회, 레벨업 카드 전용 — 저장값 무변경
   private rerollsLeft = 3;
   /** 직전 레벨업 화면에 표시한 카드 id — 리롤 시 풀에서 제외한다 */
   private readonly lastLevelUpCardIds: string[] = [];
+  // 레벨업 제외(Banish)·건너뛰기(Skip) — engine.json game.levelUp. 판 단위 횟수
+  /** 남은 제외 횟수 · 남은 건너뛰기 횟수 (resetRun 에서 재설정) */
+  private banishLeft = 0; private skipLeft = 0;
+  /** 이번 판 제외한 장비 id ('w:i' / 'p:i') — levelUpPool() 에서 영구 제외 */
+  private readonly banishedIds: string[] = [];
+  /** 현재 레벨업 팝업에 표시 중인 카드 — 제외 시 그 자리만 새 후보로 교체한다 */
+  private readonly currentLevelUpChoices: Choice[] = [];
   /** 현재 카드 팝업이 레벨업인지 (소포 상자 진화 선택에서는 리롤 버튼 숨김) */
   private levelUpPopupOpen = false;
   private started = false; private paused = true; private over = false;
@@ -652,6 +659,11 @@ export class GameScene {
       dashBtn.addEventListener('contextmenu', (e) => e.preventDefault());
     }
     document.getElementById('btn-card-reroll')?.addEventListener('click', () => this.rerollLevelUp());
+    document.getElementById('btn-card-skip')?.addEventListener('click', () => this.skipLevelUp());
+    // 카드별 제외 버튼 — 카드 <button> 바깥(같은 .card-cell 안)이라 중첩 버튼이 아니다.
+    for (const btn of document.querySelectorAll<HTMLButtonElement>('#card-list .card-banish-btn')) {
+      btn.addEventListener('click', () => this.banishLevelUpCard(Number(btn.dataset.banishSlot)));
+    }
     document.getElementById('btn-resume')!.addEventListener('click', () => this.resumeGame());
     document.getElementById('btn-restart')!.addEventListener('click', () => {
       document.getElementById('death-overlay')!.classList.add('hidden');
@@ -1505,7 +1517,11 @@ export class GameScene {
     this.pendingLevels = 0; this.over = false; this.iframe = 0;
     this.clearDashState();
     this.rerollsLeft = 3; this.lastLevelUpCardIds.length = 0;
-    this.levelUpPopupOpen = false; this.updateRerollButton();
+    // 제외·건너뛰기: 판당 횟수와 제외 목록은 판 단위로만 유지된다
+    this.banishLeft = this.cfg.game.levelUp.banishPerRun;
+    this.skipLeft = this.cfg.game.levelUp.skipPerRun;
+    this.banishedIds.length = 0; this.currentLevelUpChoices.length = 0;
+    this.levelUpPopupOpen = false; this.updateLevelUpControls();
     this.pendingChests = 0; this.pendingClear = false; this.metaAwarded = false;
     // 배달 일지: 이번 판 기여분·결과 표시용 목록을 초기화한다
     this.journalRun.survivalSec = 0; this.journalRun.kills = 0;
@@ -1844,7 +1860,7 @@ export class GameScene {
     });
     document.getElementById('card-popup-title')!.textContent =
       '소포 상자 개봉! 진화할 무기를 고르세요';
-    this.levelUpPopupOpen = false; this.updateRerollButton();
+    this.levelUpPopupOpen = false; this.updateLevelUpControls();
     this.cardPopup.setCards(choices);
     this.paused = true;
     this.input.resetAll();
@@ -1944,13 +1960,14 @@ export class GameScene {
     return goals.length > 0 ? '\n' + goals.join('\n') : '';
   }
 
-  /** 레벨업 후보 풀 (현재 빌드 상태 기준 — 리롤 시에도 같은 상태로 재구성된다) */
+  /** 레벨업 후보 풀 (현재 빌드 상태 기준 — 리롤·제외 후에도 같은 상태로 재구성된다) */
   private levelUpPool(): Choice[] {
     const g = this.cfg.game;
     const pool: Choice[] = [];
     for (let i = 0; i < g.weapons.length; i++) {
       const lv = this.weaponLevel[i];
       const w = g.weapons[i];
+      if (this.banishedIds.includes('w:' + i)) continue; // 이번 판 제외한 장비
       if (lv === 0 && w.startOnly) continue; // 타 캐릭터 시작 무기 획득 불가
       if (lv === 0 && this.ownedWeapons() >= g.weaponSlots) continue;
       if (lv >= g.weaponMaxLevel) continue;
@@ -1967,6 +1984,7 @@ export class GameScene {
     }
     for (let i = 0; i < g.passives.length; i++) {
       const lv = this.passiveLevel[i];
+      if (this.banishedIds.includes('p:' + i)) continue; // 이번 판 제외한 보조 장비
       if (lv === 0 && this.ownedPassives() >= g.passiveSlots) continue;
       if (lv >= g.passiveMaxLevel) continue;
       const p = g.passives[i];
@@ -1978,6 +1996,14 @@ export class GameScene {
       });
     }
     return pool;
+  }
+
+  /** 후보가 모자랄 때 채우는 회복 폴백 카드 (제외 버튼 없는 보급 카드) */
+  private healFallbackChoice(): Choice {
+    return {
+      id: 'heal', tag: '보급', name: '우체국 커피',
+      sub: '체력 +' + this.cfg.game.tuning.healAmount + ' 회복', iconId: 'heal'
+    };
   }
 
   /**
@@ -1996,23 +2022,35 @@ export class GameScene {
       const tmp = candidates[i]; candidates[i] = candidates[j]; candidates[j] = tmp;
     }
     const choices = candidates.slice(0, 3);
-    while (choices.length < 3) {
-      choices.push({
-        id: 'heal', tag: '보급', name: '우체국 커피',
-        sub: '체력 +' + this.cfg.game.tuning.healAmount + ' 회복', iconId: 'heal'
-      });
-    }
+    while (choices.length < 3) choices.push(this.healFallbackChoice());
     return choices;
+  }
+
+  /**
+   * 제외한 카드 자리를 채울 후보 1장.
+   * 표시 중인 다른 카드·제외한 카드는 새 후보에서 빼고, 남은 후보가 없으면 회복 폴백 카드를 쓴다.
+   */
+  private drawBanishReplacement(pool: Choice[], excludeIds: readonly string[]): Choice {
+    const candidates = pool.filter((c) => !excludeIds.includes(c.id));
+    if (candidates.length === 0) return this.healFallbackChoice();
+    return candidates[(this.nextRand() * candidates.length) | 0];
+  }
+
+  /** 현재 표시 카드 목록을 보관·동기화한다 (제외 시 그 자리만 교체하기 위해) */
+  private setCurrentLevelUpChoices(choices: readonly Choice[]): void {
+    this.currentLevelUpChoices.length = 0;
+    for (const c of choices) this.currentLevelUpChoices.push(c);
+    this.lastLevelUpCardIds.length = 0;
+    for (const c of choices) this.lastLevelUpCardIds.push(c.id);
   }
 
   private openLevelUp(): void {
     const choices = this.drawLevelUpChoices(this.levelUpPool(), []);
-    this.lastLevelUpCardIds.length = 0;
-    for (const c of choices) this.lastLevelUpCardIds.push(c.id);
+    this.setCurrentLevelUpChoices(choices);
     document.getElementById('card-popup-title')!.textContent =
       '레벨 업! ' + this.level + '레벨 — 능력을 고르세요';
     this.levelUpPopupOpen = true;
-    this.updateRerollButton();
+    this.updateLevelUpControls();
     this.cardPopup.setCards(choices);
     this.paused = true;
     this.input.resetAll();
@@ -2020,13 +2058,42 @@ export class GameScene {
     this.cardPopup.open();
   }
 
-  /** 리롤 버튼 표시·잔여 횟수·비활성 상태 동기화 (레벨업 팝업에서만 표시) */
-  private updateRerollButton(): void {
-    const btn = document.getElementById('btn-card-reroll') as HTMLButtonElement | null;
-    if (!btn) return;
-    btn.classList.toggle('hidden', !this.levelUpPopupOpen);
-    btn.textContent = '다시 뽑기 (남은 ' + this.rerollsLeft + '회)';
-    btn.disabled = this.rerollsLeft <= 0;
+  /**
+   * 레벨업 모달의 리롤·건너뛰기·제외 버튼 상태를 한 번에 동기화한다
+   * (레벨업 팝업에서만 표시 — 소포 상자 진화 선택에서는 모두 숨김).
+   */
+  private updateLevelUpControls(): void {
+    const lv = this.cfg.game.levelUp;
+    const reroll = document.getElementById('btn-card-reroll') as HTMLButtonElement | null;
+    if (reroll) {
+      reroll.classList.toggle('hidden', !this.levelUpPopupOpen);
+      reroll.textContent = '다시 뽑기 (남은 ' + this.rerollsLeft + '회)';
+      reroll.disabled = this.rerollsLeft <= 0;
+    }
+    const skip = document.getElementById('btn-card-skip') as HTMLButtonElement | null;
+    if (skip) {
+      skip.classList.toggle('hidden', !this.levelUpPopupOpen);
+      skip.textContent = '건너뛰기 (남은 ' + this.skipLeft + '회)';
+      skip.title = '레벨업 1회를 건너뜁니다 — 기념 우표 +' + lv.skipStampReward
+        + ' · 체력 +' + lv.skipHealAmount;
+      skip.disabled = this.skipLeft <= 0;
+    }
+    const state = document.getElementById('card-banish-state');
+    if (state) {
+      state.classList.toggle('hidden', !this.levelUpPopupOpen);
+      state.textContent = '카드 제외 남은 ' + this.banishLeft + '회';
+    }
+    this.syncBanishButtons();
+  }
+
+  /** 카드별 제외 버튼 — 회복 카드·비레벨업 팝업에서는 숨기고, 횟수를 다 쓰면 비활성 */
+  private syncBanishButtons(): void {
+    for (const btn of document.querySelectorAll<HTMLButtonElement>('#card-list .card-banish-btn')) {
+      const card = this.currentLevelUpChoices[Number(btn.dataset.banishSlot)];
+      const usable = this.levelUpPopupOpen && !!card && card.id !== 'heal' && !card.id.startsWith('evo:');
+      btn.classList.toggle('hidden', !usable);
+      btn.disabled = this.banishLeft <= 0;
+    }
   }
 
   /** 레벨업 카드 다시 뽑기: 직전 3장 제외 재추첨 후 입력 잠금 재적용 */
@@ -2038,15 +2105,74 @@ export class GameScene {
     }
     this.rerollsLeft--;
     const choices = this.drawLevelUpChoices(this.levelUpPool(), this.lastLevelUpCardIds);
-    this.lastLevelUpCardIds.length = 0;
-    for (const c of choices) this.lastLevelUpCardIds.push(c.id);
+    this.setCurrentLevelUpChoices(choices);
     this.cardPopup.setCards(choices);
-    this.updateRerollButton();
+    this.updateLevelUpControls();
     this.cardPopup.relock(); // 새 카드 오선택 방지: 350ms 잠금·무장 초기화 재적용
   }
 
+  /**
+   * 카드 제외(Banish): 그 장비를 이번 판 후보에서 영구 제외하고, 그 자리만 남은 풀에서 다시 뽑아
+   * 3장을 채운다 (다른 2장·방금 제외한 카드는 그대로/빠짐). 남은 후보가 없으면 회복 카드로 채운다.
+   */
+  private banishLevelUpCard(slot: number): void {
+    if (!this.levelUpPopupOpen || !this.cardPopup.isOpen || this.banishLeft <= 0) return;
+    const target = this.currentLevelUpChoices[slot];
+    if (!target || target.id === 'heal' || target.id.startsWith('evo:')) return;
+    if (this.cardPopup.inputLocked()) {
+      showToast('팝업 350ms 입력 보호 구간입니다.');
+      return;
+    }
+    this.banishLeft--;
+    if (!this.banishedIds.includes(target.id)) this.banishedIds.push(target.id);
+    // 교체 후보에서는 표시 중인 다른 카드와 제외한 카드를 뺀다
+    const keep: string[] = [];
+    for (let i = 0; i < this.currentLevelUpChoices.length; i++) {
+      if (i !== slot) keep.push(this.currentLevelUpChoices[i].id);
+    }
+    keep.push(target.id);
+    const next = this.currentLevelUpChoices.slice();
+    next[slot] = this.drawBanishReplacement(this.levelUpPool(), keep);
+    this.setCurrentLevelUpChoices(next);
+    this.cardPopup.setCards(next);
+    this.updateLevelUpControls();
+    this.cardPopup.relock(); // 카드 교체 직후 오선택 방지: 350ms 잠금 재적용
+    const lv = this.cfg.game.levelUp;
+    this.audio.playTone(lv.banishToneHz, lv.banishToneSec, lv.banishToneGain, 'sawtooth');
+    showToast('「' + target.name + '」 제외 — 이번 판 후보에서 빠집니다 (남은 '
+      + this.banishLeft + '회)');
+  }
+
+  /**
+   * 레벨업 건너뛰기(Skip): 레벨업 1회를 소비하고 기념 우표·체력을 받는다.
+   * 모달을 닫은 뒤 applyChoice 와 같은 흐름으로 다음 팝업(남은 레벨업·상자·클리어)을 잇는다.
+   */
+  private skipLevelUp(): void {
+    if (!this.levelUpPopupOpen || !this.cardPopup.isOpen || this.skipLeft <= 0) return;
+    if (this.cardPopup.inputLocked()) {
+      showToast('팝업 350ms 입력 보호 구간입니다.');
+      return;
+    }
+    const lv = this.cfg.game.levelUp;
+    this.skipLeft--;
+    this.pendingLevels = Math.max(0, this.pendingLevels - 1);
+    if (lv.skipStampReward > 0) this.save.addStamps(lv.skipStampReward);
+    const before = this.hp;
+    this.hp = Math.min(this.maxHp, this.hp + lv.skipHealAmount);
+    const healed = Math.round(this.hp - before);
+    this.levelUpPopupOpen = false; this.updateLevelUpControls();
+    this.audio.playTone(lv.skipToneHz, lv.skipToneSec, lv.skipToneGain, 'triangle');
+    showToast('레벨업 건너뛰기 — 기념 우표 +' + lv.skipStampReward
+      + (healed > 0 ? ' · 체력 +' + healed : ' · 체력 최대')
+      + ' (남은 ' + this.skipLeft + '회)');
+    this.cardPopup.close();
+    this.hudCache = '';
+    this.pumpPopups();
+    this.updateHud(true);
+  }
+
   private applyChoice(cardId: string): void {
-    this.levelUpPopupOpen = false; this.updateRerollButton();
+    this.levelUpPopupOpen = false; this.updateLevelUpControls();
     this.audio.playTone(this.cfg.audio.cardToneHz, this.cfg.audio.toneDurationSec, this.cfg.audio.toneGain, 'triangle');
     if (cardId === 'heal') {
       this.hp = Math.min(this.maxHp, this.hp + this.cfg.game.tuning.healAmount);

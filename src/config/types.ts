@@ -600,6 +600,25 @@ export interface DashConfig {
   toneHz: number; toneSec: number; toneGain: number;
 }
 
+/**
+ * 레벨업 카드 제외(Banish)·건너뛰기(Skip) — engine.json game.levelUp.
+ * 두 횟수 모두 판(run) 단위이며 resetRun()에서 초기화한다. 저장 형식은 바뀌지 않는다
+ * (건너뛰기 보상만 기존 기념 우표 저장 경로로 기록된다).
+ */
+export interface LevelUpConfig {
+  /** 판당 카드 제외 횟수 — 0이면 카드별 제외 버튼이 비활성 */
+  banishPerRun: number;
+  /** 판당 레벨업 건너뛰기 횟수 — 0이면 건너뛰기 버튼이 비활성 */
+  skipPerRun: number;
+  /** 건너뛰기 1회당 기념 우표 보상 */
+  skipStampReward: number;
+  /** 건너뛰기 1회당 체력 회복량 (최대 체력 한도) */
+  skipHealAmount: number;
+  /** 효과음: 제외(낮은 톤) · 건너뛰기(높은 톤) 주파수·수명·게인 */
+  banishToneHz: number; banishToneSec: number; banishToneGain: number;
+  skipToneHz: number; skipToneSec: number; skipToneGain: number;
+}
+
 export interface GameConfig {
   runDurationSec: number;
   playerIframeSec: number;
@@ -627,6 +646,8 @@ export interface GameConfig {
   fever: FeverConfig;
   /** 긴급 회피(대시) — 쿨타임·무적·잔상 연출 */
   dash: DashConfig;
+  /** 레벨업 카드 제외·건너뛰기 (판당 횟수·보상) */
+  levelUp: LevelUpConfig;
   /** 스테이지 id별 스폰 이벤트 (PR-B Minor: Stages.ts 하드코딩에서 이관) */
   stageEvents: Record<string, SpawnEventDef[]>;
   debug: { spawnBurst: number; speeds: number[] };
