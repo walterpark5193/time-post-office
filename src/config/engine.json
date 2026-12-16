@@ -19,14 +19,16 @@
       "damageNumbers": 64,
       "hazardZones": 8,
       "fieldItems": 24,
+      "destructibles": 16,
       "exhaustionPolicy": {
         "enemies": "skip",
         "projectiles": "skip",
-        "stamps": "skip",
+        "stamps": "recycleOldest",
         "particles": "recycleOldest",
         "damageNumbers": "recycleOldest",
         "hazardZones": "skip",
-        "fieldItems": "recycleOldest"
+        "fieldItems": "recycleOldest",
+        "destructibles": "skip"
       }
     },
     "grid": {
@@ -658,7 +660,7 @@
         "minCooldownMultiplier": 0.3,
         "initialSpawnDelaySec": 0.5,
         "hitParticleCount": 2,
-        "playerDamageFloorRatio": 0.25,
+        "playerDamageFloorRatio": 0.4,
         "playerHitToneHz": 180,
         "playerHitToneSec": 0.08,
         "playerHitToneGain": 0.05,
@@ -834,6 +836,7 @@
         "maxDistPx": 470,
         "minGapPx": 120,
         "despawnDistPx": 980,
+        "rewardStampCapPerRun": 12,
         "hitFlashSec": 0.12,
         "destroyParticleCount": 14,
         "hpBarWidthPx": 26,
@@ -848,7 +851,7 @@
             "name": "낡은 우체통",
             "hp": 30,
             "radius": 15,
-            "rewardStamps": 4,
+            "rewardStamps": 1,
             "rewardHeal": 0,
             "fieldDropChance": 0.35,
             "weight": 1
@@ -858,7 +861,7 @@
             "name": "방치된 소포",
             "hp": 20,
             "radius": 14,
-            "rewardStamps": 2,
+            "rewardStamps": 0,
             "rewardHeal": 10,
             "fieldDropChance": 0.25,
             "weight": 1
@@ -1231,7 +1234,7 @@
           { "id": "magnet", "name": "자석 우표첩 확장", "desc": "자석 범위 +12%/단계", "perLevel": 0.12, "costs": [40, 70, 115, 175, 260] },
           { "id": "haste", "name": "숙련된 손놀림", "desc": "공격 쿨타임 -3%/단계", "perLevel": 0.03, "costs": [60, 100, 160, 240, 360] },
           { "id": "crit", "name": "정밀한 저울", "desc": "치명타 확률 +2%/단계", "perLevel": 0.02, "costs": [50, 85, 135, 200, 300] },
-          { "id": "armor", "name": "두꺼운 제복", "desc": "받는 피해 -1/단계", "perLevel": 1, "costs": [60, 100, 160, 240, 360] },
+          { "id": "armor", "name": "두꺼운 제복", "desc": "받는 피해 -1/단계", "perLevel": 1, "costs": [60, 100, 160] },
           { "id": "regen", "name": "따뜻한 보온병", "desc": "초당 체력 재생 +0.3/단계", "perLevel": 0.3, "costs": [50, 85, 135, 200, 300] }
         ]
       },

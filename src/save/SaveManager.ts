@@ -1,7 +1,9 @@
 import type { ImportResult, LoadResult, SaveConfig, SaveData } from '../config/types';
 import {
-  createDefaultAchievements, createDefaultRecords, sanitizeAchievements, sanitizeRecords,
+  createDefaultAchievements, createDefaultRecords, createStageRecord,
+  sanitizeAchievements, sanitizeRecords,
 } from '../game/Journal';
+import { STAGES } from '../game/Stages';
 
 /* =========================================================================
    [MODULE: src/save/SaveManager.ts]
@@ -12,7 +14,13 @@ import {
    - v4 (밸런스): permanentUpgrades(영구 강화 단계) 추가
    - v5 (배달 일지): records(누적·근무지별 최고 기록)·achievements(업적 해금) 추가
      — 기존 세이브는 records/achievements 기본값으로 병합되고 다른 값은 그대로 보존된다.
+     근무지별 기록이 비어 있는데 기존 bestSurvivalSec/totalClears가 있으면 첫 근무지
+     기록으로 시드해 일지가 빈칸으로 보이지 않게 한다 (이미 시드됐으면 다시 하지 않음).
+   - 런 중 addStamps는 동기 localStorage 쓰기를 묶어(debounce) 기록하고,
+     페이지 숨김·종료 시점에 즉시 flush한다. 명시적 save()도 대기 중 저장을 함께 확정한다.
    ========================================================================= */
+/** 런 중 기념 우표 지급을 묶어 저장하는 간격(ms) — 게임 수치가 아닌 저장 정책 상수 */
+const STAMP_SAVE_DEBOUNCE_MS = 800;
 export class SaveManager {
   private readonly key: string;
   private readonly backupKey: string;
@@ -21,6 +29,9 @@ export class SaveManager {
   private readonly corruptTestStashKey: string;
   writeLockedFutureVersion: boolean;
   data: SaveData;
+  /** 묶어 저장(debounce) 대기 타이머 — null이면 대기 없음 */
+  private saveTimer: ReturnType<typeof setTimeout> | null = null;
+  private flushListenersBound = false;
   constructor(saveConfig: SaveConfig) {
     this.key = saveConfig.storageKey;
     this.backupKey = saveConfig.backupKey;
@@ -150,6 +161,22 @@ export class SaveManager {
     }
 
     const def = this.createDefault();
+    // v5 이전 세이브(또는 시드 전에 마이그레이션된 v5 세이브): 근무지별 기록이
+    // 비어 있는데 최고 생존·클리어 횟수가 남아 있으면 첫 근무지 기록에 넣는다.
+    // 어느 근무지 기록인지 알 수 없어 첫 근무지로 두는 근사이며, 시드 뒤에는
+    // stages가 비어 있지 않아 다시 실행되지 않는다.
+    const records = sanitizeRecords(cur.records);
+    const legacyBest = Number.isFinite(cur.bestSurvivalSec)
+      ? Math.max(0, Math.floor(cur.bestSurvivalSec)) : 0;
+    const legacyClears = Number.isFinite(cur.totalClears)
+      ? Math.max(0, Math.floor(cur.totalClears)) : 0;
+    if (Object.keys(records.stages).length === 0 &&
+      (legacyBest > 0 || legacyClears > 0) && STAGES.length > 0) {
+      const seed = createStageRecord();
+      seed.bestSurvivalSec = legacyBest;
+      seed.clears = legacyClears;
+      records.stages[STAGES[0].id] = seed;
+    }
     const unlocked = Array.isArray(cur.unlockedCharacters)
       ? cur.unlockedCharacters.filter((v: unknown) => typeof v === 'string' && v.length > 0)
       : [];
@@ -163,7 +190,7 @@ export class SaveManager {
       totalClears: Number.isFinite(cur.totalClears) ? Math.max(0, Math.floor(cur.totalClears)) : 0,
       bestSurvivalSec: Number.isFinite(cur.bestSurvivalSec) ? Math.max(0, cur.bestSurvivalSec) : 0,
       permanentUpgrades: sanitizeUpgrades(cur.permanentUpgrades),
-      records: sanitizeRecords(cur.records),
+      records,
       achievements: sanitizeAchievements(cur.achievements),
       commemorativeStamps: Number.isFinite(cur.commemorativeStamps) ? Math.max(0, Math.floor(cur.commemorativeStamps)) : def.commemorativeStamps,
       benchRunsCompleted: Number.isFinite(cur.benchRunsCompleted) ? Math.max(0, Math.floor(cur.benchRunsCompleted)) : def.benchRunsCompleted,
@@ -250,6 +277,10 @@ export class SaveManager {
   }
 
   save(): boolean {
+    if (this.saveTimer !== null) {
+      clearTimeout(this.saveTimer);
+      this.saveTimer = null;
+    }
     if (this.writeLockedFutureVersion) return false;
     try {
       this.data.updatedAtIso = new Date().toISOString();
@@ -260,11 +291,35 @@ export class SaveManager {
     }
   }
 
+  /**
+   * 런 중 잦은 지급(addStamps)의 동기 저장을 묶는다. 마지막 지급 뒤
+   * STAMP_SAVE_DEBOUNCE_MS가 지나면 한 번만 기록하고, 탭 숨김·페이지 종료
+   * 시점에는 즉시 flush해 지급이 사라지지 않게 한다.
+   */
+  private scheduleSave(): void {
+    if (this.writeLockedFutureVersion) return;
+    if (!this.flushListenersBound && typeof window !== 'undefined') {
+      this.flushListenersBound = true;
+      const flush = (): void => { if (this.saveTimer !== null) this.save(); };
+      window.addEventListener('pagehide', flush);
+      document.addEventListener('visibilitychange', () => {
+        if (document.hidden) flush();
+      });
+    }
+    if (this.saveTimer !== null) clearTimeout(this.saveTimer);
+    this.saveTimer = setTimeout(() => {
+      this.saveTimer = null;
+      this.save();
+    }, STAMP_SAVE_DEBOUNCE_MS);
+  }
+
   /* ---------------- 2단계 메타 (기념 우표/캐릭터 해금) ---------------- */
 
   addStamps(amount: number): void {
     this.data.commemorativeStamps = Math.max(0, this.data.commemorativeStamps + Math.floor(amount));
-    this.save();
+    // 런 중 반복 지급이 매번 동기 localStorage 쓰기로 이어지지 않게 묶어 저장한다.
+    // 업적 해금 상태처럼 함께 변경된 값도 같은 flush에 포함된다.
+    this.scheduleSave();
   }
 
   isUnlocked(characterId: string): boolean {

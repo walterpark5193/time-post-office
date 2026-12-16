@@ -3,7 +3,7 @@ import { SaveManager } from '../save/SaveManager';
 import { AudioUnlock } from '../audio/AudioUnlock';
 import { SpatialGrid } from '../core/SpatialGrid';
 import {
-  DamageNumberPool, DestructiblePool, DESTRUCTIBLE_POOL_CAP, EnemyPool, FieldItemPool,
+  DamageNumberPool, DestructiblePool, EnemyPool, FieldItemPool,
   HazardZonePool, ParticlePool, ProjectilePool, StampPool, PROJECTILE_HIT_LIST_MAX
 } from '../ecs/Pools';
 import { BitmapNumberAtlas } from '../render/BitmapNumberAtlas';
@@ -123,7 +123,7 @@ export class GameScene {
   private readonly dashTrailTtl: Float32Array;
   private dashTrailIdx = 0; private dashTrailTimer = 0;
   /** 대시 버튼 HUD 캐시 키·원형 게이지 둘레 (r=20 SVG) */
-  private dashHudKey = '';
+  private dashHudKey = -1;
   // 진행
   private gameTime = 0;
   private level = 1; private exp = 0; private kills = 0;
@@ -204,6 +204,8 @@ export class GameScene {
   private readonly destructibles: DestructiblePool;
   /** 다음 파괴 오브젝트 등장까지 남은 시간(초) — 진행 중에만 흐른다 */
   private destructSpawnTimer = 0;
+  /** 이번 판 파괴 보상으로 이미 받은 기념 우표 수 (판당 상한 판정) */
+  private destructStampsThisRun = 0;
   /** 황금 모래시계: 남은 시간 정지 시간(초) — >0이면 적 이동·공격·스폰·적 탄환이 모두 정지 */
   private timeStopSec = 0;
   /** 대형 자석 우표: 맵 전체 우표 강제 흡인 남은 시간(초) */
@@ -212,6 +214,8 @@ export class GameScene {
   private bombFlashTtl = 0;
   /** 시간 정지 배너 DOM 텍스트 캐시 (바뀔 때만 갱신) */
   private timeStopUiText = '';
+  /** 리사이즈·회전 뒤 시간 정지 배너 top을 다시 계산해야 하는지 */
+  private timeStopBannerTopDirty = true;
   // 긴급 배달 미션 (돌발 목적지 퀘스트) — engine.json game.deliveryMission
   /** 활성 미션 여부 · 우체통 월드 좌표 · 남은 시간(초) */
   private deliveryActive = false;
@@ -276,8 +280,10 @@ export class GameScene {
   private feverActiveSec = 0;
   /** 마지막 처치 뒤 감쇠 유예 남은 시간(초) */
   private feverDecayTimer = 0;
-  /** 피버 HUD 캐시 키 — 텍스트·충전률이 바뀔 때만 DOM을 갱신한다 */
-  private feverHudKey = '';
+  /** 피버 HUD 캐시 키(숫자) — 텍스트·충전률이 바뀔 때만 DOM을 갱신한다 */
+  private feverHudKey = -1;
+  /** 피버 경험치 배율의 소수 잔량 — 프레임마다 반올림해 버리지 않고 다음 획득에 더한다 */
+  private feverExpCarry = 0;
   // 보스 상태
   private bossEnemyId = -1; private bossDefIdx = -1; private bossMaxHp = 1;
   private readonly bossSpawned: Uint8Array;
@@ -322,6 +328,14 @@ export class GameScene {
   private readonly chainVisited: Int16Array;
   private lastHudMs = 0;
   private hudCache = '';
+  /** 빌드 HUD 스냅샷(무기 레벨·진화·패시브 레벨) — 바뀔 때만 DOM을 다시 만든다 */
+  private buildHudSnapshot: Uint8Array | null = null;
+  /** 방향 표시기 transform 캐시 — 정수 px·양자화 각도가 바뀔 때만 스타일을 쓴다 */
+  private bossIndicatorTx = NaN; private bossIndicatorTy = NaN; private bossIndicatorAngle = NaN;
+  private deliveryIndicatorTx = NaN; private deliveryIndicatorTy = NaN; private deliveryIndicatorAngle = NaN;
+  /** 방향 표시기 라벨 길이 캐시 — 길이가 바뀔 때만 offsetWidth로 다시 측정한다 */
+  private bossIndicatorLabelLen = -1;
+  private deliveryIndicatorLabelLen = -1;
   /** 도감 화면에서 마지막으로 보고 있던 탭 (화면 진입 시마다 내용을 다시 그린다) */
   private codexTab: CodexTab = 'weapons';
   /** 배달 일지 화면에서 마지막으로 보고 있던 탭 */
@@ -414,8 +428,8 @@ export class GameScene {
     this.chestX = new Float32Array(cfg.game.tuning.chestPoolSize);
     this.chestY = new Float32Array(cfg.game.tuning.chestPoolSize);
     this.chestActive = new Uint8Array(cfg.game.tuning.chestPoolSize);
-    this.fieldItems = new FieldItemPool(cfg.pools.fieldItems);
-    this.destructibles = new DestructiblePool(DESTRUCTIBLE_POOL_CAP);
+    this.fieldItems = new FieldItemPool(cfg.pools.fieldItems, pol.fieldItems);
+    this.destructibles = new DestructiblePool(cfg.pools.destructibles, pol.destructibles);
     this.dashTrailX = new Float32Array(cfg.game.dash.afterimageCount);
     this.dashTrailY = new Float32Array(cfg.game.dash.afterimageCount);
     this.dashTrailTtl = new Float32Array(cfg.game.dash.afterimageCount);
@@ -479,6 +493,11 @@ export class GameScene {
     vp.isMobile = isMobile;
     // 터치(모바일) 전용 UI — 대시 버튼은 이 클래스가 있을 때만 보인다(PC는 Space/Shift)
     document.body.classList.toggle('touch-ui', isMobile);
+    // 회전·리사이즈 뒤에는 HUD 높이가 달라질 수 있어 배너 top·표시기 인셋을 다시 계산한다
+    this.timeStopBannerTopDirty = true;
+    this.deliveryBannerTopSet = false;
+    this.hideBossIndicator();
+    this.hideDeliveryIndicator();
     const bake = Math.max(vp.scaleX, vp.scaleY);
     this.atlas.bake(bake); this.numAtlas.bake(bake);
     this.render();
@@ -989,8 +1008,19 @@ export class GameScene {
   }
 
   /**
+   * 런 중 기념 우표 지급 공통 경로 — 실제 지급량을 돌려주므로 토스트·모달이
+   * 상한(파괴물 rewardStampCapPerRun)에 걸린 경우에도 표기값이 맞는다.
+   */
+  private addRunStamps(amount: number): number {
+    if (amount <= 0) return 0;
+    const granted = Math.floor(amount);
+    this.save.addStamps(granted);
+    return granted;
+  }
+
+  /**
    * 아직 해금되지 않은 업적 중 조건을 채운 것을 즉시 해금하고 기념 우표를 1회 지급한다.
-   * 저장은 addStamps가 함께 기록하므로 해금 상태도 같이 남는다(중복 지급 방지는 unlocked 키).
+   * 해금 상태는 addStamps의 묶어 저장(flush 포함)에 함께 남는다(중복 지급 방지는 unlocked 키).
    * live=false 는 누적 기록에 이미 이번 판이 반영된 뒤(런 종료) 호출할 때 — 이중 집계 방지.
    */
   private grantAchievements(live = true): AchievementDef[] {
@@ -999,7 +1029,7 @@ export class GameScene {
     for (const def of news) {
       if (this.save.data.achievements.unlocked[def.id]) continue;
       this.save.data.achievements.unlocked[def.id] = new Date().toISOString();
-      this.save.addStamps(def.reward);
+      this.addRunStamps(def.reward);
       showToast('업적 달성! ' + def.name + ' · 기념 우표 +' + def.reward, 2);
       this.runNewAchievements.push(def);
     }
@@ -1317,12 +1347,35 @@ export class GameScene {
     return grid;
   }
 
+  /**
+   * 최대 단계가 줄어든 영구 강화(두꺼운 제복 5→3단계)의 기존 세이브 처리:
+   * 초과 단계 비용을 기념 우표로 환급하고 단계를 상한으로 맞춘다. 한 번 맞추면
+   * 초과 상태가 사라져 다시 실행되지 않는다.
+   */
+  private clampMetaUpgradesWithRefund(): void {
+    let refund = 0;
+    for (const up of this.cfg.game.meta.upgrades) {
+      const lv = this.save.upgradeLevel(up.id);
+      if (lv <= up.costs.length) continue;
+      if (up.id === 'armor') {
+        // 축소 전 비용표(5단계) — 초과한 4·5단계 비용(240+360)을 그대로 환급한다
+        const prevCosts = [60, 100, 160, 240, 360];
+        for (let i = up.costs.length; i < Math.min(lv, prevCosts.length); i++) {
+          refund += prevCosts[i];
+        }
+      }
+      this.save.data.permanentUpgrades[up.id] = up.costs.length;
+    }
+    if (refund > 0) { this.save.addStamps(refund); this.save.save(); }
+  }
+
   private renderMetaUpgrades(): void {
     const wrap = document.getElementById('meta-upgrades');
     if (!wrap) return;
+    this.clampMetaUpgradesWithRefund();
     wrap.textContent = '';
     for (const up of this.cfg.game.meta.upgrades) {
-      const lv = this.save.upgradeLevel(up.id);
+      const lv = Math.min(this.save.upgradeLevel(up.id), up.costs.length);
       const maxLv = up.costs.length;
       const maxed = lv >= maxLv;
       const btn = document.createElement('button');
@@ -1347,7 +1400,7 @@ export class GameScene {
       body.appendChild(name); body.appendChild(sub);
       top.appendChild(body);
 
-      // 3) 5칸 네모박스 레벨 게이지 (달성 칸 = 금색/앰버 채움, 미달성 = 다크 슬레이트 테두리)
+      // 3) 최대 단계 수만큼의 네모박스 레벨 게이지 (달성 칸 = 금색/앰버 채움, 미달성 = 다크 슬레이트 테두리)
       const gauge = document.createElement('div');
       gauge.className = 'upgrade-level-gauge';
       gauge.setAttribute('role', 'img');
@@ -1591,8 +1644,11 @@ export class GameScene {
     // 맵 파괴 오브젝트 풀·스폰 타이머 초기화 (다음 등장은 firstSpawnSec 뒤)
     this.destructibles.clear();
     this.destructSpawnTimer = this.cfg.game.destructibles.firstSpawnSec;
+    this.destructStampsThisRun = 0;
+    this.feverExpCarry = 0;
     this.timeStopSec = 0; this.magnetAllSec = 0; this.bombFlashTtl = 0;
     this.timeStopUiText = '';
+    this.timeStopBannerTopDirty = true;
     document.getElementById('time-stop-overlay')?.classList.add('hidden');
     // 연속 처치 피버 게이지·지속 시간·HUD 초기화
     this.resetFever();
@@ -2038,8 +2094,7 @@ export class GameScene {
     const candidates = this.evolutionCandidates();
     if (candidates.length === 0) {
       // 진화 불가: 기념 우표로 대체 — 개봉 연출 모달에 보상 표시
-      const fb = this.cfg.game.meta.chestFallbackStamps;
-      this.save.addStamps(fb);
+      const fb = this.addRunStamps(this.cfg.game.meta.chestFallbackStamps);
       showToast('소포 상자 개봉! 진화 조건 미달 — 기념 우표 +' + fb);
       this.hudCache = ''; this.updateHud(true);
       this.showChestRevealModal('fallback', -1, fb);
@@ -2439,13 +2494,13 @@ export class GameScene {
     const lv = this.cfg.game.levelUp;
     this.skipLeft--;
     this.pendingLevels = Math.max(0, this.pendingLevels - 1);
-    if (lv.skipStampReward > 0) this.save.addStamps(lv.skipStampReward);
+    const skipGranted = this.addRunStamps(lv.skipStampReward);
     const before = this.hp;
     this.hp = Math.min(this.maxHp, this.hp + lv.skipHealAmount);
     const healed = Math.round(this.hp - before);
     this.levelUpPopupOpen = false; this.updateLevelUpControls();
     this.audio.playTone(lv.skipToneHz, lv.skipToneSec, lv.skipToneGain, 'triangle');
-    showToast('레벨업 건너뛰기 — 기념 우표 +' + lv.skipStampReward
+    showToast('레벨업 건너뛰기 — 기념 우표 +' + skipGranted
       + (healed > 0 ? ' · 체력 +' + healed : ' · 체력 최대')
       + ' (남은 ' + this.skipLeft + '회)');
     this.cardPopup.close();
@@ -2904,7 +2959,7 @@ export class GameScene {
       this.addFeverCharge(bossIdx >= 0 ? 2 : wasElite ? 1 : 0);
       const tun = this.cfg.game.tuning;
       const tier = expVal >= tun.stampTierHighExp ? 2 : expVal >= tun.stampTierMidExp ? 1 : 0;
-      const sid = this.stamps.spawn(ex, ey, tier);
+      const sid = this.stamps.spawn(ex, ey, tier, expVal);
       if (sid >= 0) {
         this.stamps.expValue[sid] = expVal;
         // 표시 전용: 우표 아이콘 종류 — 일반 적은 적 종류 기반(스팸 전단지→flyer,
@@ -3026,11 +3081,12 @@ export class GameScene {
     const visible = this.started && !this.over && !this.paused;
     const remain = Math.max(0, this.dashCd);
     const ratio = ready ? 1 : Math.max(0, Math.min(1, 1 - remain / d.cooldownSec));
-    const label = ready ? '준비 완료' : remain.toFixed(1) + '초 후';
-    const key = (visible ? 'V' : 'H') + '|' + (ready ? 'R' : 'C') + '|' + label +
-      '|' + Math.round(ratio * 40);
+    // 매 프레임 문자열을 만들지 않도록 숫자 키로 비교하고, 문구는 바뀔 때만 만든다
+    const key = (visible ? 100000 : 0) + (ready ? 10000 : 0) +
+      Math.round(remain * 10) * 100 + Math.round(ratio * 40);
     if (!force && key === this.dashHudKey) return;
     this.dashHudKey = key;
+    const label = ready ? '준비 완료' : remain.toFixed(1) + '초 후';
     btn.classList.toggle('is-ready', ready);
     btn.classList.toggle('hidden', !visible);
     btn.setAttribute('aria-label', '긴급 회피 대시 · ' + label);
@@ -3257,10 +3313,8 @@ export class GameScene {
     const isCrit = !flat && (forceCrit || this.nextRand() < this.critChance);
     const dmg = flat ? rawDamage
       : rawDamage * this.dmgMul * (isCrit ? this.cfg.projectile.critMultiplier : 1);
-    if (weaponIdx >= 0 && weaponIdx < this.weaponDamage.length) {
-      const dealt = dmg < ds.hp[id] ? dmg : ds.hp[id];
-      this.weaponDamage[weaponIdx] += dealt > 0 ? dealt : 0;
-    }
+    // 파괴물 피해는 무기 딜량 리포트에 넣지 않는다 (적 대상 DPS만 집계)
+    void weaponIdx;
     ds.hp[id] -= dmg;
     ds.hitFlash[id] = dc.hitFlashSec;
     this.dmgNums.spawn(ds.x[id], ds.y[id] + this.cfg.projectile.damageNumberOffsetY,
@@ -3276,7 +3330,11 @@ export class GameScene {
     if (ds.hp[id] <= 0) this.destroyDestructible(id);
   }
 
-  /** 파괴 보상: 기념 우표(저장 경로) · 체력 회복(최대 한도) · 확률적 필드 아이템 1종 · 파편·효과음·토스트 */
+  /**
+   * 파괴 보상: 기념 우표(종류별 0~1개, 판당 상한 rewardStampCapPerRun) ·
+   * 체력 회복(최대 한도) · 확률적 필드 아이템 1종 · 파편·효과음·토스트.
+   * 메타 재화가 판 수입을 지배하지 않도록 상한을 넘으면 우표 없이 나머지 보상만 준다.
+   */
   private destroyDestructible(id: number): void {
     const ds = this.destructibles;
     const dc = this.cfg.game.destructibles;
@@ -3285,7 +3343,10 @@ export class GameScene {
     if (!kd) { ds.release(id); return; }
     const x = ds.x[id]; const y = ds.y[id];
     ds.release(id);
-    if (kd.rewardStamps > 0) this.save.addStamps(kd.rewardStamps);
+    const stampRoom = Math.max(0,
+      dc.rewardStampCapPerRun - this.destructStampsThisRun);
+    const grantedStamps = this.addRunStamps(Math.min(kd.rewardStamps, stampRoom));
+    this.destructStampsThisRun += grantedStamps;
     let healed = 0;
     if (kd.rewardHeal > 0 && this.hp > 0) {
       const before = this.hp;
@@ -3303,7 +3364,8 @@ export class GameScene {
         (this.nextRand() * this.cfg.colors.particles.length) | 0);
     }
     this.audio.playTone(dc.destroyToneHz, dc.destroyToneSec, dc.destroyToneGain, 'triangle');
-    showToast(kd.name + ' 파괴 — 기념 우표 +' + kd.rewardStamps +
+    showToast(kd.name + ' 파괴' +
+      (grantedStamps > 0 ? ' — 기념 우표 +' + grantedStamps : '') +
       (healed > 0 ? ' · 체력 +' + healed : ''));
     this.hudCache = ''; this.updateHud(true);
   }
@@ -3322,14 +3384,15 @@ export class GameScene {
       return;
     }
     const text = this.timeStopSec.toFixed(1) + 's';
-    if (text !== this.timeStopUiText) {
-      if (this.timeStopUiText === '') {
-        // 표시 직후 상단 HUD의 실제 하단 아래로 배너를 내려 모바일에서도 겹치지 않게 한다
+    if (text !== this.timeStopUiText || this.timeStopBannerTopDirty) {
+      if (this.timeStopUiText === '' || this.timeStopBannerTopDirty) {
+        // 표시 직후·리사이즈 뒤 상단 HUD의 실제 하단 아래로 배너를 내려 겹치지 않게 한다
         const banner = document.getElementById('time-stop-banner');
         const hud = document.getElementById('game-hud');
         if (banner && hud) {
           banner.style.top = Math.max(108, Math.round(hud.getBoundingClientRect().bottom) + 12) + 'px';
         }
+        this.timeStopBannerTopDirty = false;
       }
       this.timeStopUiText = text;
       secEl.textContent = text;
@@ -3399,7 +3462,7 @@ export class GameScene {
     this.feverGauge = 0;
     this.feverActiveSec = 0;
     this.feverDecayTimer = 0;
-    this.feverHudKey = '';
+    this.feverHudKey = -1;
     this.updateFeverHud(true);
   }
 
@@ -3416,12 +3479,15 @@ export class GameScene {
     const active = this.feverActiveSec > 0;
     const pct = active ? 100
       : Math.max(0, Math.min(100, this.feverGauge / f.maxGauge * 100));
+    // 매 프레임 문자열을 만들지 않도록 숫자 키로 비교하고, 문구는 바뀔 때만 만든다
+    const key = active
+      ? 1000000 + Math.round(this.feverActiveSec * 10)
+      : Math.round(pct * 10);
+    if (!force && key === this.feverHudKey) return;
+    this.feverHudKey = key;
     const text = active
       ? '🔥 특급 피버 ' + this.feverActiveSec.toFixed(1) + 's'
       : '피버 ' + Math.round(pct) + '%';
-    const key = text + '|' + pct.toFixed(1);
-    if (!force && key === this.feverHudKey) return;
-    this.feverHudKey = key;
     fill.style.width = pct + '%';
     label.textContent = text;
     bar.classList.toggle('is-active', active);
@@ -3634,7 +3700,7 @@ export class GameScene {
     const before = this.hp;
     this.hp = Math.min(this.maxHp, this.hp + dm.rewardHeal);
     const healed = Math.round(this.hp - before);
-    this.save.addStamps(dm.rewardStamps);
+    const deliveryGranted = this.addRunStamps(dm.rewardStamps);
     this.hudCache = ''; this.updateHud(true);
     // 소인 충격파 + 파티클 + 약한 화면 흔들림 (렌더 전용)
     this.effects.spawn(EFFECT_STAMP, x, y, dm.pickupRadius * 2.1, 0.42, true, Math.random());
@@ -3649,7 +3715,7 @@ export class GameScene {
     this.startShake(dm.completeShakeAmp, dm.completeShakeSec);
     this.audio.playTone(dm.toneHz, dm.toneSec, dm.toneGain, 'triangle');
     // 체력이 가득 차 회복량이 0이면 "+0" 대신 "체력 최대"로 표기한다
-    showToast('긴급 배달 완료! 기념 우표 +' + dm.rewardStamps +
+    showToast('긴급 배달 완료! 기념 우표 +' + deliveryGranted +
       (healed > 0 ? ' · 체력 +' + healed : ' · 체력 최대') + ' · 전체 흡수', 1);
   }
 
@@ -3696,17 +3762,15 @@ export class GameScene {
       return;
     }
     const sec = Math.max(0, Math.ceil(this.deliveryRemainSec));
+    if (!this.deliveryBannerTopSet) {
+      // 표시 직후·리사이즈 뒤 상단 HUD의 실제 하단 아래로 내려 겹치지 않게 한다
+      const hud = document.getElementById('game-hud');
+      const hudBottom = hud ? hud.getBoundingClientRect().bottom : 0;
+      banner.style.top = Math.max(108, Math.round(hudBottom) + 12) + 'px';
+      this.deliveryBannerTopSet = true;
+    }
     if (sec !== this.deliveryBannerSec) {
-      if (this.deliveryBannerSec === -1) {
-        // 표시 직후 상단 HUD의 실제 하단 아래로 내려 모바일에서도 겹치지 않게 한다
-        if (!this.deliveryBannerTopSet) {
-          const hud = document.getElementById('game-hud');
-          const hudBottom = hud ? hud.getBoundingClientRect().bottom : 0;
-          banner.style.top = Math.max(108, Math.round(hudBottom) + 12) + 'px';
-          this.deliveryBannerTopSet = true;
-        }
-        banner.classList.remove('hidden');
-      }
+      if (this.deliveryBannerSec === -1) banner.classList.remove('hidden');
       this.deliveryBannerSec = sec;
       secEl.textContent = sec + 's';
     }
@@ -3757,15 +3821,22 @@ export class GameScene {
       el.classList.remove('hidden');
       this.deliveryIndicatorShown = true;
       this.deliveryIndicatorMeters = meters;
-      label.textContent = '수취인 ' + meters + 'm';
+      const text = '수취인 ' + meters + 'm';
+      label.textContent = text;
+      this.deliveryIndicatorLabelLen = text.length;
       this.deliveryIndicatorHalfW = Math.max(44, el.offsetWidth * 0.5);
       this.deliveryIndicatorHalfH = Math.max(13, el.offsetHeight * 0.5);
     } else if (meters !== this.deliveryIndicatorMeters) {
-      // 거리 정수 m가 바뀔 때만 문자열·크기 갱신
+      // 거리 정수 m가 바뀔 때만 문자열 갱신. 폭은 글자 수가 바뀔 때만 다시 측정해
+      // 동기 레이아웃(offsetWidth)을 거리 변화마다 강제하지 않는다.
       this.deliveryIndicatorMeters = meters;
-      label.textContent = '수취인 ' + meters + 'm';
-      this.deliveryIndicatorHalfW = Math.max(44, el.offsetWidth * 0.5);
-      this.deliveryIndicatorHalfH = Math.max(13, el.offsetHeight * 0.5);
+      const text = '수취인 ' + meters + 'm';
+      label.textContent = text;
+      if (text.length !== this.deliveryIndicatorLabelLen) {
+        this.deliveryIndicatorLabelLen = text.length;
+        this.deliveryIndicatorHalfW = Math.max(44, el.offsetWidth * 0.5);
+        this.deliveryIndicatorHalfH = Math.max(13, el.offsetHeight * 0.5);
+      }
     }
 
     // CSS 픽셀 기준 가장자리 안쪽 직사각형에 레이캐스트 (보스 표시기와 같은 방식)
@@ -3782,8 +3853,16 @@ export class GameScene {
     let ix = cx + dx * t; let iy = cy + dy * t;
     if (!(ix >= left && ix <= right)) ix = Math.max(left, Math.min(right, ix));
     if (!(iy >= top && iy <= bottom)) iy = Math.max(top, Math.min(bottom, iy));
-    el.style.transform = 'translate3d(' + Math.round(ix - hw) + 'px,' + Math.round(iy - hh) + 'px,0)';
-    arrow.style.transform = 'rotate(' + Math.atan2(dy, dx) + 'rad)';
+    const itx = Math.round(ix - hw); const ity = Math.round(iy - hh);
+    if (itx !== this.deliveryIndicatorTx || ity !== this.deliveryIndicatorTy) {
+      this.deliveryIndicatorTx = itx; this.deliveryIndicatorTy = ity;
+      el.style.transform = 'translate3d(' + itx + 'px,' + ity + 'px,0)';
+    }
+    const angle = Math.round(Math.atan2(dy, dx) * 100) / 100;
+    if (angle !== this.deliveryIndicatorAngle) {
+      this.deliveryIndicatorAngle = angle;
+      arrow.style.transform = 'rotate(' + angle + 'rad)';
+    }
   }
 
   private addBeam(x1: number, y1: number, x2: number, y2: number, kind: number,
@@ -4594,10 +4673,17 @@ export class GameScene {
         }
       }
     }
-    // 피버 발동 중에는 획득 경험치 ×expMultiplier (반올림해 정수 경험치로 누적)
+    // 피버 발동 중에는 획득 경험치 ×expMultiplier. 소수 잔량은 버리지 않고
+    // 다음 획득에 더한다 (경험치 1개씩 주울 때도 배율이 실제로 적용되도록).
     if (gained > 0) {
-      this.gainExp(this.feverActiveSec > 0
-        ? Math.round(gained * this.cfg.game.fever.expMultiplier) : gained);
+      if (this.feverActiveSec > 0) {
+        const total = gained * this.cfg.game.fever.expMultiplier + this.feverExpCarry;
+        const whole = Math.floor(total);
+        this.feverExpCarry = total - whole;
+        if (whole > 0) this.gainExp(whole);
+      } else {
+        this.gainExp(gained);
+      }
     }
 
     // 소포 상자 획득
@@ -4735,16 +4821,23 @@ export class GameScene {
       this.bossIndicatorShown = true;
       this.bossIndicatorDefIdx = this.bossDefIdx;
       this.bossIndicatorMeters = meters;
-      label.textContent = this.cfg.game.bosses[this.bossDefIdx].name + ' ' + meters + 'm';
+      const text = this.cfg.game.bosses[this.bossDefIdx].name + ' ' + meters + 'm';
+      label.textContent = text;
+      this.bossIndicatorLabelLen = text.length;
       this.bossIndicatorHalfW = Math.max(44, el.offsetWidth * 0.5);
       this.bossIndicatorHalfH = Math.max(13, el.offsetHeight * 0.5);
     } else if (meters !== this.bossIndicatorMeters || this.bossDefIdx !== this.bossIndicatorDefIdx) {
-      // 거리 정수 m·보스 종류가 바뀔 때만 문자열 갱신
+      // 거리 정수 m·보스 종류가 바뀔 때만 문자열 갱신. 폭은 라벨 길이가 바뀔 때만
+      // 다시 재 동기 레이아웃(offsetWidth)을 거리 변화마다 강제하지 않는다.
       this.bossIndicatorDefIdx = this.bossDefIdx;
       this.bossIndicatorMeters = meters;
-      label.textContent = this.cfg.game.bosses[this.bossDefIdx].name + ' ' + meters + 'm';
-      this.bossIndicatorHalfW = Math.max(44, el.offsetWidth * 0.5);
-      this.bossIndicatorHalfH = Math.max(13, el.offsetHeight * 0.5);
+      const text = this.cfg.game.bosses[this.bossDefIdx].name + ' ' + meters + 'm';
+      label.textContent = text;
+      if (text.length !== this.bossIndicatorLabelLen) {
+        this.bossIndicatorLabelLen = text.length;
+        this.bossIndicatorHalfW = Math.max(44, el.offsetWidth * 0.5);
+        this.bossIndicatorHalfH = Math.max(13, el.offsetHeight * 0.5);
+      }
     }
 
     // CSS 픽셀 기준 가장자리 안쪽 직사각형에 레이캐스트 (논리→CSS 배율은 등비라 방향 벡터 그대로 사용)
@@ -4761,8 +4854,16 @@ export class GameScene {
     let ix = cx + dx * t; let iy = cy + dy * t;
     if (!(ix >= left && ix <= right)) ix = Math.max(left, Math.min(right, ix));
     if (!(iy >= top && iy <= bottom)) iy = Math.max(top, Math.min(bottom, iy));
-    el.style.transform = 'translate3d(' + Math.round(ix - hw) + 'px,' + Math.round(iy - hh) + 'px,0)';
-    arrow.style.transform = 'rotate(' + Math.atan2(dy, dx) + 'rad)';
+    const itx = Math.round(ix - hw); const ity = Math.round(iy - hh);
+    if (itx !== this.bossIndicatorTx || ity !== this.bossIndicatorTy) {
+      this.bossIndicatorTx = itx; this.bossIndicatorTy = ity;
+      el.style.transform = 'translate3d(' + itx + 'px,' + ity + 'px,0)';
+    }
+    const angle = Math.round(Math.atan2(dy, dx) * 100) / 100;
+    if (angle !== this.bossIndicatorAngle) {
+      this.bossIndicatorAngle = angle;
+      arrow.style.transform = 'rotate(' + angle + 'rad)';
+    }
   }
 
   private render(): void {
@@ -5162,11 +5263,17 @@ export class GameScene {
     const bossHp = this.bossEnemyId >= 0 && this.enemies.active[this.bossEnemyId] === 1
       ? Math.ceil(this.enemies.hp[this.bossEnemyId]) : -1;
     const overtimeOn = this.overtimeActive;
+    // 상단 HUD 키에는 타이머·처치·체력 등 자주 바뀌는 값만 넣는다.
+    // 빌드 HUD(무기·패시브·진화)는 전용 숫자 키로 분리해, 이 키가 바뀌어도
+    // 빌드 DOM 전체를 다시 만들지 않는다 (renderBuildHud 참고).
     const key = timer + '|' + this.level + '|' + hpText + '|' + this.kills + '|' +
-      this.exp + '/' + this.expNeeded() + '|' + this.weaponLevel.join(',') +
-      '|' + this.passiveLevel.join(',') + '|' + this.evolved.join(',') +
-      '|' + this.save.data.commemorativeStamps + '|' + bossHp + '|' + (overtimeOn ? 'ot' : '');
-    if (!force && key === this.hudCache) return;
+      this.exp + '/' + this.expNeeded() +
+      '|' + this.save.data.commemorativeStamps + '|' + bossHp +
+      '|' + (overtimeOn ? 'ot' : '');
+    if (!force && key === this.hudCache) {
+      this.renderBuildHud();
+      return;
+    }
     this.hudCache = key;
     document.getElementById('game-timer')!.textContent = timer;
     // HUD 타이머 옆 연장 근무 배지 — 연장 근무 중에만 보인다
@@ -5189,12 +5296,35 @@ export class GameScene {
 
   /**
    * 획득 스킬 HUD — 스킬 아이콘 + 레벨 네모박스(무기 8칸 / 패시브 5칸).
-   * hudCache 키가 레벨·진화 상태를 포함하므로 상태가 바뀔 때만 다시 그린다.
+   * 무기·패시브 레벨·진화 스냅샷과 비교해 바뀔 때만 DOM을 다시 만든다.
+   * 타이머·처치·체력이 바뀌는 200ms HUD 갱신으로는 재생성되지 않는다.
    * 진화 완료 무기는 진화 아이콘 + 금색 테두리로 강조한다.
    */
   private renderBuildHud(): void {
+    const wLen = this.weaponLevel.length;
+    const pLen = this.passiveLevel.length;
+    if (this.buildHudSnapshot === null ||
+      this.buildHudSnapshot.length !== wLen * 2 + pLen) {
+      this.buildHudSnapshot = new Uint8Array(wLen * 2 + pLen).fill(255);
+    }
+    const snap = this.buildHudSnapshot;
+    let changed = false;
+    for (let i = 0; i < wLen; i++) {
+      if (snap[i] !== this.weaponLevel[i] || snap[wLen + i] !== this.evolved[i]) {
+        changed = true; break;
+      }
+    }
+    if (!changed) {
+      for (let i = 0; i < pLen; i++) {
+        if (snap[wLen * 2 + i] !== this.passiveLevel[i]) { changed = true; break; }
+      }
+    }
+    if (!changed) return;
     const el = document.getElementById('game-build');
     if (!el) return;
+    snap.set(this.weaponLevel, 0);
+    snap.set(this.evolved, wLen);
+    snap.set(this.passiveLevel, wLen * 2);
     const g = this.cfg.game;
     const frag = document.createDocumentFragment();
     const addItem = (iconId: string, label: string, level: number, max: number, evolved: boolean): void => {

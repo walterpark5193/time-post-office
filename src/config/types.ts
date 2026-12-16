@@ -28,6 +28,7 @@ export interface PoolExhaustionPolicyConfig {
   damageNumbers: PoolExhaustionPolicy;
   hazardZones: PoolExhaustionPolicy;
   fieldItems: PoolExhaustionPolicy;
+  destructibles: PoolExhaustionPolicy;
 }
 
 export interface PoolsConfig {
@@ -38,6 +39,8 @@ export interface PoolsConfig {
   damageNumbers: number;
   hazardZones: number;
   fieldItems: number;
+  /** 맵 파괴 오브젝트 풀 칸 수 (game.destructibles.maxAlive 이하로 스폰) */
+  destructibles: number;
   exhaustionPolicy: PoolExhaustionPolicyConfig;
 }
 
@@ -639,11 +642,13 @@ export interface DestructibleKindDef {
 export interface DestructiblesConfig {
   /** 첫 등장 시각(초) · 등장 간격(초) — 진행 중에만 흐른다 */
   firstSpawnSec: number; spawnIntervalSec: number;
-  /** 동시 최대 개체 수 (고정 풀 16칸 이하 정수) */ maxAlive: number;
+  /** 동시 최대 개체 수 (pools.destructibles 이하 정수) */ maxAlive: number;
   /** 플레이어 기준 생성 거리 범위 (논리 px) */
   minDistPx: number; maxDistPx: number;
   /** 기존 오브젝트(파괴물·필드 아이템·상자·배달 우체통)와의 최소 간격 (px) */ minGapPx: number;
   /** 플레이어가 이 거리 이상 멀어지면 풀로 회수 (px) */ despawnDistPx: number;
+  /** 파괴 보상으로 한 판에 받을 수 있는 기념 우표 상한 (메타 수입 폭주 방지) */
+  rewardStampCapPerRun: number;
   /** 피격 시 깜빡임 지속 시간(초) — 렌더 전용 */ hitFlashSec: number;
   /** 파괴 시 파편 파티클 수 — 렌더 전용 */ destroyParticleCount: number;
   /** 남은 HP 바 (렌더 전용): 폭·높이·윗변 오프셋(px) */

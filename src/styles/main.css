@@ -542,6 +542,7 @@ body[data-app-mode="game"] #start-overlay {
 body[data-app-mode="game"] #start-overlay .menu-box {
   max-width: min(960px, calc(100vw - 20px));
   max-height: calc(100vh - 20px);
+  max-height: calc(100dvh - 20px);
   text-align: center;
   padding: 14px 22px 16px;
 }

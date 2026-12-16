@@ -265,8 +265,29 @@ export class StampPool {
     for (let i = 0; i < cap; i++) this.freeStack[i] = cap - 1 - i;
   }
 
-  spawn(x: number, y: number, tier: number): number {
-    if (this.freeTop === 0) return -1; // policy: skip
+  /**
+   * 우표 스폰. 풀이 가득 차면 정책에 따라:
+   * - recycleOldest: 가장 가까운 활성 우표에 경험치를 병합하고 -1을 돌려준다
+   *   (호출측이 expValue를 덮어쓰지 않도록. 정지 플레이로 풀이 포화해도 경험치가 사라지지 않는다)
+   * - skip: 그대로 버린다
+   * expValue를 넘기면 그 값을, 아니면 tier+1을 쓴다.
+   */
+  spawn(x: number, y: number, tier: number, expValue?: number): number {
+    const value = expValue !== undefined && expValue > 0 ? expValue : tier + 1;
+    if (this.freeTop === 0) {
+      if (this.policy !== 'recycleOldest') return -1; // policy: skip
+      let best = -1; let bestSq = Infinity;
+      for (let i = 0; i < this.cap; i++) {
+        if (this.active[i] === 0) continue;
+        const dx = this.x[i] - x; const dy = this.y[i] - y;
+        const dSq = dx * dx + dy * dy;
+        if (dSq < bestSq) { bestSq = dSq; best = i; }
+      }
+      if (best < 0) return -1;
+      this.expValue[best] += value;
+      if (this.tier[best] < 2 && this.expValue[best] >= 3) this.tier[best] = 2;
+      return -1; // 병합 완료 — 호출측은 새 칸으로 취급하지 않는다
+    }
     const id = this.freeStack[--this.freeTop];
     this.active[id] = 1;
     this.x[id] = x;
@@ -274,7 +295,7 @@ export class StampPool {
     this.tier[id] = tier;
     this.kind[id] = 255; // 호출측이 아이콘 종류를 지정하지 않으면 기존 사각형으로 그린다
     this.magnetized[id] = 0;
-    this.expValue[id] = tier + 1;
+    this.expValue[id] = value;
     this.count++;
     return id;
   }
@@ -570,10 +591,13 @@ export class HazardZonePool {
 /**
  * 필드 드롭 아이템 풀 (대형 자석 우표 · 회복 소포 · 황금 모래시계 · 특급 소인 폭탄)
  * 고정 TypedArray SoA — 픽업/렌더 핫패스에서 객체·배열 할당 없음.
- * 빈 칸이 있으면 커서부터 빈 칸을 쓰고, 가득 차면 가장 오래된 칸(커서)을 덮어쓴다.
+ * 빈 칸이 있으면 커서부터 빈 칸을 쓰고, 가득 차면 정책(engine.json
+ * pools.exhaustionPolicy.fieldItems)에 따라 가장 오래된(seq 최소) 칸을
+ * 덮어쓰거나(recycleOldest) 스폰을 건너뛴다(skip, -1 반환).
  */
 export class FieldItemPool {
   readonly cap: number;
+  private readonly policy: PoolExhaustionPolicy;
   count: number;
   readonly active: Uint8Array;
   readonly x: Float32Array;
@@ -581,15 +605,21 @@ export class FieldItemPool {
   readonly kind: Uint8Array;
   /** 부유 애니메이션 위상 (렌더 전용, 스폰 시 1회 배정) */
   readonly phase: Float32Array;
+  /** 배치 순서 — 가득 찼을 때 가장 오래된 칸을 확인하기 위한 일련번호 */
+  private readonly seq: Int32Array;
+  private nextSeq: number;
   private cursor: number;
-  constructor(cap: number) {
+  constructor(cap: number, policy: PoolExhaustionPolicy) {
     this.cap = cap;
+    this.policy = policy;
     this.count = 0;
     this.active = new Uint8Array(cap);
     this.x = new Float32Array(cap);
     this.y = new Float32Array(cap);
     this.kind = new Uint8Array(cap);
     this.phase = new Float32Array(cap);
+    this.seq = new Int32Array(cap);
+    this.nextSeq = 0;
     this.cursor = 0;
   }
 
@@ -600,7 +630,12 @@ export class FieldItemPool {
       if (this.active[i] === 0) { slot = i; break; }
     }
     if (slot < 0) {
-      slot = this.cursor; // recycleOldest: 가장 먼저 배치된 칸을 덮어쓴다
+      if (this.policy !== 'recycleOldest') return -1; // policy: skip
+      // 커서 위치가 아니라 실제 배치 순서(seq)가 가장 오래된 칸을 덮어쓴다
+      slot = 0;
+      for (let i = 1; i < this.cap; i++) {
+        if (this.seq[i] < this.seq[slot]) slot = i;
+      }
     } else {
       this.count++;
     }
@@ -610,6 +645,7 @@ export class FieldItemPool {
     this.y[slot] = y;
     this.kind[slot] = kind;
     this.phase[slot] = phase;
+    this.seq[slot] = this.nextSeq++;
     return slot;
   }
 
@@ -623,18 +659,20 @@ export class FieldItemPool {
     this.active.fill(0);
     this.count = 0;
     this.cursor = 0;
+    this.nextSeq = 0;
   }
 }
 
 /**
  * 맵 파괴 오브젝트 풀 (낡은 우체통 · 방치된 소포) — 고정 TypedArray SoA, 핫패스 할당 없음.
  * 적 풀과 완전히 분리된 풀이라 처치 수·경험치·피버·보스 판정에 관여하지 않는다.
- * 빈 칸 스택에서 꺼내 쓰고, 가득 차면 스폰을 건너뛴다(skip).
+ * 칸 수는 engine.json pools.destructibles, 가득 차면 정책
+ * (pools.exhaustionPolicy.destructibles)에 따라 건너뛰거나(skip) 가장 오래된
+ * 칸을 덮어쓴다(recycleOldest).
  */
-export const DESTRUCTIBLE_POOL_CAP = 16;
-
 export class DestructiblePool {
   readonly cap: number;
+  private readonly policy: PoolExhaustionPolicy;
   count: number;
   readonly active: Uint8Array;
   readonly x: Float32Array;
@@ -646,8 +684,12 @@ export class DestructiblePool {
   readonly hitFlash: Float32Array;
   private readonly freeStack: Int16Array;
   private freeTop: number;
-  constructor(cap: number) {
+  /** 배치 순서 — recycleOldest 때 가장 오래된 칸을 확인하기 위한 일련번호 */
+  private readonly seq: Int32Array;
+  private nextSeq: number;
+  constructor(cap: number, policy: PoolExhaustionPolicy) {
     this.cap = cap;
+    this.policy = policy;
     this.count = 0;
     this.active = new Uint8Array(cap);
     this.x = new Float32Array(cap);
@@ -660,11 +702,22 @@ export class DestructiblePool {
     this.freeStack = new Int16Array(cap);
     this.freeTop = cap;
     for (let i = 0; i < cap; i++) this.freeStack[i] = cap - 1 - i;
+    this.seq = new Int32Array(cap);
+    this.nextSeq = 0;
   }
 
   spawn(x: number, y: number, kind: number, hp: number, radius: number): number {
-    if (this.freeTop === 0) return -1; // skip
-    const id = this.freeStack[--this.freeTop];
+    let id: number;
+    if (this.freeTop === 0) {
+      if (this.policy !== 'recycleOldest') return -1; // policy: skip
+      id = 0;
+      for (let i = 1; i < this.cap; i++) {
+        if (this.seq[i] < this.seq[id]) id = i;
+      }
+      this.count--; // 아래에서 다시 세어 덮어쓰기 전후 개수를 맞춘다
+    } else {
+      id = this.freeStack[--this.freeTop];
+    }
     this.active[id] = 1;
     this.x[id] = x;
     this.y[id] = y;
@@ -673,6 +726,7 @@ export class DestructiblePool {
     this.maxHp[id] = hp;
     this.radius[id] = radius;
     this.hitFlash[id] = 0;
+    this.seq[id] = this.nextSeq++;
     this.count++;
     return id;
   }
@@ -689,5 +743,6 @@ export class DestructiblePool {
     this.count = 0;
     this.freeTop = this.cap;
     for (let i = 0; i < this.cap; i++) this.freeStack[i] = this.cap - 1 - i;
+    this.nextSeq = 0;
   }
 }
