@@ -439,7 +439,7 @@ export class BenchScene {
           ' | DPR: ' + this.vp.dpr.toFixed(2) +
           ' | 아틀라스: ' + (this.atlas.isImageBitmap ? 'ImageBitmap' : 'Canvas') + ' ' + this.atlas.scale.toFixed(2) + 'x',
         '부하: 적 ' + this.enemies.count + ' / 투사체 ' + this.projectiles.count + ' / 우표 ' + this.stamps.count + ' / 장판 ' + this.zones.count,
-        '자석: ' + this.cfg.stamp.magnetRadius + 'px (Lv.5 최악 · 기본 64px) · 조회 ' +
+        '자석: ' + this.cfg.stamp.magnetRadius + 'px (Lv.5 최악 · 기본 ' + this.cfg.game.baseMagnetRadius + 'px) · 조회 ' +
           (this.stampMagnetCellRange * 2 + 1) + 'x' + (this.stampMagnetCellRange * 2 + 1) + '칸',
         '10초 평균 FPS: ' + m.avgFps10s.toFixed(1) + ' (기준 >=' + targetFps + ')',
         '10초 최저 FPS: ' + m.minFps10s.toFixed(1) + ' | 최근1초MA <30fps 최대지속: ' + m.maxLowFpsStreakSec.toFixed(2) + 's (기준 <1.00s)',
