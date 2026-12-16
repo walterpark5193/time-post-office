@@ -11,7 +11,12 @@ import fs from 'node:fs';
 import path from 'node:path';
 import subsetFont from 'subset-font';
 
-const SCAN_TARGETS = ['index.html', 'src'];
+const SCAN_TARGETS = [
+  'index.html', 'src',
+  // 화면에 보이는 저장소 뷰어(src/ui/repoSnippets.ts의 ?raw)가 보여 주는 파일들 —
+  // 스캔 범위 밖이면 그 텍스트의 한글이 서본에서 빠진다 (?bench=1 코드 보기 포함).
+  'scripts', 'package.json', 'vite.config.ts', 'tsconfig.json', '.github/workflows/deploy.yml'
+];
 const INPUT_FONT_CANDIDATES = [
   'assets/fonts/Pretendard-Bold.otf',
   'assets/fonts/Pretendard-Bold.ttf'

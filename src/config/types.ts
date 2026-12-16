@@ -517,6 +517,29 @@ export interface SpawnEventDef {
   speedMul?: number;
 }
 
+/**
+ * 연속 처치 피버(러시 게이지) — engine.json game.fever.
+ * 짧은 시간 안에 적을 몰아 처치하면 게이지가 차고, 가득 차면 10초간
+ * 이동 속도·공격 쿨타임·획득 경험치가 강화된다. 수치는 여기서만 바꾼다.
+ */
+export interface FeverConfig {
+  /** 게이지 최대치 — 이 값에 도달하는 순간 피버가 발동한다 */
+  maxGauge: number;
+  /** 처치 종류별 게이지 충전량 (일반·엘리트·보스) */
+  killGain: number; eliteGain: number; bossGain: number;
+  /** 마지막 처치 후 감쇠가 시작되기까지의 유예(초) · 감쇠 속도(초당 게이지) */
+  decayDelaySec: number; decayPerSec: number;
+  /** 피버 지속 시간(초) — 끝나면 게이지가 0으로 초기화된다 */
+  durationSec: number;
+  /** 발동 중 효과: 이동 속도 배율 가산(+0.2 = +20%) · 무기 쿨타임 배율 · 경험치 배율 */
+  speedBonus: number; cooldownMul: number; expMultiplier: number;
+  /** 캔버스 플레이어 오라 링 (렌더 전용): 기본 반지름·맥동 폭·선 두께·맥동 주기(Hz) */
+  auraRadiusPx: number; auraPulsePx: number; auraWidthPx: number; auraPulseHz: number;
+  /** 발동 연출: 화면 흔들림(진폭·시간) · 효과음(주파수·수명·게인) */
+  shakeAmp: number; shakeSec: number;
+  toneHz: number; toneSec: number; toneGain: number;
+}
+
 export interface GameConfig {
   runDurationSec: number;
   playerIframeSec: number;
@@ -540,6 +563,8 @@ export interface GameConfig {
   fieldItems: FieldItemsConfig;
   /** 긴급 배달 미션 (돌발 목적지 퀘스트) */
   deliveryMission: DeliveryMissionConfig;
+  /** 연속 처치 피버 (러시 게이지) */
+  fever: FeverConfig;
   /** 스테이지 id별 스폰 이벤트 (PR-B Minor: Stages.ts 하드코딩에서 이관) */
   stageEvents: Record<string, SpawnEventDef[]>;
   debug: { spawnBurst: number; speeds: number[] };
