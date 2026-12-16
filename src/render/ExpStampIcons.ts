@@ -6,8 +6,8 @@ import atlasData from '../assets/exp-stamps.json';
    적이 떨어뜨리는 경험치 우표 아이콘 아틀라스(exp-stamps.png 512×256, 128px 셀 4열×2행).
 
    - 표시 전용 모듈: 경험치 값·픽업/자석 반경·스폰 규칙 등 시뮬레이션을 건드리지 않는다.
-   - kind 인덱스(0..6) ↔ 프레임 이름은 아래 EXP_STAMP_IDS 순서와 1:1.
-       일반 1점 letter · 2점 photo · 3점 ink
+   - kind 인덱스(0..7) ↔ 프레임 이름은 아래 EXP_STAMP_IDS 순서와 1:1.
+       일반 1점 letter · 2점 photo(찢어진 사진) · 2점 flyer(스팸 전단지) · 3점 ink
        엘리트 15점 registered · 20점 express
        보스 60점 returnking · 80점 librarian
    - 이미지가 아직 로드되지 않았거나 kind 가 EXP_STAMP_NONE 이면 false 를 돌려
@@ -19,14 +19,14 @@ const CELL = 128;
 
 /** kind 인덱스 → 아틀라스 프레임 이름 (순서 고정) */
 export const EXP_STAMP_IDS = [
-  'letter', 'photo', 'ink', 'registered', 'express', 'returnking', 'librarian'
+  'letter', 'photo', 'ink', 'registered', 'express', 'returnking', 'librarian', 'flyer'
 ] as const;
 
 /** 아이콘 없음(폴백) 표식 — StampPool.kind 초기값 */
 export const EXP_STAMP_NONE = 255;
 
 /** kind 인덱스별 표시 크기(논리 px). 일반 24 / 엘리트 28 / 보스 32 (판정·픽업 반경은 불변) */
-const SIZES = [24, 24, 24, 28, 28, 32, 32];
+const SIZES = [24, 24, 24, 28, 28, 32, 32, 24];
 
 interface StampFrame { col: number; row: number }
 interface StampAtlas {
@@ -54,6 +54,16 @@ export function expStampKindForExp(expValue: number): number {
     case 80: return 6;  // librarian
     default: return EXP_STAMP_NONE;
   }
+}
+
+/**
+ * 적 종류 기반 아이콘 kind 인덱스 (표시 전용).
+ * 일반 적 스팸 전단지(exp 2)는 찢어진 사진(exp 2)과 값이 같지만 전용 도안 flyer(7)로 구분한다.
+ * 그 밖의 적은 기존 경험치 값 매핑 그대로. 엘리트·보스 호출측은 expStampKindForExp 를 쓴다.
+ */
+export function expStampKindForEnemy(enemyId: string, expValue: number): number {
+  if (enemyId === 'spam_flyer') return 7;   // flyer
+  return expStampKindForExp(expValue);
 }
 
 /** 아틀라스 프레임 이름 목록 (검증·디버그용) */

@@ -108,6 +108,9 @@ export const STAGES: readonly StageDef[] = [
   },
 ];
 
+/** 스테이지 id 목록의 단일 출처 — STAGES 정의에서 파생한다 (loadConfig 의 stageEvents 검증 등) */
+export const STAGE_IDS: readonly string[] = STAGES.map((s) => s.id);
+
 /**
  * 적 종류 수 = engine.json game.enemies.length (스폰 가중 추첨 순서와 같다).
  * spawnWeightMul은 이 순서대로 곱해지므로 길이가 다른 채로 배포되면 모든 적이

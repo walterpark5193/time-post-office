@@ -31,6 +31,10 @@
     "librarian": {
       "col": 2,
       "row": 1
+    },
+    "flyer": {
+      "col": 3,
+      "row": 1
     }
   }
 }
