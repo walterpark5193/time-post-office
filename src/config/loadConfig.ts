@@ -47,6 +47,8 @@ const POLICIES = ['skip', 'recycleOldest'];
 const BEHAVIORS = ['bomb', 'homing', 'chain', 'trail', 'radial', 'spread', 'cart', 'slowPulse', 'beam'];
 const BOSS_PATTERNS = ['dash', 'parcelRain', 'postmark', 'radial', 'summon', 'aimedFan'];
 const SPAWN_EVENT_FORMS = ['line', 'sides', 'cross', 'ring', 'cluster'];
+// 배달원 고유 특성 수치 키 (CharacterTrait와 동기화)
+const TRAIT_KEYS = ['attack', 'speed', 'haste', 'crit', 'armor', 'magnet', 'vitality'];
 // Stages.ts STAGES의 id 목록과 동기화 유지 (순환 import 회피로 상수 복제)
 const STAGE_IDS = ['hq', 'hanyang', 'west'];
 
@@ -298,6 +300,20 @@ export function validateEngineConfig(raw: unknown): EngineConfig {
     str(o, 'id', 'game.characters[' + i + ']'); str(o, 'name', 'game.characters[' + i + ']');
     str(o, 'era', 'game.characters[' + i + ']'); str(o, 'desc', 'game.characters[' + i + ']');
     str(o, 'artFrame', 'game.characters[' + i + ']');
+    str(o, 'passiveLabel', 'game.characters[' + i + ']');
+    const traitPath = 'game.characters[' + i + '].trait';
+    if (!isObj(o.trait)) fail(traitPath, '객체');
+    const trait = o.trait as Record<string, unknown>;
+    const traitKeys = Object.keys(trait);
+    if (traitKeys.length === 0) fail(traitPath, '하나 이상의 특성 수치');
+    for (const k of traitKeys) {
+      const p = traitPath + '.' + k;
+      if (!TRAIT_KEYS.includes(k)) fail(p, TRAIT_KEYS.join(' | ') + ' 중 하나');
+      const v = trait[k];
+      if (typeof v !== 'number' || !Number.isFinite(v)) fail(p, '유한한 숫자');
+      if ((v as number) < 0) fail(p, '0 이상');
+      if (k === 'haste' && (v as number) >= 1) fail(p, '1 미만 (쿨타임 배율이 0 이하가 되지 않도록)');
+    }
     if (charIds.has(o.id as string)) fail('game.characters[' + i + '].id', '중복 없는 id');
     charIds.add(o.id as string);
     if (!weaponIds.has(o.startWeaponId as string)) {

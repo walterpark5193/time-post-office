@@ -612,6 +612,10 @@ export class GameScene {
       sub.textContent = unlocked
         ? '시작 무기: ' + (weapon ? weapon.name : ch.startWeaponId) + ' — ' + ch.desc
         : '???';
+      // 고유 특성 줄 — 잠긴 배달원은 해금 전까지 ??? 로 가린다 (PR #18 규칙)
+      const trait = document.createElement('div');
+      trait.className = 'char-trait' + (unlocked ? '' : ' obscured');
+      trait.textContent = unlocked ? ch.passiveLabel : '???';
       const cost = document.createElement('div'); cost.className = 'char-cost';
       cost.textContent = ch.id === selectedId ? '선택됨'
         : unlocked ? '해금됨 · 눌러서 선택'
@@ -619,7 +623,8 @@ export class GameScene {
       if (!unlocked) {
         btn.setAttribute('aria-label', '잠긴 배달원 · 해금: 기념 우표 ' + ch.unlockCost + '개');
       }
-      btn.appendChild(portrait); btn.appendChild(era); btn.appendChild(name); btn.appendChild(sub); btn.appendChild(cost);
+      btn.appendChild(portrait); btn.appendChild(era); btn.appendChild(name); btn.appendChild(sub);
+      btn.appendChild(trait); btn.appendChild(cost);
       btn.addEventListener('click', () => {
         if (this.save.isUnlocked(ch.id)) {
           this.save.selectCharacter(ch.id);
@@ -903,18 +908,20 @@ export class GameScene {
   private recomputeStats(): void {
     const p = this.cfg.game.passives;
     const lv = this.passiveLevel;
-    this.dmgMul = 1 + p[0].perLevel * lv[0] + this.metaBonus('attack');
-    this.speedMul = 1 + p[1].perLevel * lv[1] + this.metaBonus('speed');
+    // 배달원 고유 특성 보너스 (engine.json characters[].trait) — 메타 강화·패시브와 합산
+    const tr = this.cfg.game.characters[this.selectedCharacterIdx()].trait;
+    this.dmgMul = 1 + p[0].perLevel * lv[0] + this.metaBonus('attack') + (tr.attack ?? 0);
+    this.speedMul = 1 + p[1].perLevel * lv[1] + this.metaBonus('speed') + (tr.speed ?? 0);
     this.cdMul = Math.max(this.cfg.game.tuning.minCooldownMultiplier,
-      1 - p[2].perLevel * lv[2] - this.metaBonus('haste'));
-    this.critChance = this.cfg.projectile.critChance + p[3].perLevel * lv[3] + this.metaBonus('crit');
-    this.armor = p[4].perLevel * lv[4] + this.metaBonus('armor');
+      1 - p[2].perLevel * lv[2] - this.metaBonus('haste') - (tr.haste ?? 0));
+    this.critChance = this.cfg.projectile.critChance + p[3].perLevel * lv[3] + this.metaBonus('crit') + (tr.crit ?? 0);
+    this.armor = p[4].perLevel * lv[4] + this.metaBonus('armor') + (tr.armor ?? 0);
     this.magnetRadius = this.cfg.game.baseMagnetRadius *
-      (1 + p[5].perLevel * lv[5] + this.metaBonus('magnet'));
+      (1 + p[5].perLevel * lv[5] + this.metaBonus('magnet') + (tr.magnet ?? 0));
     this.regenPerSec = this.cfg.game.tuning.regenPerLevel * lv[6] + this.metaBonus('regen');
     this.blockChance = p[7].perLevel * lv[7];
     const newMax = Math.round(this.cfg.player.maxHp *
-      (1 + p[6].perLevel * lv[6] + this.metaBonus('vitality')));
+      (1 + p[6].perLevel * lv[6] + this.metaBonus('vitality') + (tr.vitality ?? 0)));
     if (newMax > this.maxHp && this.maxHp > 0) this.hp += newMax - this.maxHp;
     this.maxHp = newMax;
     if (this.hp > this.maxHp) this.hp = this.maxHp;
@@ -934,6 +941,10 @@ export class GameScene {
     this.input.resetAll();
     this.accumulator = 0; this.lastRafMs = 0;
     document.getElementById('pause-reason')!.textContent = reason;
+    // 현재 출격 중인 배달원 이름·고유 특성 한 줄
+    const ch = this.cfg.game.characters[this.selectedCharacterIdx()];
+    const pauseTrait = document.getElementById('pause-trait');
+    if (pauseTrait) pauseTrait.textContent = ch.name + ' · ' + ch.passiveLabel;
     this.renderPauseBuild();
     document.getElementById('pause-modal')!.classList.remove('hidden');
   }

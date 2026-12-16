@@ -330,12 +330,34 @@ export interface BossDef {
   pattern: BossPattern[];
 }
 
+/** 배달원 고유 특성 수치 보너스 — 해당 키가 없으면 0으로 본다. */
+export interface CharacterTrait {
+  /** 공격력 배율 가산 (0.1 = +10%) */
+  attack?: number;
+  /** 이동 속도 배율 가산 */
+  speed?: number;
+  /** 공격 쿨타임 배율 감산 */
+  haste?: number;
+  /** 치명타 확률 가산 */
+  crit?: number;
+  /** 받는 피해 고정 감산 */
+  armor?: number;
+  /** 자석 획득 범위 배율 가산 */
+  magnet?: number;
+  /** 최대 체력 배율 가산 */
+  vitality?: number;
+}
+
 export interface CharacterDef {
   id: string; name: string; era: string; startWeaponId: string;
   /** atlas-v2 기본 포즈(Pose1) 프레임 이름 (ArtAtlas가 순서·존재 검증) */
   artFrame: string;
   /** 기념 우표 해금 비용 (제안값, 0=기본 해금) */
   unlockCost: number; desc: string;
+  /** 배달원 카드·일시정지 상단에 보여 주는 고유 특성 한 줄 */
+  passiveLabel: string;
+  /** 고유 특성 수치 (recomputeStats에서 메타 강화·패시브와 합산) */
+  trait: CharacterTrait;
 }
 
 export interface MetaUpgradeDef {
