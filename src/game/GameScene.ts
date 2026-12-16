@@ -23,7 +23,7 @@ import { applySkillIcon, getSkillIconFrame, SKILL_ICONS_URL } from '../ui/SkillI
 import { createMetaIcon } from '../ui/MetaIcons';
 import { emitMenuSelection, MENU_SCREEN_EVENT } from '../ui/menuSelection';
 import { showToast } from '../utils/uiHelpers';
-import { STAGES, STAGE_STORAGE_KEY, STAGE_UNLOCK_STORAGE_KEY, SOUND_STORAGE_KEY, EFFECT_DIM_STORAGE_KEY, DAMAGE_NUMBER_STORAGE_KEY, type StageDef } from './Stages';
+import { STAGES, STAGE_STORAGE_KEY, STAGE_UNLOCK_STORAGE_KEY, SOUND_STORAGE_KEY, EFFECT_DIM_STORAGE_KEY, DAMAGE_NUMBER_STORAGE_KEY, SCREEN_SHAKE_STORAGE_KEY, type StageDef } from './Stages';
 
 /**
  * [MODULE: src/game/GameScene.ts] 2단계 진화·보스·메타 (1단계 플레이 코어 위에 확장)
@@ -50,6 +50,9 @@ const CODEX_ATLAS_BOX_PX = 64;
 const CODEX_ATLAS_FIT_PX = 56;
 
 const MAX_BEAMS = 32;
+/** 보스 방향 표시기: 화면 밖 판정 여유(논리 px) · 거리 환산(논리 32px = 1m) */
+const BOSS_INDICATOR_VIEW_MARGIN = 48;
+const BOSS_INDICATOR_PX_PER_M = 32;
 
 export class GameScene {
   private readonly cfg: EngineConfig;
@@ -121,6 +124,23 @@ export class GameScene {
   // 가시성 토글 (렌더 전용 — 시뮬레이션·밸런스·저장 형식 무변경)
   private effectDim = false;
   private damageNumbers = true;
+  // 화면 흔들림(설정 + 효과) — 캔버스 카메라 오프셋에만 적용 (HUD·모달·시뮬레이션 무영향)
+  private screenShake = true;
+  private readonly prefersReducedMotion: boolean;
+  private shakeAmp = 0; private shakeDur = 0; private shakeTimeLeft = 0;
+  private critShakeCooldown = 0;
+  // 소포 상자 개봉 연출 모달 상태
+  private chestRevealOpen = false;
+  private chestRevealAction: 'none' | 'evolve' | 'choice' | 'fallback' = 'none';
+  private chestRevealWeaponIdx = -1;
+  private readonly pendingChestChoice: number[] = [];
+  // 보스 방향 표시기 캐시 (매 프레임 갱신은 transform만, 문자열은 m가 바뀔 때만)
+  private bossIndicatorShown = false;
+  private bossIndicatorDefIdx = -1;
+  private bossIndicatorMeters = -1;
+  private bossIndicatorHalfW = 0;
+  private bossIndicatorHalfH = 0;
+  private bossIndicatorTopInset = 0;
   private readonly evolved: Uint8Array;
   /** 무기별 누적 피해량·첫 획득 시각(초) — 일시정지·결과 화면 딜량 리포트용 (핫패스는 숫자 누적만) */
   private readonly weaponDamage: number[];
@@ -184,6 +204,8 @@ export class GameScene {
 
   constructor(cfg: EngineConfig) {
     this.cfg = cfg;
+    this.prefersReducedMotion = typeof window.matchMedia === 'function' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     this.canvas = document.getElementById('game-canvas') as HTMLCanvasElement;
     this.ctx = this.canvas.getContext('2d', { alpha: false }) as CanvasRenderingContext2D;
     this.audio = new AudioUnlock(cfg.audio);
@@ -238,6 +260,7 @@ export class GameScene {
       this.audio.setMuted(window.localStorage.getItem(SOUND_STORAGE_KEY) === 'off');
       this.effectDim = window.localStorage.getItem(EFFECT_DIM_STORAGE_KEY) === 'dim';
       this.damageNumbers = window.localStorage.getItem(DAMAGE_NUMBER_STORAGE_KEY) !== 'off';
+      this.screenShake = window.localStorage.getItem(SCREEN_SHAKE_STORAGE_KEY) !== 'off';
     } catch (_) {
       // localStorage 접근 불가 환경에서는 기본값(본관·소리 켜짐) 유지
     }
@@ -441,6 +464,8 @@ export class GameScene {
     if (effectBtn) effectBtn.textContent = this.effectDim ? '이펙트 옅게' : '이펙트 보통';
     const damageBtn = document.getElementById('btn-damage-toggle');
     if (damageBtn) damageBtn.textContent = this.damageNumbers ? '숫자 켜짐' : '숫자 꺼짐';
+    const shakeBtn = document.getElementById('btn-shake-toggle');
+    if (shakeBtn) shakeBtn.textContent = this.screenShake ? '흔들림 켜짐' : '흔들림 꺼짐';
   }
 
   private bindUi(): void {
@@ -513,6 +538,20 @@ export class GameScene {
       this.renderStageSelect();
       showToast(this.damageNumbers ? '데미지 숫자 켜짐' : '데미지 숫자 꺼짐');
     });
+    document.getElementById('btn-shake-toggle')?.addEventListener('click', () => {
+      this.screenShake = !this.screenShake;
+      try {
+        window.localStorage.setItem(SCREEN_SHAKE_STORAGE_KEY, this.screenShake ? 'on' : 'off');
+      } catch (_) { /* 저장 불가 환경 무시 */ }
+      if (!this.screenShake) { this.shakeTimeLeft = 0; this.shakeAmp = 0; this.shakeDur = 0; }
+      this.renderStageSelect();
+      showToast(this.screenShake ? '화면 흔들림 켜짐' : '화면 흔들림 꺼짐');
+    });
+    document.getElementById('btn-chest-reveal-continue')?.addEventListener('click', () => {
+      this.onChestRevealContinue();
+    });
+    const chestIcon = document.getElementById('chest-reveal-chest-icon');
+    if (chestIcon) applySkillIcon(chestIcon, 'parcel_box');
     document.getElementById('btn-game-pause')!.addEventListener('click', () => this.togglePause());
     document.getElementById('btn-card-reroll')?.addEventListener('click', () => this.rerollLevelUp());
     document.getElementById('btn-resume')!.addEventListener('click', () => this.resumeGame());
@@ -1258,6 +1297,12 @@ export class GameScene {
     this.eventIdx = 0; this.eventWarned = false; this.spawnDebt = 0;
     this.evolved.fill(0); this.chestActive.fill(0); this.bossSpawned.fill(0);
     this.bossEnemyId = -1; this.bossDefIdx = -1; this.bossState = 0;
+    this.chestRevealOpen = false; this.chestRevealAction = 'none'; this.chestRevealWeaponIdx = -1;
+    this.pendingChestChoice.length = 0;
+    document.getElementById('chest-reveal-modal')?.classList.add('hidden');
+    document.getElementById('chest-reveal-modal')?.classList.remove('is-opening');
+    this.shakeAmp = 0; this.shakeDur = 0; this.shakeTimeLeft = 0; this.critShakeCooldown = 0;
+    this.hideBossIndicator();
     if (this.evolutionStampTimer !== null) {
       clearTimeout(this.evolutionStampTimer);
       this.evolutionStampTimer = null;
@@ -1317,7 +1362,7 @@ export class GameScene {
   /* ---------------- 일시정지 / 종료 ---------------- */
 
   private togglePause(): void {
-    if (!this.started || this.over || this.cardPopup.isOpen) return;
+    if (!this.started || this.over || this.cardPopup.isOpen || this.chestRevealOpen) return;
     if (this.paused) this.resumeGame();
     else this.pauseGame('잠시 배달을 멈췄습니다.');
   }
@@ -1399,11 +1444,17 @@ export class GameScene {
     this.pumpPopups();
   }
 
-  /** 팝업 우선순위: 레벨업 → 소포 상자(진화) → 사서 클리어 → 재개 */
+  /** 팝업 우선순위: 레벨업 → 소포 상자(개봉 연출 → 진화) → 사서 클리어 → 재개 */
   private pumpPopups(): void {
-    if (this.cardPopup.isOpen || this.over || !this.started) return;
+    if (this.cardPopup.isOpen || this.chestRevealOpen || this.over || !this.started) return;
     if (this.pendingLevels > 0) { this.openLevelUp(); return; }
     if (this.pendingChests > 0) { this.openChest(); return; }
+    if (this.pendingChestChoice.length > 0) {
+      const candidates = this.pendingChestChoice.slice();
+      this.pendingChestChoice.length = 0;
+      this.openEvolutionChoice(candidates);
+      return;
+    }
     if (this.pendingClear) {
       this.pendingClear = false;
       this.endRun(true, true);
@@ -1444,20 +1495,100 @@ export class GameScene {
     this.pendingChests--;
     const candidates = this.evolutionCandidates();
     if (candidates.length === 0) {
-      // 진화 불가: 기념 우표로 대체
+      // 진화 불가: 기념 우표로 대체 — 개봉 연출 모달에 보상 표시
       const fb = this.cfg.game.meta.chestFallbackStamps;
       this.save.addStamps(fb);
       showToast('소포 상자 개봉! 진화 조건 미달 — 기념 우표 +' + fb);
       this.hudCache = ''; this.updateHud(true);
-      this.pumpPopups();
+      this.showChestRevealModal('fallback', -1, fb);
       return;
     }
     if (candidates.length === 1) {
-      this.evolve(candidates[0]);
-      this.pumpPopups();
+      // 진화 성공: 결과를 모달에 표시하고 계속하기에서 evolve()(소인·스탯·토스트) 적용
+      this.showChestRevealModal('evolve', candidates[0], 0);
       return;
     }
-    // 2개 이상: 기존 PopupGuard(350ms/pointerup) 선택 팝업 재사용 (최대 3장 표시)
+    // 2개 이상: 개봉 안내 모달 → 계속하기에서 기존 진화 선택 팝업(cardPopup) 연결
+    this.pendingChestChoice.length = 0;
+    for (let i = 0; i < candidates.length; i++) this.pendingChestChoice.push(candidates[i]);
+    this.showChestRevealModal('choice', -1, 0);
+  }
+
+  /** 소포 상자 개봉 연출 모달 표시 — 모달이 열려 있는 동안 게임은 일시정지된다. */
+  private showChestRevealModal(kind: 'evolve' | 'choice' | 'fallback',
+    weaponIdx: number, fallbackStamps: number): void {
+    const modal = document.getElementById('chest-reveal-modal');
+    if (!modal) return; // DOM 이 없으면(비정상 환경) 열 수 없음 — 상태만 변경
+    const title = document.getElementById('chest-reveal-title')!;
+    const result = document.getElementById('chest-reveal-result')!;
+    const iconWrap = document.getElementById('chest-reveal-icon-wrap')!;
+    const iconEl = document.getElementById('chest-reveal-result-icon')!;
+    const headline = document.getElementById('chest-reveal-headline')!;
+    const weaponEl = document.getElementById('chest-reveal-weapon')!;
+    const stampEl = document.getElementById('chest-reveal-stamp')!;
+    const descEl = document.getElementById('chest-reveal-desc')!;
+    title.textContent = '소포 상자 개봉!';
+    this.chestRevealAction = kind;
+    this.chestRevealWeaponIdx = kind === 'evolve' ? weaponIdx : -1;
+    if (kind === 'evolve') {
+      const w = this.cfg.game.weapons[weaponIdx];
+      const evo = this.evolutionByWeapon[weaponIdx]!;
+      result.classList.remove('hidden');
+      iconWrap.classList.remove('hidden');
+      applySkillIcon(iconEl, 'evo:' + w.id);
+      headline.className = 'chest-reveal-headline is-success';
+      headline.textContent = '진화 성공!';
+      weaponEl.classList.remove('hidden');
+      weaponEl.textContent = w.name + ' → ' + evo.name;
+      stampEl.classList.remove('hidden');
+      stampEl.textContent = evo.stampText;
+      descEl.classList.add('hidden');
+      descEl.textContent = '';
+    } else if (kind === 'fallback') {
+      result.classList.remove('hidden');
+      iconWrap.classList.add('hidden');
+      headline.className = 'chest-reveal-headline is-reward';
+      headline.textContent = '기념 우표 +' + fallbackStamps;
+      weaponEl.classList.add('hidden'); weaponEl.textContent = '';
+      stampEl.classList.add('hidden'); stampEl.textContent = '';
+      descEl.classList.remove('hidden');
+      descEl.textContent = '진화 조건을 채우지 못해 기념 우표로 대신 지급했습니다.';
+    } else {
+      result.classList.add('hidden');
+      descEl.classList.remove('hidden');
+      descEl.textContent = '진화할 무기를 고르는 화면이 이어서 열립니다.';
+    }
+    // 개봉 애니메이션 재시작 (매번 흔들림 → 열림)
+    modal.classList.remove('hidden');
+    modal.classList.remove('is-opening');
+    void modal.offsetWidth;
+    modal.classList.add('is-opening');
+    this.chestRevealOpen = true;
+    this.paused = true;
+    this.input.resetAll();
+    this.accumulator = 0; this.lastRafMs = 0;
+  }
+
+  /** 개봉 모달 [계속하기] — 닫힌 뒤 진화 적용/진화 선택 팝업 등 다음 흐름을 잇는다. */
+  private onChestRevealContinue(): void {
+    if (!this.chestRevealOpen) return;
+    const modal = document.getElementById('chest-reveal-modal');
+    modal?.classList.add('hidden');
+    modal?.classList.remove('is-opening');
+    this.chestRevealOpen = false;
+    const action = this.chestRevealAction;
+    const weaponIdx = this.chestRevealWeaponIdx;
+    this.chestRevealAction = 'none';
+    this.chestRevealWeaponIdx = -1;
+    if (action === 'evolve' && weaponIdx >= 0) {
+      this.evolve(weaponIdx);
+    }
+    // choice 는 pendingChestChoice 를 pumpPopups 가 이어서 진화 선택 팝업으로 연다.
+    this.pumpPopups();
+  }
+
+  /** 진화 후보 2개 이상: 기존 PopupGuard(350ms/pointerup) 선택 팝업 재사용 (최대 3장 표시) */
+  private openEvolutionChoice(candidates: number[]): void {
     const choices: Choice[] = candidates.slice(0, 3).map((i) => {
       const evo = this.evolutionByWeapon[i]!;
       const passive = this.cfg.game.passives.find((pp) => pp.id === evo.passiveId);
@@ -1482,6 +1613,7 @@ export class GameScene {
     const evo = this.evolutionByWeapon[weaponIdx];
     if (!evo || this.evolved[weaponIdx] === 1) return;
     this.evolved[weaponIdx] = 1;
+    this.startShake(4.5, 0.28);
     this.showEvolutionStamp(evo);
     showToast('진화! ' + this.cfg.game.weapons[weaponIdx].name + ' → ' + evo.name);
     this.audio.playTone(this.cfg.game.tuning.endRunClearToneHz,
@@ -1827,6 +1959,7 @@ export class GameScene {
       const oldDef = this.cfg.game.bosses[this.bossDefIdx];
       this.enemies.release(this.bossEnemyId);
       this.bossEnemyId = -1; this.bossDefIdx = -1; this.bossState = 0;
+      this.hideBossIndicator();
       showToast(oldDef.name + '이(가) 물러납니다…');
     }
     const a = this.nextRand() * Math.PI * 2;
@@ -1876,6 +2009,7 @@ export class GameScene {
   private onBossDeath(defIdx: number, x: number, y: number): void {
     const def = this.cfg.game.bosses[defIdx];
     this.bossEnemyId = -1; this.bossDefIdx = -1; this.bossState = 0;
+    this.hideBossIndicator();
     document.getElementById('boss-hud')?.classList.add('hidden');
     this.hudCache = '';
     showToast(def.name + ' 처치! 소포 상자 ' + this.cfg.game.meta.bossChestCount + '개');
@@ -1904,6 +2038,7 @@ export class GameScene {
       : ratio <= tun0.bossPhase1HpRatio ? 1 : 0;
     if (phase > this.bossPhase) {
       this.bossPhase = phase;
+      this.startShake(4, 0.3);
       showToast(def.name + '의 기세가 거세집니다!', 1);
       this.hudCache = '';
     }
@@ -1921,6 +2056,7 @@ export class GameScene {
         this.bossDashVy = dy / d * def.dashSpeed;
         this.bossState = 2;
         this.bossStateTimer = def.dashSec;
+        this.startShake(3, 0.2);
       }
       return;
     }
@@ -1941,6 +2077,7 @@ export class GameScene {
       this.bossStateTimer -= dt;
       if (this.bossStateTimer <= 0) {
         this.bossState = 0;
+        this.startShake(3.5, 0.26);
         this.addBeam(this.bossAoeX - def.aoeRadius, this.bossAoeY,
           this.bossAoeX + def.aoeRadius, this.bossAoeY, 0);
         const dx = this.px - this.bossAoeX; const dy = this.py - this.bossAoeY;
@@ -2051,6 +2188,11 @@ export class GameScene {
     const en = this.enemies;
     if (en.active[id] === 0) return;
     const isCrit = forceCrit || this.nextRand() < this.critChance;
+    if (isCrit && this.critShakeCooldown <= 0) {
+      // 잦은 연타로 화면이 계속 떨리지 않도록 짧은 쿨다운을 둔 약한 흔들림
+      this.startShake(2, 0.15);
+      this.critShakeCooldown = 0.28;
+    }
     const dmg = rawDamage * this.dmgMul * (isCrit ? this.cfg.projectile.critMultiplier : 1);
     // 무기별 누적 피해 — 실제로 HP에서 줄어든 양(과잉 피해 제외). 핫패스에서는 숫자 누적만 한다.
     if (weaponIdx >= 0 && weaponIdx < this.weaponDamage.length) {
@@ -2104,6 +2246,7 @@ export class GameScene {
     if (this.invincible || this.iframe > 0 || this.over) return;
     const dmg = Math.max(Math.ceil(raw * this.cfg.game.tuning.playerDamageFloorRatio), raw - this.armor);
     this.hp -= dmg;
+    this.startShake(3.5, 0.22);
     this.iframe = this.cfg.game.playerIframeSec;
     this.poses.noteHit(); // 렌더 전용: 피격 포즈(Pose4)
     const ht = this.cfg.game.tuning;
@@ -2113,6 +2256,16 @@ export class GameScene {
       this.endRun(false);
     }
     this.hudCache = '';
+  }
+
+  /** 화면 흔들림 예약 — 진행 중인 흔들림보다 약하면 무시한다. (렌더 전용, 시뮬레이션 무영향) */
+  private startShake(amp: number, durSec: number): void {
+    if (!this.screenShake || this.prefersReducedMotion) return;
+    const remaining = this.shakeTimeLeft > 0 && this.shakeDur > 0
+      ? this.shakeAmp * (this.shakeTimeLeft / this.shakeDur) : 0;
+    if (amp >= remaining) {
+      this.shakeAmp = amp; this.shakeDur = durSec; this.shakeTimeLeft = durSec;
+    }
   }
 
   private addBeam(x1: number, y1: number, x2: number, y2: number, kind: number,
@@ -2339,6 +2492,11 @@ export class GameScene {
     const g = this.cfg.game;
     this.gameTime += dt;
     this.poses.update(dt); // 포즈 타이머만 진행 (게임 수치·판정 없음)
+    if (this.shakeTimeLeft > 0) {
+      this.shakeTimeLeft -= dt;
+      if (this.shakeTimeLeft <= 0) { this.shakeTimeLeft = 0; this.shakeAmp = 0; }
+    }
+    if (this.critShakeCooldown > 0) this.critShakeCooldown -= dt;
     if (this.gameTime >= g.runDurationSec) {
       this.endRun(true);
       return;
@@ -2794,6 +2952,82 @@ export class GameScene {
     return this.ctx.createPattern(c, 'repeat');
   }
 
+  /** 보스 방향 표시기 숨김 (보스 사망·화면 안·리셋 시) */
+  private hideBossIndicator(): void {
+    if (this.bossIndicatorShown) {
+      document.getElementById('boss-indicator')?.classList.add('hidden');
+      this.bossIndicatorShown = false;
+    }
+    this.bossIndicatorDefIdx = -1;
+    this.bossIndicatorMeters = -1;
+  }
+
+  /**
+   * 보스가 화면 밖일 때 화면 가장자리에 방향 화살표 + 「이름 거리m」 표시.
+   * 매 프레임 DOM 스타일 변경은 transform만 사용하고, 문자열은 거리 정수 m가 바뀔 때만 갱신한다.
+   */
+  private updateBossIndicator(baseCamX: number, baseCamY: number, lw: number, lh: number): void {
+    const id = this.bossEnemyId;
+    const en = this.enemies;
+    if (!this.started || this.over || id < 0 || this.bossDefIdx < 0 || en.active[id] === 0) {
+      this.hideBossIndicator();
+      return;
+    }
+    const bx = en.x[id] - baseCamX;
+    const by = en.y[id] - baseCamY;
+    const margin = BOSS_INDICATOR_VIEW_MARGIN;
+    if (bx >= -margin && bx <= lw + margin && by >= -margin && by <= lh + margin) {
+      this.hideBossIndicator();
+      return;
+    }
+    const el = document.getElementById('boss-indicator');
+    const arrow = document.getElementById('boss-indicator-arrow');
+    const label = document.getElementById('boss-indicator-label');
+    if (!el || !arrow || !label) return;
+
+    const dx = en.x[id] - this.px;
+    const dy = en.y[id] - this.py;
+    const dist = Math.sqrt(dx * dx + dy * dy);
+    const meters = Math.max(1, Math.round(dist / BOSS_INDICATOR_PX_PER_M));
+    if (!this.bossIndicatorShown) {
+      // 상단 HUD(보스 HP 바 포함) 아래로 내려서 잘리지 않게 한다
+      const hud = document.getElementById('game-hud');
+      const hudBottom = hud ? hud.getBoundingClientRect().bottom : 0;
+      this.bossIndicatorTopInset = Math.max(54, hudBottom + 16);
+      el.classList.remove('hidden');
+      this.bossIndicatorShown = true;
+      this.bossIndicatorDefIdx = this.bossDefIdx;
+      this.bossIndicatorMeters = meters;
+      label.textContent = this.cfg.game.bosses[this.bossDefIdx].name + ' ' + meters + 'm';
+      this.bossIndicatorHalfW = Math.max(44, el.offsetWidth * 0.5);
+      this.bossIndicatorHalfH = Math.max(13, el.offsetHeight * 0.5);
+    } else if (meters !== this.bossIndicatorMeters || this.bossDefIdx !== this.bossIndicatorDefIdx) {
+      // 거리 정수 m·보스 종류가 바뀔 때만 문자열 갱신
+      this.bossIndicatorDefIdx = this.bossDefIdx;
+      this.bossIndicatorMeters = meters;
+      label.textContent = this.cfg.game.bosses[this.bossDefIdx].name + ' ' + meters + 'm';
+      this.bossIndicatorHalfW = Math.max(44, el.offsetWidth * 0.5);
+      this.bossIndicatorHalfH = Math.max(13, el.offsetHeight * 0.5);
+    }
+
+    // CSS 픽셀 기준 가장자리 안쪽 직사각형에 레이캐스트 (논리→CSS 배율은 등비라 방향 벡터 그대로 사용)
+    const cssW = this.vp.cssW; const cssH = this.vp.cssH;
+    const cx = cssW * 0.5; const cy = cssH * 0.5;
+    const hw = this.bossIndicatorHalfW; const hh = this.bossIndicatorHalfH;
+    const left = hw + 8; const right = cssW - hw - 8;
+    const top = this.bossIndicatorTopInset + hh;
+    const bottom = cssH - hh - 10;
+    let tx = Infinity; let ty = Infinity;
+    if (dx > 0) tx = (right - cx) / dx; else if (dx < 0) tx = (left - cx) / dx;
+    if (dy > 0) ty = (bottom - cy) / dy; else if (dy < 0) ty = (top - cy) / dy;
+    const t = Math.min(tx, ty);
+    let ix = cx + dx * t; let iy = cy + dy * t;
+    if (!(ix >= left && ix <= right)) ix = Math.max(left, Math.min(right, ix));
+    if (!(iy >= top && iy <= bottom)) iy = Math.max(top, Math.min(bottom, iy));
+    el.style.transform = 'translate3d(' + Math.round(ix - hw) + 'px,' + Math.round(iy - hh) + 'px,0)';
+    arrow.style.transform = 'rotate(' + Math.atan2(dy, dx) + 'rad)';
+  }
+
   private render(): void {
     const ctx = this.ctx;
     const vp = this.vp;
@@ -2804,8 +3038,21 @@ export class GameScene {
     const stage = this.stage();
     ctx.fillStyle = stage.floor;
     ctx.fillRect(0, 0, lw, lh);
-    const camX = Math.round(this.px - lw * 0.5);
-    const camY = Math.round(this.py - lh * 0.5);
+    const baseCamX = Math.round(this.px - lw * 0.5);
+    const baseCamY = Math.round(this.py - lh * 0.5);
+    // 화면 흔들림: 캔버스 카메라 오프셋에만 적용 (HUD·모달은 DOM이라 무영향)
+    let shakeX = 0; let shakeY = 0;
+    if (this.started && !this.paused && !this.over &&
+      this.shakeTimeLeft > 0 && this.shakeDur > 0 &&
+      this.screenShake && !this.prefersReducedMotion) {
+      const k = this.shakeTimeLeft / this.shakeDur;
+      const a = this.shakeAmp * k;
+      shakeX = Math.round((Math.random() * 2 - 1) * a);
+      shakeY = Math.round((Math.random() * 2 - 1) * a);
+    }
+    const camX = baseCamX + shakeX;
+    const camY = baseCamY + shakeY;
+    this.updateBossIndicator(baseCamX, baseCamY, lw, lh);
     const cell = this.cfg.grid.cellSize;
     ctx.strokeStyle = stage.tileLine;
     ctx.lineWidth = 1;
