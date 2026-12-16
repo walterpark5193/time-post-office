@@ -111,8 +111,12 @@ export class GameScene {
   /** 현재 카드 팝업이 레벨업인지 (소포 상자 진화 선택에서는 리롤 버튼 숨김) */
   private levelUpPopupOpen = false;
   private started = false; private paused = true; private over = false;
-  /** 디버그 패널 표시 의사 — 인게임일 때만 실제로 보인다 (메뉴 화면에서는 숨김) */
-  private debugPanelWanted = true;
+  /** 디버그 패널 표시 의사 — 기본은 접힘. HUD '디버그' 버튼으로 열고 닫는다 */
+  private debugPanelWanted = false;
+  /** syncDebugPanel 이 마지막으로 적용한 표시 상태 — 매 프레임 불러도 DOM을 건드리지 않게 캐시 */
+  private debugPanelShown = false;
+  /** 디버그 UI(?debug=1) DOM을 만들었는지 — 매 프레임 동기화 호출 여부 판단 */
+  private debugUiCreated = false;
   private accumulator = 0; private lastRafMs = 0;
   private spawnTimer = 0; private eliteTimer = 0; private eliteCount = 0;
   private rngState = 0x9e3779b9;
@@ -1283,9 +1287,15 @@ export class GameScene {
     const toggle = document.createElement('button');
     toggle.id = 'btn-debug-toggle'; toggle.type = 'button'; toggle.className = 'btn';
     toggle.textContent = '디버그';
+    // 접근성·표시 상태: 열림 여부를 aria-pressed 로 알리고 테마 색으로 살짝 강조한다
+    toggle.setAttribute('aria-pressed', 'false');
+    toggle.setAttribute('aria-controls', 'debug-panel');
+    toggle.title = '디버그 패널 열기/닫기';
     document.getElementById('game-hud-row')!.appendChild(toggle);
     const panel = document.createElement('div');
     panel.id = 'debug-panel'; panel.className = 'hud-panel';
+    // 기본은 접힌 상태로 시작한다 (인게임 진입 후 '디버그' 버튼으로 연다)
+    panel.classList.add('hidden');
     const header = document.createElement('div');
     header.className = 'hud-header';
     const title = document.createElement('span'); title.textContent = '디버그';
@@ -1304,6 +1314,7 @@ export class GameScene {
     };
     toggle.addEventListener('click', () => {
       this.debugPanelWanted = !this.debugPanelWanted;
+      toggle.setAttribute('aria-pressed', this.debugPanelWanted ? 'true' : 'false');
       this.syncDebugPanel();
     });
     mkBtn('btn-debug-speed', '배속 전환', () => {
@@ -1389,19 +1400,23 @@ export class GameScene {
     });
     document.body.appendChild(panel);
     this.updateDebugState();
-    // 메인 메뉴·배달원/근무지 선택 화면에서는 보이지 않게 시작한다 (인게임 진입 시 표시)
+    // 메인 메뉴·배달원/근무지 선택 화면에서는 보이지 않게 시작한다 (인게임 진입 시에도 접힘)
+    this.debugUiCreated = true;
     this.syncDebugPanel();
   }
 
   /**
-   * 디버그 패널(?debug=1)은 실제 플레이 중에만 보인다.
+   * 디버그 패널(?debug=1)은 실제 플레이 중에만, 그리고 사용자가 열었을 때만 보인다.
    * 메인 메뉴·캐릭터/근무지 선택·결과 화면에서는 게임 UI를 가리지 않도록 숨긴다.
-   * 디버그 버튼으로 직접 끈 경우(debugPanelWanted=false)는 인게임에서도 숨김을 유지한다.
+   * 레벨업·상자·진화·일시정지 모달이 떠 있는 동안(paused)도 딤 뒤로 비치지 않게 함께 숨긴다.
+   * 매 프레임 호출되어도 표시 상태가 그대로면 DOM 을 건드리지 않는다.
    */
   private syncDebugPanel(): void {
     const panel = document.getElementById('debug-panel');
     if (!panel) return;
-    const show = this.debugPanelWanted && this.started && !this.over;
+    const show = this.debugPanelWanted && this.started && !this.over && !this.paused;
+    if (show === this.debugPanelShown) return;
+    this.debugPanelShown = show;
     panel.classList.toggle('hidden', !show);
   }
 
@@ -4448,6 +4463,8 @@ export class GameScene {
 
   private tick(nowMs: number): void {
     requestAnimationFrame(this.boundTick);
+    // 패널 표시는 게임 상태(시작·모달·종료)에 따라 달라진다 — 상태가 그대로면 sync 내부에서 즉시 빠진다
+    if (this.debugUiCreated) this.syncDebugPanel();
     if (!this.started || this.paused || this.over) {
       if (this.started) this.render();
       return;
