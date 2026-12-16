@@ -113,6 +113,23 @@
   <span id="boss-indicator-label" class="boss-indicator-label mono"></span>
 </div>
 
+<!-- 긴급 배달 미션: 상단 HUD 아래 미션 배너 (GameScene이 미션 중에만 표시) -->
+<div id="delivery-banner" class="hidden" aria-hidden="true">
+  <span class="delivery-banner-icon" aria-hidden="true">📮</span>
+  <span class="delivery-banner-label">긴급 배달 · 남은 시간</span>
+  <span id="delivery-banner-sec" class="mono">40s</span>
+</div>
+
+<!-- 긴급 배달 방향 표시기 (우체통이 화면 밖에 있을 때 화면 가장자리에 표시) -->
+<div id="delivery-indicator" class="hidden" aria-hidden="true">
+  <span id="delivery-indicator-arrow" class="delivery-indicator-arrow">
+    <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
+      <path d="M4 12h13M11.5 6.5L17 12l-5.5 5.5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" />
+    </svg>
+  </span>
+  <span id="delivery-indicator-label" class="delivery-indicator-label mono"></span>
+</div>
+
 <!-- 진화 소인 문구 연출 -->
 <div id="evolution-stamp" class="hidden"><div id="evolution-stamp-text"></div></div>
 

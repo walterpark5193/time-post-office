@@ -379,6 +379,32 @@ export function validateEngineConfig(raw: unknown): EngineConfig {
   }
   if (weightTotal <= 0) fail('game.fieldItems.weights', '가중치 합 양수');
 
+  // 긴급 배달 미션 (game.deliveryMission) — 주기·제한 시간·거리·보상·렌더·사운드 검증
+  const delivery = section(game, 'deliveryMission');
+  const DELIVERY_NUM_KEYS = [
+    'firstAtSec', 'intervalSec', 'durationSec', 'spawnMinDist', 'spawnMaxDist',
+    'pickupRadius', 'rewardStamps', 'rewardHeal', 'magnetAllSec',
+    'drawRadius', 'floatAmpPx', 'floatHz', 'sparkleCount',
+    'indicatorViewMarginPx', 'pxPerM', 'warnSec',
+    'completeParticleCount', 'completeShakeAmp', 'completeShakeSec',
+    'toneHz', 'spawnToneHz', 'failToneHz', 'toneSec', 'toneGain'
+  ];
+  for (const k of DELIVERY_NUM_KEYS) num(delivery, k, 'game.deliveryMission');
+  for (const k of ['firstAtSec', 'intervalSec', 'durationSec', 'spawnMinDist', 'spawnMaxDist',
+    'pickupRadius', 'drawRadius', 'floatHz', 'pxPerM', 'toneSec', 'toneGain']) {
+    num(delivery, k, 'game.deliveryMission', true);
+  }
+  for (const k of ['rewardStamps', 'rewardHeal', 'magnetAllSec', 'floatAmpPx', 'warnSec',
+    'completeParticleCount', 'completeShakeAmp', 'completeShakeSec']) {
+    if ((delivery[k] as number) < 0) fail('game.deliveryMission.' + k, '0 이상');
+  }
+  if ((delivery.spawnMaxDist as number) < (delivery.spawnMinDist as number)) {
+    fail('game.deliveryMission.spawnMaxDist', 'spawnMinDist 이상');
+  }
+  if ((delivery.sparkleCount as number) < 0 || (delivery.sparkleCount as number) > 12) {
+    fail('game.deliveryMission.sparkleCount', '0 이상 12 이하');
+  }
+
   const debug = section(game, 'debug');
   num(debug, 'spawnBurst', 'game.debug', true);
   if (!Array.isArray(debug.speeds) || debug.speeds.length === 0) {
