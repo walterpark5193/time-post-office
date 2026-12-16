@@ -65,14 +65,18 @@ export function validateEngineConfig(raw: unknown): EngineConfig {
   }
 
   const pools = section(root, 'pools');
-  for (const k of ['enemies', 'projectiles', 'stamps', 'particles', 'damageNumbers', 'hazardZones', 'fieldItems']) {
+  for (const k of ['enemies', 'projectiles', 'stamps', 'particles', 'damageNumbers', 'hazardZones', 'fieldItems', 'destructibles']) {
     num(pools, k, 'pools', true);
   }
   const policy = section(pools, 'exhaustionPolicy');
-  for (const k of ['enemies', 'projectiles', 'stamps', 'particles', 'damageNumbers', 'hazardZones', 'fieldItems']) {
+  for (const k of ['enemies', 'projectiles', 'stamps', 'particles', 'damageNumbers', 'hazardZones', 'fieldItems', 'destructibles']) {
     if (!POLICIES.includes(policy[k] as string)) {
       fail('pools.exhaustionPolicy.' + k, "'skip' | 'recycleOldest'");
     }
+  }
+
+  for (const k of ['enemies', 'projectiles', 'stamps', 'particles', 'damageNumbers', 'hazardZones', 'fieldItems', 'destructibles']) {
+    if (!Number.isInteger(pools[k])) fail('pools.' + k, '정수 (고정 풀 칸 수)');
   }
 
   const grid = section(root, 'grid');
@@ -215,6 +219,10 @@ export function validateEngineConfig(raw: unknown): EngineConfig {
   num(tuning, 'bossKnockbackMultiplier', 'game.tuning');
   if ((tuning.bossKnockbackMultiplier as number) < 0) {
     fail('game.tuning.bossKnockbackMultiplier', '0 이상');
+  }
+  if ((tuning.playerDamageFloorRatio as number) < 0 ||
+      (tuning.playerDamageFloorRatio as number) > 1) {
+    fail('game.tuning.playerDamageFloorRatio', '0 이상 1 이하 (방어력 적용 뒤 최소 피해 비율)');
   }
   if ((tuning.spawnDebtCutMaxRatio as number) <= 0 ||
       (tuning.spawnDebtCutMaxRatio as number) > 1) {
@@ -555,7 +563,7 @@ export function validateEngineConfig(raw: unknown): EngineConfig {
   const destructibles = section(game, 'destructibles');
   const DESTRUCT_NUM_KEYS = [
     'firstSpawnSec', 'spawnIntervalSec', 'maxAlive', 'minDistPx', 'maxDistPx',
-    'minGapPx', 'despawnDistPx', 'hitFlashSec', 'destroyParticleCount',
+    'minGapPx', 'despawnDistPx', 'rewardStampCapPerRun', 'hitFlashSec', 'destroyParticleCount',
     'hpBarWidthPx', 'hpBarHeightPx', 'hpBarOffsetPx',
     'destroyToneHz', 'destroyToneSec', 'destroyToneGain'
   ];
@@ -569,8 +577,13 @@ export function validateEngineConfig(raw: unknown): EngineConfig {
     if ((destructibles[k] as number) < 0) fail('game.destructibles.' + k, '0 이상');
   }
   if ((destructibles.maxAlive as number) % 1 !== 0 ||
-      (destructibles.maxAlive as number) < 1 || (destructibles.maxAlive as number) > 16) {
-    fail('game.destructibles.maxAlive', '1 이상 16 이하 정수 (고정 풀 16칸)');
+      (destructibles.maxAlive as number) < 1 ||
+      (destructibles.maxAlive as number) > (pools.destructibles as number)) {
+    fail('game.destructibles.maxAlive', '1 이상 pools.destructibles 이하 정수');
+  }
+  if ((destructibles.rewardStampCapPerRun as number) < 0 ||
+      (destructibles.rewardStampCapPerRun as number) % 1 !== 0) {
+    fail('game.destructibles.rewardStampCapPerRun', '0 이상 정수 (판당 기념 우표 상한)');
   }
   if ((destructibles.maxDistPx as number) < (destructibles.minDistPx as number)) {
     fail('game.destructibles.maxDistPx', 'minDistPx 이상');
