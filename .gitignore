@@ -14,3 +14,5 @@ assets/fonts/*.ttf
 .skill-icons/
 # 영구 강화 아이콘 생성 작업 폴더 (원본·검수 산출물, 아틀라스만 커밋)
 .meta-icons/
+# 경험치 우표 아이콘 생성 작업 폴더 (원본·검수 산출물, 아틀라스만 커밋)
+.exp-stamps/

@@ -243,6 +243,8 @@ export class StampPool {
   readonly x: Float32Array;
   readonly y: Float32Array;
   readonly tier: Uint8Array;
+  /** 아이콘 종류(0..6) — 표시 전용. 255 = 미지정(기존 tier 사각형 폴백) */
+  readonly kind: Uint8Array;
   readonly magnetized: Uint8Array;
   readonly expValue: Float32Array;
   private readonly freeStack: Int16Array;
@@ -255,6 +257,7 @@ export class StampPool {
     this.x = new Float32Array(cap);
     this.y = new Float32Array(cap);
     this.tier = new Uint8Array(cap);
+    this.kind = new Uint8Array(cap);
     this.magnetized = new Uint8Array(cap);
     this.expValue = new Float32Array(cap);
     this.freeStack = new Int16Array(cap);
@@ -269,6 +272,7 @@ export class StampPool {
     this.x[id] = x;
     this.y[id] = y;
     this.tier[id] = tier;
+    this.kind[id] = 255; // 호출측이 아이콘 종류를 지정하지 않으면 기존 사각형으로 그린다
     this.magnetized[id] = 0;
     this.expValue[id] = tier + 1;
     this.count++;

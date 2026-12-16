@@ -13,6 +13,7 @@ import {
 } from '../render/ArtAtlas';
 import { ART_POSE, PoseAnim } from '../render/PoseAnim';
 import { ProjectileIconSheet } from '../render/ProjectileIcons';
+import { ExpStampSheet, expStampKindForExp } from '../render/ExpStampIcons';
 import {
   EffectPool, EFFECT_BLADE, EFFECT_HOURGLASS, EFFECT_INK, EFFECT_STAMP, EFFECT_STEAM,
   drawInkZone, drawLaserBeam, drawLightningBeam
@@ -82,6 +83,8 @@ export class GameScene {
   private readonly numAtlas: BitmapNumberAtlas;
   /** 투사체형 무기의 캔버스 투사체를 스킬 아이콘으로 그리는 시트 (렌더 전용) */
   private readonly projIcons: ProjectileIconSheet;
+  /** 적이 떨어뜨리는 경험치 우표 아이콘 시트 (렌더 전용) */
+  private readonly expStamps: ExpStampSheet;
   private readonly enemies: EnemyPool;
   private readonly projectiles: ProjectilePool;
   private readonly stamps: StampPool;
@@ -336,6 +339,7 @@ export class GameScene {
     }
     this.evolved = new Uint8Array(cfg.game.weapons.length);
     this.projIcons = new ProjectileIconSheet(cfg.game.weapons.map((w) => w.id));
+    this.expStamps = new ExpStampSheet();
     this.chestX = new Float32Array(cfg.game.tuning.chestPoolSize);
     this.chestY = new Float32Array(cfg.game.tuning.chestPoolSize);
     this.chestActive = new Uint8Array(cfg.game.tuning.chestPoolSize);
@@ -2458,7 +2462,11 @@ export class GameScene {
       const tun = this.cfg.game.tuning;
       const tier = expVal >= tun.stampTierHighExp ? 2 : expVal >= tun.stampTierMidExp ? 1 : 0;
       const sid = this.stamps.spawn(ex, ey, tier);
-      if (sid >= 0) this.stamps.expValue[sid] = expVal;
+      if (sid >= 0) {
+        this.stamps.expValue[sid] = expVal;
+        // 표시 전용: 경험치 값별 우표 아이콘 종류 (engine.json exp 1·2·3·15·20·60·80)
+        this.stamps.kind[sid] = expStampKindForExp(expVal);
+      }
       // 필드 드롭 아이템 4종: 보스/엘리트/일반 확률·가중치는 engine.json game.fieldItems
       this.tryDropFieldItem(ex, ey, bossIdx >= 0 ? 2 : wasElite ? 1 : 0);
     }
@@ -3869,8 +3877,12 @@ export class GameScene {
     const img = atlas.source;
 
     const st = this.stamps;
+    const iconSheet = this.expStamps;
     for (let i = 0; i < st.cap; i++) {
-      if (st.active[i] === 1) this.drawSprite(ctx, camX, camY, lw, lh, SPRITE_ID.STAMP_BASE + st.tier[i], st.x[i], st.y[i]);
+      if (st.active[i] === 0) continue;
+      // 아이콘 아틀라스가 준비됐고 종류가 지정된 우표는 이미지로, 아니면 기존 사각형으로 그린다
+      if (iconSheet.draw(ctx, st.kind[i], st.x[i] - camX, st.y[i] - camY, lw, lh)) continue;
+      this.drawSprite(ctx, camX, camY, lw, lh, SPRITE_ID.STAMP_BASE + st.tier[i], st.x[i], st.y[i]);
     }
     // 필드 드롭 아이템 4종: 부유 애니메이션과 함께 스탬프 위·적 아래에 그린다
     const fit = this.fieldItems;
