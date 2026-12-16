@@ -94,6 +94,16 @@
   </div>
 </div>
 
+<!-- 보스 방향 표시기 (보스가 화면 밖에 있을 때 화면 가장자리에 표시) -->
+<div id="boss-indicator" class="hidden" aria-hidden="true">
+  <span id="boss-indicator-arrow" class="boss-indicator-arrow">
+    <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
+      <path d="M4 12h13M11.5 6.5L17 12l-5.5 5.5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" />
+    </svg>
+  </span>
+  <span id="boss-indicator-label" class="boss-indicator-label mono"></span>
+</div>
+
 <!-- 진화 소인 문구 연출 -->
 <div id="evolution-stamp" class="hidden"><div id="evolution-stamp-text"></div></div>
 
@@ -305,6 +315,13 @@
         </div>
         <button id="btn-damage-toggle" type="button" class="btn settings-toggle-btn">숫자 켜짐</button>
       </div>
+      <div class="settings-row">
+        <div>
+          <div class="settings-item-name">화면 흔들림</div>
+          <div class="settings-item-desc">치명타·피격·보스 공격·진화 시 화면이 살짝 흔들립니다.</div>
+        </div>
+        <button id="btn-shake-toggle" type="button" class="btn settings-toggle-btn">흔들림 켜짐</button>
+      </div>
     </div>
 
     <div class="settings-section">
@@ -383,6 +400,27 @@
       </button>
     </div>
     <button id="btn-card-reroll" type="button" class="btn btn-primary card-reroll-btn hidden">다시 뽑기 (남은 3회)</button>
+  </div>
+</div>
+
+<!-- 소포 상자 개봉 연출 모달 (진화 성공 · 진화 선택 안내 · 기념 우표 대체) -->
+<div id="chest-reveal-modal" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="chest-reveal-title">
+  <div class="modal-box sm chest-reveal-box">
+    <div class="chest-reveal-stage" aria-hidden="true">
+      <span class="chest-reveal-ring"></span>
+      <span id="chest-reveal-chest-icon" class="skill-icon chest-reveal-chest-icon"></span>
+    </div>
+    <h2 id="chest-reveal-title" class="modal-title chest-reveal-title">소포 상자 개봉!</h2>
+    <div id="chest-reveal-result" class="chest-reveal-result">
+      <div id="chest-reveal-icon-wrap" class="chest-reveal-icon-wrap hidden">
+        <span id="chest-reveal-result-icon" class="skill-icon chest-reveal-result-icon"></span>
+      </div>
+      <div id="chest-reveal-headline" class="chest-reveal-headline"></div>
+      <div id="chest-reveal-weapon" class="chest-reveal-weapon hidden"></div>
+      <div id="chest-reveal-stamp" class="chest-reveal-stamp hidden"></div>
+    </div>
+    <p id="chest-reveal-desc" class="modal-desc chest-reveal-desc"></p>
+    <button id="btn-chest-reveal-continue" type="button" class="btn btn-primary chest-reveal-continue">계속하기</button>
   </div>
 </div>
 

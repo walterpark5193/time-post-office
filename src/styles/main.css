@@ -2353,3 +2353,161 @@ body[data-app-mode="game"] #start-overlay[data-menu-screen="codex"] [data-screen
   .codex-tab { font-size: 10.5px; padding: 6px 2px; letter-spacing: -0.01em; }
   .codex-card { padding: 8px 9px; }
 }
+
+/* ==================== 보스 방향 표시기 ====================
+ * 보스가 화면 밖에 있을 때 가장자리에 표시한다. 위치·회전은 JS가 transform으로만 갱신. */
+#boss-indicator {
+  position: fixed;
+  left: 0; top: 0;
+  z-index: 24;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 9px 4px 7px;
+  border-radius: 999px;
+  background-color: rgba(30, 19, 21, 0.94);
+  border: 1.5px solid rgba(248, 113, 113, 0.85);
+  box-shadow: 0 0 12px rgba(220, 38, 38, 0.42), 0 2px 8px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(254, 202, 202, 0.14);
+  color: #fecaca;
+  font-size: 11.5px;
+  font-weight: 800;
+  line-height: 1.2;
+  white-space: nowrap;
+  pointer-events: none;
+  will-change: transform;
+  transform: translate3d(-9999px, -9999px, 0);
+}
+.boss-indicator-arrow {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px; height: 20px;
+  border-radius: 50%;
+  background-color: rgba(127, 29, 29, 0.72);
+  color: #fca5a5;
+  flex: 0 0 auto;
+  will-change: transform;
+}
+.boss-indicator-label { letter-spacing: 0.01em; }
+
+/* ==================== 소포 상자 개봉 연출 모달 ====================
+ * 다크 슬레이트(#15100e·#221a17) + 앰버-브론즈(#f0c987·#f59e0b) 톤.
+ * 상자가 짧게 흔들리다 커지는 CSS 키프레임(0.72s) 뒤 결과가 나타난다. */
+#chest-reveal-modal .chest-reveal-box {
+  max-width: 340px;
+  padding: 18px 18px 16px;
+  text-align: center;
+  background-image: radial-gradient(120% 90% at 50% 0%, rgba(120, 72, 22, 0.42), rgba(0, 0, 0, 0) 70%);
+  border: 1px solid rgba(243, 199, 132, 0.4);
+  box-shadow:
+    0 24px 60px rgba(0, 0, 0, 0.72),
+    inset 0 0 0 1px rgba(255, 222, 150, 0.08),
+    inset 0 1px 0 rgba(253, 230, 138, 0.2);
+}
+.chest-reveal-stage {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 102px;
+  margin-bottom: 4px;
+}
+.chest-reveal-ring {
+  position: absolute;
+  width: 86px; height: 86px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(251, 191, 36, 0.34) 0%, rgba(251, 191, 36, 0.08) 55%, rgba(251, 191, 36, 0) 72%);
+  border: 1px solid rgba(243, 199, 132, 0.28);
+}
+.chest-reveal-chest-icon {
+  --icon-size: 86px;
+  position: relative;
+  filter: drop-shadow(0 8px 12px rgba(0, 0, 0, 0.5));
+  transform-origin: 50% 82%;
+}
+.chest-reveal-title { margin-bottom: 6px; }
+.chest-reveal-result { display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.chest-reveal-icon-wrap {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 64px; height: 64px;
+  border-radius: 14px;
+  margin: 2px 0 4px;
+  background: radial-gradient(circle at 50% 38%, rgba(251, 191, 36, 0.32), rgba(0, 0, 0, 0.25) 74%);
+  border: 1px solid rgba(251, 191, 36, 0.62);
+  box-shadow: 0 0 14px rgba(251, 191, 36, 0.28);
+}
+.chest-reveal-result-icon { --icon-size: 46px; }
+.chest-reveal-headline {
+  font-size: 18px;
+  font-weight: 800;
+  letter-spacing: 0.01em;
+  color: #fde68a;
+}
+.chest-reveal-headline.is-success { color: #fde68a; text-shadow: 0 0 14px rgba(251, 191, 36, 0.4); }
+.chest-reveal-headline.is-reward { color: #f3d089; }
+.chest-reveal-weapon {
+  font-size: 13px;
+  font-weight: 700;
+  color: #f7ecdc;
+  word-break: keep-all;
+}
+.chest-reveal-stamp {
+  display: inline-block;
+  margin-top: 4px;
+  padding: 3px 10px;
+  border-radius: 8px;
+  border: 2px solid rgba(220, 38, 38, 0.85);
+  color: #fca5a5;
+  background-color: rgba(127, 29, 29, 0.28);
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  transform: rotate(-2deg);
+}
+.chest-reveal-desc { margin: 2px 0 12px; font-size: 12.5px; }
+.chest-reveal-continue { width: 100%; }
+
+#chest-reveal-modal.is-opening .chest-reveal-box { animation: chest-box-pop 0.72s cubic-bezier(0.22, 0.9, 0.32, 1.2) both; }
+#chest-reveal-modal.is-opening .chest-reveal-chest-icon { animation: chest-shake-open 0.72s ease-out both; }
+#chest-reveal-modal.is-opening .chest-reveal-ring { animation: chest-ring-glow 0.72s ease-out both; }
+#chest-reveal-modal.is-opening .chest-reveal-result,
+#chest-reveal-modal.is-opening .chest-reveal-desc,
+#chest-reveal-modal.is-opening .chest-reveal-continue { animation: chest-result-in 0.26s ease-out 0.5s both; }
+
+@keyframes chest-shake-open {
+  0% { transform: rotate(0deg) translate3d(0, 0, 0) scale(1); }
+  10% { transform: rotate(-9deg) translate3d(-3px, 0, 0) scale(1.02); }
+  20% { transform: rotate(9deg) translate3d(3px, 0, 0) scale(1.02); }
+  30% { transform: rotate(-8deg) translate3d(-3px, -1px, 0) scale(1.04); }
+  40% { transform: rotate(8deg) translate3d(3px, -1px, 0) scale(1.05); }
+  52% { transform: rotate(-6deg) translate3d(-2px, 0, 0) scale(1.1); }
+  64% { transform: rotate(5deg) translate3d(2px, 0, 0) scale(1.16); }
+  80% { transform: rotate(0deg) translate3d(0, -4px, 0) scale(1.3); }
+  100% { transform: rotate(0deg) translate3d(0, 0, 0) scale(1.06); }
+}
+@keyframes chest-ring-glow {
+  0%, 55% { transform: scale(0.82); opacity: 0.45; }
+  78% { transform: scale(1.45); opacity: 1; }
+  100% { transform: scale(1.12); opacity: 0.85; }
+}
+@keyframes chest-box-pop {
+  0% { transform: scale(0.96); }
+  60% { transform: scale(1); }
+  80% { transform: scale(1.025); }
+  100% { transform: scale(1); }
+}
+@keyframes chest-result-in {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #chest-reveal-modal.is-opening .chest-reveal-box,
+  #chest-reveal-modal.is-opening .chest-reveal-chest-icon,
+  #chest-reveal-modal.is-opening .chest-reveal-ring,
+  #chest-reveal-modal.is-opening .chest-reveal-result,
+  #chest-reveal-modal.is-opening .chest-reveal-desc,
+  #chest-reveal-modal.is-opening .chest-reveal-continue { animation: none; }
+}

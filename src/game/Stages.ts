@@ -127,3 +127,4 @@ export const STAGE_UNLOCK_STORAGE_KEY = 'time_post_office_stage_unlock_v1';
 export const SOUND_STORAGE_KEY = 'time_post_office_sound_v1';
 export const EFFECT_DIM_STORAGE_KEY = 'time_post_office_effect_dim_v1';
 export const DAMAGE_NUMBER_STORAGE_KEY = 'time_post_office_damage_number_v1';
+export const SCREEN_SHAKE_STORAGE_KEY = 'time_post_office_screen_shake_v1';
