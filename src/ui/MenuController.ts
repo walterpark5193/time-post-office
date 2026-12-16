@@ -86,10 +86,8 @@ export function initMainMenu(
   if (controlsGuide) {
     controlsGuide.innerHTML = isCoarsePointer
       ? '<div>• <b>이동:</b> 화면 아무 곳이나 누른 채 드래그하세요.</div>' +
-        '<div>• <b>공격:</b> 별도 조작 없이 자동으로 펼쳐집니다.</div>' +
         '<div>• <b>일시정지:</b> 화면 상단 [일시정지] 버튼을 누르세요.</div>'
       : '<div>• <b>이동:</b> WASD 또는 방향키</div>' +
-        '<div>• <b>공격:</b> 별도 조작 없이 자동으로 펼쳐집니다.</div>' +
         '<div>• <b>일시정지:</b> ESC 또는 P 키</div>';
   }
 

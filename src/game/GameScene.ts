@@ -566,7 +566,7 @@ export class GameScene {
       this.started = true; this.paused = false; this.lastRafMs = 0; this.accumulator = 0;
       this.syncDebugPanel();
       this.startStageBgm();
-      if (audioOk || this.audio.muted) showToast(this.stage().name + ' 배달 시작! 이동만 하면 공격은 자동입니다.');
+      if (audioOk || this.audio.muted) showToast(this.stage().name + ' 배달 시작!');
     });
     document.getElementById('btn-sound-toggle')?.addEventListener('click', async () => {
       this.audio.setMuted(!this.audio.muted);

@@ -907,22 +907,6 @@ body[data-app-mode="game"] #start-overlay[data-menu-screen="title"] .menu-btn-st
   color: var(--ink-3);
 }
 
-/* 하단 조작 힌트 — 괘선 하나와 작은 글씨만 */
-body[data-app-mode="game"] .menu-hint-box {
-  margin: 0;
-  text-align: center;
-  font-size: 11px;
-  letter-spacing: 0.01em;
-  color: var(--ink-3);
-  line-height: 1.6;
-  padding: 8px 8px 1px;
-  background: none;
-  border: 0;
-  border-top: 1px dashed var(--rule);
-  border-radius: 0;
-}
-body[data-app-mode="game"] .menu-hint-box b { color: var(--ink-2); font-weight: 700; }
-
 /* ?bench=1(본게임 아님): 소인·천공은 끄고 일러스트 + 글자만 */
 body:not([data-app-mode="game"]) .hero-seal { display: none; }
 body:not([data-app-mode="game"]) .hero-copy { padding: 8px 2px 4px; }
@@ -1006,7 +990,6 @@ body:not([data-app-mode="game"]) .menu-hero.title-hero {
   .menu-play-btn { min-height: 42px; font-size: 14.5px; }
   .menu-action-btn { min-height: 36px; padding: 4px 8px 4px 0; }
   .menu-action-num { font-size: 13px; padding: 0 7px 0 8px; margin-right: 7px; }
-  body[data-app-mode="game"] .menu-hint-box { padding-top: 5px; font-size: 10px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
