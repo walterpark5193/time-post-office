@@ -1,0 +1,40 @@
+{
+  "image": "meta-icons.png",
+  "cell": 128,
+  "cols": 4,
+  "rows": 2,
+  "frames": {
+    "attack": {
+      "col": 0,
+      "row": 0
+    },
+    "vitality": {
+      "col": 1,
+      "row": 0
+    },
+    "speed": {
+      "col": 2,
+      "row": 0
+    },
+    "magnet": {
+      "col": 3,
+      "row": 0
+    },
+    "haste": {
+      "col": 0,
+      "row": 1
+    },
+    "crit": {
+      "col": 1,
+      "row": 1
+    },
+    "armor": {
+      "col": 2,
+      "row": 1
+    },
+    "regen": {
+      "col": 3,
+      "row": 1
+    }
+  }
+}
