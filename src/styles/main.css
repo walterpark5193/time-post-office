@@ -1244,6 +1244,53 @@ pre#vite-code-view {
 #game-timer { font-size: 16px; }
 #game-hp-track { height: 10px; background-color: var(--bg-slot); border-radius: 999px; overflow: hidden; margin-top: 6px; }
 #game-hp-fill { height: 100%; width: 100%; background-color: var(--accent-green); }
+/* 연속 처치 피버 게이지 — 얇은 한 줄: 왼쪽 게이지 + 오른쪽 충전률/남은 시간 */
+#fever-bar {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  height: 12px;
+  margin-top: 5px;
+}
+#fever-track {
+  position: relative;
+  flex: 1 1 auto;
+  height: 8px;
+  background-color: var(--bg-slot);
+  border-radius: 999px;
+  overflow: hidden;
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.4);
+}
+#fever-fill {
+  height: 100%;
+  width: 0%;
+  background: linear-gradient(90deg, #f59e0b, #fbbf24);
+}
+#fever-label {
+  flex: 0 0 auto;
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.2px;
+  line-height: 1;
+  color: rgba(245, 232, 208, 0.72);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+#fever-bar.is-active #fever-track {
+  box-shadow: 0 0 10px rgba(251, 191, 36, 0.8), inset 0 0 0 1px rgba(251, 191, 36, 0.95);
+}
+#fever-bar.is-active #fever-fill {
+  background: linear-gradient(90deg, #f97316, #fbbf24, #fde68a);
+  animation: fever-fill-glow 0.7s ease-in-out infinite alternate;
+}
+#fever-bar.is-active #fever-label { color: #fde68a; }
+@keyframes fever-fill-glow {
+  from { filter: brightness(1); }
+  to { filter: brightness(1.28); }
+}
+@media (prefers-reduced-motion: reduce) {
+  #fever-bar.is-active #fever-fill { animation: none; }
+}
 #game-build {
   display: flex;
   flex-wrap: wrap;

@@ -405,6 +405,32 @@ export function validateEngineConfig(raw: unknown): EngineConfig {
     fail('game.deliveryMission.sparkleCount', '0 이상 12 이하');
   }
 
+  // 연속 처치 피버 (game.fever) — 게이지·감쇠·지속 시간·배율·연출 수치 검증
+  const fever = section(game, 'fever');
+  const FEVER_NUM_KEYS = [
+    'maxGauge', 'killGain', 'eliteGain', 'bossGain', 'decayDelaySec', 'decayPerSec',
+    'durationSec', 'speedBonus', 'cooldownMul', 'expMultiplier',
+    'auraRadiusPx', 'auraPulsePx', 'auraWidthPx', 'auraPulseHz',
+    'shakeAmp', 'shakeSec', 'toneHz', 'toneSec', 'toneGain'
+  ];
+  for (const k of FEVER_NUM_KEYS) num(fever, k, 'game.fever');
+  for (const k of ['maxGauge', 'durationSec', 'auraRadiusPx', 'auraWidthPx', 'auraPulseHz',
+    'toneHz', 'toneSec', 'toneGain']) {
+    num(fever, k, 'game.fever', true);
+  }
+  for (const k of ['killGain', 'eliteGain', 'bossGain', 'decayDelaySec', 'decayPerSec',
+    'auraPulsePx', 'shakeAmp', 'shakeSec']) {
+    if ((fever[k] as number) < 0) fail('game.fever.' + k, '0 이상');
+  }
+  if ((fever.killGain as number) <= 0) fail('game.fever.killGain', '양수 (게이지가 차지 않는다)');
+  if ((fever.speedBonus as number) < 0 || (fever.speedBonus as number) >= 1) {
+    fail('game.fever.speedBonus', '0 이상 1 미만 (이동 속도 배율 가산)');
+  }
+  if ((fever.cooldownMul as number) <= 0 || (fever.cooldownMul as number) > 1) {
+    fail('game.fever.cooldownMul', '0 초과 1 이하 (쿨타임 배율)');
+  }
+  if ((fever.expMultiplier as number) < 1) fail('game.fever.expMultiplier', '1 이상 (경험치 배율)');
+
   const debug = section(game, 'debug');
   num(debug, 'spawnBurst', 'game.debug', true);
   if (!Array.isArray(debug.speeds) || debug.speeds.length === 0) {

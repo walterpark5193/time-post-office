@@ -187,6 +187,15 @@ export class GameScene {
   private deliveryIndicatorHalfW = 0;
   private deliveryIndicatorHalfH = 0;
   private deliveryIndicatorTopInset = 0;
+  // 연속 처치 피버(러시 게이지) — engine.json game.fever
+  /** 현재 게이지 (0 ~ maxGauge) */
+  private feverGauge = 0;
+  /** 피버 남은 지속 시간(초) — >0이면 발동 중 */
+  private feverActiveSec = 0;
+  /** 마지막 처치 뒤 감쇠 유예 남은 시간(초) */
+  private feverDecayTimer = 0;
+  /** 피버 HUD 캐시 키 — 텍스트·충전률이 바뀔 때만 DOM을 갱신한다 */
+  private feverHudKey = '';
   // 보스 상태
   private bossEnemyId = -1; private bossDefIdx = -1; private bossMaxHp = 1;
   private readonly bossSpawned: Uint8Array;
@@ -1280,6 +1289,11 @@ export class GameScene {
       // 소환 순간의 미션 토스트(우선순위 1)가 안내를 겸한다
       this.startDeliveryMission();
     });
+    mkBtn('btn-debug-fever', '피버 발동', () => {
+      if (!this.started || this.over) return;
+      // 게이지 충전을 기다리지 않고 즉시 특급 피버를 발동한다 (발동 연출·배율은 본게임과 동일)
+      this.startFever();
+    });
     document.body.appendChild(panel);
     this.updateDebugState();
     // 메인 메뉴·배달원/근무지 선택 화면에서는 보이지 않게 시작한다 (인게임 진입 시 표시)
@@ -1337,6 +1351,8 @@ export class GameScene {
     this.timeStopSec = 0; this.magnetAllSec = 0; this.bombFlashTtl = 0;
     this.timeStopUiText = '';
     document.getElementById('time-stop-overlay')?.classList.add('hidden');
+    // 연속 처치 피버 게이지·지속 시간·HUD 초기화
+    this.resetFever();
     // 긴급 배달 미션 상태·배너·방향 표시기 초기화 (다음 미션은 firstAtSec 뒤)
     this.clearDeliveryMission();
     this.deliveryNextAtSec = this.cfg.game.deliveryMission.firstAtSec;
@@ -1395,9 +1411,14 @@ export class GameScene {
     // 배달원 고유 특성 보너스 (engine.json characters[].trait) — 메타 강화·패시브와 합산
     const tr = this.cfg.game.characters[this.selectedCharacterIdx()].trait;
     this.dmgMul = 1 + p[0].perLevel * lv[0] + this.metaBonus('attack') + (tr.attack ?? 0);
-    this.speedMul = 1 + p[1].perLevel * lv[1] + this.metaBonus('speed') + (tr.speed ?? 0);
+    // 연속 처치 피버: 발동 중이면 이동 속도 +20% · 무기 쿨타임 ×0.80을 곱한다
+    const fever = this.cfg.game.fever;
+    const feverOn = this.feverActiveSec > 0;
+    this.speedMul = (1 + p[1].perLevel * lv[1] + this.metaBonus('speed') + (tr.speed ?? 0)) *
+      (feverOn ? 1 + fever.speedBonus : 1);
     this.cdMul = Math.max(this.cfg.game.tuning.minCooldownMultiplier,
-      1 - p[2].perLevel * lv[2] - this.metaBonus('haste') - (tr.haste ?? 0));
+      (1 - p[2].perLevel * lv[2] - this.metaBonus('haste') - (tr.haste ?? 0)) *
+      (feverOn ? fever.cooldownMul : 1));
     this.critChance = this.cfg.projectile.critChance + p[3].perLevel * lv[3] + this.metaBonus('crit') + (tr.crit ?? 0);
     this.armor = p[4].perLevel * lv[4] + this.metaBonus('armor') + (tr.armor ?? 0);
     this.magnetRadius = this.cfg.game.baseMagnetRadius *
@@ -1446,6 +1467,7 @@ export class GameScene {
     this.timeStopSec = 0; this.magnetAllSec = 0; this.bombFlashTtl = 0;
     this.timeStopUiText = '';
     document.getElementById('time-stop-overlay')?.classList.add('hidden');
+    this.resetFever();
     this.clearDeliveryMission();
     this.syncDebugPanel();
     this.audio.stopBgm();
@@ -2293,6 +2315,8 @@ export class GameScene {
       if (bossIdx >= 0) this.onBossDeath(bossIdx, ex, ey);
       else if (wasElite) this.dropChest(ex, ey);
       this.kills++;
+      // 연속 처치 피버: 종류별 게이지 충전 (일반·엘리트·보스)
+      this.addFeverCharge(bossIdx >= 0 ? 2 : wasElite ? 1 : 0);
       const tun = this.cfg.game.tuning;
       const tier = expVal >= tun.stampTierHighExp ? 2 : expVal >= tun.stampTierMidExp ? 1 : 0;
       const sid = this.stamps.spawn(ex, ey, tier);
@@ -2452,6 +2476,93 @@ export class GameScene {
       secEl.textContent = text;
       el.classList.remove('hidden');
     }
+  }
+
+  /* ---------------- 연속 처치 피버 (러시 게이지) ---------------- */
+
+  /**
+   * 처치 시 게이지 충전 — 피버가 꺼져 있을 때만 쌓이고, 마지막 처치 뒤 decayDelaySec
+   * 동안 유지되다가 초당 decayPerSec씩 감소한다. 가득 차면 즉시 특급 피버가 발동한다.
+   * tier: 0=일반 1=엘리트 2=보스
+   */
+  private addFeverCharge(tier: 0 | 1 | 2): void {
+    const f = this.cfg.game.fever;
+    if (this.feverActiveSec > 0) return; // 발동 중에는 충전하지 않는다 (10초 뒤 0에서 다시 시작)
+    const gain = tier === 2 ? f.bossGain : tier === 1 ? f.eliteGain : f.killGain;
+    this.feverDecayTimer = f.decayDelaySec;
+    this.feverGauge = Math.min(f.maxGauge, this.feverGauge + gain);
+    if (this.feverGauge >= f.maxGauge) this.startFever();
+  }
+
+  /** 특급 피버 발동: 이동·공격 속도는 recomputeStats가, 획득 경험치는 경험치 획득 경로가 배율을 본다. */
+  private startFever(): void {
+    const f = this.cfg.game.fever;
+    this.feverGauge = f.maxGauge;
+    this.feverActiveSec = f.durationSec;
+    this.feverDecayTimer = 0;
+    this.recomputeStats();
+    this.startShake(f.shakeAmp, f.shakeSec);
+    this.audio.playTone(f.toneHz, f.toneSec, f.toneGain, 'triangle');
+    showToast('특급 피버 발동! ' + f.durationSec.toFixed(0) + '초간 이동·공격·경험치 상승', 1);
+  }
+
+  /**
+   * 고정 스텝: 피버 지속 시간 감소·종료·게이지 감쇠.
+   * 일시정지·팝업은 고정 스텝 자체가 멈추므로 호출되지 않고,
+   * 황금 모래시계(시간 정지) 중에는 호출부에서 건너뛰어 둘 다 멈춘다.
+   */
+  private updateFever(dt: number): void {
+    const f = this.cfg.game.fever;
+    if (this.feverActiveSec > 0) {
+      this.feverActiveSec -= dt;
+      if (this.feverActiveSec <= 0) {
+        this.feverActiveSec = 0;
+        this.feverGauge = 0; // 지속 시간이 끝나면 게이지를 0으로 초기화하고 다시 충전 가능 상태
+        this.feverDecayTimer = 0;
+        this.recomputeStats(); // 이동 속도·쿨타임 배율 원복
+        showToast('특급 피버 종료');
+      }
+      return;
+    }
+    if (this.feverGauge <= 0) return;
+    if (this.feverDecayTimer > 0) {
+      this.feverDecayTimer = Math.max(0, this.feverDecayTimer - dt);
+      return;
+    }
+    this.feverGauge = Math.max(0, this.feverGauge - f.decayPerSec * dt);
+  }
+
+  /** 피버 게이지·타이머·HUD 상태 초기화 (런 리셋·종료 공용) */
+  private resetFever(): void {
+    this.feverGauge = 0;
+    this.feverActiveSec = 0;
+    this.feverDecayTimer = 0;
+    this.feverHudKey = '';
+    this.updateFeverHud(true);
+  }
+
+  /**
+   * 상단 HUD 피버 게이지 — 평소에는 충전률(%), 발동 중에는 남은 시간 카운트다운과
+   * 주황-황금 빛남(is-active). 렌더마다 불리므로 캐시 키 비교로 DOM 갱신을 줄인다.
+   */
+  private updateFeverHud(force = false): void {
+    const bar = document.getElementById('fever-bar');
+    const fill = document.getElementById('fever-fill');
+    const label = document.getElementById('fever-label');
+    if (!bar || !fill || !label) return;
+    const f = this.cfg.game.fever;
+    const active = this.feverActiveSec > 0;
+    const pct = active ? 100
+      : Math.max(0, Math.min(100, this.feverGauge / f.maxGauge * 100));
+    const text = active
+      ? '🔥 특급 피버 ' + this.feverActiveSec.toFixed(1) + 's'
+      : '피버 ' + Math.round(pct) + '%';
+    const key = text + '|' + pct.toFixed(1);
+    if (!force && key === this.feverHudKey) return;
+    this.feverHudKey = key;
+    fill.style.width = pct + '%';
+    label.textContent = text;
+    bar.classList.toggle('is-active', active);
   }
 
   /* ---------------- 긴급 배달 미션 (돌발 목적지 퀘스트) ---------------- */
@@ -2925,6 +3036,9 @@ export class GameScene {
       this.hp = Math.min(this.maxHp, this.hp + this.regenPerSec * dt);
     }
 
+    // 연속 처치 피버: 지속 시간·게이지 감쇠 (시간 정지 중에는 둘 다 멈춘다)
+    if (!timeFrozen) this.updateFever(dt);
+
     // 플레이어 이동 (PR-A 잉크 웅덩이 위에서는 감속만, 피해 없음)
     this.input.sample();
     let inkSlow = 1;
@@ -3311,7 +3425,11 @@ export class GameScene {
         }
       }
     }
-    if (gained > 0) this.gainExp(gained);
+    // 피버 발동 중에는 획득 경험치 ×expMultiplier (반올림해 정수 경험치로 누적)
+    if (gained > 0) {
+      this.gainExp(this.feverActiveSec > 0
+        ? Math.round(gained * this.cfg.game.fever.expMultiplier) : gained);
+    }
 
     // 소포 상자 획득
     const chestPickSq = g.tuning.chestPickupRadius * g.tuning.chestPickupRadius;
@@ -3662,6 +3780,18 @@ export class GameScene {
       }
     }
 
+    // 연속 처치 피버: 플레이어 발밑 황금·주황 오라 링 (렌더 전용 — 판정·밸런스 무영향)
+    if (this.feverActiveSec > 0 && this.started && !this.over) {
+      const fv = this.cfg.game.fever;
+      const pulse = 0.5 + 0.5 * Math.sin(this.gameTime * fv.auraPulseHz * Math.PI * 2);
+      const auraR = fv.auraRadiusPx + pulse * fv.auraPulsePx;
+      const ax = this.px - camX; const ay = this.py - camY;
+      ctx.fillStyle = 'rgba(251, 191, 36, 0.10)';
+      ctx.beginPath(); ctx.arc(ax, ay, auraR, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = 'rgba(249, 115, 22, ' + (0.45 + pulse * 0.35).toFixed(2) + ')';
+      ctx.lineWidth = fv.auraWidthPx;
+      ctx.beginPath(); ctx.arc(ax, ay, auraR, 0, Math.PI * 2); ctx.stroke();
+    }
     // 플레이어 (i-frame 깜빡임 + 방향 표시)
     // 피격 포즈(Pose4 160ms) 구간은 깜빡임으로 숨기지 않는다 — 피격 피드백이 포즈로 보장되고,
     // 이후 i-frame 구간에서만 깜빡인다.
@@ -3788,6 +3918,7 @@ export class GameScene {
       ctx.fill();
     }
     this.updateTimeStopUi();
+    this.updateFeverHud();
   }
 
   private drawSprite(ctx: CanvasRenderingContext2D, camX: number, camY: number,

@@ -742,6 +742,27 @@
         "hourglassToneHz": 520,
         "bombToneHz": 160
       },
+      "fever": {
+        "maxGauge": 100,
+        "killGain": 1,
+        "eliteGain": 8,
+        "bossGain": 20,
+        "decayDelaySec": 3.5,
+        "decayPerSec": 12,
+        "durationSec": 10.0,
+        "speedBonus": 0.20,
+        "cooldownMul": 0.80,
+        "expMultiplier": 1.25,
+        "auraRadiusPx": 26,
+        "auraPulsePx": 5,
+        "auraWidthPx": 2.5,
+        "auraPulseHz": 1.1,
+        "shakeAmp": 2.5,
+        "shakeSec": 0.22,
+        "toneHz": 880,
+        "toneSec": 0.14,
+        "toneGain": 0.05
+      },
       "deliveryMission": {
         "firstAtSec": 90,
         "intervalSec": 120,
