@@ -619,6 +619,41 @@ export interface LevelUpConfig {
   skipToneHz: number; skipToneSec: number; skipToneGain: number;
 }
 
+/**
+ * 맵 파괴 오브젝트 (낡은 우체통 · 방치된 소포) — engine.json game.destructibles.
+ * 진행 중에만 일정 간격으로 플레이어 주변에 나타나는 제자리 고정 오브젝트다.
+ * 적이 아니므로 처치 수·경험치 우표·피버 게이지·엘리트 상자·일지 처치 수·보스 판정에
+ * 포함되지 않는다. 부서지면 종류별 보상(기념 우표·체력)과 확률적 필드 아이템 드롭을 준다.
+ */
+export interface DestructibleKindDef {
+  id: string; name: string;
+  /** 최대 HP */ hp: number;
+  /** 판정·그리기 반지름 (논리 px) */ radius: number;
+  /** 파괴 보상: 기념 우표·체력 회복(최대 한도) */
+  rewardStamps: number; rewardHeal: number;
+  /** 파괴 시 기존 필드 아이템 1종 드롭 확률 (0~1) */
+  fieldDropChance: number;
+  /** 종류 선택 가중치 (누적 가중 추첨) */ weight: number;
+}
+
+export interface DestructiblesConfig {
+  /** 첫 등장 시각(초) · 등장 간격(초) — 진행 중에만 흐른다 */
+  firstSpawnSec: number; spawnIntervalSec: number;
+  /** 동시 최대 개체 수 (고정 풀 16칸 이하 정수) */ maxAlive: number;
+  /** 플레이어 기준 생성 거리 범위 (논리 px) */
+  minDistPx: number; maxDistPx: number;
+  /** 기존 오브젝트(파괴물·필드 아이템·상자·배달 우체통)와의 최소 간격 (px) */ minGapPx: number;
+  /** 플레이어가 이 거리 이상 멀어지면 풀로 회수 (px) */ despawnDistPx: number;
+  /** 피격 시 깜빡임 지속 시간(초) — 렌더 전용 */ hitFlashSec: number;
+  /** 파괴 시 파편 파티클 수 — 렌더 전용 */ destroyParticleCount: number;
+  /** 남은 HP 바 (렌더 전용): 폭·높이·윗변 오프셋(px) */
+  hpBarWidthPx: number; hpBarHeightPx: number; hpBarOffsetPx: number;
+  /** 파괴 효과음 (주파수 Hz·수명 초·게인) */
+  destroyToneHz: number; destroyToneSec: number; destroyToneGain: number;
+  /** 종류 2종 (mailbox 낡은 우체통 · parcel 방치된 소포) */
+  kinds: DestructibleKindDef[];
+}
+
 export interface GameConfig {
   runDurationSec: number;
   playerIframeSec: number;
@@ -648,6 +683,8 @@ export interface GameConfig {
   dash: DashConfig;
   /** 레벨업 카드 제외·건너뛰기 (판당 횟수·보상) */
   levelUp: LevelUpConfig;
+  /** 맵 파괴 오브젝트 (낡은 우체통·방치된 소포) — 스폰·보상·연출 */
+  destructibles: DestructiblesConfig;
   /** 스테이지 id별 스폰 이벤트 (PR-B Minor: Stages.ts 하드코딩에서 이관) */
   stageEvents: Record<string, SpawnEventDef[]>;
   debug: { spawnBurst: number; speeds: number[] };

@@ -3,8 +3,8 @@ import { SaveManager } from '../save/SaveManager';
 import { AudioUnlock } from '../audio/AudioUnlock';
 import { SpatialGrid } from '../core/SpatialGrid';
 import {
-  DamageNumberPool, EnemyPool, FieldItemPool, HazardZonePool, ParticlePool, ProjectilePool,
-  StampPool, PROJECTILE_HIT_LIST_MAX
+  DamageNumberPool, DestructiblePool, DESTRUCTIBLE_POOL_CAP, EnemyPool, FieldItemPool,
+  HazardZonePool, ParticlePool, ProjectilePool, StampPool, PROJECTILE_HIT_LIST_MAX
 } from '../ecs/Pools';
 import { BitmapNumberAtlas } from '../render/BitmapNumberAtlas';
 import { SPRITE_ID, SpriteAtlas } from '../render/SpriteAtlas';
@@ -22,6 +22,7 @@ import {
   FIELD_ITEM_MAGNET, FIELD_ITEM_HEAL, FIELD_ITEM_HOURGLASS, FIELD_ITEM_BOMB, drawFieldItem
 } from '../render/FieldItems';
 import { drawDeliveryPostbox, drawDeliveryZone } from '../render/DeliveryMission';
+import { drawDestructible } from '../render/Destructibles';
 import { drawDashAfterimages } from '../render/DashEffect';
 import { InputManager } from '../input/InputManager';
 import { PopupCardModal } from '../ui/PopupGuard';
@@ -60,6 +61,8 @@ const CODEX_ATLAS_BOX_PX = 64;
 const CODEX_ATLAS_FIT_PX = 56;
 
 const MAX_BEAMS = 32;
+/** 파괴 오브젝트 타깃 코드 오프셋: code = -(id + 2). -1은 '목표 없음', 0 이상은 적 인덱스 */
+const DESTRUCT_TARGET_OFFSET = 2;
 /** 대시 버튼 원형 게이지 둘레 — index.html의 r=20 원(SVG) 기준 */
 const DASH_RING_LENGTH = 2 * Math.PI * 20;
 /** 보스 방향 표시기: 화면 밖 판정 여유(논리 px) · 거리 환산(논리 32px = 1m) */
@@ -194,6 +197,10 @@ export class GameScene {
   private readonly chestActive: Uint8Array;
   // 필드 드롭 아이템 4종 풀 (고정 TypedArray) — 대형 자석 우표·회복 소포·황금 모래시계·특급 소인 폭탄
   private readonly fieldItems: FieldItemPool;
+  // 맵 파괴 오브젝트 (낡은 우체통·방치된 소포) — engine.json game.destructibles. 적 풀과 분리된 고정 풀
+  private readonly destructibles: DestructiblePool;
+  /** 다음 파괴 오브젝트 등장까지 남은 시간(초) — 진행 중에만 흐른다 */
+  private destructSpawnTimer = 0;
   /** 황금 모래시계: 남은 시간 정지 시간(초) — >0이면 적 이동·공격·스폰·적 탄환이 모두 정지 */
   private timeStopSec = 0;
   /** 대형 자석 우표: 맵 전체 우표 강제 흡인 남은 시간(초) */
@@ -366,6 +373,7 @@ export class GameScene {
     this.chestY = new Float32Array(cfg.game.tuning.chestPoolSize);
     this.chestActive = new Uint8Array(cfg.game.tuning.chestPoolSize);
     this.fieldItems = new FieldItemPool(cfg.pools.fieldItems);
+    this.destructibles = new DestructiblePool(DESTRUCTIBLE_POOL_CAP);
     this.dashTrailX = new Float32Array(cfg.game.dash.afterimageCount);
     this.dashTrailY = new Float32Array(cfg.game.dash.afterimageCount);
     this.dashTrailTtl = new Float32Array(cfg.game.dash.afterimageCount);
@@ -1441,6 +1449,20 @@ export class GameScene {
       // 소환 순간의 미션 토스트(우선순위 1)가 안내를 겸한다
       this.startDeliveryMission();
     });
+    mkBtn('btn-debug-destruct-mailbox', '우체통 소환', () => {
+      if (!this.started || this.over) return;
+      const kIdx = this.cfg.game.destructibles.kinds.findIndex((k) => k.id === 'mailbox');
+      if (kIdx < 0) return;
+      this.spawnDestructibleAt(kIdx, this.px + 110, this.py);
+      showToast('디버그: 낡은 우체통 소환');
+    });
+    mkBtn('btn-debug-destruct-parcel', '소포 소환', () => {
+      if (!this.started || this.over) return;
+      const kIdx = this.cfg.game.destructibles.kinds.findIndex((k) => k.id === 'parcel');
+      if (kIdx < 0) return;
+      this.spawnDestructibleAt(kIdx, this.px + 110, this.py);
+      showToast('디버그: 방치된 소포 소환');
+    });
     mkBtn('btn-debug-fever', '피버 발동', () => {
       if (!this.started || this.over) return;
       // 게이지 충전을 기다리지 않고 즉시 특급 피버를 발동한다 (발동 연출·배율은 본게임과 동일)
@@ -1504,6 +1526,9 @@ export class GameScene {
     this.beamTtl.fill(0); this.effects.clear(); this.zoneEvolved.fill(0);
     // 필드 드롭 아이템 풀·시간 정지·전역 자석·화면 플래시 초기화
     this.fieldItems.clear();
+    // 맵 파괴 오브젝트 풀·스폰 타이머 초기화 (다음 등장은 firstSpawnSec 뒤)
+    this.destructibles.clear();
+    this.destructSpawnTimer = this.cfg.game.destructibles.firstSpawnSec;
     this.timeStopSec = 0; this.magnetAllSec = 0; this.bombFlashTtl = 0;
     this.timeStopUiText = '';
     document.getElementById('time-stop-overlay')?.classList.add('hidden');
@@ -1639,6 +1664,9 @@ export class GameScene {
     document.getElementById('time-stop-overlay')?.classList.add('hidden');
     this.resetFever();
     this.clearDeliveryMission();
+    // 맵 파괴 오브젝트도 전부 풀 회수·타이머 초기화
+    this.destructibles.clear();
+    this.destructSpawnTimer = this.cfg.game.destructibles.firstSpawnSec;
     this.syncDebugPanel();
     this.audio.stopBgm();
     this.input.resetAll();
@@ -2766,6 +2794,12 @@ export class GameScene {
     const fi = this.cfg.game.fieldItems;
     const chance = tier === 2 ? fi.bossDropChance
       : tier === 1 ? fi.eliteDropChance : fi.normalDropChance;
+    this.tryDropFieldItemChance(x, y, chance);
+  }
+
+  /** 확률을 직접 받는 필드 드롭 공통 경로 — 파괴 오브젝트의 종류별 드롭 확률도 여기로 들어온다 */
+  private tryDropFieldItemChance(x: number, y: number, chance: number): void {
+    const fi = this.cfg.game.fieldItems;
     if (chance <= 0 || this.nextRand() >= chance) return;
     const w = fi.weights;
     const total = w.magnet + w.heal + w.hourglass + w.bomb;
@@ -2837,6 +2871,13 @@ export class GameScene {
       const dmg = heavy ? fi.bombDamage : en.hp[i] + 1;
       this.damageEnemy(i, dmg, 0, 0, false, -1, true);
     }
+    // 시야 안의 파괴 오브젝트도 고정 큰 피해 (처치 수·경험치·피버 무관)
+    const dsBomb = this.destructibles;
+    for (let i = 0; i < dsBomb.cap; i++) {
+      if (dsBomb.active[i] === 0) continue;
+      if (dsBomb.x[i] < x0 || dsBomb.x[i] > x1 || dsBomb.y[i] < y0 || dsBomb.y[i] > y1) continue;
+      this.damageDestructible(i, fi.bombDamage, -1, false, true);
+    }
     this.bombFlashTtl = fi.bombFlashSec;
     this.startShake(fi.bombShakeAmp, fi.bombShakeSec);
     // 화면을 덮는 큰 소인 충격파 (시각 효과만) + 시야 곳곳 파티클
@@ -2853,6 +2894,161 @@ export class GameScene {
     }
     this.audio.playTone(fi.bombToneHz, fi.pickupToneSec * 1.6, fi.pickupToneGain * 1.4, 'sawtooth');
     showToast('특급 소인 폭탄! 시야 안의 적을 쓸어버립니다');
+    this.hudCache = ''; this.updateHud(true);
+  }
+
+  /* ---------------- 맵 파괴 오브젝트 (낡은 우체통·방치된 소포) ---------------- */
+
+  /**
+   * 진행 중 스폰 타이머·회수 판정. 일시정지·팝업 중에는 고정 스텝 자체가 멈추므로
+   * 타이머도 멈추고, 황금 모래시계(시간 정지) 중에도 적 스폰과 같이 멈춘다.
+   * 플레이어가 despawnDistPx 이상 멀어지면 풀로 회수한다.
+   */
+  private updateDestructibles(dt: number, timeFrozen: boolean): void {
+    const dc = this.cfg.game.destructibles;
+    const ds = this.destructibles;
+    const despawnSq = dc.despawnDistPx * dc.despawnDistPx;
+    for (let i = 0; i < ds.cap; i++) {
+      if (ds.active[i] === 0) continue;
+      if (ds.hitFlash[i] > 0) ds.hitFlash[i] = Math.max(0, ds.hitFlash[i] - dt);
+      const dx = ds.x[i] - this.px;
+      const dy = ds.y[i] - this.py;
+      if (dx * dx + dy * dy >= despawnSq) ds.release(i);
+    }
+    if (timeFrozen) return;
+    this.destructSpawnTimer -= dt;
+    if (this.destructSpawnTimer > 0) return;
+    this.destructSpawnTimer += dc.spawnIntervalSec;
+    if (this.destructSpawnTimer <= 0) this.destructSpawnTimer = dc.spawnIntervalSec;
+    if (ds.count >= dc.maxAlive) return;
+    this.trySpawnDestructible();
+  }
+
+  /** 플레이어 기준 minDistPx~maxDistPx 원형 범위의 빈 자리에 한 개 배치 (기존 오브젝트와 minGapPx 이상) */
+  private trySpawnDestructible(): void {
+    const dc = this.cfg.game.destructibles;
+    const ds = this.destructibles;
+    if (ds.count >= dc.maxAlive) return;
+    for (let attempt = 0; attempt < 12; attempt++) {
+      const angle = this.nextRand() * Math.PI * 2;
+      const dist = dc.minDistPx + this.nextRand() * Math.max(0, dc.maxDistPx - dc.minDistPx);
+      const x = this.px + Math.cos(angle) * dist;
+      const y = this.py + Math.sin(angle) * dist;
+      if (!this.isDestructibleSpotFree(x, y)) continue;
+      this.spawnDestructibleAt(this.rollDestructibleKind(), x, y);
+      return;
+    }
+  }
+
+  /** 종류 가중치(engine.json kinds[].weight) 누적 추첨 — 2종 동률 가중치면 반반 */
+  private rollDestructibleKind(): number {
+    const kinds = this.cfg.game.destructibles.kinds;
+    let total = 0;
+    for (let i = 0; i < kinds.length; i++) total += kinds[i].weight;
+    let roll = this.nextRand() * total;
+    for (let i = 0; i < kinds.length; i++) {
+      roll -= kinds[i].weight;
+      if (roll < 0) return i;
+    }
+    return kinds.length - 1;
+  }
+
+  /** 기존 오브젝트(파괴물·필드 아이템·소포 상자·배달 우체통)와 minGapPx 이상 떨어졌는지 */
+  private isDestructibleSpotFree(x: number, y: number): boolean {
+    const gap = this.cfg.game.destructibles.minGapPx;
+    const gapSq = gap * gap;
+    const ds = this.destructibles;
+    for (let i = 0; i < ds.cap; i++) {
+      if (ds.active[i] === 0) continue;
+      const dx = ds.x[i] - x; const dy = ds.y[i] - y;
+      if (dx * dx + dy * dy < gapSq) return false;
+    }
+    const fit = this.fieldItems;
+    for (let i = 0; i < fit.cap; i++) {
+      if (fit.active[i] === 0) continue;
+      const dx = fit.x[i] - x; const dy = fit.y[i] - y;
+      if (dx * dx + dy * dy < gapSq) return false;
+    }
+    for (let i = 0; i < this.chestActive.length; i++) {
+      if (this.chestActive[i] === 0) continue;
+      const dx = this.chestX[i] - x; const dy = this.chestY[i] - y;
+      if (dx * dx + dy * dy < gapSq) return false;
+    }
+    if (this.deliveryActive) {
+      const dx = this.deliveryX - x; const dy = this.deliveryY - y;
+      if (dx * dx + dy * dy < gapSq) return false;
+    }
+    return true;
+  }
+
+  /** 파괴 오브젝트를 지정 좌표에 배치 (종류 인덱스는 engine.json kinds 순서) */
+  private spawnDestructibleAt(kindIdx: number, x: number, y: number): number {
+    const kinds = this.cfg.game.destructibles.kinds;
+    if (kindIdx < 0 || kindIdx >= kinds.length) return -1;
+    const kd = kinds[kindIdx];
+    return this.destructibles.spawn(x, y, kindIdx, kd.hp, kd.radius);
+  }
+
+  /**
+   * 파괴 오브젝트 피해. 적 피해(damageEnemy)와 달리 처치 수·경험치 우표·피버 게이지·소포 상자·
+   * 배달 일지 처치 수·보스 판정에 전혀 관여하지 않는다. HP 0이면 파괴해 보상을 지급한다.
+   */
+  private damageDestructible(id: number, rawDamage: number, weaponIdx: number,
+    forceCrit = false, flat = false): void {
+    const ds = this.destructibles;
+    if (ds.active[id] === 0) return;
+    const dc = this.cfg.game.destructibles;
+    const isCrit = !flat && (forceCrit || this.nextRand() < this.critChance);
+    const dmg = flat ? rawDamage
+      : rawDamage * this.dmgMul * (isCrit ? this.cfg.projectile.critMultiplier : 1);
+    if (weaponIdx >= 0 && weaponIdx < this.weaponDamage.length) {
+      const dealt = dmg < ds.hp[id] ? dmg : ds.hp[id];
+      this.weaponDamage[weaponIdx] += dealt > 0 ? dealt : 0;
+    }
+    ds.hp[id] -= dmg;
+    ds.hitFlash[id] = dc.hitFlashSec;
+    this.dmgNums.spawn(ds.x[id], ds.y[id] + this.cfg.projectile.damageNumberOffsetY,
+      Math.max(1, Math.round(dmg)), isCrit);
+    const ptCfg = this.cfg.particle;
+    for (let k = 0; k < this.cfg.game.tuning.hitParticleCount; k++) {
+      this.particles.spawn(ds.x[id], ds.y[id],
+        (this.nextRand() - 0.5) * ptCfg.speedSpread,
+        (this.nextRand() - 0.5) * ptCfg.speedSpread,
+        ptCfg.lifeMinSec + this.nextRand() * (ptCfg.lifeMaxSec - ptCfg.lifeMinSec),
+        (this.nextRand() * this.cfg.colors.particles.length) | 0);
+    }
+    if (ds.hp[id] <= 0) this.destroyDestructible(id);
+  }
+
+  /** 파괴 보상: 기념 우표(저장 경로) · 체력 회복(최대 한도) · 확률적 필드 아이템 1종 · 파편·효과음·토스트 */
+  private destroyDestructible(id: number): void {
+    const ds = this.destructibles;
+    const dc = this.cfg.game.destructibles;
+    const kindIdx = ds.kind[id];
+    const kd = dc.kinds[kindIdx];
+    if (!kd) { ds.release(id); return; }
+    const x = ds.x[id]; const y = ds.y[id];
+    ds.release(id);
+    if (kd.rewardStamps > 0) this.save.addStamps(kd.rewardStamps);
+    let healed = 0;
+    if (kd.rewardHeal > 0 && this.hp > 0) {
+      const before = this.hp;
+      this.hp = Math.min(this.maxHp, this.hp + kd.rewardHeal);
+      healed = Math.round(this.hp - before);
+    }
+    // 기존 필드 드롭 아이템 경로·풀 재사용 (확률은 종류별 fieldDropChance)
+    this.tryDropFieldItemChance(x, y, kd.fieldDropChance);
+    const ptCfg = this.cfg.particle;
+    for (let k = 0; k < dc.destroyParticleCount; k++) {
+      this.particles.spawn(x, y,
+        (this.nextRand() - 0.5) * ptCfg.speedSpread * 1.6,
+        (this.nextRand() - 0.5) * ptCfg.speedSpread * 1.6,
+        ptCfg.lifeMinSec + this.nextRand() * (ptCfg.lifeMaxSec - ptCfg.lifeMinSec),
+        (this.nextRand() * this.cfg.colors.particles.length) | 0);
+    }
+    this.audio.playTone(dc.destroyToneHz, dc.destroyToneSec, dc.destroyToneGain, 'triangle');
+    showToast(kd.name + ' 파괴 — 기념 우표 +' + kd.rewardStamps +
+      (healed > 0 ? ' · 체력 +' + healed : ''));
     this.hudCache = ''; this.updateHud(true);
   }
 
@@ -3246,20 +3442,46 @@ export class GameScene {
         }
       }
     }
+    // 파괴 오브젝트(적 그리드 밖의 별도 풀) — 같은 중심·반경 기준으로 피해를 준다
+    const ds = this.destructibles;
+    for (let i = 0; i < ds.cap; i++) {
+      if (ds.active[i] === 0) continue;
+      const dx = ds.x[i] - cx; const dy = ds.y[i] - cy;
+      if (dx * dx + dy * dy <= rSq) this.damageDestructible(i, damage, weaponIdx);
+    }
   }
 
+  /**
+   * 가장 가까운 목표. 적을 우선하고 파괴 오브젝트는 같은 거리에서 약하게 후순위(×1.25)다.
+   * 반환 코드: -1 없음 · 0 이상 적 인덱스 · -(id+2) 파괴 오브젝트 인덱스.
+   */
   private nearestEnemy(x: number, y: number, maxDist: number): number {
     const en = this.enemies;
-    let best = -1; let bestSq = maxDist * maxDist;
+    let best = -1; let bestScore = maxDist * maxDist;
     for (let i = 0; i < en.cap; i++) {
       if (en.active[i] === 0) continue;
       const dx = en.x[i] - x; const dy = en.y[i] - y;
       const dSq = dx * dx + dy * dy;
-      if (dSq < bestSq) { bestSq = dSq; best = i; }
+      if (dSq < bestScore) { bestScore = dSq; best = i; }
+    }
+    const maxSq = maxDist * maxDist;
+    const biasSq = 1.25 * 1.25;
+    const ds = this.destructibles;
+    for (let i = 0; i < ds.cap; i++) {
+      if (ds.active[i] === 0) continue;
+      const dx = ds.x[i] - x; const dy = ds.y[i] - y;
+      const dSq = dx * dx + dy * dy;
+      if (dSq <= maxSq && dSq * biasSq < bestScore) {
+        bestScore = dSq * biasSq; best = -(i + DESTRUCT_TARGET_OFFSET);
+      }
     }
     return best;
   }
 
+  /**
+   * 사거리 안에서 HP가 가장 높은 목표. 파괴 오브젝트는 HP×0.75로 약하게 후순위다.
+   * 반환 코드는 nearestEnemy와 같다.
+   */
   private highestHpEnemy(maxDist: number): number {
     const en = this.enemies;
     let best = -1; let bestHp = -1;
@@ -3268,6 +3490,14 @@ export class GameScene {
       if (en.active[i] !== 1 || en.hp[i] <= bestHp) continue;
       const dx = en.x[i] - this.px; const dy = en.y[i] - this.py;
       if (dx * dx + dy * dy <= maxSq) { bestHp = en.hp[i]; best = i; }
+    }
+    const ds = this.destructibles;
+    for (let i = 0; i < ds.cap; i++) {
+      if (ds.active[i] === 0) continue;
+      const dx = ds.x[i] - this.px; const dy = ds.y[i] - this.py;
+      if (dx * dx + dy * dy > maxSq) continue;
+      const effHp = ds.hp[i] * 0.75;
+      if (effHp > bestHp) { bestHp = effHp; best = -(i + DESTRUCT_TARGET_OFFSET); }
     }
     return best;
   }
@@ -3289,11 +3519,16 @@ export class GameScene {
       case 'bomb':
       case 'homing': {
         const target = this.nearestEnemy(this.px, this.py, w.range);
-        if (target < 0) return;
+        if (target === -1) return; // -1 = 목표 없음 (파괴 오브젝트는 -(id+2) 코드)
+        const targetIsEnemy = target >= 0;
+        const targetX = targetIsEnemy ? this.enemies.x[target]
+          : this.destructibles.x[-target - DESTRUCT_TARGET_OFFSET];
+        const targetY = targetIsEnemy ? this.enemies.y[target]
+          : this.destructibles.y[-target - DESTRUCT_TARGET_OFFSET];
         const count = w.count + bonus;
         for (let n = 0; n < count; n++) {
           const spread = (n - (count - 1) / 2) * g.tuning.projectileSpreadRad;
-          const baseA = Math.atan2(this.enemies.y[target] - this.py, this.enemies.x[target] - this.px);
+          const baseA = Math.atan2(targetY - this.py, targetX - this.px);
           const a = baseA + spread;
           const id = pr.spawn(this.px, this.py,
             Math.cos(a) * w.projectileSpeed, Math.sin(a) * w.projectileSpeed,
@@ -3305,8 +3540,14 @@ export class GameScene {
           pr.blastRadius[id] = w.blastRadius * areaMul;
           pr.knockback[id] = w.knockback;
           if (w.behavior === 'homing') {
-            pr.homing[id] = 1; pr.targetId[id] = target;
-            pr.targetGen[id] = this.enemies.generation[target];
+            pr.homing[id] = 1;
+            if (targetIsEnemy) {
+              pr.targetId[id] = target;
+              pr.targetGen[id] = this.enemies.generation[target];
+            } else {
+              // 제자리 고정 오브젝트 — 유도 없이 낙하 지점으로 직진해도 명중한다
+              pr.targetId[id] = -1; pr.targetGen[id] = -1;
+            }
           }
         }
         break;
@@ -3343,22 +3584,39 @@ export class GameScene {
         const maxChain = Math.min(w.chain + levelBonus + (evo ? evo.chainBonus : 0), g.tuning.maxChainTargets, this.chainVisited.length);
         for (let c = 0; c < maxChain; c++) {
           const target = this.nearestUnvisited(fromX, fromY, jumpRange, visited);
-          if (target < 0) break;
+          if (target === -1) break; // -1 = 목표 없음 · -(id+2) = 파괴 오브젝트
           this.chainVisited[visited++] = target;
-          this.addBeam(fromX, fromY, this.enemies.x[target], this.enemies.y[target], 1,
-            this.evolved[idx] === 1);
-          fromX = this.enemies.x[target]; fromY = this.enemies.y[target];
-          jumpRange = w.blastRadius * areaMul;
-          this.damageEnemy(target, dmg, 0, 0, false, idx);
+          if (target >= 0) {
+            this.addBeam(fromX, fromY, this.enemies.x[target], this.enemies.y[target], 1,
+              this.evolved[idx] === 1);
+            fromX = this.enemies.x[target]; fromY = this.enemies.y[target];
+            jumpRange = w.blastRadius * areaMul;
+            this.damageEnemy(target, dmg, 0, 0, false, idx);
+          } else {
+            // 번개 연쇄가 파괴 오브젝트로 이어질 때
+            const dIdx = -target - DESTRUCT_TARGET_OFFSET;
+            const ds = this.destructibles;
+            this.addBeam(fromX, fromY, ds.x[dIdx], ds.y[dIdx], 1, this.evolved[idx] === 1);
+            fromX = ds.x[dIdx]; fromY = ds.y[dIdx];
+            jumpRange = w.blastRadius * areaMul;
+            this.damageDestructible(dIdx, dmg, idx);
+          }
         }
         break;
       }
       case 'beam': {
         const target = this.highestHpEnemy(w.range);
-        if (target < 0) return;
-        this.addBeam(this.px, this.py, this.enemies.x[target], this.enemies.y[target], 0,
-          this.evolved[idx] === 1);
-        this.damageEnemy(target, dmg, 0, 0, this.nextRand() < g.tuning.beamCritChance, idx);
+        if (target === -1) return;
+        if (target >= 0) {
+          this.addBeam(this.px, this.py, this.enemies.x[target], this.enemies.y[target], 0,
+            this.evolved[idx] === 1);
+          this.damageEnemy(target, dmg, 0, 0, this.nextRand() < g.tuning.beamCritChance, idx);
+        } else {
+          const dIdx = -target - DESTRUCT_TARGET_OFFSET;
+          const ds = this.destructibles;
+          this.addBeam(this.px, this.py, ds.x[dIdx], ds.y[dIdx], 0, this.evolved[idx] === 1);
+          this.damageDestructible(dIdx, dmg, idx, this.nextRand() < g.tuning.beamCritChance);
+        }
         break;
       }
       case 'trail': {
@@ -3401,7 +3659,7 @@ export class GameScene {
 
   private nearestUnvisited(x: number, y: number, maxDist: number, visitedCount: number): number {
     const en = this.enemies;
-    let best = -1; let bestSq = maxDist * maxDist;
+    let best = -1; let bestScore = maxDist * maxDist;
     for (let i = 0; i < en.cap; i++) {
       if (en.active[i] === 0) continue;
       let seen = false;
@@ -3411,7 +3669,25 @@ export class GameScene {
       if (seen) continue;
       const dx = en.x[i] - x; const dy = en.y[i] - y;
       const dSq = dx * dx + dy * dy;
-      if (dSq < bestSq) { bestSq = dSq; best = i; }
+      if (dSq < bestScore) { bestScore = dSq; best = i; }
+    }
+    // 번개 연쇄는 파괴 오브젝트도 방문 대상에 넣는다 (적보다 약하게 후순위 ×1.25)
+    const maxSq = maxDist * maxDist;
+    const biasSq = 1.25 * 1.25;
+    const ds = this.destructibles;
+    for (let i = 0; i < ds.cap; i++) {
+      if (ds.active[i] === 0) continue;
+      const code = -(i + DESTRUCT_TARGET_OFFSET);
+      let seen = false;
+      for (let v = 0; v < visitedCount; v++) {
+        if (this.chainVisited[v] === code) { seen = true; break; }
+      }
+      if (seen) continue;
+      const dx = ds.x[i] - x; const dy = ds.y[i] - y;
+      const dSq = dx * dx + dy * dy;
+      if (dSq <= maxSq && dSq * biasSq < bestScore) {
+        bestScore = dSq * biasSq; best = code;
+      }
     }
     return best;
   }
@@ -3499,6 +3775,8 @@ export class GameScene {
 
     // 긴급 배달 미션: 발동 주기·남은 시간·배달 완료 판정 (이동 뒤 위치로 판정)
     this.updateDeliveryMission(dt, timeFrozen);
+    // 맵 파괴 오브젝트: 회수·등장 타이머 (일시정지·팝업 중에는 고정 스텝이 멈춰 타이머도 멈춘다)
+    this.updateDestructibles(dt, timeFrozen);
 
     // 스폰·보스 패턴은 황금 모래시계의 시간 정지 중 정지한다 (플레이어 이동·무기·우표 흡수는 정상)
     if (!timeFrozen) {
@@ -3785,6 +4063,36 @@ export class GameScene {
               }
             }
             j = next;
+          }
+        }
+      }
+      // 직격: 적 그리드에 닿지 않았으면 파괴 오브젝트와의 충돌을 검사한다
+      if (!consumed && pr.active[p] === 1) {
+        const dsProj = this.destructibles;
+        if (dsProj.count > 0) {
+          for (let d = 0; d < dsProj.cap; d++) {
+            if (dsProj.active[d] === 0) continue;
+            const hitCode = -(d + DESTRUCT_TARGET_OFFSET);
+            if (pr.hasHit(p, hitCode)) continue;
+            const dx = dsProj.x[d] - pr.x[p];
+            const dy = dsProj.y[d] - pr.y[p];
+            const sumR = dsProj.radius[d] + pr.radius[p];
+            if (dx * dx + dy * dy > sumR * sumR) continue;
+            pr.recordHit(p, hitCode);
+            const projDamage = pr.damage[p];
+            const projWeaponIdx = pr.weaponIdx[p];
+            const projBlast = pr.blastRadius[p];
+            const projX = pr.x[p]; const projY = pr.y[p];
+            if (projBlast > 0) {
+              pr.release(p);
+              this.aoeDamage(projX, projY, projBlast,
+                projDamage, pr.knockback[p], 0, 0, projWeaponIdx);
+            } else {
+              this.damageDestructible(d, projDamage, projWeaponIdx);
+              if (pr.pierce[p] > 0) pr.pierce[p]--;
+              else pr.release(p);
+            }
+            break;
           }
         }
       }
@@ -4174,6 +4482,19 @@ export class GameScene {
       if (sx < -itemCull || sx > lw + itemCull || sy < -itemCull || sy > lh + itemCull) continue;
       const bob = Math.sin(this.gameTime * fiCfg.floatHz * Math.PI * 2 + fit.phase[i]) * fiCfg.floatAmpPx;
       drawFieldItem(ctx, sx, sy, fit.kind[i], fiCfg.drawRadius, bob);
+    }
+    // 맵 파괴 오브젝트 2종 (낡은 우체통·방치된 소포) — 지면 고정, 컬링·HP 바·피격 플래시 포함
+    const dsr = this.destructibles;
+    if (dsr.count > 0) {
+      const dcfg = this.cfg.game.destructibles;
+      for (let i = 0; i < dsr.cap; i++) {
+        if (dsr.active[i] === 0) continue;
+        const hpRatio = dsr.maxHp[i] > 0 ? dsr.hp[i] / dsr.maxHp[i] : 0;
+        const hitRatio = dcfg.hitFlashSec > 0 ? dsr.hitFlash[i] / dcfg.hitFlashSec : 0;
+        drawDestructible(ctx, dsr.x[i] - camX, dsr.y[i] - camY, dsr.kind[i], dsr.radius[i],
+          hpRatio, hitRatio, lw, lh,
+          dcfg.hpBarWidthPx, dcfg.hpBarHeightPx, dcfg.hpBarOffsetPx);
+      }
     }
     const en = this.enemies;
     const tuning = this.cfg.game.tuning;
