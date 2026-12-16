@@ -182,6 +182,16 @@
     },
     "game": {
       "runDurationSec": 900,
+      "overtime": {
+        "stepSec": 60,
+        "hpMulPerStep": 1.25,
+        "speedMulPerStep": 1.05,
+        "spawnIntervalMulPerStep": 0.92,
+        "minSpawnIntervalSec": 0.08,
+        "eliteIntervalSec": 120,
+        "eliteCountPerWave": 1,
+        "choiceLockMs": 350
+      },
       "playerIframeSec": 0.5,
       "enemyContactCooldownSec": 0.4,
       "baseMagnetRadius": 85,

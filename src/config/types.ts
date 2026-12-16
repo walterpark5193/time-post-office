@@ -710,8 +710,34 @@ export interface SandstormEnvDef extends StageEnvCommon {
 
 export type StageEnvDef = ClosingBellEnvDef | GustEnvDef | SandstormEnvDef;
 
+/**
+ * 15분 클리어 후 연장 근무(엔드리스) — engine.json game.overtime.
+ * 연장 근무를 시작한 시점부터 stepSec마다 적 HP·이동속도·스폰 간격 배율이
+ * 한 단계씩 곱연산으로 오른다. eliteIntervalSec마다 엘리트를 추가로 스폰한다.
+ */
+export interface OvertimeConfig {
+  /** 난이도 배율이 한 단계 오르는 간격(초) — 연장 근무 경과 시간 기준 */
+  stepSec: number;
+  /** 한 단계당 적 HP 배율 (곱연산 누적, 1 초과) */
+  hpMulPerStep: number;
+  /** 한 단계당 적 이동속도 배율 (곱연산 누적, 1 초과) */
+  speedMulPerStep: number;
+  /** 한 단계당 스폰 간격 배율 (곱연산 누적, 0 초과 1 미만) */
+  spawnIntervalMulPerStep: number;
+  /** 스폰 간격 하한(초) — 단계가 올라가도 이 값 아래로 내려가지 않는다 */
+  minSpawnIntervalSec: number;
+  /** 추가 엘리트 스폰 간격(초) — 연장 근무 경과 시간 기준 */
+  eliteIntervalSec: number;
+  /** 한 번에 추가로 스폰하는 엘리트 수 */
+  eliteCountPerWave: number;
+  /** 연장 근무 선택 모달의 오입력 방지 입력 잠금(ms) */
+  choiceLockMs: number;
+}
+
 export interface GameConfig {
   runDurationSec: number;
+  /** 15분 클리어 후 연장 근무(엔드리스) 모드 */
+  overtime: OvertimeConfig;
   playerIframeSec: number;
   enemyContactCooldownSec: number;
   baseMagnetRadius: number;

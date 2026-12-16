@@ -256,8 +256,13 @@ export function formatProgress(def: AchievementDef, view: RecordView): string {
 
 /* ---------------- 런 종료 반영 ---------------- */
 
+export interface RunCommitOptions {
+  /** true면 클리어 인정(clears·최단 클리어)을 건너뛴다 — 연장 근무 종료는 진입 시 이미 반영됐다 */
+  skipClear?: boolean;
+}
+
 /** 런 종료 시 누적 기록·근무지별 기록에 반영하고, 갱신된 신기록 문구를 돌려준다. */
-export function commitRun(data: SaveData, run: RunSummary): string[] {
+export function commitRun(data: SaveData, run: RunSummary, opts?: RunCommitOptions): string[] {
   const r = data.records;
   const labels: string[] = [];
   const kills = Math.max(0, Math.floor(run.kills));
@@ -294,12 +299,31 @@ export function commitRun(data: SaveData, run: RunSummary): string[] {
     if (hadRecord && st.bestLevel > 0) labels.push('최고 레벨 Lv.' + level);
     st.bestLevel = level;
   }
-  if (run.cleared) {
+  if (run.cleared && !opts?.skipClear) {
     st.clears += 1;
     if (st.bestClearSec === 0 || (survivalSec > 0 && survivalSec < st.bestClearSec)) {
       if (st.bestClearSec > 0) labels.push('최단 클리어 ' + formatDuration(survivalSec));
       st.bestClearSec = survivalSec;
     }
+  }
+  r.stages[run.stageId] = st;
+  return labels;
+}
+
+/**
+ * 연장 근무 진입 시 클리어 인정(근무지 클리어 횟수·최단 클리어)만 먼저 반영한다.
+ * 누적 처치·생존 기록 같은 나머지는 런이 완전히 끝날 때 commitRun(skipClear)으로 반영한다.
+ */
+export function commitClear(data: SaveData, run: { stageId: string; clearSec: number }): string[] {
+  const r = data.records;
+  const labels: string[] = [];
+  const clearSec = Math.max(0, Math.floor(run.clearSec));
+  const prev = r.stages[run.stageId];
+  const st: StageRecord = prev ?? createStageRecord();
+  st.clears += 1;
+  if (st.bestClearSec === 0 || (clearSec > 0 && clearSec < st.bestClearSec)) {
+    if (st.bestClearSec > 0) labels.push('최단 클리어 ' + formatDuration(clearSec));
+    st.bestClearSec = clearSec;
   }
   r.stages[run.stageId] = st;
   return labels;

@@ -1460,6 +1460,20 @@ pre#vite-code-view {
   letter-spacing: 0.06em;
   color: var(--cream);
 }
+/* 연장 근무 배지 — 타이머 오른쪽, 연장 근무 중에만 표시 */
+.overtime-badge {
+  display: inline-block;
+  padding: 1px 7px 2px;
+  border: 1px solid rgba(200, 168, 106, 0.8);
+  border-radius: 1px;
+  background-color: rgba(154, 122, 58, 0.26);
+  color: #e8c98d;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  line-height: 1.5;
+  white-space: nowrap;
+}
 #game-hp-track { height: 8px; background-color: rgba(247, 240, 225, 0.14); border-radius: 0; overflow: hidden; margin-top: 6px; }
 #game-hp-fill { height: 100%; width: 100%; background-color: var(--red); }
 
@@ -2148,10 +2162,23 @@ body.touch-ui #btn-dash:not(.hidden) { display: flex; }
   overscroll-behavior: contain;
 }
 .pause-actions { flex: 0 0 auto; }
-.pause-actions.stack-col { flex-direction: row; align-items: stretch; gap: 8px; }
+.pause-actions.stack-col { flex-direction: row; align-items: stretch; gap: 8px; flex-wrap: wrap; }
 .pause-actions #btn-resume { flex: 1.4; width: auto; }
 .pause-actions #btn-pause-settings,
 .pause-actions #btn-pause-to-save { flex: 1; width: auto; min-height: 46px; }
+/* 연장 근무 중에만 보이는 종료 버튼 — 한 줄 전체 폭 */
+.pause-actions #btn-overtime-finish {
+  flex: 1 0 100%;
+  width: 100%;
+  min-height: 42px;
+  color: var(--red);
+  border-color: var(--red);
+  background-color: rgba(176, 47, 30, 0.06);
+}
+.pause-actions #btn-overtime-finish:hover {
+  background-color: rgba(176, 47, 30, 0.14);
+  border-color: var(--red-dark);
+}
 
 #death-overlay { padding: 10px; }
 #death-overlay .modal-box.death-box {
@@ -3302,3 +3329,64 @@ body[data-app-mode="game"] #start-overlay[data-menu-screen="journal"] .menu-back
   #chest-reveal-modal.is-opening .chest-reveal-desc,
   #chest-reveal-modal.is-opening .chest-reveal-continue { animation: none; }
 }
+
+/* ── 연장 근무 선택 모달 (15분 클리어 후) ─────────────────────────────── */
+#overtime-modal {
+  z-index: 40;
+}
+#overtime-modal .overtime-box {
+  max-width: 340px;
+  padding: 18px 18px 16px;
+  text-align: center;
+  background-image: var(--grain);
+  border: 1px solid var(--ink);
+  box-shadow:
+    0 18px 44px rgba(0, 0, 0, 0.5),
+    inset 0 0 0 3px var(--paper),
+    inset 0 0 0 4px var(--rule);
+}
+#overtime-pill {
+  border: 2px solid var(--red);
+  color: var(--red);
+  background-color: rgba(176, 47, 30, 0.06);
+  font-size: 10.5px;
+  letter-spacing: 0.22em;
+  transform: rotate(-2deg);
+  border-radius: 1px;
+}
+#overtime-title { margin-bottom: 4px; }
+#overtime-desc {
+  margin: 0 0 8px;
+  font-family: var(--display);
+  font-size: 16px;
+  color: var(--ink);
+}
+.overtime-note {
+  margin: 0 0 8px;
+  font-size: 11.5px;
+  line-height: 1.55;
+  color: var(--ink-2);
+  white-space: pre-line;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+.overtime-lock {
+  margin: 0 0 8px;
+  min-height: 15px;
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  color: var(--red);
+  visibility: hidden;
+}
+#overtime-modal.is-locked .overtime-lock { visibility: visible; }
+.overtime-actions { gap: 8px; }
+.overtime-actions .overtime-choice {
+  width: 100%;
+  min-height: 46px;
+}
+.overtime-actions .overtime-choice:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.overtime-actions #btn-overtime-leave { min-height: 44px; font-size: 13px; }
