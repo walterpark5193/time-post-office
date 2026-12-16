@@ -26,8 +26,12 @@ import { PopupCardModal } from '../ui/PopupGuard';
 import { applySkillIcon, getSkillIconFrame, SKILL_ICONS_URL } from '../ui/SkillIcons';
 import { createMetaIcon } from '../ui/MetaIcons';
 import { emitMenuSelection, MENU_SCREEN_EVENT } from '../ui/menuSelection';
+import { renderJournal, isJournalTab, type JournalTab } from '../ui/DeliveryJournal';
 import { showToast } from '../utils/uiHelpers';
 import { STAGES, STAGE_STORAGE_KEY, STAGE_UNLOCK_STORAGE_KEY, SOUND_STORAGE_KEY, EFFECT_DIM_STORAGE_KEY, DAMAGE_NUMBER_STORAGE_KEY, SCREEN_SHAKE_STORAGE_KEY, type StageDef } from './Stages';
+import {
+  buildRecordView, commitRun, findNewlyUnlocked, formatDuration, type AchievementDef,
+} from './Journal';
 
 /**
  * [MODULE: src/game/GameScene.ts] 2단계 진화·보스·메타 (1단계 플레이 코어 위에 확장)
@@ -242,6 +246,19 @@ export class GameScene {
   private hudCache = '';
   /** 도감 화면에서 마지막으로 보고 있던 탭 (화면 진입 시마다 내용을 다시 그린다) */
   private codexTab: CodexTab = 'weapons';
+  /** 배달 일지 화면에서 마지막으로 보고 있던 탭 */
+  private journalTab: JournalTab = 'records';
+  /** 이번 판의 배달 일지 기여분 — 런 종료 때 누적 기록에 한 번만 더한다 */
+  private readonly journalRun = {
+    survivalSec: 0, kills: 0, deliveries: 0, fieldItems: 0,
+    fevers: 0, evolutions: 0, evolvedWeapons: 0,
+  };
+  /** 이번 판에 새로 해금한 업적 (결과 화면 표시용) */
+  private readonly runNewAchievements: AchievementDef[] = [];
+  /** 이번 판에 갱신한 신기록 문구 (결과 화면 표시용) */
+  private runNewRecords: string[] = [];
+  /** 1분 생존 업적을 한 번만 확인하기 위한 플래그 */
+  private firstShiftChecked = false;
 
   constructor(cfg: EngineConfig) {
     this.cfg = cfg;
@@ -642,6 +659,8 @@ export class GameScene {
     this.renderCharacterSelect();
     this.bindCodexUi();
     this.renderCodex();
+    this.bindJournalUi();
+    this.renderJournalScreen();
     // 메뉴 요약 초기값 — DOM 렌더 뒤 실제 선택 상태에서 한 번 알린다.
     this.syncMenuSelection();
     // 디버그 버튼/패널은 ?debug=1일 때만 생성한다 (일반 플레이에는 DOM 자체가 없음)
@@ -802,6 +821,80 @@ export class GameScene {
         + '종 — 잠긴 배달원은 ???로 가려집니다.';
       body.append(intro, this.buildCodexCharacters());
     }
+  }
+
+  /* ---------------- 배달 일지 (최고 기록 · 업적) ---------------- */
+
+  /**
+   * 배달 일지 화면 바인딩 — 상단 탭 2종과 화면 진입 이벤트만 처리한다.
+   * 목록 DOM은 화면에 들어올 때마다 다시 그린다(기록·해금 상태가 바뀌었을 수 있다).
+   */
+  private bindJournalUi(): void {
+    const tabs = document.getElementById('journal-tabs');
+    tabs?.addEventListener('click', (e: MouseEvent) => {
+      const btn = (e.target as HTMLElement | null)?.closest<HTMLButtonElement>('.codex-tab');
+      if (!btn) return;
+      const tab = btn.dataset.journalTab;
+      if (!isJournalTab(tab) || tab === this.journalTab) return;
+      this.journalTab = tab;
+      this.renderJournalScreen();
+      const body = document.getElementById('journal-body');
+      if (body) body.scrollTop = 0;
+    });
+    window.addEventListener(MENU_SCREEN_EVENT, (e: Event) => {
+      const detail = (e as CustomEvent<{ screen?: string }>).detail;
+      if (detail?.screen !== 'journal') return;
+      this.renderJournalScreen();
+      const body = document.getElementById('journal-body');
+      if (body) body.scrollTop = 0;
+    });
+  }
+
+  private renderJournalScreen(): void {
+    const tabs = document.querySelectorAll<HTMLButtonElement>('#journal-tabs .codex-tab');
+    tabs.forEach((btn) => {
+      const active = btn.dataset.journalTab === this.journalTab;
+      btn.classList.toggle('active', active);
+      btn.setAttribute('aria-selected', active ? 'true' : 'false');
+    });
+    const body = document.getElementById('journal-body');
+    if (!body) return;
+    renderJournal(body, this.journalTab, this.save.data);
+  }
+
+  /** 런 중 업적 확인용 이번 판 기여분 (아직 저장에 반영되지 않은 값) */
+  private runDeltas(): {
+    survivalSec: number; kills: number; deliveries: number; fieldItems: number;
+    fevers: number; evolutions: number; evolvedWeapons: number;
+  } {
+    return {
+      survivalSec: this.gameTime,
+      kills: this.journalRun.kills,
+      deliveries: this.journalRun.deliveries,
+      fieldItems: this.journalRun.fieldItems,
+      fevers: this.journalRun.fevers,
+      evolutions: this.journalRun.evolutions,
+      evolvedWeapons: this.journalRun.evolvedWeapons,
+    };
+  }
+
+  /**
+   * 아직 해금되지 않은 업적 중 조건을 채운 것을 즉시 해금하고 기념 우표를 1회 지급한다.
+   * 저장은 addStamps가 함께 기록하므로 해금 상태도 같이 남는다(중복 지급 방지는 unlocked 키).
+   * live=false 는 누적 기록에 이미 이번 판이 반영된 뒤(런 종료) 호출할 때 — 이중 집계 방지.
+   */
+  private grantAchievements(live = true): AchievementDef[] {
+    const view = buildRecordView(this.save.data, live ? this.runDeltas() : undefined);
+    const news = findNewlyUnlocked(view, this.save.data.achievements.unlocked);
+    for (const def of news) {
+      if (this.save.data.achievements.unlocked[def.id]) continue;
+      this.save.data.achievements.unlocked[def.id] = new Date().toISOString();
+      this.save.addStamps(def.reward);
+      showToast('업적 달성! ' + def.name + ' · 기념 우표 +' + def.reward, 2);
+      this.runNewAchievements.push(def);
+    }
+    if (news.length > 0) this.hudCache = '';
+    return news;
   }
 
   /** skill-icons.png를 자르지 않고 <img>로 표시하기 위한 크롭 이미지 (naturalWidth = 원본 512) */
@@ -1362,6 +1455,14 @@ export class GameScene {
     this.rerollsLeft = 3; this.lastLevelUpCardIds.length = 0;
     this.levelUpPopupOpen = false; this.updateRerollButton();
     this.pendingChests = 0; this.pendingClear = false; this.metaAwarded = false;
+    // 배달 일지: 이번 판 기여분·결과 표시용 목록을 초기화한다
+    this.journalRun.survivalSec = 0; this.journalRun.kills = 0;
+    this.journalRun.deliveries = 0; this.journalRun.fieldItems = 0;
+    this.journalRun.fevers = 0; this.journalRun.evolutions = 0;
+    this.journalRun.evolvedWeapons = 0;
+    this.runNewAchievements.length = 0;
+    this.runNewRecords = [];
+    this.firstShiftChecked = false;
     this.eventIdx = 0; this.eventWarned = false; this.spawnDebt = 0;
     this.evolved.fill(0); this.chestActive.fill(0); this.bossSpawned.fill(0);
     this.bossEnemyId = -1; this.bossDefIdx = -1; this.bossState = 0;
@@ -1485,6 +1586,17 @@ export class GameScene {
       if (cleared) d.totalClears++;
       if (this.gameTime > d.bestSurvivalSec) d.bestSurvivalSec = Math.floor(this.gameTime);
       this.save.addStamps(award); // 저장 포함
+      // 배달 일지: 누적·근무지별 기록 반영(런당 1회) → 신기록 문구·업적 해금
+      this.journalRun.survivalSec = this.gameTime;
+      this.runNewRecords = commitRun(d, {
+        ...this.runDeltas(),
+        stageId: this.stage().id,
+        cleared,
+        level: this.level,
+      });
+      // 이번 판으로 조건을 채운 업적(클리어 업적 포함)을 결과 화면에 함께 보여 준다
+      this.grantAchievements(false);
+      this.save.save();
     }
     const unlockedStageName = this.runUnlockedStageNames.length > 0
       ? this.runUnlockedStageNames.join(', ')
@@ -1691,6 +1803,12 @@ export class GameScene {
     const evo = this.evolutionByWeapon[weaponIdx];
     if (!evo || this.evolved[weaponIdx] === 1) return;
     this.evolved[weaponIdx] = 1;
+    // 배달 일지: 진화 누적·이번 판 진화 무기 수 (시간의 추적자 · 완전체 풀세트)
+    this.journalRun.evolutions++;
+    let evolvedCount = 0;
+    for (let i = 0; i < this.evolved.length; i++) if (this.evolved[i] === 1) evolvedCount++;
+    this.journalRun.evolvedWeapons = evolvedCount;
+    this.grantAchievements();
     this.startShake(4.5, 0.28);
     this.showEvolutionStamp(evo);
     showToast('진화! ' + this.cfg.game.weapons[weaponIdx].name + ' → ' + evo.name);
@@ -2315,6 +2433,11 @@ export class GameScene {
       if (bossIdx >= 0) this.onBossDeath(bossIdx, ex, ey);
       else if (wasElite) this.dropChest(ex, ey);
       this.kills++;
+      // 배달 일지: 한 판 처치 수 — 500체 업적(백전노장 집배원)만 즉시 확인한다
+      this.journalRun.kills = this.kills;
+      if (this.kills >= 500 && !this.save.data.achievements.unlocked.veteran_500) {
+        this.grantAchievements();
+      }
       // 연속 처치 피버: 종류별 게이지 충전 (일반·엘리트·보스)
       this.addFeverCharge(bossIdx >= 0 ? 2 : wasElite ? 1 : 0);
       const tun = this.cfg.game.tuning;
@@ -2386,6 +2509,9 @@ export class GameScene {
   /** 아이템 획득 효과 적용 (획득 즉시) */
   private applyFieldItem(kind: number): void {
     const fi = this.cfg.game.fieldItems;
+    // 배달 일지: 필드 아이템 획득 누적 (시공간 수집가 업적 즉시 판정)
+    this.journalRun.fieldItems++;
+    this.grantAchievements();
     if (kind === FIELD_ITEM_MAGNET) {
       // 맵 전체의 모든 활성 경험치 우표를 강하게 끌어와 흡수하는 전역 자석 모드
       this.magnetAllSec = Math.max(this.magnetAllSec, fi.magnetAllSec);
@@ -2500,6 +2626,9 @@ export class GameScene {
     this.feverGauge = f.maxGauge;
     this.feverActiveSec = f.durationSec;
     this.feverDecayTimer = 0;
+    // 배달 일지: 특급 피버 발동 누적 (피버 타임 업적 즉시 판정)
+    this.journalRun.fevers++;
+    this.grantAchievements();
     this.recomputeStats();
     this.startShake(f.shakeAmp, f.shakeSec);
     this.audio.playTone(f.toneHz, f.toneSec, f.toneGain, 'triangle');
@@ -2626,6 +2755,9 @@ export class GameScene {
   private completeDeliveryMission(): void {
     const dm = this.cfg.game.deliveryMission;
     const x = this.deliveryX; const y = this.deliveryY;
+    // 배달 일지: 긴급 배달 완료 누적 (특급 배송왕 업적 즉시 판정)
+    this.journalRun.deliveries++;
+    this.grantAchievements();
     this.clearDeliveryMission();
     this.deliveryNextAtSec = this.gameTime + dm.intervalSec;
     // 대형 자석 우표와 같은 경로(전역 자석)로 맵 전체 우표를 끌어온다
@@ -3008,6 +3140,11 @@ export class GameScene {
   private fixedUpdate(dt: number): void {
     const g = this.cfg.game;
     this.gameTime += dt;
+    // 배달 일지: 1분 생존 업적(첫 출근) — 런 중 한 번만 확인한다
+    if (!this.firstShiftChecked && this.gameTime >= 60) {
+      this.firstShiftChecked = true;
+      this.grantAchievements();
+    }
     this.poses.update(dt); // 포즈 타이머만 진행 (게임 수치·판정 없음)
     if (this.shakeTimeLeft > 0) {
       this.shakeTimeLeft -= dt;
@@ -4254,12 +4391,59 @@ export class GameScene {
     const wrap = document.getElementById('death-report');
     if (!wrap) return;
     const total = this.totalWeaponDamage();
+    const parts: HTMLElement[] = [];
+    // 이번 판에 새로 달성한 업적·신기록이 있으면 딜량 위에 먼저 보여 준다
+    const journalSection = this.buildJournalResultSection();
+    if (journalSection) parts.push(journalSection);
     const section = document.createElement('section');
     section.className = 'pb-section';
     section.id = 'death-dmg-section';
     section.append(this.buildStatHead('무기별 최종 딜량', total), this.buildDamageList(total));
-    wrap.replaceChildren(section);
+    parts.push(section);
+    wrap.replaceChildren(...parts);
     wrap.scrollTop = 0;
+  }
+
+  /** 결과 화면 상단 '배달 일지' 섹션 — 이번 판 업적 달성·신기록 목록 (없으면 null) */
+  private buildJournalResultSection(): HTMLElement | null {
+    if (this.runNewAchievements.length === 0 && this.runNewRecords.length === 0) return null;
+    const section = document.createElement('section');
+    section.className = 'pb-section';
+    section.id = 'death-journal-section';
+
+    const head = document.createElement('div');
+    head.className = 'pb-section-head';
+    const title = document.createElement('span');
+    title.className = 'pb-section-title';
+    title.textContent = '배달 일지';
+    const right = document.createElement('span');
+    right.className = 'pb-sub';
+    right.textContent = '이번 판 새 기록';
+    head.append(title, right);
+
+    const list = document.createElement('div');
+    list.className = 'journal-result-list';
+    const addRow = (label: string, text: string, cls: string): void => {
+      const row = document.createElement('div');
+      row.className = 'journal-result-row ' + cls;
+      const name = document.createElement('span');
+      name.className = 'journal-result-name';
+      name.textContent = label;
+      const value = document.createElement('span');
+      value.className = 'journal-result-value';
+      value.textContent = text;
+      row.append(name, value);
+      list.append(row);
+    };
+    for (const def of this.runNewAchievements) {
+      addRow('업적 달성', def.name + ' · 기념 우표 +' + def.reward, 'is-achievement');
+    }
+    for (const label of this.runNewRecords) {
+      addRow('신기록', label, 'is-record');
+    }
+
+    section.append(head, list);
+    return section;
   }
 
   private tick(nowMs: number): void {

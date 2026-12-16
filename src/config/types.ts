@@ -217,6 +217,37 @@ export interface SaveSettings {
   spamPopupEnabled: boolean;
 }
 
+/** 배달 일지(v5): 근무지 하나의 최고 기록 */
+export interface StageRecord {
+  /** 클리어 횟수 */
+  clears: number;
+  /** 최고 생존 시간(초) */
+  bestSurvivalSec: number;
+  /** 한 판 최다 처치 수 */
+  bestKills: number;
+  /** 최단 클리어 시간(초) — 0이면 아직 클리어 기록이 없다 */
+  bestClearSec: number;
+  /** 최고 레벨 */
+  bestLevel: number;
+}
+
+/** 배달 일지(v5): 누적 기록 + 근무지(stage id)별 최고 기록 */
+export interface SaveRecords {
+  totalKills: number;
+  totalDeliveries: number;
+  totalFieldItems: number;
+  totalFevers: number;
+  totalEvolutions: number;
+  bestKills: number;
+  bestEvolvedWeapons: number;
+  stages: Record<string, StageRecord>;
+}
+
+/** 배달 일지(v5): 업적 id → 해금 시각(ISO 8601) */
+export interface SaveAchievements {
+  unlocked: Record<string, string>;
+}
+
 export interface SaveData {
   version: number;
   commemorativeStamps: number;
@@ -228,6 +259,10 @@ export interface SaveData {
   bestSurvivalSec: number;
   /** v4 메타: 영구 강화 id -> 단계 */
   permanentUpgrades: Record<string, number>;
+  /** v5 메타: 배달 일지 — 누적·근무지별 최고 기록 */
+  records: SaveRecords;
+  /** v5 메타: 배달 일지 — 업적 해금 상태 */
+  achievements: SaveAchievements;
   benchRunsCompleted: number;
   bestDesktopAvgFps: number;
   bestMobileAvgFps: number;

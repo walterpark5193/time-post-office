@@ -233,6 +233,19 @@
             <span class="menu-action-sub">무기 · 보조 장비 · 적</span>
           </span>
         </button>
+        <button id="btn-menu-journal" type="button" class="btn menu-action-btn">
+          <span class="menu-action-ico" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M6.2 3.6h11v16.8h-11z" />
+              <path d="M6.2 3.6H4.4v16.8h1.8" />
+              <path d="M9.4 7.6h5.4M9.4 11h5.4M9.4 14.4h3.2" />
+            </svg>
+          </span>
+          <span class="menu-action-text">
+            <span class="menu-action-label">배달 일지</span>
+            <span class="menu-action-sub">최고 기록 · 업적 보상</span>
+          </span>
+        </button>
         <button id="btn-menu-settings" type="button" class="btn menu-action-btn">
           <span class="menu-action-ico" aria-hidden="true">
             <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round">
@@ -305,6 +318,19 @@
       <div id="codex-body" class="codex-body modal-scroll" role="tabpanel" tabindex="0"></div>
       <div class="menu-footer-bar menu-only codex-footer">
         <button id="btn-codex-done" type="button" class="btn btn-menu-sub">메인 화면으로</button>
+      </div>
+    </section>
+
+    <!-- 화면 6: 배달 일지 — 상단 탭(최고 기록 · 업적) 고정 · 하단 뒤로/메인 화면으로 · 목록만 내부 스크롤 -->
+    <section data-screen="journal" class="menu-screen journal-screen">
+      <div id="journal-tabs" class="codex-tabs journal-tabs" role="tablist" aria-label="배달 일지">
+        <button type="button" class="codex-tab active" role="tab" aria-selected="true" data-journal-tab="records">최고 기록</button>
+        <button type="button" class="codex-tab" role="tab" aria-selected="false" data-journal-tab="achievements">업적</button>
+      </div>
+      <div id="journal-body" class="codex-body journal-body" role="tabpanel" tabindex="0"></div>
+      <div class="menu-footer-bar menu-only codex-footer journal-footer">
+        <button id="btn-journal-back" type="button" class="btn btn-menu-sub">← 뒤로</button>
+        <button id="btn-journal-done" type="button" class="btn btn-primary">메인 화면으로</button>
       </div>
     </section>
 

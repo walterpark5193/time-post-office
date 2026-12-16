@@ -450,7 +450,8 @@ body[data-app-mode="game"] #start-overlay[data-menu-screen="title"] [data-screen
 body[data-app-mode="game"] #start-overlay[data-menu-screen="character"] [data-screen="character"],
 body[data-app-mode="game"] #start-overlay[data-menu-screen="stage"] [data-screen="stage"],
 body[data-app-mode="game"] #start-overlay[data-menu-screen="upgrades"] [data-screen="upgrades"],
-body[data-app-mode="game"] #start-overlay[data-menu-screen="codex"] [data-screen="codex"] {
+body[data-app-mode="game"] #start-overlay[data-menu-screen="codex"] [data-screen="codex"],
+body[data-app-mode="game"] #start-overlay[data-menu-screen="journal"] [data-screen="journal"] {
   display: block;
 }
 
@@ -754,11 +755,12 @@ body[data-app-mode="game"] #start-overlay[data-menu-screen="title"] .menu-btn-st
   gap: 9px;
 }
 
-/* 도감 버튼 추가 뒤: 넓은 화면에서는 보조 버튼 3개를 한 줄로 나란히 둔다 */
+/* 보조 버튼 4개(스킬 레벨업·도감·배달 일지·게임 설정): 넓은 화면에서는 2×2로 묶어
+ * 한 줄에 3개 + 1개만 남는 어색한 배치를 피하고, 세로 길이도 2줄로 유지한다. */
 @media (min-width: 720px) {
   body[data-app-mode="game"] #start-overlay[data-menu-screen="title"] .menu-btn-stack {
-    max-width: 760px;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    max-width: 640px;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .menu-action-btn { min-width: 0; }
 }
@@ -941,6 +943,21 @@ body:not([data-app-mode="game"]) .hero-copy .hero-pill {
   .menu-action-btn { min-height: 42px; }
   .menu-action-sub { display: none; }
   .menu-action-label { font-size: 13px; }
+}
+
+/* 아주 짧은 화면(320×568 등): 보조 버튼이 5개가 되어 한 화면에 들어가도록 히어로·버튼을 더 줄인다 */
+@media (max-width: 640px) and (max-height: 600px) {
+  body[data-app-mode="game"] #start-overlay[data-menu-screen="title"] .menu-hero.title-hero {
+    height: clamp(118px, 26vh, 175px);
+    padding: 10px 12px;
+  }
+  body[data-app-mode="game"] #start-overlay[data-menu-screen="title"] .menu-btn-stack {
+    gap: 6px;
+    margin: 10px auto;
+  }
+  .menu-play-btn { min-height: 44px; font-size: 14.5px; }
+  .menu-action-btn { min-height: 38px; padding: 6px 10px; }
+  body[data-app-mode="game"] .menu-hint-box { padding-top: 6px; font-size: 10.5px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -1846,6 +1863,38 @@ pre#vite-code-view {
 .pb-evo-list { display: flex; flex-direction: column; gap: 6px; }
 .pb-empty { font-size: 11.5px; color: #9d8b76; padding: 4px 2px; }
 
+/* 결과 화면 '배달 일지' 섹션 — 이번 판 업적 달성·신기록 */
+.journal-result-list { display: flex; flex-direction: column; gap: 5px; }
+.journal-result-row {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  background-color: rgba(255, 240, 215, 0.04);
+}
+.journal-result-name {
+  flex: 0 0 auto;
+  font-size: 9.5px;
+  font-weight: 800;
+  letter-spacing: 0.03em;
+  color: #9d8b76;
+}
+.journal-result-value {
+  flex: 1 1 auto;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #f7ecdc;
+  word-break: keep-all;
+}
+.journal-result-row.is-achievement {
+  background-color: rgba(251, 191, 36, 0.12);
+  border: 1px solid rgba(251, 191, 36, 0.35);
+}
+.journal-result-row.is-achievement .journal-result-name { color: #fbbf24; }
+.journal-result-row.is-achievement .journal-result-value { color: #fde68a; }
+.journal-result-row.is-record .journal-result-name { color: #7dd3fc; }
+
 /* 무기별 딜량 행: [아이콘] [이름·레벨·비중 + 막대] [누적 피해 / DPS] */
 .dmg-row {
   display: flex;
@@ -2053,7 +2102,8 @@ pre#vite-code-view {
  * 상단 탭과 하단 [메인 화면으로]만 고정하고 목록(#codex-body)만 내부 스크롤한다.
  * 외부 문서·메뉴 박스는 넘침 0 (menu-box 높이는 뷰포트 - 20px로 고정).
  * 톤: 다크 슬레이트(#1c1c22) 카드 + 앰버-브론즈 포인트 (영구 강화·하위 메뉴와 통일). */
-body[data-app-mode="game"] #start-overlay[data-menu-screen="codex"] .menu-box {
+body[data-app-mode="game"] #start-overlay[data-menu-screen="codex"] .menu-box,
+body[data-app-mode="game"] #start-overlay[data-menu-screen="journal"] .menu-box {
   max-width: min(960px, calc(100vw - 20px));
   height: calc(100vh - 20px);
   height: calc(100dvh - 20px);
@@ -2065,7 +2115,8 @@ body[data-app-mode="game"] #start-overlay[data-menu-screen="codex"] .menu-box {
   padding: 12px 20px 14px;
   text-align: left;
 }
-body[data-app-mode="game"] #start-overlay[data-menu-screen="codex"] [data-screen="codex"] {
+body[data-app-mode="game"] #start-overlay[data-menu-screen="codex"] [data-screen="codex"],
+body[data-app-mode="game"] #start-overlay[data-menu-screen="journal"] [data-screen="journal"] {
   display: flex;
   flex-direction: column;
   flex: 1 1 auto;
@@ -2432,10 +2483,12 @@ body[data-app-mode="game"] #start-overlay[data-menu-screen="codex"] [data-screen
 }
 
 @media (max-width: 600px) {
-  body[data-app-mode="game"] #start-overlay[data-menu-screen="codex"] .menu-box {
+  body[data-app-mode="game"] #start-overlay[data-menu-screen="codex"] .menu-box,
+  body[data-app-mode="game"] #start-overlay[data-menu-screen="journal"] .menu-box {
     padding: 10px 12px 12px;
   }
-  body[data-app-mode="game"] #start-overlay[data-menu-screen="codex"] .menu-topbar { margin-bottom: 8px; }
+  body[data-app-mode="game"] #start-overlay[data-menu-screen="codex"] .menu-topbar,
+  body[data-app-mode="game"] #start-overlay[data-menu-screen="journal"] .menu-topbar { margin-bottom: 8px; }
   .codex-tabs { gap: 2px; padding: 3px; margin-bottom: 8px; }
   .codex-tab { font-size: 11.5px; padding: 6px 4px; min-height: 34px; }
   .codex-body { padding: 9px 9px 10px; }
@@ -2449,6 +2502,204 @@ body[data-app-mode="game"] #start-overlay[data-menu-screen="codex"] [data-screen
 @media (max-width: 360px) {
   .codex-tab { font-size: 10.5px; padding: 6px 2px; letter-spacing: -0.01em; }
   .codex-card { padding: 8px 9px; }
+}
+
+/* ==================== 배달 일지 화면 ====================
+ * 도감과 같은 구조: 상단 탭(최고 기록 · 업적)과 하단 버튼만 고정하고 목록(#journal-body)만
+ * 내부 스크롤한다. 하단에는 [← 뒤로] / [메인 화면으로]를 함께 둔다(상단 뒤로 버튼은 숨김 — 중복 방지).
+ * 목록 카드는 도감과 같은 다크 슬레이트 + 앰버 톤을 쓴다. */
+body[data-app-mode="game"] #start-overlay[data-menu-screen="journal"] .menu-back-btn {
+  display: none;
+}
+
+.journal-footer {
+  display: flex;
+  flex-direction: row;
+  gap: 8px;
+  align-items: stretch;
+}
+.journal-footer .btn {
+  flex: 1 1 0;
+  min-height: 44px;
+}
+
+.journal-list {
+  display: grid;
+  gap: 8px;
+  align-content: start;
+}
+@media (min-width: 720px) {
+  .journal-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .journal-list > .journal-card.is-wide { grid-column: 1 / -1; }
+}
+
+.journal-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  padding: 10px 11px;
+  border-radius: 11px;
+  background-color: #1c1c22;
+  background-image: linear-gradient(180deg, rgba(255, 240, 215, 0.04) 0%, rgba(0, 0, 0, 0) 55%);
+  border: 1px solid rgba(148, 163, 184, 0.22);
+}
+
+.journal-card-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+.journal-card-title {
+  font-size: 12.5px;
+  font-weight: 800;
+  color: #fde68a;
+  letter-spacing: 0.01em;
+}
+.journal-card-sub {
+  font-size: 10.5px;
+  font-weight: 600;
+  color: #9d8b76;
+  text-align: right;
+}
+
+.journal-stats {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+}
+.journal-stat {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 5px 8px;
+  border-radius: 7px;
+  background-color: rgba(255, 240, 215, 0.03);
+}
+.journal-stat dt {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: #bca88e;
+  word-break: keep-all;
+}
+.journal-stat dd {
+  margin: 0;
+  flex: 0 0 auto;
+  font-size: 12.5px;
+  font-weight: 800;
+  color: #f7ecdc;
+  font-variant-numeric: tabular-nums;
+}
+.journal-stat.is-zero dd {
+  font-weight: 600;
+  color: #8d7c68;
+}
+
+/* 업적 카드 */
+.journal-ach { gap: 9px; }
+.journal-ach.is-unlocked {
+  background-color: #241b17;
+  border-color: rgba(251, 191, 36, 0.45);
+}
+.journal-ach-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+}
+.journal-ach-medal {
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 999px;
+  font-size: 12px;
+  line-height: 1;
+  color: #8d7c68;
+  background-color: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(148, 163, 184, 0.25);
+}
+.journal-ach.is-unlocked .journal-ach-medal {
+  color: #1a1108;
+  background-image: linear-gradient(180deg, #fcd34d 0%, #f59e0b 100%);
+  border-color: #f3c78c;
+}
+.journal-ach-titles {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.journal-ach-name {
+  font-size: 12.5px;
+  font-weight: 800;
+  color: #f7ecdc;
+}
+.journal-ach-desc {
+  font-size: 10.5px;
+  line-height: 1.45;
+  color: #a99780;
+  word-break: keep-all;
+}
+.journal-ach-state {
+  flex: 0 0 auto;
+  margin-left: auto;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 700;
+  color: #8d7c68;
+  border: 1px solid rgba(148, 163, 184, 0.25);
+  white-space: nowrap;
+}
+.journal-ach-state.is-done {
+  color: #1a1108;
+  background-color: #fbbf24;
+  border-color: #fbbf24;
+}
+.journal-ach-foot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.journal-ach-progress {
+  flex: 0 0 auto;
+  font-size: 10.5px;
+  font-weight: 800;
+  color: #f0c987;
+  font-variant-numeric: tabular-nums;
+}
+.journal-ach-bar {
+  flex: 1 1 auto;
+  height: 5px;
+  border-radius: 999px;
+  background-color: #14100e;
+  border: 1px solid rgba(245, 232, 208, 0.08);
+  overflow: hidden;
+}
+.journal-ach-fill {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background-image: linear-gradient(90deg, #b9822f 0%, #fbbf24 100%);
+}
+.journal-ach-reward {
+  flex: 0 0 auto;
+  font-size: 10.5px;
+  font-weight: 800;
+  color: #fde68a;
+  white-space: nowrap;
+}
+
+@media (max-width: 600px) {
+  .journal-card { padding: 9px 10px; }
+  .journal-stat { padding: 4px 7px; }
+  .journal-stat dt { font-size: 11px; }
+  .journal-stat dd { font-size: 12px; }
+  .journal-ach-desc { font-size: 10px; }
+  .journal-footer .btn { min-height: 42px; font-size: 12.5px; }
 }
 
 /* ==================== 보스 방향 표시기 ====================
