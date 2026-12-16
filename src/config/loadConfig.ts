@@ -123,6 +123,30 @@ export function validateEngineConfig(raw: unknown): EngineConfig {
   const spawn = section(game, 'spawn');
   for (const k of Object.keys(spawn)) num(spawn, k, 'game.spawn');
 
+  // 15분 클리어 후 연장 근무(엔드리스) — 난이도 단계 배율·추가 엘리트·모달 잠금 검증
+  const overtime = section(game, 'overtime');
+  for (const k of ['stepSec', 'hpMulPerStep', 'speedMulPerStep', 'spawnIntervalMulPerStep',
+    'minSpawnIntervalSec', 'eliteIntervalSec']) {
+    num(overtime, k, 'game.overtime', true);
+  }
+  for (const k of ['eliteCountPerWave', 'choiceLockMs']) num(overtime, k, 'game.overtime');
+  if ((overtime.hpMulPerStep as number) <= 1) fail('game.overtime.hpMulPerStep', '1 초과');
+  if ((overtime.speedMulPerStep as number) <= 1) fail('game.overtime.speedMulPerStep', '1 초과');
+  const otSpawnMul = overtime.spawnIntervalMulPerStep as number;
+  if (otSpawnMul <= 0 || otSpawnMul >= 1) {
+    fail('game.overtime.spawnIntervalMulPerStep', '0 초과 1 미만');
+  }
+  if ((overtime.minSpawnIntervalSec as number) > (spawn.intervalEndSec as number)) {
+    fail('game.overtime.minSpawnIntervalSec', 'game.spawn.intervalEndSec 이하');
+  }
+  const otElites = overtime.eliteCountPerWave as number;
+  if (!Number.isInteger(otElites) || otElites < 1 || otElites > 8) {
+    fail('game.overtime.eliteCountPerWave', '1 이상 8 이하 정수');
+  }
+  if ((overtime.choiceLockMs as number) < 0 || (overtime.choiceLockMs as number) > 2000) {
+    fail('game.overtime.choiceLockMs', '0 이상 2000 이하');
+  }
+
   const enemies = game.enemies;
   if (!Array.isArray(enemies) || enemies.length === 0) fail('game.enemies', '비어 있지 않은 배열');
   enemies.forEach((e, i) => {

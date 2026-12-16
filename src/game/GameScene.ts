@@ -36,7 +36,7 @@ import { renderJournal, isJournalTab, type JournalTab } from '../ui/DeliveryJour
 import { showToast } from '../utils/uiHelpers';
 import { STAGES, STAGE_STORAGE_KEY, STAGE_UNLOCK_STORAGE_KEY, SOUND_STORAGE_KEY, EFFECT_DIM_STORAGE_KEY, DAMAGE_NUMBER_STORAGE_KEY, SCREEN_SHAKE_STORAGE_KEY, type StageDef } from './Stages';
 import {
-  buildRecordView, commitRun, findNewlyUnlocked, formatDuration, type AchievementDef,
+  buildRecordView, commitClear, commitRun, findNewlyUnlocked, formatDuration, type AchievementDef,
 } from './Journal';
 
 /**
@@ -245,6 +245,24 @@ export class GameScene {
   private envBannerText = '';
   private envBannerBelowDelivery = false;
   private envBannerBelowTimestop = false;
+  // 15분 클리어 후 연장 근무(엔드리스) — engine.json game.overtime
+  /** 연장 근무 진행 중 여부 · 연장 근무 시작 시각(초) */
+  private overtimeActive = false;
+  private overtimeStartSec = 0;
+  /** 현재 난이도 단계(0부터)와 단계별 곱연산 배율 */
+  private overtimeStep = 0;
+  private overtimeHpMul = 1;
+  private overtimeSpeedMul = 1;
+  private overtimeSpawnIntervalMul = 1;
+  /** 다음 추가 엘리트 스폰까지 남은 시간(초) — 진행 중(시간 정지 아님)에만 흐른다 */
+  private overtimeEliteTimer = 0;
+  /** 연장 진입 때 1회 지급한 클리어 기념 우표(결과 화면 표시용) */
+  private overtimeAwardStamps = 0;
+  /** 선택 모달 열림 여부 · 모달을 띄운 클리어가 사서 처치(+50)인지 */
+  private overtimeOfferOpen = false;
+  private overtimeOfferLibrarian = false;
+  /** 모달 입력 잠금 해제 타이머 */
+  private overtimeUnlockTimer: ReturnType<typeof setTimeout> | null = null;
   // 배달 방향 표시기 캐시 (매 프레임 갱신은 transform만, 문자열은 m가 바뀔 때만)
   private deliveryIndicatorShown = false;
   private deliveryIndicatorMeters = -1;
@@ -697,6 +715,14 @@ export class GameScene {
       btn.addEventListener('click', () => this.banishLevelUpCard(Number(btn.dataset.banishSlot)));
     }
     document.getElementById('btn-resume')!.addEventListener('click', () => this.resumeGame());
+    // 연장 근무 선택 모달 · 일시정지 메뉴의 연장 근무 종료
+    document.getElementById('btn-overtime-start')?.addEventListener('click', () => this.onOvertimeStart());
+    document.getElementById('btn-overtime-leave')?.addEventListener('click', () => this.onOvertimeLeave());
+    document.getElementById('btn-overtime-finish')?.addEventListener('click', () => {
+      if (!this.overtimeActive || this.over) return;
+      document.getElementById('pause-modal')?.classList.add('hidden');
+      this.endRun(true);
+    });
     document.getElementById('btn-restart')!.addEventListener('click', () => {
       document.getElementById('death-overlay')!.classList.add('hidden');
       this.resetRun();
@@ -1498,6 +1524,12 @@ export class GameScene {
       this.startStageEnv(true);
       showToast('디버그: ' + this.envDef.name + ' 발동');
     });
+    mkBtn('btn-debug-overtime', '연장 근무 진입', () => {
+      if (!this.started || this.over || this.overtimeActive || this.overtimeOfferOpen) return;
+      // 15분 도달과 같은 조건으로 연장 근무 선택 모달을 즉시 띄운다 (정시 퇴근·연장 시작 모두 여기서 선택)
+      this.gameTime = Math.max(this.gameTime, this.cfg.game.runDurationSec);
+      this.openOvertimeOffer(false);
+    });
     document.body.appendChild(panel);
     this.updateDebugState();
     // 메인 메뉴·배달원/근무지 선택 화면에서는 보이지 않게 시작한다 (인게임 진입 시에도 접힘)
@@ -1569,6 +1601,8 @@ export class GameScene {
     this.deliveryNextAtSec = this.cfg.game.deliveryMission.firstAtSec;
     // 근무지별 환경 기믹 초기화 (현재 스테이지 기준 · 다음 발동은 firstAtSec 뒤)
     this.resetStageEnv();
+    // 연장 근무 상태·배율·배지·선택 모달 깨끗이 초기화
+    this.resetOvertime();
     this.px = 0; this.py = 0; this.faceX = 1; this.faceY = 0;
     this.gameTime = 0; this.level = 1; this.exp = 0; this.kills = 0;
     this.pendingLevels = 0; this.over = false; this.iframe = 0;
@@ -1662,7 +1696,8 @@ export class GameScene {
   /* ---------------- 일시정지 / 종료 ---------------- */
 
   private togglePause(): void {
-    if (!this.started || this.over || this.cardPopup.isOpen || this.chestRevealOpen) return;
+    if (!this.started || this.over || this.cardPopup.isOpen || this.chestRevealOpen
+      || this.overtimeOfferOpen) return;
     if (this.paused) this.resumeGame();
     else this.pauseGame('잠시 배달을 멈췄습니다.');
   }
@@ -1678,6 +1713,8 @@ export class GameScene {
     const pauseTrait = document.getElementById('pause-trait');
     if (pauseTrait) pauseTrait.textContent = ch.name + ' · ' + ch.passiveLabel;
     this.renderPauseBuild();
+    // 연장 근무 중에만 [연장 근무 종료 (결과 보기)] 버튼을 보여 준다
+    document.getElementById('btn-overtime-finish')?.classList.toggle('hidden', !this.overtimeActive);
     document.getElementById('pause-modal')!.classList.remove('hidden');
   }
 
@@ -1690,6 +1727,11 @@ export class GameScene {
 
   private endRun(cleared: boolean, librarianBonus = false): void {
     if (this.over) return;
+    // 연장 근무 중에는 클리어가 이미 인정된 상태 → 사망·종료 모두 배달 완료(cleared)로 기록한다
+    const wasOvertime = this.overtimeActive;
+    const clearedFinal = cleared || wasOvertime;
+    const overtimeSec = wasOvertime ? Math.max(0, this.gameTime - this.overtimeStartSec) : 0;
+    const overtimeAward = this.overtimeAwardStamps;
     this.over = true; this.paused = true;
     this.timeStopSec = 0; this.magnetAllSec = 0; this.bombFlashTtl = 0;
     this.timeStopUiText = '';
@@ -1701,6 +1743,8 @@ export class GameScene {
     // 맵 파괴 오브젝트도 전부 풀 회수·타이머 초기화
     this.destructibles.clear();
     this.destructSpawnTimer = this.cfg.game.destructibles.firstSpawnSec;
+    // 연장 근무 상태·배율·배지 초기화
+    this.resetOvertime();
     this.syncDebugPanel();
     this.audio.stopBgm();
     this.input.resetAll();
@@ -1709,12 +1753,12 @@ export class GameScene {
     if (!this.metaAwarded) {
       this.metaAwarded = true;
       const meta = this.cfg.game.meta;
-      award = cleared
+      award = clearedFinal
         ? meta.clearStamps + (librarianBonus ? meta.librarianBonusStamps : 0)
         : Math.floor(this.gameTime / 60) * meta.deathStampsPerMinute;
       const d = this.save.data;
       d.totalRuns++;
-      if (cleared) d.totalClears++;
+      if (clearedFinal) d.totalClears++;
       if (this.gameTime > d.bestSurvivalSec) d.bestSurvivalSec = Math.floor(this.gameTime);
       this.save.addStamps(award); // 저장 포함
       // 배달 일지: 누적·근무지별 기록 반영(런당 1회) → 신기록 문구·업적 해금
@@ -1722,31 +1766,206 @@ export class GameScene {
       this.runNewRecords = commitRun(d, {
         ...this.runDeltas(),
         stageId: this.stage().id,
-        cleared,
+        cleared: clearedFinal,
         level: this.level,
       });
       // 이번 판으로 조건을 채운 업적(클리어 업적 포함)을 결과 화면에 함께 보여 준다
       this.grantAchievements(false);
       this.save.save();
+    } else if (wasOvertime) {
+      // 연장 근무 종료(사망·일시정지 메뉴 종료): 클리어 인정·클리어 우표는 연장 진입 때 1회 반영됐다.
+      // 여기서는 누적 기록·최종 생존/처치/레벨 기록만 반영하고 clears·클리어 우표는 다시 주지 않는다.
+      const d = this.save.data;
+      if (this.gameTime > d.bestSurvivalSec) d.bestSurvivalSec = Math.floor(this.gameTime);
+      this.journalRun.survivalSec = this.gameTime;
+      this.runNewRecords.push(...commitRun(d, {
+        ...this.runDeltas(),
+        stageId: this.stage().id,
+        cleared: true,
+        level: this.level,
+      }, { skipClear: true }));
+      this.grantAchievements(false);
+      this.save.save();
+      award = overtimeAward;
     }
     const unlockedStageName = this.runUnlockedStageNames.length > 0
       ? this.runUnlockedStageNames.join(', ')
       : (this.checkStageUnlock() ?? '');
     const mm = Math.floor(this.gameTime / 60);
     const ss = Math.floor(this.gameTime % 60);
-    document.getElementById('death-pill')!.textContent = cleared ? '배달 완료 영수증' : '반송장';
-    document.getElementById('death-title')!.textContent = cleared ? '새벽 배달 완료!' : '배달 실패… 반송 처리';
-    document.getElementById('death-desc')!.textContent =
-      '생존 ' + mm + '분 ' + ss + '초 · 레벨 ' + this.level + ' · 처치 ' + this.kills + '체' +
+    let desc = '생존 ' + mm + '분 ' + ss + '초';
+    if (wasOvertime) {
+      const om = Math.floor(overtimeSec / 60);
+      const os = Math.floor(overtimeSec % 60);
+      desc += ' (연장 근무 ' + om + '분 ' + os + '초)';
+    }
+    desc += ' · 레벨 ' + this.level + ' · 처치 ' + this.kills + '체' +
       ' · 기념 우표 +' + award + ' (보유 ' + this.save.data.commemorativeStamps + '개)'
       + (unlockedStageName ? ' · 새 스테이지 해금: ' + unlockedStageName : '')
       + this.nextUnlockGoalText();
+    document.getElementById('death-pill')!.textContent = clearedFinal ? '배달 완료 영수증' : '반송장';
+    document.getElementById('death-title')!.textContent = clearedFinal ? '새벽 배달 완료!' : '배달 실패… 반송 처리';
+    document.getElementById('death-desc')!.textContent = desc;
     this.hudCache = '';
     this.renderDeathReport();
     document.getElementById('death-overlay')!.classList.remove('hidden');
     const t = this.cfg.game.tuning;
-    this.audio.playTone(cleared ? t.endRunClearToneHz : t.endRunFailToneHz,
+    this.audio.playTone(clearedFinal ? t.endRunClearToneHz : t.endRunFailToneHz,
       t.endRunToneSec, t.endRunToneGain, 'triangle');
+  }
+
+  /* ---------------- 연장 근무(엔드리스) ---------------- */
+
+  /** 연장 근무 상태·배율·배지·선택 모달을 모두 초기 상태로 되돌린다 (resetRun·endRun 공용). */
+  private resetOvertime(): void {
+    this.overtimeActive = false;
+    this.overtimeStartSec = 0;
+    this.overtimeStep = 0;
+    this.overtimeHpMul = 1;
+    this.overtimeSpeedMul = 1;
+    this.overtimeSpawnIntervalMul = 1;
+    this.overtimeEliteTimer = 0;
+    this.overtimeAwardStamps = 0;
+    this.overtimeOfferOpen = false;
+    this.overtimeOfferLibrarian = false;
+    if (this.overtimeUnlockTimer !== null) {
+      clearTimeout(this.overtimeUnlockTimer);
+      this.overtimeUnlockTimer = null;
+    }
+    const modal = document.getElementById('overtime-modal');
+    if (modal) {
+      modal.classList.add('hidden');
+      modal.classList.remove('is-locked');
+      for (const b of modal.querySelectorAll<HTMLButtonElement>('.overtime-choice')) b.disabled = false;
+    }
+    document.getElementById('game-overtime-badge')?.classList.add('hidden');
+    document.getElementById('btn-overtime-finish')?.classList.add('hidden');
+  }
+
+  /**
+   * 15분 클리어(생존 15분) 또는 망각의 사서 처치 직후: 결과 화면 대신 연장 근무 선택 모달을 띄운다.
+   * 모달이 열린 동안 게임은 일시정지되고, 350ms 입력 잠금(choiceLockMs)으로 오입력을 막는다.
+   */
+  private openOvertimeOffer(librarianBonus: boolean): void {
+    if (!this.started || this.over || this.overtimeActive || this.overtimeOfferOpen) return;
+    const modal = document.getElementById('overtime-modal');
+    if (!modal) {
+      // DOM 이 없는 비정상 환경에서는 기존 정시 퇴근 흐름으로 안전하게 떨어진다
+      this.endRun(true, librarianBonus);
+      return;
+    }
+    this.overtimeOfferOpen = true;
+    this.overtimeOfferLibrarian = librarianBonus;
+    this.paused = true;
+    this.input.resetAll();
+    this.accumulator = 0; this.lastRafMs = 0;
+    if (this.cardPopup.isOpen) this.cardPopup.close();
+    modal.classList.remove('hidden');
+    modal.classList.add('is-locked');
+    const buttons = Array.from(modal.querySelectorAll<HTMLButtonElement>('.overtime-choice'));
+    for (const b of buttons) b.disabled = true;
+    const lockMs = this.cfg.game.overtime.choiceLockMs;
+    if (this.overtimeUnlockTimer !== null) clearTimeout(this.overtimeUnlockTimer);
+    const unlock = (): void => {
+      this.overtimeUnlockTimer = null;
+      if (!this.overtimeOfferOpen) return;
+      modal.classList.remove('is-locked');
+      for (const b of buttons) b.disabled = false;
+    };
+    if (lockMs <= 0) unlock();
+    else this.overtimeUnlockTimer = setTimeout(unlock, lockMs);
+    this.hudCache = '';
+    this.updateHud(true);
+    this.syncDebugPanel();
+  }
+
+  /** 선택 모달을 닫고 상태만 정리한다 (선택 처리 직전 호출). */
+  private closeOvertimeOffer(): void {
+    this.overtimeOfferOpen = false;
+    this.overtimeOfferLibrarian = false;
+    if (this.overtimeUnlockTimer !== null) {
+      clearTimeout(this.overtimeUnlockTimer);
+      this.overtimeUnlockTimer = null;
+    }
+    const modal = document.getElementById('overtime-modal');
+    if (modal) {
+      modal.classList.add('hidden');
+      modal.classList.remove('is-locked');
+      for (const b of modal.querySelectorAll<HTMLButtonElement>('.overtime-choice')) b.disabled = false;
+    }
+  }
+
+  private isOvertimeLocked(): boolean {
+    const modal = document.getElementById('overtime-modal');
+    return !!modal && modal.classList.contains('is-locked');
+  }
+
+  /** 「정시 퇴근 (결과 보기)」 — 기존 클리어 결과 화면을 그대로 실행한다. */
+  private onOvertimeLeave(): void {
+    if (!this.overtimeOfferOpen || this.isOvertimeLocked()) return;
+    const librarianBonus = this.overtimeOfferLibrarian;
+    this.closeOvertimeOffer();
+    this.endRun(true, librarianBonus);
+  }
+
+  /** 「연장 근무 시작」 */
+  private onOvertimeStart(): void {
+    if (!this.overtimeOfferOpen || this.isOvertimeLocked()) return;
+    const librarianBonus = this.overtimeOfferLibrarian;
+    this.closeOvertimeOffer();
+    this.beginOvertime(librarianBonus);
+  }
+
+  /**
+   * 연장 근무 진입: 클리어 인정·클리어 우표·클리어 업적을 지금 1회만 반영하고,
+   * 결과 화면으로 끝내지 않고 같은 런을 연장 근무 상태로 이어 간다.
+   */
+  private beginOvertime(librarianBonus: boolean): void {
+    const meta = this.cfg.game.meta;
+    const d = this.save.data;
+    this.metaAwarded = true;
+    const award = meta.clearStamps + (librarianBonus ? meta.librarianBonusStamps : 0);
+    this.overtimeAwardStamps = award;
+    d.totalRuns++;
+    d.totalClears++;
+    this.save.addStamps(award); // 저장 포함
+    // 클리어 인정(근무지 클리어 횟수·최단 클리어)을 먼저 1회 반영한다
+    this.runNewRecords.push(...commitClear(d, {
+      stageId: this.stage().id,
+      clearSec: this.gameTime,
+    }));
+    // 클리어 업적(본관 정복자 등) 즉시 해금 — 누적 기록은 아직 반영 전이므로 live=false 뷰 그대로 확인한다
+    this.grantAchievements(false);
+    this.save.save();
+
+    const ot = this.cfg.game.overtime;
+    this.overtimeActive = true;
+    this.overtimeStartSec = this.gameTime;
+    this.overtimeStep = 0;
+    this.overtimeHpMul = 1;
+    this.overtimeSpeedMul = 1;
+    this.overtimeSpawnIntervalMul = 1;
+    this.overtimeEliteTimer = ot.eliteIntervalSec;
+
+    this.paused = false;
+    this.lastRafMs = 0; this.accumulator = 0;
+    this.hudCache = '';
+    this.updateHud(true);
+    this.syncDebugPanel();
+    showToast('연장 근무 시작! 1분마다 적이 강해집니다', 2);
+  }
+
+  /** 연장 근무 경과 시간으로 난이도 단계·곱연산 배율을 갱신한다 (고정 스텝마다). */
+  private updateOvertime(): void {
+    const ot = this.cfg.game.overtime;
+    const elapsed = Math.max(0, this.gameTime - this.overtimeStartSec);
+    const step = Math.floor(elapsed / ot.stepSec);
+    if (step === this.overtimeStep) return;
+    this.overtimeStep = step;
+    this.overtimeHpMul = Math.pow(ot.hpMulPerStep, step);
+    this.overtimeSpeedMul = Math.pow(ot.speedMulPerStep, step);
+    this.overtimeSpawnIntervalMul = Math.pow(ot.spawnIntervalMulPerStep, step);
+    if (step > 0) showToast('연장 근무 ' + step + '단계 — 적이 강해집니다', 1);
   }
 
   /* ---------------- 경험치 / 레벨업 ---------------- */
@@ -1767,7 +1986,8 @@ export class GameScene {
 
   /** 팝업 우선순위: 레벨업 → 소포 상자(개봉 연출 → 진화) → 사서 클리어 → 재개 */
   private pumpPopups(): void {
-    if (this.cardPopup.isOpen || this.chestRevealOpen || this.over || !this.started) return;
+    if (this.cardPopup.isOpen || this.chestRevealOpen || this.overtimeOfferOpen
+      || this.over || !this.started) return;
     if (this.pendingLevels > 0) { this.openLevelUp(); return; }
     if (this.pendingChests > 0) { this.openChest(); return; }
     if (this.pendingChestChoice.length > 0) {
@@ -1778,7 +1998,8 @@ export class GameScene {
     }
     if (this.pendingClear) {
       this.pendingClear = false;
-      this.endRun(true, true);
+      // 사서 처치 클리어: 바로 결과 화면을 띄우지 않고 연장 근무 선택 모달을 먼저 띄운다
+      this.openOvertimeOffer(true);
       return;
     }
     if (this.paused) {
@@ -2312,7 +2533,7 @@ export class GameScene {
     // 황야 엘리트가 본관 엘리트보다 단단해진다(황야 엘리트 실효 ×1.15) — 스테이지
     // 차등이 보스에서만 사라지고 잡몹·엘리트에서 남는 의도된 동작이며 수치는 현행 유지.
     const hpMul = (1 + minutes * g.spawn.hpScalePerMinute)
-      * (elite ? g.spawn.eliteHpMultiplier : 1) * stage.enemyHpMul;
+      * (elite ? g.spawn.eliteHpMultiplier : 1) * stage.enemyHpMul * this.overtimeHpMul;
     // 테스트 모드(?debug=1) 적 HP 1 — 일반 플레이는 debugEnemyHp1=false 라 기존 값 그대로
     const enemyHp = this.debugEnemyHp1 ? 1 : def.hp * hpMul;
     const id = this.enemies.spawn(
@@ -2450,8 +2671,8 @@ export class GameScene {
     document.getElementById('boss-hud')?.classList.add('hidden');
     this.hudCache = '';
     showToast(def.name + ' 처치! 소포 상자 ' + this.cfg.game.meta.bossChestCount + '개');
-    if (def.id === 'forgetting_librarian') {
-      // 사서: 상자 3개 즉시 개봉 큐 → 전부 처리 후 즉시 클리어 (+50 보너스)
+    if (def.id === 'forgetting_librarian' && !this.overtimeActive) {
+      // 사서: 상자 3개 즉시 개봉 큐 → 전부 처리 후 클리어(연장 근무 선택 모달, +50 보너스)
       this.pendingChests += this.cfg.game.meta.bossChestCount;
       this.pendingClear = true;
       this.pumpPopups();
@@ -2733,7 +2954,8 @@ export class GameScene {
    * 쿨타임이 남아 있으면 발동하지 않는다(입력만 소비).
    */
   private requestDash(): boolean {
-    if (!this.started || this.paused || this.over || this.cardPopup.isOpen || this.chestRevealOpen) {
+    if (!this.started || this.paused || this.over || this.cardPopup.isOpen
+      || this.chestRevealOpen || this.overtimeOfferOpen) {
       return false;
     }
     if (this.dashCd > 0 || this.dashSec > 0) return true;
@@ -3885,9 +4107,15 @@ export class GameScene {
       if (this.timeStopSec === 0) showToast('시간이 다시 흐릅니다');
     }
     const timeFrozen = this.timeStopSec > 0;
-    if (this.gameTime >= g.runDurationSec) {
-      this.endRun(true);
-      return;
+    if (!this.overtimeActive) {
+      if (this.gameTime >= g.runDurationSec) {
+        // 15분 클리어: 바로 결과 화면이 아니라 연장 근무 선택 모달을 먼저 띄운다
+        this.openOvertimeOffer(false);
+        return;
+      }
+    } else {
+      // 연장 근무 경과 시간으로 난이도 단계·배율 갱신
+      this.updateOvertime();
     }
     // 해금 A안: 도달 시각(기본 10분)을 넘는 순간 해금·저장·토스트 (런 중 1회).
     // endRun은 죽음·클리어 시 재확인용으로 남겨 두어, 런 중에 도달하지 못한 경우도 처리한다.
@@ -3961,9 +4189,12 @@ export class GameScene {
       const tRatio = Math.min(1, this.gameTime / g.runDurationSec);
       this.spawnTimer -= dt;
       if (this.spawnTimer <= 0) {
-        const interval = (g.spawn.intervalStartSec +
+        let interval = (g.spawn.intervalStartSec +
           (g.spawn.intervalEndSec - g.spawn.intervalStartSec) * tRatio)
-          * this.stage().spawnIntervalMul * this.envSpawnIntervalActive;
+          * this.stage().spawnIntervalMul * this.envSpawnIntervalActive
+          * this.overtimeSpawnIntervalMul;
+        // 연장 근무: 단계가 올라가도 스폰 간격이 하한 아래로 내려가지 않게 막는다
+        if (this.overtimeActive) interval = Math.max(g.overtime.minSpawnIntervalSec, interval);
         this.spawnTimer += interval;
         let batch = Math.round(g.spawn.batchStart +
           (g.spawn.batchEnd - g.spawn.batchStart) * tRatio);
@@ -3983,6 +4214,18 @@ export class GameScene {
         this.eliteCount++;
         showToast('엘리트 등장! 반송된 소포가 다가옵니다.', 1);
       }
+      // 연장 근무: eliteIntervalSec 마다 추가 엘리트 스폰 (시간 정지 중에는 멈춘다)
+      if (this.overtimeActive) {
+        this.overtimeEliteTimer -= dt;
+        if (this.overtimeEliteTimer <= 0) {
+          this.overtimeEliteTimer += g.overtime.eliteIntervalSec;
+          let extraSpawned = 0;
+          for (let i = 0; i < g.overtime.eliteCountPerWave; i++) {
+            if (this.spawnEnemy(true) >= 0) { this.eliteCount++; extraSpawned++; }
+          }
+          if (extraSpawned > 0) showToast('연장 근무 — 엘리트 등장!', 1);
+        }
+      }
 
       // PR-B 스테이지 스폰 이벤트 (예고 3초 → 발동, 보스전 중이면 연기)
       this.updateSpawnEvents();
@@ -4001,8 +4244,8 @@ export class GameScene {
     const en = this.enemies;
     const grid = this.enemyGrid;
     const shift = grid.cellShift;
-    // 환경 기믹(마감 벨 상승·모래폭풍 감속) 배율 — 기존 slowMul·moveMul과 곱해진다
-    const envSpd = this.envEnemySpeedActive;
+    // 환경 기믹(마감 벨 상승·모래폭풍 감속)·연장 근무 이동속도 배율 — 기존 slowMul·moveMul과 곱해진다
+    const envSpd = this.envEnemySpeedActive * this.overtimeSpeedMul;
     const pCx = Math.floor(this.px) >> shift;
     const pCy = Math.floor(this.py) >> shift;
     const pRadius = this.cfg.player.radius;
@@ -4918,13 +5161,16 @@ export class GameScene {
     const hpText = '체력 ' + Math.ceil(this.hp) + '/' + this.maxHp;
     const bossHp = this.bossEnemyId >= 0 && this.enemies.active[this.bossEnemyId] === 1
       ? Math.ceil(this.enemies.hp[this.bossEnemyId]) : -1;
+    const overtimeOn = this.overtimeActive;
     const key = timer + '|' + this.level + '|' + hpText + '|' + this.kills + '|' +
       this.exp + '/' + this.expNeeded() + '|' + this.weaponLevel.join(',') +
       '|' + this.passiveLevel.join(',') + '|' + this.evolved.join(',') +
-      '|' + this.save.data.commemorativeStamps + '|' + bossHp;
+      '|' + this.save.data.commemorativeStamps + '|' + bossHp + '|' + (overtimeOn ? 'ot' : '');
     if (!force && key === this.hudCache) return;
     this.hudCache = key;
     document.getElementById('game-timer')!.textContent = timer;
+    // HUD 타이머 옆 연장 근무 배지 — 연장 근무 중에만 보인다
+    document.getElementById('game-overtime-badge')?.classList.toggle('hidden', !overtimeOn);
     document.getElementById('game-level')!.textContent = '레벨 ' + this.level;
     document.getElementById('game-hp-text')!.textContent = hpText;
     document.getElementById('game-kills')!.textContent = '처치 ' + this.kills;
