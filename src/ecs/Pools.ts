@@ -625,3 +625,69 @@ export class FieldItemPool {
     this.cursor = 0;
   }
 }
+
+/**
+ * 맵 파괴 오브젝트 풀 (낡은 우체통 · 방치된 소포) — 고정 TypedArray SoA, 핫패스 할당 없음.
+ * 적 풀과 완전히 분리된 풀이라 처치 수·경험치·피버·보스 판정에 관여하지 않는다.
+ * 빈 칸 스택에서 꺼내 쓰고, 가득 차면 스폰을 건너뛴다(skip).
+ */
+export const DESTRUCTIBLE_POOL_CAP = 16;
+
+export class DestructiblePool {
+  readonly cap: number;
+  count: number;
+  readonly active: Uint8Array;
+  readonly x: Float32Array;
+  readonly y: Float32Array;
+  readonly kind: Uint8Array;
+  readonly hp: Float32Array;
+  readonly maxHp: Float32Array;
+  readonly radius: Float32Array;
+  readonly hitFlash: Float32Array;
+  private readonly freeStack: Int16Array;
+  private freeTop: number;
+  constructor(cap: number) {
+    this.cap = cap;
+    this.count = 0;
+    this.active = new Uint8Array(cap);
+    this.x = new Float32Array(cap);
+    this.y = new Float32Array(cap);
+    this.kind = new Uint8Array(cap);
+    this.hp = new Float32Array(cap);
+    this.maxHp = new Float32Array(cap);
+    this.radius = new Float32Array(cap);
+    this.hitFlash = new Float32Array(cap);
+    this.freeStack = new Int16Array(cap);
+    this.freeTop = cap;
+    for (let i = 0; i < cap; i++) this.freeStack[i] = cap - 1 - i;
+  }
+
+  spawn(x: number, y: number, kind: number, hp: number, radius: number): number {
+    if (this.freeTop === 0) return -1; // skip
+    const id = this.freeStack[--this.freeTop];
+    this.active[id] = 1;
+    this.x[id] = x;
+    this.y[id] = y;
+    this.kind[id] = kind;
+    this.hp[id] = hp;
+    this.maxHp[id] = hp;
+    this.radius[id] = radius;
+    this.hitFlash[id] = 0;
+    this.count++;
+    return id;
+  }
+
+  release(id: number): void {
+    if (this.active[id] === 0) return;
+    this.active[id] = 0;
+    this.freeStack[this.freeTop++] = id;
+    this.count--;
+  }
+
+  clear(): void {
+    this.active.fill(0);
+    this.count = 0;
+    this.freeTop = this.cap;
+    for (let i = 0; i < this.cap; i++) this.freeStack[i] = this.cap - 1 - i;
+  }
+}

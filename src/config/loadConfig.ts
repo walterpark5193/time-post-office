@@ -475,6 +475,59 @@ export function validateEngineConfig(raw: unknown): EngineConfig {
   if ((levelUp.banishPerRun as number) > 9) fail('game.levelUp.banishPerRun', '9 이하 (판당 제외 횟수)');
   if ((levelUp.skipPerRun as number) > 9) fail('game.levelUp.skipPerRun', '9 이하 (판당 건너뛰기 횟수)');
 
+  // 맵 파괴 오브젝트 (game.destructibles) — 스폰 주기·거리·종류별 HP·보상·확률 검증
+  const destructibles = section(game, 'destructibles');
+  const DESTRUCT_NUM_KEYS = [
+    'firstSpawnSec', 'spawnIntervalSec', 'maxAlive', 'minDistPx', 'maxDistPx',
+    'minGapPx', 'despawnDistPx', 'hitFlashSec', 'destroyParticleCount',
+    'hpBarWidthPx', 'hpBarHeightPx', 'hpBarOffsetPx',
+    'destroyToneHz', 'destroyToneSec', 'destroyToneGain'
+  ];
+  for (const k of DESTRUCT_NUM_KEYS) num(destructibles, k, 'game.destructibles');
+  for (const k of ['spawnIntervalSec', 'minDistPx', 'maxDistPx', 'despawnDistPx',
+    'destroyToneHz', 'destroyToneSec', 'destroyToneGain']) {
+    num(destructibles, k, 'game.destructibles', true);
+  }
+  for (const k of ['firstSpawnSec', 'minGapPx', 'hitFlashSec', 'destroyParticleCount',
+    'hpBarWidthPx', 'hpBarHeightPx', 'hpBarOffsetPx']) {
+    if ((destructibles[k] as number) < 0) fail('game.destructibles.' + k, '0 이상');
+  }
+  if ((destructibles.maxAlive as number) % 1 !== 0 ||
+      (destructibles.maxAlive as number) < 1 || (destructibles.maxAlive as number) > 16) {
+    fail('game.destructibles.maxAlive', '1 이상 16 이하 정수 (고정 풀 16칸)');
+  }
+  if ((destructibles.maxDistPx as number) < (destructibles.minDistPx as number)) {
+    fail('game.destructibles.maxDistPx', 'minDistPx 이상');
+  }
+  if ((destructibles.despawnDistPx as number) <= (destructibles.maxDistPx as number)) {
+    fail('game.destructibles.despawnDistPx', 'maxDistPx 초과 (생성 직후 회수 방지)');
+  }
+  const destructKinds = destructibles.kinds;
+  if (!Array.isArray(destructKinds) || destructKinds.length === 0) {
+    fail('game.destructibles.kinds', '비어 있지 않은 배열');
+  }
+  const destructKindIds = new Set<string>();
+  let destructWeightTotal = 0;
+  destructKinds.forEach((kd, i) => {
+    const p = 'game.destructibles.kinds[' + i + ']';
+    if (!isObj(kd)) fail(p, '객체');
+    const o = kd as Record<string, unknown>;
+    str(o, 'id', p); str(o, 'name', p);
+    if (destructKindIds.has(o.id as string)) fail(p + '.id', '중복 없는 id');
+    destructKindIds.add(o.id as string);
+    num(o, 'hp', p, true); num(o, 'radius', p, true); num(o, 'weight', p, true);
+    num(o, 'rewardStamps', p); num(o, 'rewardHeal', p); num(o, 'fieldDropChance', p);
+    for (const k of ['rewardStamps', 'rewardHeal']) {
+      if ((o[k] as number) < 0 || (o[k] as number) % 1 !== 0) fail(p + '.' + k, '0 이상 정수');
+      else if ((o[k] as number) > 999) fail(p + '.' + k, '999 이하');
+    }
+    if ((o.fieldDropChance as number) < 0 || (o.fieldDropChance as number) > 1) {
+      fail(p + '.fieldDropChance', '0 이상 1 이하 확률');
+    }
+    destructWeightTotal += o.weight as number;
+  });
+  if (destructWeightTotal <= 0) fail('game.destructibles.kinds', '가중치 합 양수');
+
   const debug = section(game, 'debug');
   num(debug, 'spawnBurst', 'game.debug', true);
   if (!Array.isArray(debug.speeds) || debug.speeds.length === 0) {

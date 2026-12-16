@@ -816,6 +816,45 @@
         "toneSec": 0.12,
         "toneGain": 0.05
       },
+      "destructibles": {
+        "firstSpawnSec": 12,
+        "spawnIntervalSec": 14,
+        "maxAlive": 8,
+        "minDistPx": 230,
+        "maxDistPx": 470,
+        "minGapPx": 120,
+        "despawnDistPx": 980,
+        "hitFlashSec": 0.12,
+        "destroyParticleCount": 14,
+        "hpBarWidthPx": 26,
+        "hpBarHeightPx": 3,
+        "hpBarOffsetPx": 36,
+        "destroyToneHz": 520,
+        "destroyToneSec": 0.14,
+        "destroyToneGain": 0.055,
+        "kinds": [
+          {
+            "id": "mailbox",
+            "name": "낡은 우체통",
+            "hp": 30,
+            "radius": 15,
+            "rewardStamps": 4,
+            "rewardHeal": 0,
+            "fieldDropChance": 0.35,
+            "weight": 1
+          },
+          {
+            "id": "parcel",
+            "name": "방치된 소포",
+            "hp": 20,
+            "radius": 14,
+            "rewardStamps": 2,
+            "rewardHeal": 10,
+            "fieldDropChance": 0.25,
+            "weight": 1
+          }
+        ]
+      },
       "stageEvents": {
         "hq": [
           {
