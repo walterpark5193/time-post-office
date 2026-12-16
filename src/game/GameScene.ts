@@ -22,6 +22,7 @@ import {
   FIELD_ITEM_MAGNET, FIELD_ITEM_HEAL, FIELD_ITEM_HOURGLASS, FIELD_ITEM_BOMB, drawFieldItem
 } from '../render/FieldItems';
 import { drawDeliveryPostbox, drawDeliveryZone } from '../render/DeliveryMission';
+import { drawDashAfterimages } from '../render/DashEffect';
 import { InputManager } from '../input/InputManager';
 import { PopupCardModal } from '../ui/PopupGuard';
 import { applySkillIcon, getSkillIconFrame, SKILL_ICONS_URL } from '../ui/SkillIcons';
@@ -59,6 +60,8 @@ const CODEX_ATLAS_BOX_PX = 64;
 const CODEX_ATLAS_FIT_PX = 56;
 
 const MAX_BEAMS = 32;
+/** 대시 버튼 원형 게이지 둘레 — index.html의 r=20 원(SVG) 기준 */
+const DASH_RING_LENGTH = 2 * Math.PI * 20;
 /** 보스 방향 표시기: 화면 밖 판정 여유(논리 px) · 거리 환산(논리 32px = 1m) */
 const BOSS_INDICATOR_VIEW_MARGIN = 48;
 const BOSS_INDICATOR_PX_PER_M = 32;
@@ -103,6 +106,18 @@ export class GameScene {
   private hp = 0; private maxHp = 0;
   private iframe = 0;
   private faceX = 1; private faceY = 0;
+  // 긴급 회피(대시) — engine.json game.dash. 쿨타임은 발동 순간부터 흐른다
+  /** 남은 대시 지속 시간(초) · 남은 쿨타임(초) · 남은 무적 시간(초) */
+  private dashSec = 0; private dashCd = 0; private dashInvuln = 0;
+  /** 대시 방향 단위벡터 (발동 순간에 고정 — 지속 중 입력 방향 전환은 잠긴다) */
+  private dashDirX = 1; private dashDirY = 0;
+  /** 잔상 링 버퍼: 위치·남은 수명(초) — 크기는 engine.json afterimageCount */
+  private readonly dashTrailX: Float32Array;
+  private readonly dashTrailY: Float32Array;
+  private readonly dashTrailTtl: Float32Array;
+  private dashTrailIdx = 0; private dashTrailTimer = 0;
+  /** 대시 버튼 HUD 캐시 키·원형 게이지 둘레 (r=20 SVG) */
+  private dashHudKey = '';
   // 진행
   private gameTime = 0;
   private level = 1; private exp = 0; private kills = 0;
@@ -344,6 +359,9 @@ export class GameScene {
     this.chestY = new Float32Array(cfg.game.tuning.chestPoolSize);
     this.chestActive = new Uint8Array(cfg.game.tuning.chestPoolSize);
     this.fieldItems = new FieldItemPool(cfg.pools.fieldItems);
+    this.dashTrailX = new Float32Array(cfg.game.dash.afterimageCount);
+    this.dashTrailY = new Float32Array(cfg.game.dash.afterimageCount);
+    this.dashTrailTtl = new Float32Array(cfg.game.dash.afterimageCount);
     this.bossSpawned = new Uint8Array(cfg.game.bosses.length);
     this.weaponLevel = new Uint8Array(cfg.game.weapons.length);
     this.weaponTimer = new Float32Array(cfg.game.weapons.length);
@@ -357,7 +375,8 @@ export class GameScene {
       isIntegerScale: true, isMobile: false
     };
     this.boundTick = this.tick.bind(this);
-    this.input = new InputManager(this.canvas, cfg.input, () => this.vp, () => this.togglePause());
+    this.input = new InputManager(this.canvas, cfg.input, () => this.vp, () => this.togglePause(),
+      () => this.requestDash());
     this.cardPopup = new PopupCardModal(cfg.ui.popupInputLockMs, (cardId) => this.applyChoice(cardId));
     this.bindLifecycle();
     this.bindUi();
@@ -401,6 +420,8 @@ export class GameScene {
     vp.isIntegerScale = Math.abs(vp.scaleX - Math.round(vp.scaleX)) < 0.001 &&
       Math.abs(vp.scaleY - Math.round(vp.scaleY)) < 0.001;
     vp.isMobile = isMobile;
+    // 터치(모바일) 전용 UI — 대시 버튼은 이 클래스가 있을 때만 보인다(PC는 Space/Shift)
+    document.body.classList.toggle('touch-ui', isMobile);
     const bake = Math.max(vp.scaleX, vp.scaleY);
     this.atlas.bake(bake); this.numAtlas.bake(bake);
     this.render();
@@ -620,6 +641,16 @@ export class GameScene {
     const chestIcon = document.getElementById('chest-reveal-chest-icon');
     if (chestIcon) applySkillIcon(chestIcon, 'parcel_box');
     document.getElementById('btn-game-pause')!.addEventListener('click', () => this.togglePause());
+    // 모바일 긴급 회피 버튼: pointerdown으로 즉시 발동한다(click 지연 없음).
+    // 캔버스 밖 DOM이라 조이스틱 터치와 섞이지 않고, touch-action: none이라 더블탭 확대도 없다.
+    const dashBtn = document.getElementById('btn-dash');
+    if (dashBtn) {
+      dashBtn.addEventListener('pointerdown', (e) => {
+        e.preventDefault(); // 호환 마우스 이벤트·click 중복 발동 방지
+        this.requestDash();
+      });
+      dashBtn.addEventListener('contextmenu', (e) => e.preventDefault());
+    }
     document.getElementById('btn-card-reroll')?.addEventListener('click', () => this.rerollLevelUp());
     document.getElementById('btn-resume')!.addEventListener('click', () => this.resumeGame());
     document.getElementById('btn-restart')!.addEventListener('click', () => {
@@ -635,6 +666,7 @@ export class GameScene {
       document.getElementById('start-overlay')!.classList.remove('hidden');
       this.started = false; this.paused = true;
       this.syncDebugPanel();
+      this.updateDashHud(true);
       this.audio.stopBgm();
       this.renderStageSelect();
       this.renderCharacterSelect();
@@ -1471,6 +1503,7 @@ export class GameScene {
     this.px = 0; this.py = 0; this.faceX = 1; this.faceY = 0;
     this.gameTime = 0; this.level = 1; this.exp = 0; this.kills = 0;
     this.pendingLevels = 0; this.over = false; this.iframe = 0;
+    this.clearDashState();
     this.rerollsLeft = 3; this.lastLevelUpCardIds.length = 0;
     this.levelUpPopupOpen = false; this.updateRerollButton();
     this.pendingChests = 0; this.pendingClear = false; this.metaAwarded = false;
@@ -1586,6 +1619,7 @@ export class GameScene {
     this.over = true; this.paused = true;
     this.timeStopSec = 0; this.magnetAllSec = 0; this.bombFlashTtl = 0;
     this.timeStopUiText = '';
+    this.clearDashState();
     document.getElementById('time-stop-overlay')?.classList.add('hidden');
     this.resetFever();
     this.clearDeliveryMission();
@@ -2476,7 +2510,8 @@ export class GameScene {
   }
 
   private damagePlayer(raw: number): void {
-    if (this.invincible || this.iframe > 0 || this.over) return;
+    // 대시 중에는 피해를 받지 않는다 (dashInvuln — 대시가 끝난 뒤 남은 시간까지 무적)
+    if (this.invincible || this.iframe > 0 || this.dashInvuln > 0 || this.over) return;
     const dmg = Math.max(Math.ceil(raw * this.cfg.game.tuning.playerDamageFloorRatio), raw - this.armor);
     this.hp -= dmg;
     this.startShake(3.5, 0.22);
@@ -2499,6 +2534,100 @@ export class GameScene {
     if (amp >= remaining) {
       this.shakeAmp = amp; this.shakeDur = durSec; this.shakeTimeLeft = durSec;
     }
+  }
+
+  /* ---------------- 긴급 회피(대시) ---------------- */
+
+  /**
+   * 대시 발동 요청(키보드 Space/Shift · 모바일 대시 버튼 공용).
+   * 반환값은 '이 입력을 소비했는지'다 — 진행 중이 아니면 false라 Space의 기본 동작을 막지 않는다.
+   * 발동 조건: 진행 중이고 일시정지·레벨업 팝업·상자 개봉·사망/클리어 화면이 아닐 때.
+   * 쿨타임이 남아 있으면 발동하지 않는다(입력만 소비).
+   */
+  private requestDash(): boolean {
+    if (!this.started || this.paused || this.over || this.cardPopup.isOpen || this.chestRevealOpen) {
+      return false;
+    }
+    if (this.dashCd > 0 || this.dashSec > 0) return true;
+    const d = this.cfg.game.dash;
+    // 방향: 현재 입력 이동 방향, 입력이 없으면 바라보는 방향 — 정규화
+    let dx = this.input.moveX;
+    let dy = this.input.moveY;
+    if (dx === 0 && dy === 0) { dx = this.faceX; dy = this.faceY; }
+    const m = Math.hypot(dx, dy);
+    if (m > 0.0001) { dx /= m; dy /= m; } else { dx = 1; dy = 0; }
+    this.dashDirX = dx; this.dashDirY = dy;
+    this.faceX = dx; this.faceY = dy;
+    this.dashSec = d.durationSec;
+    this.dashCd = d.cooldownSec; // 쿨타임은 발동 순간부터 센다
+    if (d.invulnSec > this.dashInvuln) this.dashInvuln = d.invulnSec;
+    // 잔상 버퍼를 비우고 출발 지점을 첫 잔상으로 남긴다
+    this.dashTrailTtl.fill(0);
+    this.dashTrailIdx = 0;
+    this.dashTrailTimer = 0;
+    this.spawnDashAfterimage();
+    // 발밑 먼지(버스트): 대시 반대 방향으로 튀어 나간다
+    const pc = this.cfg.particle;
+    for (let k = 0; k < d.burstParticleCount; k++) {
+      this.particles.spawn(this.px, this.py,
+        -dx * pc.speedSpread * (0.4 + this.nextRand()) + (this.nextRand() - 0.5) * pc.speedSpread,
+        -dy * pc.speedSpread * (0.4 + this.nextRand()) + (this.nextRand() - 0.5) * pc.speedSpread,
+        (pc.lifeMinSec + this.nextRand() * (pc.lifeMaxSec - pc.lifeMinSec)) * 0.6,
+        (this.nextRand() * this.cfg.colors.particles.length) | 0);
+    }
+    this.startShake(d.shakeAmp, d.shakeSec);
+    this.audio.playTone(d.toneHz, d.toneSec, d.toneGain, 'triangle');
+    this.updateDashHud(true);
+    return true;
+  }
+
+  /** 대시 잔상 한 장을 링 버퍼에 남긴다 (수명은 engine.json afterimageMs) */
+  private spawnDashAfterimage(): void {
+    const n = this.dashTrailTtl.length;
+    if (n === 0) return;
+    const i = this.dashTrailIdx % n;
+    this.dashTrailX[i] = this.px;
+    this.dashTrailY[i] = this.py;
+    this.dashTrailTtl[i] = this.cfg.game.dash.afterimageMs / 1000;
+    this.dashTrailIdx = (i + 1) % n;
+  }
+
+  /** 대시 상태·쿨타임·잔상·버튼 표시 초기화 (런 리셋·종료 공용) */
+  private clearDashState(): void {
+    this.dashSec = 0;
+    this.dashCd = 0;
+    this.dashInvuln = 0;
+    this.dashDirX = 1; this.dashDirY = 0;
+    this.dashTrailIdx = 0; this.dashTrailTimer = 0;
+    this.dashTrailTtl.fill(0);
+    this.updateDashHud(true);
+  }
+
+  /**
+   * 대시 버튼 HUD — 준비 완료/남은 쿨타임(초)과 원형 게이지·aria-label을 맞춘다.
+   * 렌더마다 불리므로 캐시 키로 DOM 갱신을 줄인다. 진행 중이 아니면(메뉴·사망·일시정지)
+   * .hidden으로 감춘다. PC(비터치)는 CSS가 버튼 자체를 숨기고 조작 안내만 남긴다.
+   */
+  private updateDashHud(force = false): void {
+    const btn = document.getElementById('btn-dash') as HTMLButtonElement | null;
+    if (!btn) return;
+    const d = this.cfg.game.dash;
+    const ready = this.dashCd <= 0;
+    const visible = this.started && !this.over && !this.paused;
+    const remain = Math.max(0, this.dashCd);
+    const ratio = ready ? 1 : Math.max(0, Math.min(1, 1 - remain / d.cooldownSec));
+    const label = ready ? '준비 완료' : remain.toFixed(1) + '초 후';
+    const key = (visible ? 'V' : 'H') + '|' + (ready ? 'R' : 'C') + '|' + label +
+      '|' + Math.round(ratio * 40);
+    if (!force && key === this.dashHudKey) return;
+    this.dashHudKey = key;
+    btn.classList.toggle('is-ready', ready);
+    btn.classList.toggle('hidden', !visible);
+    btn.setAttribute('aria-label', '긴급 회피 대시 · ' + label);
+    const ring = document.getElementById('btn-dash-ring');
+    if (ring) ring.style.strokeDashoffset = (DASH_RING_LENGTH * (1 - ratio)).toFixed(2);
+    const sec = document.getElementById('btn-dash-sec');
+    if (sec) sec.textContent = ready ? '' : remain.toFixed(1);
   }
 
   /* ---------------- 필드 드롭 아이템 4종 ---------------- */
@@ -3195,6 +3324,12 @@ export class GameScene {
       this.checkStageUnlock(true);
     }
     if (this.iframe > 0) this.iframe -= dt;
+    // 긴급 회피 타이머: 무적·쿨타임은 고정 스텝에서만 흐른다 (일시정지·팝업 중 정지)
+    if (this.dashInvuln > 0) this.dashInvuln = Math.max(0, this.dashInvuln - dt);
+    if (this.dashCd > 0) this.dashCd = Math.max(0, this.dashCd - dt);
+    for (let i = 0; i < this.dashTrailTtl.length; i++) {
+      if (this.dashTrailTtl[i] > 0) this.dashTrailTtl[i] = Math.max(0, this.dashTrailTtl[i] - dt);
+    }
     if (this.regenPerSec > 0 && this.hp > 0) {
       this.hp = Math.min(this.maxHp, this.hp + this.regenPerSec * dt);
     }
@@ -3213,12 +3348,27 @@ export class GameScene {
       if (idx * idx + idy * idy <= ir * ir) inkSlow = 1 - g.tuning.inkPuddleSlowFactor;
     }
     const speed = this.cfg.player.speed * this.speedMul * inkSlow;
-    this.px += this.input.moveX * speed * dt;
-    this.py += this.input.moveY * speed * dt;
-    if (this.input.moveX !== 0 || this.input.moveY !== 0) {
-      const m = Math.hypot(this.input.moveX, this.input.moveY) || 1;
-      this.faceX = this.input.moveX / m;
-      this.faceY = this.input.moveY / m;
+    if (this.dashSec > 0) {
+      // 대시 중: 대시 방향으로만 이동하고 입력에 의한 방향 전환은 잠근다 (경계 처리는 일반 이동과 같다)
+      const dashCfg = this.cfg.game.dash;
+      this.dashSec = Math.max(0, this.dashSec - dt);
+      const dashSpeed = this.cfg.player.speed * this.speedMul * dashCfg.speedMul;
+      this.px += this.dashDirX * dashSpeed * dt;
+      this.py += this.dashDirY * dashSpeed * dt;
+      this.dashTrailTimer -= dt;
+      if (this.dashTrailTimer <= 0) {
+        // 지속 시간 동안 잔상을 고르게 나누어 남긴다
+        this.dashTrailTimer += dashCfg.durationSec / Math.max(1, dashCfg.afterimageCount);
+        this.spawnDashAfterimage();
+      }
+    } else {
+      this.px += this.input.moveX * speed * dt;
+      this.py += this.input.moveY * speed * dt;
+      if (this.input.moveX !== 0 || this.input.moveY !== 0) {
+        const m = Math.hypot(this.input.moveX, this.input.moveY) || 1;
+        this.faceX = this.input.moveX / m;
+        this.faceY = this.input.moveY / m;
+      }
     }
 
     // 긴급 배달 미션: 발동 주기·남은 시간·배달 완료 판정 (이동 뒤 위치로 판정)
@@ -3959,6 +4109,15 @@ export class GameScene {
       ctx.lineWidth = fv.auraWidthPx;
       ctx.beginPath(); ctx.arc(ax, ay, auraR, 0, Math.PI * 2); ctx.stroke();
     }
+    // 긴급 회피(대시) 잔상 트레일 — 플레이어 뒤에 옅은 고스트로 겹쳐 그린다 (렌더 전용)
+    if (this.artAtlas.ready && this.dashTrailTtl.length > 0) {
+      const dcfg = this.cfg.game.dash;
+      drawDashAfterimages(ctx, this.artAtlas,
+        ART_ID.CHARACTER_BASE + this.selectedCharacterIdx(), this.poses.player(true),
+        this.dashTrailX, this.dashTrailY, this.dashTrailTtl,
+        camX, camY, tuning.playerSpriteHeightPx, this.dashDirX < 0,
+        dcfg.afterimageAlpha, dcfg.afterimageMs / 1000, lw, lh);
+    }
     // 플레이어 (i-frame 깜빡임 + 방향 표시)
     // 피격 포즈(Pose4 160ms) 구간은 깜빡임으로 숨기지 않는다 — 피격 피드백이 포즈로 보장되고,
     // 이후 i-frame 구간에서만 깜빡인다.
@@ -4086,6 +4245,7 @@ export class GameScene {
     }
     this.updateTimeStopUi();
     this.updateFeverHud();
+    this.updateDashHud();
   }
 
   private drawSprite(ctx: CanvasRenderingContext2D, camX: number, camY: number,

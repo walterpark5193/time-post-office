@@ -430,6 +430,31 @@ export function validateEngineConfig(raw: unknown): EngineConfig {
   }
   if ((fever.expMultiplier as number) < 1) fail('game.fever.expMultiplier', '1 이상 (경험치 배율)');
 
+  // 긴급 회피(대시) (game.dash) — 쿨타임·지속·속도·무적·잔상·연출 수치 검증
+  const dash = section(game, 'dash');
+  const DASH_NUM_KEYS = [
+    'cooldownSec', 'durationSec', 'speedMul', 'invulnSec',
+    'afterimageCount', 'afterimageMs', 'afterimageAlpha', 'burstParticleCount',
+    'shakeAmp', 'shakeSec', 'toneHz', 'toneSec', 'toneGain'
+  ];
+  for (const k of DASH_NUM_KEYS) num(dash, k, 'game.dash');
+  for (const k of ['cooldownSec', 'durationSec', 'speedMul', 'toneHz', 'toneSec', 'toneGain']) {
+    num(dash, k, 'game.dash', true);
+  }
+  for (const k of ['invulnSec', 'afterimageMs', 'afterimageAlpha', 'burstParticleCount',
+    'shakeAmp', 'shakeSec']) {
+    if ((dash[k] as number) < 0) fail('game.dash.' + k, '0 이상');
+  }
+  if ((dash.speedMul as number) < 1) fail('game.dash.speedMul', '1 이상 (기본 이동보다 빨라야 한다)');
+  if ((dash.afterimageAlpha as number) > 1) fail('game.dash.afterimageAlpha', '1 이하 (불투명도)');
+  // 잔상은 고정 배열이라 개수 상한을 둔다 (렌더 핫패스 할당 방지)
+  if ((dash.afterimageCount as number) < 0 || (dash.afterimageCount as number) > 16) {
+    fail('game.dash.afterimageCount', '0 이상 16 이하 (정수)');
+  }
+  if ((dash.afterimageCount as number) % 1 !== 0) {
+    fail('game.dash.afterimageCount', '정수 (고정 배열 크기)');
+  }
+
   const debug = section(game, 'debug');
   num(debug, 'spawnBurst', 'game.debug', true);
   if (!Array.isArray(debug.speeds) || debug.speeds.length === 0) {
