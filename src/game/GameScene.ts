@@ -2536,8 +2536,9 @@ export class GameScene {
     }
     this.startShake(dm.completeShakeAmp, dm.completeShakeSec);
     this.audio.playTone(dm.toneHz, dm.toneSec, dm.toneGain, 'triangle');
-    showToast('긴급 배달 완료! 기념 우표 +' + dm.rewardStamps + ' · 체력 +' + healed +
-      ' · 전체 흡수', 1);
+    // 체력이 가득 차 회복량이 0이면 "+0" 대신 "체력 최대"로 표기한다
+    showToast('긴급 배달 완료! 기념 우표 +' + dm.rewardStamps +
+      (healed > 0 ? ' · 체력 +' + healed : ' · 체력 최대') + ' · 전체 흡수', 1);
   }
 
   /** 미션 상태·배너·방향 표시기 초기화 (완료·시간 초과·런 리셋/종료 공용) */
