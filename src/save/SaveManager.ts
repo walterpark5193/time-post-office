@@ -1,12 +1,17 @@
 import type { ImportResult, LoadResult, SaveConfig, SaveData } from '../config/types';
+import {
+  createDefaultAchievements, createDefaultRecords, sanitizeAchievements, sanitizeRecords,
+} from '../game/Journal';
 
 /* =========================================================================
    [MODULE: src/save/SaveManager.ts]
    - Major 6: JSON 손상 시 원본 문자열을 backupKey에 보관 후 기본값 복구 + 알림
    - Minor: version > currentVersion 미래 버전은 로드·가져오기 거부 및 원본 보호
-   - 유지: v0 -> v1 -> v2 -> v3 순차 마이그레이션 & UTF-8 안전 Base64 코드
+   - 유지: v0 -> v1 -> v2 -> v3 -> v4 -> v5 순차 마이그레이션 & UTF-8 안전 Base64 코드
    - v3 (2단계 메타): unlockedCharacters/selectedCharacter/totalRuns/totalClears/bestSurvivalSec 추가
    - v4 (밸런스): permanentUpgrades(영구 강화 단계) 추가
+   - v5 (배달 일지): records(누적·근무지별 최고 기록)·achievements(업적 해금) 추가
+     — 기존 세이브는 records/achievements 기본값으로 병합되고 다른 값은 그대로 보존된다.
    ========================================================================= */
 export class SaveManager {
   private readonly key: string;
@@ -74,6 +79,8 @@ export class SaveManager {
       totalClears: 0,
       bestSurvivalSec: 0,
       permanentUpgrades: {},
+      records: createDefaultRecords(),
+      achievements: createDefaultAchievements(),
       benchRunsCompleted: 0,
       bestDesktopAvgFps: 0,
       bestMobileAvgFps: 0,
@@ -133,6 +140,15 @@ export class SaveManager {
       cur = Object.assign({}, cur, { version: 4, permanentUpgrades: {} });
     }
 
+    if (cur.version === 4) {
+      // v5 배달 일지: 기존 세이브에는 기록·업적이 없다 — 기본값으로 병합한다
+      cur = Object.assign({}, cur, {
+        version: 5,
+        records: createDefaultRecords(),
+        achievements: createDefaultAchievements()
+      });
+    }
+
     const def = this.createDefault();
     const unlocked = Array.isArray(cur.unlockedCharacters)
       ? cur.unlockedCharacters.filter((v: unknown) => typeof v === 'string' && v.length > 0)
@@ -147,6 +163,8 @@ export class SaveManager {
       totalClears: Number.isFinite(cur.totalClears) ? Math.max(0, Math.floor(cur.totalClears)) : 0,
       bestSurvivalSec: Number.isFinite(cur.bestSurvivalSec) ? Math.max(0, cur.bestSurvivalSec) : 0,
       permanentUpgrades: sanitizeUpgrades(cur.permanentUpgrades),
+      records: sanitizeRecords(cur.records),
+      achievements: sanitizeAchievements(cur.achievements),
       commemorativeStamps: Number.isFinite(cur.commemorativeStamps) ? Math.max(0, Math.floor(cur.commemorativeStamps)) : def.commemorativeStamps,
       benchRunsCompleted: Number.isFinite(cur.benchRunsCompleted) ? Math.max(0, Math.floor(cur.benchRunsCompleted)) : def.benchRunsCompleted,
       bestDesktopAvgFps: Number.isFinite(cur.bestDesktopAvgFps) ? cur.bestDesktopAvgFps : 0,

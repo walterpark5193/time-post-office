@@ -18,7 +18,7 @@ import {
   type MenuSelectionDetail,
 } from './menuSelection';
 
-export type MenuScreen = 'title' | 'character' | 'stage' | 'upgrades' | 'codex';
+export type MenuScreen = 'title' | 'character' | 'stage' | 'upgrades' | 'codex' | 'journal';
 
 export interface MenuControllerHandle {
   setScreen: (screen: MenuScreen) => void;
@@ -36,6 +36,7 @@ const SCREEN_TITLES: Readonly<Record<MenuScreen, string>> = {
   stage: '난이도 · 근무지 선택',
   upgrades: '스킬 레벨업',
   codex: '도감',
+  journal: '배달 일지',
 };
 
 export function initMainMenu(
@@ -53,6 +54,9 @@ export function initMainMenu(
   const btnUpgrades = document.getElementById('btn-menu-upgrades');
   const btnCodex = document.getElementById('btn-menu-codex');
   const btnCodexDone = document.getElementById('btn-codex-done');
+  const btnJournal = document.getElementById('btn-menu-journal');
+  const btnJournalBack = document.getElementById('btn-journal-back');
+  const btnJournalDone = document.getElementById('btn-journal-done');
   const btnSettings = document.getElementById('btn-menu-settings');
   const btnPauseSettings = document.getElementById('btn-pause-settings');
   const btnCloseSettings = document.getElementById('btn-close-settings');
@@ -126,7 +130,8 @@ export function initMainMenu(
   function goBack(): void {
     if (currentScreen === 'stage') {
       setScreen('character');
-    } else if (currentScreen === 'character' || currentScreen === 'upgrades' || currentScreen === 'codex') {
+    } else if (currentScreen === 'character' || currentScreen === 'upgrades'
+      || currentScreen === 'codex' || currentScreen === 'journal') {
       setScreen('title');
     }
   }
@@ -145,6 +150,9 @@ export function initMainMenu(
   btnUpgradesDone?.addEventListener('click', () => setScreen('title'));
   btnCodex?.addEventListener('click', () => setScreen('codex'));
   btnCodexDone?.addEventListener('click', () => setScreen('title'));
+  btnJournal?.addEventListener('click', () => setScreen('journal'));
+  btnJournalBack?.addEventListener('click', goBack);
+  btnJournalDone?.addEventListener('click', () => setScreen('title'));
   backBtn?.addEventListener('click', goBack);
 
   btnSettings?.addEventListener('click', openSettings);
