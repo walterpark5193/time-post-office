@@ -107,6 +107,77 @@ html, body {
   display: none !important;
 }
 
+/* ── 문단 줄바꿈 — 어절(단어) 단위로 끊고, 긴 토큰은 칸 안에서 안전하게 넘김 ──
+ * 한국어 기본 줄바꿈은 글자 단위라 "있 / 습니다"처럼 어절 중간에서 끊긴다.
+ * 화면에 보이는 자연어 문단 블록 전체에 keep-all을 적용하고, 공백 없는 긴
+ * 토큰(영문 식별자·긴 숫자·기호열)은 overflow-wrap: anywhere로 박스를 넘지
+ * 않게 폴백한다. text-wrap: balance/pretty는 지원 브라우저에서만 적용되는
+ * 점진적 개선이라 미지원 브라우저에서도 레이아웃은 그대로 동작한다. */
+.hero-desc,
+.menu-guide,
+.menu-summary-text,
+.menu-action-label,
+.menu-action-sub,
+.menu-step-title,
+.modal-desc,
+#pause-reason,
+#death-desc,
+#death-title,
+.modal-title,
+.info-box,
+.settings-item-name,
+.settings-item-desc,
+.settings-list,
+.settings-list > div,
+.char-name,
+.char-era,
+.char-sub,
+.char-trait,
+.char-cost,
+.upgrade-name,
+.upgrade-desc,
+.card-name,
+.card-sub,
+.codex-intro,
+.codex-name,
+.codex-desc,
+.codex-trait,
+.codex-recipe,
+.codex-none,
+.codex-cost,
+.codex-badge,
+.journal-card-sub,
+.journal-stat dt,
+.journal-ach-name,
+.journal-ach-desc,
+.journal-result-name,
+.journal-result-value,
+.pb-empty,
+.pb-total,
+.pb-sub,
+.pause-head .pause-trait,
+.chest-reveal-headline,
+.chest-reveal-title,
+.chest-reveal-weapon,
+.chest-reveal-stamp,
+.chest-reveal-desc,
+#toast-text {
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
+}
+
+/* 제목·짧은 안내문은 줄 길이를 고르게 (외톨이 줄 방지) */
+.modal-title,
+.menu-step-title,
+.hero-desc,
+.menu-guide,
+.menu-summary-text,
+.chest-reveal-headline,
+.chest-reveal-title {
+  text-wrap: balance;
+}
+
 /* 본게임 전용 UI 격리 (?bench=1 에서는 완전히 숨김) */
 body:not([data-app-mode="game"]) .menu-only {
   display: none !important;
@@ -1293,10 +1364,15 @@ pre#vite-code-view {
   padding: 8px 16px;
   border-radius: 2px;
   box-shadow: none;
-  white-space: nowrap;
-  max-width: 92vw;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  /* 예전에는 한 줄 nowrap + 말줄임이었다. 긴 안내(토스트)도 어절 경계에서
+   * 접히도록 normal로 두고, 칸은 화면 폭 안(최대 440px)으로 묶는다. */
+  white-space: normal;
+  text-align: center;
+  line-height: 1.45;
+  max-width: min(92vw, 440px);
+  overflow-wrap: anywhere;
+  word-break: keep-all;
+  text-wrap: pretty;
 }
 
 /* ── 본게임 HUD — 게임 화면을 가리지 않는 먹빛 칩 ─────────────────────── */
