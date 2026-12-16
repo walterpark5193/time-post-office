@@ -3098,6 +3098,47 @@ body[data-app-mode="game"] #start-overlay[data-menu-screen="journal"] .menu-back
   to { opacity: 1; }
 }
 
+/* ── 근무지별 환경 기믹 배너 ─────────────────────────────────────────── */
+#stage-env-banner {
+  position: fixed;
+  top: calc(108px + env(safe-area-inset-top, 0px));
+  left: 50%;
+  z-index: 22;
+  display: flex;
+  align-items: center;
+  max-width: calc(100vw - 20px);
+  padding: 5px 13px;
+  border-radius: 2px;
+  background-color: rgba(27, 21, 18, 0.94);
+  border: 1px solid var(--brass);
+  color: #ecd9b0;
+  font-size: 12.5px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+  pointer-events: none;
+  transform: translateX(-50%);
+  animation: delivery-banner-pulse 1.5s ease-in-out infinite alternate;
+}
+#stage-env-banner-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#stage-env-banner.env-closingBell { border-color: var(--red); color: #f0c4b8; }
+#stage-env-banner.env-gust { border-color: var(--teal); color: #bfd8d6; }
+#stage-env-banner.env-sandstorm { border-color: var(--brass); color: #ecd9b0; }
+#stage-env-banner.is-below-delivery { transform: translate(-50%, 34px); }
+#stage-env-banner.is-below-timestop { transform: translate(-50%, 42px); }
+#stage-env-banner.is-below-delivery.is-below-timestop { transform: translate(-50%, 76px); }
+@media (max-width: 380px) {
+  #stage-env-banner { font-size: 11px; padding: 4px 10px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  #stage-env-banner { animation: none; }
+}
+
 #delivery-indicator {
   position: fixed;
   left: 0;
