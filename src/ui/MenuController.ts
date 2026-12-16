@@ -39,6 +39,16 @@ const SCREEN_TITLES: Readonly<Record<MenuScreen, string>> = {
   journal: '배달 일지',
 };
 
+/** 화면 제목 옆 작은 영문 부제 — 우체국 인쇄물의 이중 괘선 헤더에 찍히는 라벨. */
+const SCREEN_TITLES_EN: Readonly<Record<MenuScreen, string>> = {
+  title: '',
+  character: 'POSTMAN',
+  stage: 'ROUTE',
+  upgrades: 'UPGRADES',
+  codex: 'ARCHIVE',
+  journal: 'JOURNAL',
+};
+
 export function initMainMenu(
   isCoarsePointer: boolean,
   defaultCharacterName: string,
@@ -118,6 +128,8 @@ export function initMainMenu(
     }
     if (stepTitle) {
       stepTitle.textContent = SCREEN_TITLES[screen];
+      // CSS ::after 가 읽는 영문 부제 (좁은 화면에서는 숨긴다)
+      stepTitle.dataset.en = SCREEN_TITLES_EN[screen];
     }
     if (screen === 'character' || screen === 'stage') {
       syncSelectionSummary();
