@@ -1,26 +1,43 @@
 /**
  * [MODULE: src/save/RunCheckpoint.ts]
  * 「이어서 배달」 체크포인트형 런 복구 — 메타 세이브(SaveManager)와 **키를 완전히 분리**한
- * 별도 저장소에 최소 런 상태(~20필드)만 남긴다.
+ * 별도 저장소에 최소 런 상태(~28필드)만 남긴다.
  *
  *   · 전체 SoA 풀/158필드 스냅샷이 아니라 체크포인트형 복구다. 적·투사체·파티클·이펙트·
  *     파괴물·바닥 오브젝트 풀은 저장하지 않는다 (복구 뒤 현재 경과 시간의 웨이브 규칙으로
  *     새로 스폰된다).
- *   · version(1) 검증 + 필수 필드 타입·범위·무기/패시브 ID 유효성 검사를 통과한 기록만 쓴다.
- *     버전 불일치·손상 JSON·누락·범위 밖 필드는 크래시 없이 조용히 폐기한다(원본 보호를 위해
- *     미래 버전만은 지우지 않는다).
+ *   · version(2) 검증 + 필수 필드 타입·범위·무기/패시브 ID 유효성 검사를 통과한 기록만 쓴다.
+ *     버전 불일치(구버전 v1 포함)·손상 JSON·누락·범위 밖 필드는 크래시 없이 조용히 폐기한다
+ *     (원본 보호를 위해 미래 버전만은 지우지 않는다).
  *   · 저장 시점은 GameScene 이 정한다(레벨업 완료·1분 경계/15초 주기·일시정지). 이 모듈은
  *     읽기/쓰기/폐기와 검증만 담당하고 게임 수치·밸런스에 관여하지 않는다.
+ *
+ * v2(PR #66 사후 리뷰 Major 3·Minor 3)에서 늘어난 필드
+ *   · bossKilled[]        — 보스별 처치 여부. 복구 시 **처치한 보스만** 재소환에서 뺀다
+ *                           (미처치 보스를 elapsedSec 만으로 건너뛰던 익스플로잇 차단).
+ *   · destructStampsThisRun / parcelStampsThisRun — 판당 우표 상한(각 12) 소진량. 복구로
+ *                           상한이 리셋되던 무한 파밍 차단.
+ *   · resumeCount         — 이 런에 이미 쓴 복구 횟수(0~2). 3번째 복구를 막는 판당 상한.
+ *   · weapons[].firstSec  — 무기별 첫 획득 시각(초). 복구 판의 무기별 DPS 분모를 실제로 맞춘다.
+ *   · banishedIds         — 'w:3' 인덱스가 아니라 engine.json 장비 id('w:ink_puddle')로 저장해
+ *                           설정 순서가 바뀌어도 다른 카드가 제외되지 않게 한다.
  */
 
 /** 체크포인트 저장 키 — 메타 세이브 키(time_post_office_save_v1)와 별개 */
 export const RUN_CHECKPOINT_KEY = 'time_post_office_run_checkpoint_v1';
 /** 체크포인트 스키마 버전 — 형식이 바뀌면 올리고 sanitize 규칙도 함께 고친다 */
-export const RUN_CHECKPOINT_VERSION = 1;
+export const RUN_CHECKPOINT_VERSION = 2;
+/**
+ * 한 런에서 허용하는 최대 복구 횟수 — 일시정지→새로고침→이어서 배달을 반복해
+ * 적 풀 정리 + 3초 무적으로 위기를 넘기는 「비상 탈출」을 2회로 묶는다.
+ */
+export const MAX_RUN_RESUMES = 2;
 
 /**
  * 숙련 의뢰 추적 상태(추가 필드) — 복구한 런에서도 의뢰 판정이 어긋나지 않게 최소 카운터만 싣는다.
- * 이 필드가 없는 예전 v1 체크포인트도 그대로 읽는다(아래 CONSERVATIVE_MASTERY).
+ * v2 부터는 **필수 필드**다: 카운터 없이 복구하면 '이미 깨졌는지'를 알 수 없어
+ * 조건을 지키지 않은 판에 보상을 줄 수 있으므로, 없는 기록은 버전·필드 검사에서 폐기한다.
+ * (v1 기록은 버전 검사에서 먼저 폐기되므로 보수적 기본값을 따로 두지 않는다.)
  */
 export interface RunCheckpointMastery {
   parcelsDelivered: number;
@@ -32,22 +49,16 @@ export interface RunCheckpointMastery {
   evolutions: number;
 }
 
-/**
- * mastery 가 없는 예전 체크포인트를 복구할 때 쓰는 값.
- * 이미 지나간 판에서 무슨 일이 있었는지 알 수 없으므로 "이미 깨졌다" 쪽으로 보수적으로 둔다 —
- * 뜯어보기·피격을 0으로 두면 조건을 지키지 않은 판에 보상을 주게 되기 때문이다.
- * (배달·임무·진화 횟수는 0이어도 목표를 일부러 덜어 주지 않을 뿐이라 안전하다.)
- */
-export const CONSERVATIVE_MASTERY: RunCheckpointMastery = {
-  parcelsDelivered: 0, parcelsOpened: 1, hitsTaken: 1, missionsCleared: 0,
-  banishesUsed: 0, skipsUsed: 0, evolutions: 0,
-};
-
 export interface RunCheckpointSlot {
   /** engine.json game.weapons[].id / game.passives[].id */
   id: string;
   /** 1 이상 최대 레벨 이하 */
   level: number;
+}
+
+export interface RunCheckpointWeaponSlot extends RunCheckpointSlot {
+  /** 이번 판에서 이 무기를 처음 얻은 시각(초) — 결과 화면 무기별 DPS 분모 */
+  firstSec: number;
 }
 
 export interface RunCheckpoint {
@@ -69,10 +80,12 @@ export interface RunCheckpoint {
   exp: number;
   /** 다음 레벨까지 필요 경험치 — 형식 검증용(복구 값은 현재 설정에서 다시 계산) */
   nextExp: number;
-  weapons: RunCheckpointSlot[];
+  /** 보유 무기 — firstSec 은 이번 판 첫 획득 시각(초) */
+  weapons: RunCheckpointWeaponSlot[];
   passives: RunCheckpointSlot[];
   /** 이번 판에 진화를 마친 무기 id — 없으면 복구 뒤 같은 무기를 다시 진화할 수 있다 */
   evolvedIds: string[];
+  /** 이번 판 제외한 장비 — 'w:<무기 id>' / 'p:<패시브 id>' (engine.json 순서 무관) */
   banishedIds: string[];
   banishLeft: number;
   skipLeft: number;
@@ -81,7 +94,15 @@ export interface RunCheckpoint {
   runStamps: number;
   deliveredCount: number;
   letterFragmentsGained: number;
-  /** 숙련 의뢰 추적 카운터 (v1 추가 필드 — 없으면 CONSERVATIVE_MASTERY) */
+  /** 보스별 처치 여부 (engine.json game.bosses 순서) — 처치한 보스만 재소환을 건너뛴다 */
+  bossKilled: boolean[];
+  /** 이번 판 파괴 보상으로 지급한 기념 우표 수 (판당 상한 rewardStampCapPerRun 판정) */
+  destructStampsThisRun: number;
+  /** 이번 판 소포 배달로 지급한 기념 우표 수 (판당 상한 stampCapPerRun 판정) */
+  parcelStampsThisRun: number;
+  /** 이 런에 이미 쓴 복구 횟수 (0~MAX_RUN_RESUMES) — 3번째 복구를 막는다 */
+  resumeCount: number;
+  /** 숙련 의뢰 추적 카운터 */
   mastery: RunCheckpointMastery;
 }
 
@@ -97,6 +118,11 @@ export interface CheckpointRules {
   passiveSlots: number;
   banishPerRun: number;
   skipPerRun: number;
+  /** engine.json game.bosses 길이 — bossKilled 배열 길이 검증 */
+  bossCount: number;
+  /** 판당 파괴 보상 우표 상한 / 판당 소포 배달 우표 상한 */
+  destructStampCapPerRun: number;
+  parcelStampCapPerRun: number;
   /** 복구를 허용하는 최대 경과 시간(초) — 연장 근무를 넉넉히 포함한 상한 */
   maxElapsedSec: number;
 }
@@ -136,22 +162,56 @@ function readSlots(
   return out;
 }
 
-/** 'w:3' / 'p:1' 형태의 카드 제외 id — 실제 장비 인덱스 범위까지 확인한다 */
+/**
+ * 무기 목록 검증 — readSlots 규칙 + 첫 획득 시각(firstSec) 은 0 이상 저장 시각 이하.
+ * firstSec 이 없거나 범위 밖인 기록은 폐기한다(복구 판 DPS 를 0초 근사로 되돌리지 않는다).
+ */
+function readWeaponSlots(
+  raw: unknown, rules: CheckpointRules, elapsed: number,
+): RunCheckpointWeaponSlot[] | null {
+  if (!Array.isArray(raw) || raw.length > rules.weaponSlots) return null;
+  const out: RunCheckpointWeaponSlot[] = [];
+  const seen = new Set<string>();
+  for (const item of raw) {
+    if (!isObj(item)) return null;
+    const id = item.id;
+    const level = item.level;
+    const firstSec = item.firstSec;
+    if (typeof id !== 'string' || !rules.weaponIds.includes(id) || seen.has(id)) return null;
+    if (!isIntIn(level, 1, rules.weaponMaxLevel)) return null;
+    if (!isNumIn(firstSec, 0, elapsed)) return null;
+    seen.add(id);
+    out.push({ id, level: level as number, firstSec: firstSec as number });
+  }
+  return out;
+}
+
+/** 'w:<무기 id>' / 'p:<패시브 id>' 형태의 카드 제외 목록 — engine.json 에 있는 id 인지 확인한다 */
 function readBanishedIds(raw: unknown, rules: CheckpointRules): string[] | null {
   if (!isStringArray(raw)) return null;
   const out: string[] = [];
   for (const id of raw) {
-    const m = /^([wp]):(\d+)$/.exec(id);
+    const m = /^([wp]):(.+)$/.exec(id);
     if (!m) return null;
-    const idx = Number(m[2]);
-    const limit = m[1] === 'w' ? rules.weaponIds.length : rules.passiveIds.length;
-    if (!Number.isInteger(idx) || idx < 0 || idx >= limit) return null;
+    const ids = m[1] === 'w' ? rules.weaponIds : rules.passiveIds;
+    if (!ids.includes(m[2])) return null;
     if (!out.includes(id)) out.push(id);
   }
   return out;
 }
 
-/** 숙련 의뢰 카운터 검증: 0 이상 정수 5개. 없거나 어긋나면 null. */
+/** 보스별 처치 여부 — engine.json bosses 길이와 같은 boolean 배열만 받는다 */
+function readBossKilled(raw: unknown, rules: CheckpointRules): boolean[] | null {
+  if (!Array.isArray(raw) || raw.length !== rules.bossCount) return null;
+  const out: boolean[] = [];
+  for (const v of raw) {
+    if (typeof v !== 'boolean') return null;
+    out.push(v);
+  }
+  return out;
+}
+
+/** 숙련 의뢰 카운터 검증: 0 이상 정수 7개. 없거나 어긋나면 null. */
 function readMastery(raw: unknown): RunCheckpointMastery | null {
   if (!isObj(raw)) return null;
   const out: RunCheckpointMastery = {
@@ -172,7 +232,7 @@ function readMastery(raw: unknown): RunCheckpointMastery | null {
  */
 export function sanitizeRunCheckpoint(raw: unknown, rules: CheckpointRules): RunCheckpoint | null {
   if (!isObj(raw)) return null;
-  // 버전 불일치(구버전·누락·문자열)는 폐기 — 형식이 다르면 필드 의미를 신뢰할 수 없다
+  // 버전 불일치(구버전 v1·누락·문자열)는 폐기 — 형식이 다르면 필드 의미를 신뢰할 수 없다
   if (raw.version !== RUN_CHECKPOINT_VERSION) return null;
 
   const { charId, stageId } = raw;
@@ -203,7 +263,7 @@ export function sanitizeRunCheckpoint(raw: unknown, rules: CheckpointRules): Run
   if (!isNumIn(raw.nextExp, 1, 100000)) return null;
   if (!isNumIn(raw.exp, 0, (raw.nextExp as number) - 1e-6)) return null;
 
-  const weapons = readSlots(raw.weapons, rules.weaponIds, rules.weaponMaxLevel, rules.weaponSlots);
+  const weapons = readWeaponSlots(raw.weapons, rules, elapsed);
   if (weapons === null || weapons.length === 0) return null;
   const passives = readSlots(raw.passives, rules.passiveIds, rules.passiveMaxLevel, rules.passiveSlots);
   if (passives === null) return null;
@@ -224,15 +284,17 @@ export function sanitizeRunCheckpoint(raw: unknown, rules: CheckpointRules): Run
   if (!isIntIn(raw.runStamps, 0, 100000000)) return null;
   if (!isIntIn(raw.deliveredCount, 0, 1000000)) return null;
   if (!isIntIn(raw.letterFragmentsGained, 0, 1000000)) return null;
-  // 숙련 의뢰 카운터: 없으면(이 릴리스 이전 v1 체크포인트) 보수적 기본값, 있는데 틀렸으면 폐기
-  let mastery: RunCheckpointMastery;
-  if (raw.mastery === undefined) {
-    mastery = { ...CONSERVATIVE_MASTERY };
-  } else {
-    const parsedMastery = readMastery(raw.mastery);
-    if (parsedMastery === null) return null;
-    mastery = parsedMastery;
-  }
+
+  const bossKilled = readBossKilled(raw.bossKilled, rules);
+  if (bossKilled === null) return null;
+  // 판당 상한을 넘겨 저장된 값은 상한 초과 파밍의 흔적이므로 폐기한다
+  if (!isIntIn(raw.destructStampsThisRun, 0, rules.destructStampCapPerRun)) return null;
+  if (!isIntIn(raw.parcelStampsThisRun, 0, rules.parcelStampCapPerRun)) return null;
+  if (!isIntIn(raw.resumeCount, 0, MAX_RUN_RESUMES)) return null;
+
+  // 숙련 의뢰 카운터: v2 부터 필수 — 없거나 틀리면 폐기
+  const mastery = readMastery(raw.mastery);
+  if (mastery === null) return null;
 
   return {
     version: RUN_CHECKPOINT_VERSION,
@@ -259,6 +321,10 @@ export function sanitizeRunCheckpoint(raw: unknown, rules: CheckpointRules): Run
     runStamps: raw.runStamps as number,
     deliveredCount: raw.deliveredCount as number,
     letterFragmentsGained: raw.letterFragmentsGained as number,
+    bossKilled,
+    destructStampsThisRun: raw.destructStampsThisRun as number,
+    parcelStampsThisRun: raw.parcelStampsThisRun as number,
+    resumeCount: raw.resumeCount as number,
     mastery,
   };
 }

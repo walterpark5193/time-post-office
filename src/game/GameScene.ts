@@ -1,7 +1,7 @@
 import type { EngineConfig, EvolutionDef, StageEnvDef, ViewportMetrics } from '../config/types';
 import { SaveManager } from '../save/SaveManager';
 import {
-  RunCheckpointStore, formatElapsed, RUN_CHECKPOINT_VERSION, type RunCheckpoint,
+  RunCheckpointStore, formatElapsed, RUN_CHECKPOINT_VERSION, MAX_RUN_RESUMES, type RunCheckpoint,
 } from '../save/RunCheckpoint';
 import { AudioUnlock } from '../audio/AudioUnlock';
 import { SpatialGrid } from '../core/SpatialGrid';
@@ -388,6 +388,8 @@ export class GameScene {
   // 보스 상태
   private bossEnemyId = -1; private bossDefIdx = -1; private bossMaxHp = 1;
   private readonly bossSpawned: Uint8Array;
+  /** 보스별 처치 여부 — 복구 시 '처치한 보스만' 재소환에서 뺀다 (미처치 보스 건너뛰기 차단) */
+  private readonly bossKilled: Uint8Array;
   private bossPatternTimer = 0; private bossPatternIdx = 0;
   private bossState = 0; // 0=추격 1=돌진 예고 2=돌진 3=소인 예고
   // PR-B 스폰 이벤트: 다음 이벤트 인덱스·예고 여부·총량 차감 부채
@@ -460,6 +462,8 @@ export class GameScene {
   /** 이번 판 지급 누계 — 체크포인트에 함께 저장한다 */
   private runStampsGained = 0;
   private letterFragmentsGained = 0;
+  /** 이 런에 이미 쓴 복구 횟수(0~MAX_RUN_RESUMES) — 3번째 「이어서 배달」을 막는다 */
+  private resumeCount = 0;
   /* ---- 숙련 의뢰 (src/game/Mastery.ts) — 1회 런 안의 행동 제약 판정 ---- */
   /** 이번 판 의뢰 판정 카운터 (런 시작·체크포인트 복구 때 맞춘다) */
   private masteryRun: MasteryRunState = createMasteryRunState();
@@ -517,6 +521,9 @@ export class GameScene {
       passiveSlots: cfg.game.passiveSlots,
       banishPerRun: cfg.game.levelUp.banishPerRun,
       skipPerRun: cfg.game.levelUp.skipPerRun,
+      bossCount: cfg.game.bosses.length,
+      destructStampCapPerRun: cfg.game.destructibles.rewardStampCapPerRun,
+      parcelStampCapPerRun: cfg.game.addresseeParcel.stampCapPerRun,
       maxElapsedSec: CHECKPOINT_MAX_ELAPSED_SEC,
     });
     try {
@@ -570,6 +577,7 @@ export class GameScene {
     this.routePolyX = new Float32Array(cfg.game.deliveryRoute.maxPoints + 2);
     this.routePolyY = new Float32Array(cfg.game.deliveryRoute.maxPoints + 2);
     this.bossSpawned = new Uint8Array(cfg.game.bosses.length);
+    this.bossKilled = new Uint8Array(cfg.game.bosses.length);
     this.weaponLevel = new Uint8Array(cfg.game.weapons.length);
     this.weaponTimer = new Float32Array(cfg.game.weapons.length);
     this.weaponDamage = new Array<number>(cfg.game.weapons.length).fill(0);
@@ -893,6 +901,11 @@ export class GameScene {
         showToast('이어서 배달할 기록이 없습니다');
         return;
       }
+      if (cp.resumeCount >= MAX_RUN_RESUMES) {
+        this.refreshResumeButton();
+        showToast('이어서 배달은 ' + MAX_RUN_RESUMES + '회까지만 — 새 배달로 시작해 주세요');
+        return;
+      }
       const audioOk = await this.audio.unlock();
       if (!audioOk && !this.audio.muted) {
         showToast('소리 켜기 실패 · 화면을 한 번 더 눌러 보시고 무음 모드인지 확인해 주세요');
@@ -923,6 +936,11 @@ export class GameScene {
       this.syncDebugPanel();
       this.updateDashHud(true);
       this.audio.stopBgm();
+      // 복구로만 열렸던 근무지라면(미해금) 선택 화면에 잠긴 카드가 '선택됨'으로 남지 않게 되돌린다
+      if (!this.isStageUnlocked(this.stageIdx)) {
+        const unlockedIdx = STAGES.findIndex((s) => this.unlockedStageIds.has(s.id));
+        this.stageIdx = unlockedIdx >= 0 ? unlockedIdx : 0;
+      }
       this.renderStageSelect();
       this.renderCharacterSelect();
       this.syncMenuSelection();
@@ -1967,6 +1985,8 @@ export class GameScene {
     // 「이어서 배달」 자동 저장 기준·이번 판 지급 누계를 새 런으로 되돌린다
     this.checkpointAtSec = 0; this.checkpointMinute = 0;
     this.runStampsGained = 0; this.letterFragmentsGained = 0;
+    // 복구 횟수는 새 런에서 0 — 복구로 시작한 런은 applyCheckpoint 가 1 올려 잡는다
+    this.resumeCount = 0;
     // 숙련 의뢰: 판정 카운터·달성 목록을 새 런 기준으로 비운다
     this.masteryRun = createMasteryRunState();
     this.masteryCheckTimer = 0;
@@ -1989,6 +2009,7 @@ export class GameScene {
     this.firstShiftChecked = false;
     this.eventIdx = 0; this.eventWarned = false; this.spawnDebt = 0;
     this.evolved.fill(0); this.chestActive.fill(0); this.bossSpawned.fill(0);
+    this.bossKilled.fill(0);
     this.bossEnemyId = -1; this.bossDefIdx = -1; this.bossState = 0;
     this.chestRevealOpen = false; this.chestRevealAction = 'none'; this.chestRevealWeaponIdx = -1;
     this.pendingChestChoice.length = 0;
@@ -2194,11 +2215,16 @@ export class GameScene {
    */
   private buildCheckpoint(): RunCheckpoint {
     const g = this.cfg.game;
-    const weapons: { id: string; level: number }[] = [];
+    const weapons: { id: string; level: number; firstSec: number }[] = [];
     const evolvedIds: string[] = [];
     for (let i = 0; i < this.weaponLevel.length; i++) {
       if (this.weaponLevel[i] <= 0) continue;
-      weapons.push({ id: g.weapons[i].id, level: this.weaponLevel[i] });
+      weapons.push({
+        id: g.weapons[i].id,
+        level: this.weaponLevel[i],
+        // 무기별 첫 획득 시각 — 복구 판의 딜량 리포트 DPS 분모를 실제와 맞춘다
+        firstSec: Math.max(0, Math.min(this.weaponFirstTimeSec[i], this.gameTime)),
+      });
       if (this.evolved[i] === 1) evolvedIds.push(g.weapons[i].id);
     }
     const passives: { id: string; level: number }[] = [];
@@ -2232,6 +2258,12 @@ export class GameScene {
       runStamps: this.runStampsGained,
       deliveredCount: this.journalRun.deliveries,
       letterFragmentsGained: this.letterFragmentsGained,
+      // 보스별 처치 여부 — 복구 시 이것만 보고 재소환을 건너뛴다
+      bossKilled: Array.from(this.bossKilled, (v) => v === 1),
+      // 판당 우표 상한 소진량 — 복구로 상한이 리셋되면 무한 파밍이 된다
+      destructStampsThisRun: this.destructStampsThisRun,
+      parcelStampsThisRun: this.parcelStampsThisRun,
+      resumeCount: this.resumeCount,
       // 숙련 의뢰 카운터 — 복구한 런에서도 같은 판정이 이어진다 (무기 수는 equipment 에서 파생)
       mastery: {
         parcelsDelivered: this.masteryRun.parcelsDelivered,
@@ -2289,12 +2321,14 @@ export class GameScene {
    * 배달원 · 근무지 · 경과 시간(MM:SS) · 레벨을 적는다.
    */
   private refreshResumeButton(): void {
-    const btn = document.getElementById('btn-menu-resume');
+    const btn = document.getElementById('btn-menu-resume') as HTMLButtonElement | null;
     if (!btn) return;
     const detail = document.getElementById('menu-resume-detail');
     const cp = this.checkpoint.read();
     if (!cp) {
       btn.classList.add('hidden');
+      btn.disabled = false;
+      btn.removeAttribute('title');
       if (detail) detail.textContent = '';
       return;
     }
@@ -2302,23 +2336,36 @@ export class GameScene {
     const stage = STAGES.find((s) => s.id === cp.stageId);
     const charName = charDef ? charDef.name : cp.charId;
     const time = formatElapsed(cp.elapsedSec);
+    // 남은 복구 횟수 — 판당 MAX_RUN_RESUMES 회. 다 쓰면 카드는 남기되 누를 수 없게 둔다
+    const left = Math.max(0, MAX_RUN_RESUMES - cp.resumeCount);
+    const limitText = left > 0 ? ' · 복구 ' + left + '/' + MAX_RUN_RESUMES : ' · 복구 횟수 소진';
     if (detail) {
       detail.textContent = charName + ' · ' + (stage ? stage.name : cp.stageId) +
-        ' · ' + time + ' · 레벨 ' + cp.level + (cp.overtime ? ' · 연장 근무' : '');
+        ' · ' + time + ' · 레벨 ' + cp.level + (cp.overtime ? ' · 연장 근무' : '') + limitText;
     }
+    btn.disabled = left <= 0;
     btn.classList.remove('hidden');
-    btn.setAttribute('aria-label', '이어서 배달 — ' + charName + ' ' + time + ' 레벨 ' + cp.level);
+    const aria = '이어서 배달 — ' + charName + ' ' + time + ' 레벨 ' + cp.level
+      + (left > 0 ? ' (복구 ' + left + '회 남음)' : ' (복구 횟수 소진)');
+    btn.setAttribute('aria-label', aria);
+    if (left > 0) btn.removeAttribute('title');
+    else btn.setAttribute('title', '복구 ' + MAX_RUN_RESUMES + '회를 모두 썸니다 — 새 배달로 시작해 주세요');
   }
 
   /** 「이어서 배달」 진입 — 저장된 배달원·근무지를 고르고 새 런 위에 저장 상태를 덮어쓴다. */
   private resumeRun(cp: RunCheckpoint): void {
+    // 판당 복구 상한 — 다 쓴 기록은 복구하지 않는다 (적 풀 정리 + 3초 무적 반복 익스플로잇 차단)
+    if (cp.resumeCount >= MAX_RUN_RESUMES) {
+      this.refreshResumeButton();
+      showToast('이어서 배달은 ' + MAX_RUN_RESUMES + '회까지만 — 새 배달로 시작해 주세요');
+      return;
+    }
     this.save.data.selectedCharacter = cp.charId;
     const stageIdx = STAGES.findIndex((s) => s.id === cp.stageId);
     if (stageIdx >= 0) {
       this.stageIdx = stageIdx;
-      // 저장 당시 출근했던 근무지다 — 잠금 표시에 막히지 않도록 해금 상태를 맞춰 둔다
-      this.unlockedStageIds.add(cp.stageId);
-      this.persistStageUnlocks();
+      // 저장 당시 출근했던 근무지다 — 이 런을 이어가는 동안만 유효하고,
+      // 메타 세이브의 근무지 해금(unlockedStageIds)에는 영구 반영하지 않는다
       try {
         window.localStorage.setItem(STAGE_STORAGE_KEY, cp.stageId);
       } catch (_) { /* 저장 불가 환경 무시 */ }
@@ -2334,8 +2381,12 @@ export class GameScene {
     this.syncDebugPanel();
     this.syncMenuSelection();
     this.startStageBgm();
+    // 복구를 쓴 사실을 즉시 기록한다 — 저장 없이 창을 닫아도 같은 기록으로 다시 복구해
+    // 무제한 '적 풀 정리 + 3초 무적'을 반복하는 길을 막는다 (기록이 곧 resumeCount 포함)
+    this.writeCheckpoint();
     // 복구 안내 — 레벨업·연장 근무 토스트(우선순위 1)보다 우선해 반드시 보이게 한다
-    showToast('이전 배달을 이어갑니다 (' + formatElapsed(cp.elapsedSec) + ')', 2);
+    showToast('이전 배달을 이어갑니다 (' + formatElapsed(cp.elapsedSec) + ')'
+      + ' · 복구 ' + this.resumeCount + '/' + MAX_RUN_RESUMES, 2);
   }
 
   /**
@@ -2346,6 +2397,11 @@ export class GameScene {
     const g = this.cfg.game;
     this.gameTime = cp.elapsedSec;
     this.rngState = cp.rngState >>> 0;
+    // 복구를 썼다 — 저장본의 사용 횟수 + 1 (2회를 다 쓰면 더는 복구할 수 없다)
+    this.resumeCount = cp.resumeCount + 1;
+    // 판당 상한 소진량도 같이 되살린다 (새 런 0에서 다시 시작하면 파괴물·소포 우표를 무한히 반복 수급할 수 있다)
+    this.destructStampsThisRun = cp.destructStampsThisRun;
+    this.parcelStampsThisRun = cp.parcelStampsThisRun;
     this.level = cp.level;
     // 다음 레벨 필요 경험치는 현재 설정에서 다시 계산한다 (저장 뒤 설정이 바뀌어도 안전)
     const need = this.expNeeded();
@@ -2377,8 +2433,8 @@ export class GameScene {
       const idx = g.weapons.findIndex((def) => def.id === w.id);
       if (idx < 0) continue;
       this.weaponLevel[idx] = w.level;
-      // 무기별 첫 획득 시각은 저장하지 않는다 — 딜량 리포트는 경과 0초 기준으로 근사한다
-      this.weaponFirstTimeSec[idx] = 0;
+      // 무기별 첫 획득 시각을 그대로 살린다 — 0으로 근사하면 복구 판 DPS가 실제보다 낮게 나온다
+      this.weaponFirstTimeSec[idx] = Math.max(0, Math.min(w.firstSec, cp.elapsedSec));
     }
     for (const p of cp.passives) {
       const idx = g.passives.findIndex((def) => def.id === p.id);
@@ -2419,9 +2475,11 @@ export class GameScene {
       this.overtimeEliteTimer = ot.eliteIntervalSec;
     }
 
-    // 이미 지난 보스는 다시 소환하지 않는다 (경과 시간이 스폰 시각을 넘겨 있다)
+    // 이미 처치한 보스만 재소환에서 뺀다 — 미처치 보스는 elapsedSec 이 spawnSec 을 넘었어도 다시 등장한다
+    // (사서·반송왕을 일시정지→새로고침으로 건너뛰던 익스플로잇 차단. 살아 있던 보스는 HP 전량으로 재소환된다)
     for (let i = 0; i < g.bosses.length; i++) {
-      if (cp.elapsedSec >= g.bosses[i].spawnSec) this.bossSpawned[i] = 1;
+      this.bossKilled[i] = cp.bossKilled[i] ? 1 : 0;
+      this.bossSpawned[i] = this.bossKilled[i] === 1 ? 1 : 0;
     }
     // 1분 생존 업적은 이미 지난 판정이다 — 복구 때 다시 알리지 않는다
     this.firstShiftChecked = cp.elapsedSec >= 60;
@@ -2871,6 +2929,23 @@ export class GameScene {
     return goals.length > 0 ? '\n' + goals.join('\n') : '';
   }
 
+  /**
+   * 카드 id('w:3' / 'p:1')를 이번 판 제외 목록의 키('w:<engine id>' / 'p:<engine id>')로 바꾼다.
+   * 제외는 인덱스가 아니라 engine.json 장비 id 로 남겨 설정 순서 변경에 영향받지 않게 한다.
+   */
+  private banishKeyForCard(cardId: string): string | null {
+    const g = this.cfg.game;
+    if (cardId.startsWith('w:')) {
+      const def = g.weapons[Number(cardId.slice(2))];
+      return def ? 'w:' + def.id : null;
+    }
+    if (cardId.startsWith('p:')) {
+      const def = g.passives[Number(cardId.slice(2))];
+      return def ? 'p:' + def.id : null;
+    }
+    return null;
+  }
+
   /** 레벨업 후보 풀 (현재 빌드 상태 기준 — 리롤·제외 후에도 같은 상태로 재구성된다) */
   private levelUpPool(): Choice[] {
     const g = this.cfg.game;
@@ -2878,7 +2953,7 @@ export class GameScene {
     for (let i = 0; i < g.weapons.length; i++) {
       const lv = this.weaponLevel[i];
       const w = g.weapons[i];
-      if (this.banishedIds.includes('w:' + i)) continue; // 이번 판 제외한 장비
+      if (this.banishedIds.includes('w:' + w.id)) continue; // 이번 판 제외한 장비
       if (lv === 0 && w.startOnly) continue; // 타 캐릭터 시작 무기 획득 불가
       if (lv === 0 && this.ownedWeapons() >= g.weaponSlots) continue;
       if (lv >= g.weaponMaxLevel) continue;
@@ -2895,10 +2970,10 @@ export class GameScene {
     }
     for (let i = 0; i < g.passives.length; i++) {
       const lv = this.passiveLevel[i];
-      if (this.banishedIds.includes('p:' + i)) continue; // 이번 판 제외한 보조 장비
+      const p = g.passives[i];
+      if (this.banishedIds.includes('p:' + p.id)) continue; // 이번 판 제외한 보조 장비
       if (lv === 0 && this.ownedPassives() >= g.passiveSlots) continue;
       if (lv >= g.passiveMaxLevel) continue;
-      const p = g.passives[i];
       pool.push({
         id: 'p:' + i,
         tag: lv === 0 ? '새 보조 장비' : '보조 ' + lv + ' → ' + (lv + 1) + '레벨',
@@ -3037,7 +3112,9 @@ export class GameScene {
     this.banishLeft--;
     // 숙련 의뢰: 카드 제외 사용 횟수 (레코 — 선별 근무)
     this.masteryRun.banishesUsed++;
-    if (!this.banishedIds.includes(target.id)) this.banishedIds.push(target.id);
+    // 제외 목록에는 인덱스가 아니라 engine.json 장비 id 로 남긴다
+    const banishedKey = this.banishKeyForCard(target.id);
+    if (banishedKey && !this.banishedIds.includes(banishedKey)) this.banishedIds.push(banishedKey);
     // 교체 후보에서는 표시 중인 다른 카드와 제외한 카드를 뺀다
     const keep: string[] = [];
     for (let i = 0; i < this.currentLevelUpChoices.length; i++) {
@@ -3307,6 +3384,8 @@ export class GameScene {
 
   private onBossDeath(defIdx: number, x: number, y: number): void {
     const def = this.cfg.game.bosses[defIdx];
+    // 처치 사실을 남긴다 — 복구한 판에서 이 보스만 재소환 대상에서 빠진다
+    this.bossKilled[defIdx] = 1;
     this.bossEnemyId = -1; this.bossDefIdx = -1; this.bossState = 0;
     this.hideBossIndicator();
     document.getElementById('boss-hud')?.classList.add('hidden');
