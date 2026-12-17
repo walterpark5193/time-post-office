@@ -951,6 +951,15 @@ body[data-app-mode="game"] #start-overlay[data-menu-screen="title"] .menu-btn-st
   border-color: var(--red-dark);
 }
 .menu-resume-btn:active { transform: translateY(1px); }
+/* 복구 횟수(2회)를 다 쓴 기록 — 카드는 남기되 누를 수 없게 표시한다 */
+.menu-resume-btn:disabled,
+.menu-resume-btn:disabled:hover {
+  opacity: 0.55;
+  cursor: not-allowed;
+  background-color: var(--paper-hi);
+  border-color: var(--rule);
+}
+.menu-resume-btn:disabled:active { transform: none; }
 
 /* 왼쪽 태그 — 우편물에 찍힌 붉은 소인처럼 세로쓰기 */
 .menu-resume-tag {
