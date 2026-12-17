@@ -924,6 +924,95 @@ body[data-app-mode="game"] #start-overlay[data-menu-screen="title"] .menu-btn-st
 }
 .menu-play-label { line-height: 1; margin-right: -0.16em; }
 
+/* [이어서 배달] — 저장된 배달을 이어 가는 영수증. 왼쪽 인주 빨강 「미완료」 태그,
+ * 가운데 배달원·근무지·경과 시간·레벨, 오른쪽 진행 화살. 종이 바탕 + 각진 테두리. */
+.menu-resume-btn {
+  position: relative;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 56px;
+  padding: 7px 12px 7px 0;
+  text-align: left;
+  border-radius: 2px;
+  color: var(--ink);
+  background-color: var(--paper-hi);
+  background-image: var(--grain);
+  border: 1px solid var(--ink);
+  box-shadow: inset 0 0 0 2px var(--paper-hi), inset 0 0 0 3px var(--rule);
+}
+@media (min-width: 720px) {
+  .menu-resume-btn { grid-column: 1 / -1; }
+}
+.menu-resume-btn:hover {
+  background-color: #faf4e7;
+  border-color: var(--red-dark);
+}
+.menu-resume-btn:active { transform: translateY(1px); }
+
+/* 왼쪽 태그 — 우편물에 찍힌 붉은 소인처럼 세로쓰기 */
+.menu-resume-tag {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  align-self: stretch;
+  padding: 4px 7px;
+  margin-left: 10px;
+  border: 1px solid var(--red);
+  border-radius: 1px;
+  color: var(--red);
+  font-family: var(--display);
+  font-size: 10px;
+  line-height: 1.15;
+  letter-spacing: 0.04em;
+  writing-mode: vertical-rl;
+  text-orientation: upright;
+}
+
+.menu-resume-body {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.menu-resume-label {
+  font-family: var(--display);
+  font-size: 16px;
+  line-height: 1.2;
+  letter-spacing: 0.12em;
+  color: var(--ink);
+}
+.menu-resume-detail {
+  overflow: hidden;
+  font-size: 11.5px;
+  line-height: 1.4;
+  letter-spacing: 0.01em;
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.menu-resume-go {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  flex: 0 0 auto;
+  color: var(--red);
+  border: 1px solid var(--rule-strong);
+  border-radius: 50%;
+}
+.menu-resume-go svg { display: block; width: 12px; height: 12px; }
+.menu-resume-go svg path {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linejoin: round;
+}
+
 /* 보조 버튼 — 번호 붙은 창구 안내표(티켓). 왼쪽 번호 + 천공 점선 + 제목/설명 */
 .menu-action-btn {
   position: relative;
