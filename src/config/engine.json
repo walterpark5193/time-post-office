@@ -870,7 +870,7 @@
         "minLoopAgeSec": 0.5,
         "minLoopLengthPx": 170,
         "minLoopAreaPx": 2800,
-        "damage": 40,
+        "damage": 120,
         "damageGrowthPerMin": 0.2,
         "toastMinHits": 3,
         "knockback": 130,
