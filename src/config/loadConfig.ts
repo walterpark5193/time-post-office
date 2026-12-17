@@ -535,6 +535,57 @@ export function validateEngineConfig(raw: unknown): EngineConfig {
     fail('game.addresseeParcel.openLevels', '9 이하 (열어보기 즉시 레벨업 횟수)');
   }
 
+  // 배달 노선 그리기 (game.deliveryRoute) — 궤적·고리 판정·폭발·쿨타임·연출 수치 검증
+  const route = section(game, 'deliveryRoute');
+  const ROUTE_NUM_KEYS = [
+    'sampleDistPx', 'trailSec', 'maxPoints', 'closureRadiusPx', 'minLoopAgeSec',
+    'minLoopLengthPx', 'minLoopAreaPx', 'damage', 'knockback', 'cooldownSec',
+    'trailWidthPx', 'trailAlpha', 'cooldownTrailAlpha', 'burstEffectSec',
+    'burstParticleCount', 'burstShakeAmp', 'burstShakeSec',
+    'burstToneHz', 'burstToneSec', 'burstToneGain'
+  ];
+  for (const k of ROUTE_NUM_KEYS) num(route, k, 'game.deliveryRoute');
+  for (const k of ['sampleDistPx', 'trailSec', 'maxPoints', 'closureRadiusPx',
+    'minLoopLengthPx', 'damage', 'burstEffectSec', 'burstToneHz', 'burstToneSec',
+    'burstToneGain']) {
+    num(route, k, 'game.deliveryRoute', true);
+  }
+  for (const k of ['minLoopAgeSec', 'minLoopAreaPx', 'knockback', 'burstParticleCount',
+    'burstShakeAmp', 'burstShakeSec']) {
+    if ((route[k] as number) < 0) fail('game.deliveryRoute.' + k, '0 이상');
+  }
+  if ((route.cooldownSec as number) < 0) fail('game.deliveryRoute.cooldownSec', '0 이상');
+  if ((route.trailWidthPx as number) <= 0) fail('game.deliveryRoute.trailWidthPx', '양수 (선 굵기)');
+  for (const k of ['trailAlpha', 'cooldownTrailAlpha']) {
+    const v = route[k] as number;
+    if (v <= 0 || v > 1) fail('game.deliveryRoute.' + k, '0 초과 1 이하 (불투명도)');
+  }
+  if ((route.cooldownTrailAlpha as number) > (route.trailAlpha as number)) {
+    fail('game.deliveryRoute.cooldownTrailAlpha', 'trailAlpha 이하 (쿨타임 중엔 더 옅게)');
+  }
+  for (const k of ['maxPoints', 'burstParticleCount']) {
+    if ((route[k] as number) % 1 !== 0) fail('game.deliveryRoute.' + k, '정수');
+  }
+  if ((route.maxPoints as number) > 512) {
+    fail('game.deliveryRoute.maxPoints', '512 이하 (궤적 버퍼 상한)');
+  }
+  // 궤적 시간 안에 버퍼가 넘치지 않아야 고리가 trailSec 만큼 유지된다
+  // (기본 이동 속도 기준 소요 점 수보다 여유 있게 — maxPoints 가 모자라면 오래된 점이 밀려난다)
+  const baseSpeed = (root.player as Record<string, unknown>).speed as number;
+  const needPoints = Math.ceil((route.trailSec as number) * baseSpeed / (route.sampleDistPx as number));
+  if ((route.maxPoints as number) < needPoints) {
+    fail('game.deliveryRoute.maxPoints', 'sampleDistPx·trailSec 기준 점 수(' + needPoints + ') 이상');
+  }
+  if ((route.minLoopLengthPx as number) < (route.closureRadiusPx as number) * 2) {
+    fail('game.deliveryRoute.minLoopLengthPx', 'closureRadiusPx×2 이상 (닫힘 반경보다 긴 고리)');
+  }
+  if ((route.minLoopAgeSec as number) >= (route.trailSec as number)) {
+    fail('game.deliveryRoute.minLoopAgeSec', 'trailSec 미만 (남아 있는 점으로만 닫힌다)');
+  }
+  if ((route.closureRadiusPx as number) >= (route.minLoopLengthPx as number)) {
+    fail('game.deliveryRoute.closureRadiusPx', 'minLoopLengthPx 미만');
+  }
+
   // 연속 처치 피버 (game.fever) — 게이지·감쇠·지속 시간·배율·연출 수치 검증
   const fever = section(game, 'fever');
   const FEVER_NUM_KEYS = [

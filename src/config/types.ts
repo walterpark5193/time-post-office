@@ -542,6 +542,37 @@ export interface AddresseeParcelConfig {
   toneSec: number; toneGain: number;
 }
 
+/**
+ * 배달 노선 그리기 — engine.json game.deliveryRoute.
+ * 플레이어가 지나간 자리가 trailSec 동안 '우편 노선' 선으로 남고, 그 선이 닫힌 고리가 되면
+ * 고리 안쪽 적 전체에 소인 폭발(광역 피해·넉백)이 터진다. 이동 동선 자체가 공격이 된다.
+ * 발동에는 쿨타임이 있고, 발동하면 궤적을 비운다. 수치는 여기서만 바꾼다.
+ */
+export interface DeliveryRouteConfig {
+  /** 궤적 샘플 간격(논리 px) — 플레이어가 이만큼 움직일 때마다 점을 남긴다 */
+  sampleDistPx: number;
+  /** 궤적이 남아 있는 시간(초) · 궤적 버퍼 최대 점 수 */
+  trailSec: number; maxPoints: number;
+  /** 고리 판정: 현재 위치가 이 반경 안으로 들어와야 닫힌 것으로 본다 (논리 px) */
+  closureRadiusPx: number;
+  /** 고리 후보가 될 점의 최소 나이(초) — 방금 지나온 점으로는 닫히지 않는다 */
+  minLoopAgeSec: number;
+  /** 고리 성립 최소 경로 길이(px) · 최소 면적(px²) — 제자리 왕복·실타래는 걸러진다 */
+  minLoopLengthPx: number; minLoopAreaPx: number;
+  /** 소인 폭발: 고리 안쪽 적 피해량(공격력 배율 적용) · 넉백 */
+  damage: number; knockback: number;
+  /** 발동 쿨타임(초) — 이 동안은 다시 닫혀도 터지지 않는다 */
+  cooldownSec: number;
+  /** 캔버스 렌더: 노선 선 굵기(논리 px)·최대 불투명도·쿨타임 중 불투명도 (렌더 전용) */
+  trailWidthPx: number; trailAlpha: number; cooldownTrailAlpha: number;
+  /** 폭발 자국의 고리 윤곽이 남는 시간(초) (렌더 전용) */
+  burstEffectSec: number;
+  /** 폭발 연출: 파티클 수·화면 흔들림(진폭·시간) */
+  burstParticleCount: number; burstShakeAmp: number; burstShakeSec: number;
+  /** 효과음: 소인 폭발 주파수·수명·게인 */
+  burstToneHz: number; burstToneSec: number; burstToneGain: number;
+}
+
 /** 본게임 튜닝 상수 — 코드 하드코딩 금지, 전부 engine.json game.tuning */
 export interface GameTuningConfig {
   healAmount: number; regenPerLevel: number; minCooldownMultiplier: number;
@@ -813,6 +844,8 @@ export interface GameConfig {
   deliveryMission: DeliveryMissionConfig;
   /** 수취인 지정 소포 + 미배달 편지 조각 */
   addresseeParcel: AddresseeParcelConfig;
+  /** 배달 노선 그리기 — 지나온 길이 고리로 닫히면 소인 폭발 */
+  deliveryRoute: DeliveryRouteConfig;
   /** 연속 처치 피버 (러시 게이지) */
   fever: FeverConfig;
   /** 긴급 회피(대시) — 쿨타임·무적·잔상 연출 */

@@ -27,6 +27,7 @@ import {
   drawAddresseeParcel, drawAddresseePostbox, drawAddresseeZone
 } from '../render/AddresseeParcel';
 import { drawDashAfterimages } from '../render/DashEffect';
+import { drawRouteBurstOutline, drawRouteTrail } from '../render/DeliveryRoute';
 import {
   drawBellPulse, drawWindStreaks, drawWindDirection, drawSandstormFog
 } from '../render/StageEnvFx';
@@ -56,6 +57,8 @@ import { LETTERS, nextIncompleteLetter, type LetterDef } from './Letters';
  *   로드 전에는 플레이스홀더 폴백.
  * - 스테이지 3종(본관/조선 한양/서부 황야): 배경 색감·바닥 패턴·BGM만 다르고
  *   적 구성·밸런스 수치는 공통이다. 사운드는 WebAudio 절차 생성 + 음소거 토글.
+ * - 배달 노선 그리기(engine.json game.deliveryRoute): 지나온 길이 4초 남고, 그 선이
+ *   고리로 닫히면 고리 안쪽 적 전체에 소인 폭발. 이동 동선 자체가 공격이 된다.
  * - 범위 밖: 우체국 확장.
  */
 
@@ -75,6 +78,24 @@ const DASH_RING_LENGTH = 2 * Math.PI * 20;
 /** 보스 방향 표시기: 화면 밖 판정 여유(논리 px) · 거리 환산(논리 32px = 1m) */
 const BOSS_INDICATOR_VIEW_MARGIN = 48;
 const BOSS_INDICATOR_PX_PER_M = 32;
+
+/**
+ * 점이 다각형 안쪽인지 (광선 교차·짝홀 규칙). 정점은 xs·ys 앞 m개를 쓴다.
+ * 배달 노선 소인 폭발의 '고리 안쪽 적' 판정에 쓴다 (자기 교차 고리도 같은 규칙).
+ */
+function pointInPolygon(px: number, py: number,
+  xs: Float32Array, ys: Float32Array, m: number): boolean {
+  let inside = false;
+  for (let i = 0, j = m - 1; i < m; j = i++) {
+    const yi = ys[i]; const yj = ys[j];
+    if ((yi > py) !== (yj > py)) {
+      const xi = xs[i]; const xj = xs[j];
+      const crossX = xi + (py - yi) / (yj - yi) * (xj - xi);
+      if (px < crossX) inside = !inside;
+    }
+  }
+  return inside;
+}
 
 export class GameScene {
   private readonly cfg: EngineConfig;
@@ -251,6 +272,20 @@ export class GameScene {
   private parcelTagHalfH = 0;
   private parcelTagMinY = 4;
   private parcelTagTx = NaN; private parcelTagTy = NaN;
+
+  /* ---- 배달 노선 그리기 (지나온 길이 고리로 닫히면 소인 폭발) ---- */
+  private readonly routeX: Float32Array;
+  private readonly routeY: Float32Array;
+  private readonly routeT: Float32Array;
+  private routeCount = 0;
+  private routeCd = 0;
+  /** 판 누적 발동 횟수 (검증·디버그용 — HUD·저장에 쓰지 않는다) */
+  private routeBursts = 0;
+  private routeBurstTtl = 0;
+  private readonly routePolyX: Float32Array;
+  private readonly routePolyY: Float32Array;
+  private routePolyCount = 0;
+  private routeHintShown = false;
   /** 황금 모래시계: 남은 시간 정지 시간(초) — >0이면 적 이동·공격·스폰·적 탄환이 모두 정지 */
   private timeStopSec = 0;
   /** 대형 자석 우표: 맵 전체 우표 강제 흡인 남은 시간(초) */
@@ -479,6 +514,12 @@ export class GameScene {
     this.dashTrailX = new Float32Array(cfg.game.dash.afterimageCount);
     this.dashTrailY = new Float32Array(cfg.game.dash.afterimageCount);
     this.dashTrailTtl = new Float32Array(cfg.game.dash.afterimageCount);
+    // 배달 노선 궤적·폐합 판정용 다각형 버퍼 (마지막 점 + 현재 위치까지 담는다)
+    this.routeX = new Float32Array(cfg.game.deliveryRoute.maxPoints);
+    this.routeY = new Float32Array(cfg.game.deliveryRoute.maxPoints);
+    this.routeT = new Float32Array(cfg.game.deliveryRoute.maxPoints);
+    this.routePolyX = new Float32Array(cfg.game.deliveryRoute.maxPoints + 2);
+    this.routePolyY = new Float32Array(cfg.game.deliveryRoute.maxPoints + 2);
     this.bossSpawned = new Uint8Array(cfg.game.bosses.length);
     this.weaponLevel = new Uint8Array(cfg.game.weapons.length);
     this.weaponTimer = new Float32Array(cfg.game.weapons.length);
@@ -1707,6 +1748,11 @@ export class GameScene {
       this.spawnAddresseeParcelAt(this.px + 110, this.py);
       showToast('디버그: 수취인 지정 소포 소환');
     });
+    mkBtn('btn-debug-route', '노선 소인', () => {
+      if (!this.started || this.over) return;
+      // 지나온 길을 기다리지 않고 원형 노선을 심어 고리 판정을 즉시 시험한다
+      this.debugRouteBurst();
+    });
     mkBtn('btn-debug-fever', '피버 발동', () => {
       if (!this.started || this.over) return;
       // 게이지 충전을 기다리지 않고 즉시 특급 피버를 발동한다 (발동 연출·배율은 본게임과 동일)
@@ -1791,6 +1837,8 @@ export class GameScene {
     this.parcelSpawnTimer = this.cfg.game.addresseeParcel.firstSpawnSec;
     this.parcelStampsThisRun = 0;
     this.runNewLetters = [];
+    // 배달 노선 궤적·쿨타임·폭발 자국 초기화
+    this.clearDeliveryRoute();
     this.feverExpCarry = 0;
     this.timeStopSec = 0; this.magnetAllSec = 0; this.bombFlashTtl = 0;
     this.timeStopUiText = '';
@@ -1942,6 +1990,8 @@ export class GameScene {
     this.resetFever();
     this.clearDeliveryMission();
     this.clearAddresseeParcel();
+    // 배달 노선 궤적·쿨타임·폭발 자국도 함께 회수한다
+    this.clearDeliveryRoute();
     this.resetStageEnv();
     // 맵 파괴 오브젝트도 전부 풀 회수·타이머 초기화
     this.destructibles.clear();
@@ -4550,6 +4600,213 @@ export class GameScene {
     this.parcelIndicatorName = '';
   }
 
+  /* ---------------- 배달 노선 그리기 (우편 노선 · 소인 폭발) ---------------- */
+
+  /** 궤적·쿨타임·폭발 자국·안내 상태를 모두 초기화한다 (resetRun·endRun 공용) */
+  private clearDeliveryRoute(): void {
+    this.routeCount = 0;
+    this.routeCd = 0;
+    this.routeBursts = 0;
+    this.routeBurstTtl = 0;
+    this.routePolyCount = 0;
+    this.routeHintShown = false;
+  }
+
+  /** 궤적 버퍼에서 가장 오래된 점을 버린다 (점은 기록 시각 오름차순으로 유지된다) */
+  private shiftRoutePoint(): void {
+    const n = this.routeCount;
+    if (n <= 0) return;
+    for (let i = 1; i < n; i++) {
+      this.routeX[i - 1] = this.routeX[i];
+      this.routeY[i - 1] = this.routeY[i];
+      this.routeT[i - 1] = this.routeT[i];
+    }
+    this.routeCount = n - 1;
+  }
+
+  private pushRoutePoint(x: number, y: number, t: number): void {
+    if (this.routeCount >= this.routeX.length) this.shiftRoutePoint();
+    const i = this.routeCount;
+    this.routeX[i] = x; this.routeY[i] = y; this.routeT[i] = t;
+    this.routeCount = i + 1;
+  }
+
+  /**
+   * 배달 노선 갱신 — 이동한 뒤 위치로 궤적을 남기고(샘플 간격 sampleDistPx), 남아 있는 점으로
+   * 고리 닫힘을 본다. 일시정지·팝업·사망은 고정 스텝 자체가 멈춰 기록도 멈춘다.
+   * 황금 모래시계의 시간 정지 중에는 플레이어가 실제로 움직이므로 기록은 이어 가되,
+   * 만료와 소인 판정만 멈춘다 — 시간이 얼면 잉크도 마르지 않는다.
+   * 쿨타임 중에는 궤적만 남고 다시 닫혀도 터지지 않는다.
+   */
+  private updateDeliveryRoute(dt: number, timeFrozen: boolean): void {
+    const rt = this.cfg.game.deliveryRoute;
+    if (this.routeCd > 0) this.routeCd = Math.max(0, this.routeCd - dt);
+    if (this.routeBurstTtl > 0) this.routeBurstTtl = Math.max(0, this.routeBurstTtl - dt);
+    // 1) 궤적 기록 — 샘플 간격만큼 움직였을 때만 한 점을 남긴다
+    const n = this.routeCount;
+    let pushed = false;
+    if (n === 0) {
+      this.pushRoutePoint(this.px, this.py, this.gameTime);
+      pushed = true;
+    } else {
+      const dx = this.px - this.routeX[n - 1];
+      const dy = this.py - this.routeY[n - 1];
+      if (dx * dx + dy * dy >= rt.sampleDistPx * rt.sampleDistPx) {
+        this.pushRoutePoint(this.px, this.py, this.gameTime);
+        pushed = true;
+      }
+    }
+    if (timeFrozen) return;
+    // 2) 수명(trailSec)이 지난 점은 버린다
+    while (this.routeCount > 0 && this.gameTime - this.routeT[0] > rt.trailSec) {
+      this.shiftRoutePoint();
+    }
+    // 3) 고리 판정은 새 점이 붙었을 때만 — 매 프레임 다각형을 계산하지 않는다
+    if (pushed && this.routeCd <= 0) this.tryRouteClosure();
+  }
+
+  /**
+   * 고리 닫힘 판정 — 현재 위치가 minLoopAgeSec 이상 지난 궤적 점의 closureRadiusPx 안으로
+   * 들어오고, 그 점부터 지금까지의 경로가 최소 길이·최소 면적을 넘으면 고리로 본다.
+   * 지나간 선을 가로지른 경우도 같은 규칙으로 닫힌 것으로 보고, 제자리 왕복·실타래는
+   * 면적 조건에서 걸러진다. 가장 오래된 후보(큰 고리)부터 보고, 조건을 못 넘으면 더 최근
+   * 후보로 넘어간다.
+   */
+  private tryRouteClosure(): boolean {
+    const rt = this.cfg.game.deliveryRoute;
+    const n = this.routeCount;
+    if (n < 4) return false;
+    const closeSq = rt.closureRadiusPx * rt.closureRadiusPx;
+    for (let i = 0; i < n - 2; i++) {
+      const age = this.gameTime - this.routeT[i];
+      if (age < rt.minLoopAgeSec) break; // 뒤의 점은 더 최근이다
+      const dx = this.px - this.routeX[i];
+      const dy = this.py - this.routeY[i];
+      if (dx * dx + dy * dy > closeSq) continue;
+      // 경로 길이: i → 마지막 점 → 현재 위치
+      let len = 0;
+      for (let k = i + 1; k < n; k++) {
+        len += Math.hypot(this.routeX[k] - this.routeX[k - 1], this.routeY[k] - this.routeY[k - 1]);
+      }
+      len += Math.hypot(this.px - this.routeX[n - 1], this.py - this.routeY[n - 1]);
+      if (len < rt.minLoopLengthPx) continue;
+      // 면적(신발끈 공식): i → 마지막 점 → 현재 위치를 잇는 다각형
+      let area2 = 0;
+      let prevX = this.routeX[i]; let prevY = this.routeY[i];
+      for (let k = i + 1; k < n; k++) {
+        area2 += prevX * this.routeY[k] - this.routeX[k] * prevY;
+        prevX = this.routeX[k]; prevY = this.routeY[k];
+      }
+      area2 += prevX * this.py - this.px * prevY;
+      if (Math.abs(area2) * 0.5 < rt.minLoopAreaPx) continue;
+      this.triggerRouteBurst(i, Math.abs(area2) * 0.5);
+      return true;
+    }
+    return false;
+  }
+
+  /**
+   * 소인 폭발 — 닫힌 고리(startIdx번 점 → 현재 위치)를 다각형으로 보고 안쪽 적 전체에
+   * 피해·넉백을 준다. 후보 적은 적 그리드에서 고리 경계 상자 범위로 추린 뒤 point-in-polygon
+   * 으로 판정한다. 파괴 오브젝트는 건드리지 않는다 — 기념 우표 수입을 늘리지 않기 위해서다.
+   */
+  private triggerRouteBurst(startIdx: number, loopArea: number): void {
+    const rt = this.cfg.game.deliveryRoute;
+    const n = this.routeCount;
+    // 1) 고리 다각형 좌표 (렌더 자국과 판정이 같은 좌표를 쓴다)
+    const polyX = this.routePolyX; const polyY = this.routePolyY;
+    let m = 0;
+    let minX = this.px; let maxX = this.px;
+    let minY = this.py; let maxY = this.py;
+    let sumX = 0; let sumY = 0;
+    for (let k = startIdx; k < n; k++) {
+      const x = this.routeX[k]; const y = this.routeY[k];
+      polyX[m] = x; polyY[m] = y; m++;
+      if (x < minX) minX = x; if (x > maxX) maxX = x;
+      if (y < minY) minY = y; if (y > maxY) maxY = y;
+      sumX += x; sumY += y;
+    }
+    polyX[m] = this.px; polyY[m] = this.py; m++;
+    sumX += this.px; sumY += this.py;
+    const cx = sumX / m; const cy = sumY / m;
+    this.routePolyCount = m;
+    // 2) 그리드에서 경계 상자 안의 적만 후보로 삼아 안쪽만 때린다
+    const en = this.enemies;
+    const grid = this.enemyGrid;
+    const shift = grid.cellShift;
+    const minCX = Math.floor(minX) >> shift; const maxCX = Math.floor(maxX) >> shift;
+    const minCY = Math.floor(minY) >> shift; const maxCY = Math.floor(maxY) >> shift;
+    const kf = this.cfg.game.tuning.knockbackDistanceFactor;
+    let hits = 0;
+    for (let cellY = minCY; cellY <= maxCY; cellY++) {
+      for (let cellX = minCX; cellX <= maxCX; cellX++) {
+        let j = grid.getHead(cellX, cellY);
+        while (j !== -1) {
+          const next = grid.nextNode[j];
+          if (en.active[j] === 1 &&
+            grid.entityCellX[j] === cellX && grid.entityCellY[j] === cellY &&
+            pointInPolygon(en.x[j], en.y[j], polyX, polyY, m)) {
+            const ex = en.x[j] - cx; const ey = en.y[j] - cy;
+            const d = Math.max(1, Math.hypot(ex, ey));
+            this.damageEnemy(j, rt.damage,
+              ex / d * rt.knockback * kf, ey / d * rt.knockback * kf, false, -1);
+            hits++;
+          }
+          j = next;
+        }
+      }
+    }
+    // 3) 연출: 인주 소인 도장(고리 면적에 맞춘 크기) + 파티클 + 흔들림 + 효과음
+    const eqR = Math.max(56, Math.sqrt(loopArea / Math.PI));
+    this.effects.spawn(EFFECT_STAMP, cx, cy, eqR, rt.burstEffectSec, true, Math.random());
+    const pc = this.cfg.particle;
+    for (let k = 0; k < rt.burstParticleCount; k++) {
+      const a = this.nextRand() * Math.PI * 2;
+      const sp = pc.speedSpread * (0.35 + this.nextRand() * 0.65);
+      this.particles.spawn(cx + Math.cos(a) * eqR * 0.3, cy + Math.sin(a) * eqR * 0.3,
+        Math.cos(a) * sp, Math.sin(a) * sp,
+        pc.lifeMinSec + this.nextRand() * (pc.lifeMaxSec - pc.lifeMinSec),
+        (this.nextRand() * this.cfg.colors.particles.length) | 0);
+    }
+    this.startShake(rt.burstShakeAmp, rt.burstShakeSec);
+    this.audio.playTone(rt.burstToneHz, rt.burstToneSec, rt.burstToneGain, 'triangle');
+    // 4) 궤적을 비우고 쿨타임을 건다 (쿨타임 동안은 다시 닫혀도 터지지 않는다)
+    this.routeCount = 0;
+    this.routeCd = rt.cooldownSec;
+    this.routeBurstTtl = rt.burstEffectSec;
+    this.routeBursts++;
+    const label = hits > 0 ? '고리 안 적 ' + hits + '체' : '고리 안에 적이 없습니다';
+    if (!this.routeHintShown) {
+      // 처음 1회만 규칙을 한 줄로 알려 준다 (그 뒤에는 결과만 짧게)
+      this.routeHintShown = true;
+      showToast('지나온 길이 고리로 닫혀 소인 폭발! — ' + label, 1);
+    } else {
+      showToast('소인 폭발 — ' + label);
+    }
+  }
+
+  /**
+   * 디버그(?debug=1) 전용: 플레이어 자리에서 시작하는 원형 노선을 궤적 버퍼에 심고
+   * 실제 고리 판정 경로를 그대로 돌린다 — 판정·피해·연출이 본게임과 같은 코드로 돈다.
+   */
+  private debugRouteBurst(): void {
+    const rt = this.cfg.game.deliveryRoute;
+    const radius = Math.max(rt.minLoopLengthPx / (Math.PI * 2), 40);
+    const seg = 16;
+    this.routeCount = 0;
+    this.routeCd = 0;
+    const now = this.gameTime;
+    // 원의 오른쪽 끝이 지금 플레이어 위치 — 첫 점과 현재 위치가 겹쳐 고리가 닫힌다
+    for (let i = 0; i < seg; i++) {
+      const a = (i / seg) * Math.PI * 2;
+      const age = 1.4 * (1 - i / seg);
+      this.pushRoutePoint(this.px - radius + Math.cos(a) * radius,
+        this.py + Math.sin(a) * radius, now - age);
+    }
+    if (this.tryRouteClosure()) showToast('디버그: 노선 소인 발동');
+    else showToast('디버그: 노선 고리가 성립하지 않았습니다');
+  }
+
   private addBeam(x1: number, y1: number, x2: number, y2: number, kind: number,
     evolved = false): void {
     const i = this.beamCursor;
@@ -5148,6 +5405,10 @@ export class GameScene {
       }
     }
 
+    // 배달 노선: 이동 뒤 위치로 궤적을 남기고(적 그리드가 이번 프레임 위치로 갱신된 뒤),
+    // 고리가 닫혔으면 안쪽 적에게 소인 폭발을 터뜨린다.
+    this.updateDeliveryRoute(dt, timeFrozen);
+
     // 무기 자동 발사
     for (let i = 0; i < g.weapons.length; i++) {
       if (this.weaponLevel[i] === 0) continue;
@@ -5642,6 +5903,17 @@ export class GameScene {
       // 어두운 바닥에서도 식별되도록 외곽선 (PR-A Minor)
       ctx.strokeStyle = 'rgba(165, 180, 252, 0.85)'; ctx.lineWidth = 2;
       ctx.beginPath(); ctx.ellipse(sx, sy, r, r * 0.62, 0, 0, Math.PI * 2); ctx.stroke();
+    }
+    // 배달 노선 (지면 층 — 적 아래): 지나온 길의 우편 노선 선과 소인 폭발 자국
+    const routeCfg = this.cfg.game.deliveryRoute;
+    const routeCdMul = this.routeCd > 0
+      ? routeCfg.cooldownTrailAlpha / routeCfg.trailAlpha : 1;
+    drawRouteTrail(ctx, this.routeX, this.routeY, this.routeT, this.routeCount,
+      this.gameTime, routeCfg.trailSec, routeCfg.trailAlpha, routeCfg.trailWidthPx,
+      routeCdMul, camX, camY);
+    if (this.routeBurstTtl > 0) {
+      drawRouteBurstOutline(ctx, this.routePolyX, this.routePolyY, this.routePolyCount,
+        this.routeBurstTtl, routeCfg.burstEffectSec, camX, camY);
     }
     // 소포 상자
     for (let i = 0; i < this.chestActive.length; i++) {
