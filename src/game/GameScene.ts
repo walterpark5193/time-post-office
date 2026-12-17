@@ -23,6 +23,9 @@ import {
 } from '../render/FieldItems';
 import { drawDeliveryPostbox, drawDeliveryZone } from '../render/DeliveryMission';
 import { drawDestructible } from '../render/Destructibles';
+import {
+  drawAddresseeParcel, drawAddresseePostbox, drawAddresseeZone
+} from '../render/AddresseeParcel';
 import { drawDashAfterimages } from '../render/DashEffect';
 import {
   drawBellPulse, drawWindStreaks, drawWindDirection, drawSandstormFog
@@ -38,6 +41,7 @@ import { STAGES, STAGE_STORAGE_KEY, STAGE_UNLOCK_STORAGE_KEY, SOUND_STORAGE_KEY,
 import {
   buildRecordView, commitClear, commitRun, findNewlyUnlocked, formatDuration, type AchievementDef,
 } from './Journal';
+import { LETTERS, nextIncompleteLetter, type LetterDef } from './Letters';
 
 /**
  * [MODULE: src/game/GameScene.ts] 2단계 진화·보스·메타 (1단계 플레이 코어 위에 확장)
@@ -57,7 +61,7 @@ import {
 
 interface Choice { id: string; tag: string; name: string; sub: string; iconId?: string }
 
-type CodexTab = 'weapons' | 'passives' | 'enemies' | 'characters';
+type CodexTab = 'weapons' | 'passives' | 'enemies' | 'characters' | 'letters';
 const CODEX_ICON_CELL_PX = 34;
 const CODEX_ICON_SM_CELL_PX = 20;
 const CODEX_ATLAS_BOX_PX = 64;
@@ -206,6 +210,47 @@ export class GameScene {
   private destructSpawnTimer = 0;
   /** 이번 판 파괴 보상으로 이미 받은 기념 우표 수 (판당 상한 판정) */
   private destructStampsThisRun = 0;
+  // 수취인 지정 소포 + 미배달 편지 조각 — engine.json game.addresseeParcel
+  /** 바닥에 놓인 소포(줍기 전) 존재 여부 · 월드 좌표 */
+  private parcelActive = false;
+  private parcelX = 0; private parcelY = 0;
+  /** 소포 이름표의 수취인 인덱스 (LETTERS 인덱스) */
+  private parcelRecipientIdx = 0;
+  /** 다음 소포 등장까지 남은 시간(초) — 소포가 바닥에 있거나 운반 중이면 멈춘다 */
+  private parcelSpawnTimer = 0;
+  /** 운반 중 여부 · 수취인 월드 좌표(줍는 순간 정해진다) */
+  private parcelCarried = false;
+  private parcelRecipientX = 0; private parcelRecipientY = 0;
+  /** 이번 판 소포 배달로 이미 받은 기념 우표 수 (판당 상한 판정) */
+  private parcelStampsThisRun = 0;
+  /** 이번 판에 새로 완성한 미배달 편지 (결과 화면 표시용) */
+  private runNewLetters: LetterDef[] = [];
+  /** HUD 운반 칩 캐시 */
+  private parcelChipShown = false;
+  private parcelChipName = '';
+  /** [열어보기] 버튼 표시 캐시 */
+  private parcelOpenBtnShown = false;
+  /** 열어보기 확인 모달 열림 여부 · 입력 잠금 타이머 */
+  private parcelOpenOfferOpen = false;
+  private parcelOpenUnlockTimer: ReturnType<typeof setTimeout> | null = null;
+  /** 수취인 방향 표시기 캐시 (매 프레임 갱신은 transform만, 문자열은 m가 바뀔 때만) */
+  private parcelIndicatorShown = false;
+  private parcelIndicatorMeters = -1;
+  private parcelIndicatorName = '';
+  private parcelIndicatorHalfW = 0;
+  private parcelIndicatorHalfH = 0;
+  private parcelIndicatorTopInset = 0;
+  private parcelIndicatorStackKey = '';
+  private parcelIndicatorTx = NaN; private parcelIndicatorTy = NaN; private parcelIndicatorAngle = NaN;
+  private parcelIndicatorLabelLen = -1;
+  /** 화면 안 수취인 이름표 캐시 */
+  private parcelTagShown = false;
+  private parcelTagName = '';
+  private parcelTagMeters = -1;
+  private parcelTagHalfW = 0;
+  private parcelTagHalfH = 0;
+  private parcelTagMinY = 4;
+  private parcelTagTx = NaN; private parcelTagTy = NaN;
   /** 황금 모래시계: 남은 시간 정지 시간(초) — >0이면 적 이동·공격·스폰·적 탄환이 모두 정지 */
   private timeStopSec = 0;
   /** 대형 자석 우표: 맵 전체 우표 강제 흡인 남은 시간(초) */
@@ -267,8 +312,9 @@ export class GameScene {
   private overtimeOfferLibrarian = false;
   /** 모달 입력 잠금 해제 타이머 */
   private overtimeUnlockTimer: ReturnType<typeof setTimeout> | null = null;
-  // 배달 방향 표시기 캐시 (매 프레임 갱신은 transform만, 문자열은 m가 바뀔 때만)
+  /** 배달 방향 표시기 캐시 (매 프레임 갱신은 transform만, 문자열은 m가 바뀔 때만) */
   private deliveryIndicatorShown = false;
+  private deliveryIndicatorTopDirty = false;
   private deliveryIndicatorMeters = -1;
   private deliveryIndicatorHalfW = 0;
   private deliveryIndicatorHalfH = 0;
@@ -387,7 +433,7 @@ export class GameScene {
     this.enemyGrid = new SpatialGrid(cfg.pools.enemies, cfg.grid.cellShift, cfg.grid.tableSize);
     this.stampGrid = new SpatialGrid(cfg.pools.stamps, cfg.grid.cellShift, cfg.grid.tableSize);
     this.chainVisited = new Int16Array(cfg.game.tuning.maxChainTargets);
-    this.save = new SaveManager(cfg.save);
+    this.save = new SaveManager(cfg.save, cfg.game.addresseeParcel.fragmentsPerLetter);
     this.save.load();
     try {
       const rawUnlocks = window.localStorage.getItem(STAGE_UNLOCK_STORAGE_KEY);
@@ -447,7 +493,7 @@ export class GameScene {
     };
     this.boundTick = this.tick.bind(this);
     this.input = new InputManager(this.canvas, cfg.input, () => this.vp, () => this.togglePause(),
-      () => this.requestDash());
+      () => this.requestDash(), () => this.requestParcelOpen());
     this.cardPopup = new PopupCardModal(cfg.ui.popupInputLockMs, (cardId) => this.applyChoice(cardId));
     this.bindLifecycle();
     this.bindUi();
@@ -498,6 +544,8 @@ export class GameScene {
     this.deliveryBannerTopSet = false;
     this.hideBossIndicator();
     this.hideDeliveryIndicator();
+    this.hideParcelIndicator();
+    this.hideParcelRecipientTag();
     const bake = Math.max(vp.scaleX, vp.scaleY);
     this.atlas.bake(bake); this.numAtlas.bake(bake);
     this.render();
@@ -727,6 +775,17 @@ export class GameScene {
       });
       dashBtn.addEventListener('contextmenu', (e) => e.preventDefault());
     }
+    // 수취인 지정 소포 [열어보기] 버튼: pointerdown으로 즉시 확인 모달을 연다 (PC는 F/E 키도 같다)
+    const parcelOpenBtn = document.getElementById('btn-parcel-open');
+    if (parcelOpenBtn) {
+      parcelOpenBtn.addEventListener('pointerdown', (e) => {
+        e.preventDefault(); // 호환 마우스 이벤트·click 중복 발동 방지
+        this.requestParcelOpen();
+      });
+      parcelOpenBtn.addEventListener('contextmenu', (e) => e.preventDefault());
+    }
+    document.getElementById('btn-parcel-open-confirm')?.addEventListener('click', () => this.confirmOpenAddresseeParcel());
+    document.getElementById('btn-parcel-open-cancel')?.addEventListener('click', () => this.cancelParcelOpen());
     document.getElementById('btn-card-reroll')?.addEventListener('click', () => this.rerollLevelUp());
     document.getElementById('btn-card-skip')?.addEventListener('click', () => this.skipLevelUp());
     // 카드별 제외 버튼 — 카드 <button> 바깥(같은 .card-cell 안)이라 중첩 버튼이 아니다.
@@ -901,7 +960,7 @@ export class GameScene {
       const btn = target?.closest<HTMLButtonElement>('.codex-tab');
       if (!btn) return;
       const tab = btn.dataset.codexTab;
-      if (tab !== 'weapons' && tab !== 'passives' && tab !== 'enemies' && tab !== 'characters') return;
+      if (tab !== 'weapons' && tab !== 'passives' && tab !== 'enemies' && tab !== 'characters' && tab !== 'letters') return;
       if (tab === this.codexTab) return;
       this.codexTab = tab;
       this.renderCodex();
@@ -945,11 +1004,86 @@ export class GameScene {
         + '종 — 일반 적 ' + g.enemies.length + '종 · 엘리트 ' + g.eliteArtFrames.length
         + '종 · 보스 ' + g.bosses.length + '종';
       body.append(intro, this.buildCodexEnemies());
+    } else if (this.codexTab === 'letters') {
+      const completed = this.save.data.letters.completed.length;
+      intro.textContent = '미배달 편지 ' + LETTERS.length + '통 — 수취인에게 소포를 배달해 모은 조각 '
+        + g.addresseeParcel.fragmentsPerLetter + '개로 한 통이 완성됩니다. 완성 '
+        + completed + '/' + LETTERS.length + '.';
+      body.append(intro, this.buildCodexLetters());
     } else {
       intro.textContent = '배달원 ' + g.characters.length
         + '종 — 잠긴 배달원은 ???로 가려집니다.';
       body.append(intro, this.buildCodexCharacters());
     }
+  }
+
+  /**
+   * 도감 '편지' 탭 — 미배달 편지 5통.
+   * 완성한 편지는 사연 전문을, 미완성 편지는 조각 진행도(예: 3/5)를 보여 준다.
+   * 저장된 SaveData.letters만 읽는다 — 게임 수치·밸런스에 관여하지 않는다.
+   */
+  private buildCodexLetters(): HTMLElement {
+    const ap = this.cfg.game.addresseeParcel;
+    const L = this.save.data.letters;
+    const list = document.createElement('div');
+    list.className = 'codex-list codex-grid-letters';
+    for (let i = 0; i < LETTERS.length; i++) {
+      const def = LETTERS[i];
+      const done = L.completed.includes(def.id);
+      const inProgress = !done && nextIncompleteLetter(L.completed)?.id === def.id;
+      const card = document.createElement('article');
+      card.className = 'codex-letter-card'
+        + (done ? ' is-complete' : inProgress ? ' is-progress' : ' is-locked');
+      card.dataset.letterId = def.id;
+
+      const head = document.createElement('div');
+      head.className = 'codex-letter-head';
+      const badge = document.createElement('span');
+      badge.className = 'codex-badge is-letter';
+      badge.textContent = '편지 ' + (i + 1);
+      const title = document.createElement('h3');
+      title.className = 'letter-title';
+      title.textContent = def.title;
+      const state = document.createElement('span');
+      state.className = 'letter-state';
+      state.textContent = done ? '완성' : '미완성';
+      head.append(badge, title, state);
+      card.appendChild(head);
+
+      if (done) {
+        const blurb = document.createElement('p');
+        blurb.className = 'letter-blurb';
+        blurb.textContent = def.blurb;
+        const body = document.createElement('p');
+        body.className = 'letter-body';
+        body.textContent = def.body;
+        card.append(blurb, body);
+      } else {
+        const cur = inProgress ? L.fragments : 0;
+        const pct = Math.min(100, ap.fragmentsPerLetter > 0
+          ? cur / ap.fragmentsPerLetter * 100 : 0);
+        const progress = document.createElement('div');
+        progress.className = 'letter-progress';
+        const label = document.createElement('span');
+        label.className = 'letter-progress-label';
+        label.textContent = '조각 ' + cur + '/' + ap.fragmentsPerLetter;
+        const bar = document.createElement('span');
+        bar.className = 'letter-progress-bar';
+        const fill = document.createElement('span');
+        fill.className = 'letter-progress-fill';
+        fill.style.width = pct.toFixed(1) + '%';
+        bar.appendChild(fill);
+        progress.append(label, bar);
+        const hint = document.createElement('p');
+        hint.className = 'letter-hint';
+        hint.textContent = inProgress
+          ? '수취인에게 소포를 배달하면 조각을 한 개 얻습니다. 그 자리에서 열어보면 조각은 사라집니다.'
+          : '앞 편지를 완성하면 조각이 이어집니다.';
+        card.append(progress, hint);
+      }
+      list.appendChild(card);
+    }
+    return list;
   }
 
   /* ---------------- 배달 일지 (최고 기록 · 업적) ---------------- */
@@ -1566,6 +1700,13 @@ export class GameScene {
       this.spawnDestructibleAt(kIdx, this.px + 110, this.py);
       showToast('디버그: 방치된 소포 소환');
     });
+    mkBtn('btn-debug-addressee-parcel', '수취인 소포 소환', () => {
+      if (!this.started || this.over) return;
+      if (this.parcelCarried) { showToast('디버그: 이미 소포를 운반 중입니다'); return; }
+      // 이름표 달린 소포를 플레이어 바로 옆에 놓는다 (줍기·배달·열어보기 테스트 편의)
+      this.spawnAddresseeParcelAt(this.px + 110, this.py);
+      showToast('디버그: 수취인 지정 소포 소환');
+    });
     mkBtn('btn-debug-fever', '피버 발동', () => {
       if (!this.started || this.over) return;
       // 게이지 충전을 기다리지 않고 즉시 특급 피버를 발동한다 (발동 연출·배율은 본게임과 동일)
@@ -1645,6 +1786,11 @@ export class GameScene {
     this.destructibles.clear();
     this.destructSpawnTimer = this.cfg.game.destructibles.firstSpawnSec;
     this.destructStampsThisRun = 0;
+    // 수취인 지정 소포 상태·타이머 초기화 (다음 등장은 firstSpawnSec 뒤)
+    this.clearAddresseeParcel();
+    this.parcelSpawnTimer = this.cfg.game.addresseeParcel.firstSpawnSec;
+    this.parcelStampsThisRun = 0;
+    this.runNewLetters = [];
     this.feverExpCarry = 0;
     this.timeStopSec = 0; this.magnetAllSec = 0; this.bombFlashTtl = 0;
     this.timeStopUiText = '';
@@ -1753,7 +1899,7 @@ export class GameScene {
 
   private togglePause(): void {
     if (!this.started || this.over || this.cardPopup.isOpen || this.chestRevealOpen
-      || this.overtimeOfferOpen) return;
+      || this.overtimeOfferOpen || this.parcelOpenOfferOpen) return;
     if (this.paused) this.resumeGame();
     else this.pauseGame('잠시 배달을 멈췄습니다.');
   }
@@ -1795,6 +1941,7 @@ export class GameScene {
     document.getElementById('time-stop-overlay')?.classList.add('hidden');
     this.resetFever();
     this.clearDeliveryMission();
+    this.clearAddresseeParcel();
     this.resetStageEnv();
     // 맵 파괴 오브젝트도 전부 풀 회수·타이머 초기화
     this.destructibles.clear();
@@ -2043,7 +2190,7 @@ export class GameScene {
   /** 팝업 우선순위: 레벨업 → 소포 상자(개봉 연출 → 진화) → 사서 클리어 → 재개 */
   private pumpPopups(): void {
     if (this.cardPopup.isOpen || this.chestRevealOpen || this.overtimeOfferOpen
-      || this.over || !this.started) return;
+      || this.parcelOpenOfferOpen || this.over || !this.started) return;
     if (this.pendingLevels > 0) { this.openLevelUp(); return; }
     if (this.pendingChests > 0) { this.openChest(); return; }
     if (this.pendingChestChoice.length > 0) {
@@ -3290,6 +3437,15 @@ export class GameScene {
       const dx = this.deliveryX - x; const dy = this.deliveryY - y;
       if (dx * dx + dy * dy < gapSq) return false;
     }
+    // 수취인 지정 소포(바닥에 놓였거나 운반 중인 수취인)와도 겹치지 않게 한다
+    if (this.parcelActive) {
+      const dx = this.parcelX - x; const dy = this.parcelY - y;
+      if (dx * dx + dy * dy < gapSq) return false;
+    }
+    if (this.parcelCarried) {
+      const dx = this.parcelRecipientX - x; const dy = this.parcelRecipientY - y;
+      if (dx * dx + dy * dy < gapSq) return false;
+    }
     return true;
   }
 
@@ -3826,18 +3982,28 @@ export class GameScene {
       this.deliveryIndicatorLabelLen = text.length;
       this.deliveryIndicatorHalfW = Math.max(44, el.offsetWidth * 0.5);
       this.deliveryIndicatorHalfH = Math.max(13, el.offsetHeight * 0.5);
-    } else if (meters !== this.deliveryIndicatorMeters) {
-      // 거리 정수 m가 바뀔 때만 문자열 갱신. 폭은 글자 수가 바뀔 때만 다시 측정해
-      // 동기 레이아웃(offsetWidth)을 거리 변화마다 강제하지 않는다.
-      this.deliveryIndicatorMeters = meters;
-      const text = '수취인 ' + meters + 'm';
-      label.textContent = text;
-      if (text.length !== this.deliveryIndicatorLabelLen) {
-        this.deliveryIndicatorLabelLen = text.length;
-        this.deliveryIndicatorHalfW = Math.max(44, el.offsetWidth * 0.5);
-        this.deliveryIndicatorHalfH = Math.max(13, el.offsetHeight * 0.5);
+    } else {
+      if (this.deliveryIndicatorTopDirty) {
+        // 운반 칩 등으로 HUD 높이가 바뀐 뒤에는 상단 인셋을 다시 잰다
+        const hud = document.getElementById('game-hud');
+        const hudBottom = hud ? hud.getBoundingClientRect().bottom : 0;
+        this.deliveryIndicatorTopInset =
+          Math.max(54, hudBottom + 16) + (this.bossIndicatorShown ? 34 : 0);
+      }
+      if (meters !== this.deliveryIndicatorMeters) {
+        // 거리 정수 m가 바뀔 때만 문자열 갱신. 폭은 글자 수가 바뀔 때만 다시 측정해
+        // 동기 레이아웃(offsetWidth)을 거리 변화마다 강제하지 않는다.
+        this.deliveryIndicatorMeters = meters;
+        const text = '수취인 ' + meters + 'm';
+        label.textContent = text;
+        if (text.length !== this.deliveryIndicatorLabelLen) {
+          this.deliveryIndicatorLabelLen = text.length;
+          this.deliveryIndicatorHalfW = Math.max(44, el.offsetWidth * 0.5);
+          this.deliveryIndicatorHalfH = Math.max(13, el.offsetHeight * 0.5);
+        }
       }
     }
+    this.deliveryIndicatorTopDirty = false;
 
     // CSS 픽셀 기준 가장자리 안쪽 직사각형에 레이캐스트 (보스 표시기와 같은 방식)
     const cssW = this.vp.cssW; const cssH = this.vp.cssH;
@@ -3863,6 +4029,525 @@ export class GameScene {
       this.deliveryIndicatorAngle = angle;
       arrow.style.transform = 'rotate(' + angle + 'rad)';
     }
+  }
+
+  /* ---------------- 수취인 지정 소포 + 미배달 편지 조각 ---------------- */
+
+  /**
+   * 수취인 지정 소포 주기·줍기·수취인 도착 판정 — 고정 스텝에서 돈다.
+   * 소포는 동시에 1개만 유지한다(바닥에 있거나 운반 중이면 새로 스폰하지 않는다).
+   * 등장 타이머는 진행 중(시간 정지 아님)이고 소포가 없을 때만 흐른다.
+   * 도착 판정은 시간 정지 중에도 동작한다 (모래시계로 포위를 뚫고 배달하는 재미).
+   */
+  private updateAddresseeParcel(dt: number, timeFrozen: boolean): void {
+    const ap = this.cfg.game.addresseeParcel;
+    if (this.parcelCarried) {
+      const dx = this.px - this.parcelRecipientX;
+      const dy = this.py - this.parcelRecipientY;
+      if (dx * dx + dy * dy <= ap.recipientRadius * ap.recipientRadius) {
+        this.completeAddresseeDelivery();
+      }
+      return;
+    }
+    if (this.parcelActive) {
+      const dx = this.px - this.parcelX;
+      const dy = this.py - this.parcelY;
+      const dSq = dx * dx + dy * dy;
+      if (dSq >= ap.despawnDistPx * ap.despawnDistPx) {
+        // 너무 멀어지면 회수 — 다음 등장은 intervalSec 뒤부터 다시 센다
+        this.parcelActive = false;
+        this.parcelSpawnTimer = ap.spawnIntervalSec;
+        return;
+      }
+      if (dSq <= ap.pickupRadius * ap.pickupRadius) this.pickupAddresseeParcel();
+      return;
+    }
+    if (timeFrozen) return;
+    this.parcelSpawnTimer -= dt;
+    if (this.parcelSpawnTimer > 0) return;
+    this.spawnAddresseeParcel();
+    this.parcelSpawnTimer = ap.spawnIntervalSec;
+  }
+
+  /** 플레이어 기준 minDistPx~maxDistPx 원형 범위의 빈 자리에 수취인 지정 소포 1개 배치 */
+  private spawnAddresseeParcel(): boolean {
+    const ap = this.cfg.game.addresseeParcel;
+    for (let attempt = 0; attempt < 16; attempt++) {
+      const angle = this.nextRand() * Math.PI * 2;
+      const dist = ap.minDistPx + this.nextRand() * Math.max(0, ap.maxDistPx - ap.minDistPx);
+      const x = this.px + Math.cos(angle) * dist;
+      const y = this.py + Math.sin(angle) * dist;
+      if (!this.isAddresseeParcelSpotFree(x, y)) continue;
+      this.spawnAddresseeParcelAt(x, y);
+      return true;
+    }
+    return false;
+  }
+
+  /** 기존 오브젝트(파괴물·필드 아이템·소포 상자·배달 우체통·수취인)와 minGapPx 이상 떨어졌는지 */
+  private isAddresseeParcelSpotFree(x: number, y: number): boolean {
+    const gap = this.cfg.game.addresseeParcel.minGapPx;
+    const gapSq = gap * gap;
+    const ds = this.destructibles;
+    for (let i = 0; i < ds.cap; i++) {
+      if (ds.active[i] === 0) continue;
+      const dx = ds.x[i] - x; const dy = ds.y[i] - y;
+      if (dx * dx + dy * dy < gapSq) return false;
+    }
+    const fit = this.fieldItems;
+    for (let i = 0; i < fit.cap; i++) {
+      if (fit.active[i] === 0) continue;
+      const dx = fit.x[i] - x; const dy = fit.y[i] - y;
+      if (dx * dx + dy * dy < gapSq) return false;
+    }
+    for (let i = 0; i < this.chestActive.length; i++) {
+      if (this.chestActive[i] === 0) continue;
+      const dx = this.chestX[i] - x; const dy = this.chestY[i] - y;
+      if (dx * dx + dy * dy < gapSq) return false;
+    }
+    if (this.deliveryActive) {
+      const dx = this.deliveryX - x; const dy = this.deliveryY - y;
+      if (dx * dx + dy * dy < gapSq) return false;
+    }
+    if (this.parcelCarried) {
+      const dx = this.parcelRecipientX - x; const dy = this.parcelRecipientY - y;
+      if (dx * dx + dy * dy < gapSq) return false;
+    }
+    return true;
+  }
+
+  /**
+   * 이름표 달린 소포를 지정 좌표에 놓는다.
+   * 수취인은 다음에 완성할 미배달 편지의 받는 이 — 모든 편지를 완성한 뒤에는 무작위.
+   */
+  private spawnAddresseeParcelAt(x: number, y: number): number {
+    const next = nextIncompleteLetter(this.save.data.letters.completed);
+    this.parcelRecipientIdx = next
+      ? LETTERS.findIndex((l) => l.id === next.id)
+      : (this.nextRand() * LETTERS.length) | 0;
+    if (this.parcelRecipientIdx < 0) this.parcelRecipientIdx = 0;
+    this.parcelX = x; this.parcelY = y;
+    this.parcelActive = true;
+    const ap = this.cfg.game.addresseeParcel;
+    this.audio.playTone(ap.spawnToneHz, ap.toneSec, ap.toneGain, 'triangle');
+    return this.parcelRecipientIdx;
+  }
+
+  private parcelRecipientName(): string {
+    const def = LETTERS[this.parcelRecipientIdx];
+    return def ? def.recipient : '';
+  }
+
+  /**
+   * 소포 줍기 — 운반 시작. 수취인 위치를 플레이어 기준 400~650px 임의 방향으로 정한다.
+   * 이 순간부터 이동 속도가 carrySpeedMul 만큼 느려진다(고정 스텝 이동에서 적용).
+   */
+  private pickupAddresseeParcel(): void {
+    const ap = this.cfg.game.addresseeParcel;
+    this.parcelActive = false;
+    this.parcelCarried = true;
+    const angle = this.nextRand() * Math.PI * 2;
+    const dist = ap.recipientMinDistPx +
+      this.nextRand() * Math.max(0, ap.recipientMaxDistPx - ap.recipientMinDistPx);
+    this.parcelRecipientX = this.px + Math.cos(angle) * dist;
+    this.parcelRecipientY = this.py + Math.sin(angle) * dist;
+    this.hideParcelIndicator();
+    this.hideParcelRecipientTag();
+    this.audio.playTone(ap.spawnToneHz, ap.toneSec, ap.toneGain, 'triangle');
+    showToast(this.parcelRecipientName() +
+      '님께 배달할 소포를 집었습니다 — 도착하면 편지 조각, 열면 즉시 보상', 1);
+    this.hudCache = ''; this.updateHud(true);
+  }
+
+  /**
+   * 배달 완료: 미배달 편지 조각 1개 + 기념 우표(판당 상한) + 체력 회복.
+   * 조각이 모이면 미배달 편지 한 통이 완성되어 도감에 영구 보관된다.
+   */
+  private completeAddresseeDelivery(): void {
+    const ap = this.cfg.game.addresseeParcel;
+    const x = this.parcelRecipientX; const y = this.parcelRecipientY;
+    const name = this.parcelRecipientName();
+    this.parcelCarried = false;
+    this.hideParcelIndicator();
+    this.hideParcelRecipientTag();
+    // 1) 미배달 편지 조각 +1 (모이면 편지 완성)
+    const res = this.collectLetterFragment();
+    // 2) 기념 우표 — 판당 상한 stampCapPerRun 초과분은 주지 않는다
+    const stampRoom = Math.max(0, ap.stampCapPerRun - this.parcelStampsThisRun);
+    const stamps = this.addRunStamps(Math.min(ap.deliverStamps, stampRoom));
+    this.parcelStampsThisRun += stamps;
+    // 3) 체력 회복 (최대 한도)
+    let healed = 0;
+    if (this.hp > 0) {
+      const before = this.hp;
+      this.hp = Math.min(this.maxHp, this.hp + ap.deliverHeal);
+      healed = Math.round(this.hp - before);
+    }
+    // 편지 조각·완성은 즉시 저장한다 — 런이 갑자기 끝나도 남도록
+    this.save.save();
+    // 연출: 소인 충격파 + 파티클 + 약한 흔들림 + 효과음
+    this.effects.spawn(EFFECT_STAMP, x, y, ap.recipientRadius * 2.2, 0.42, true, Math.random());
+    const pc = this.cfg.particle;
+    for (let k = 0; k < ap.completeParticleCount; k++) {
+      this.particles.spawn(x, y,
+        (this.nextRand() - 0.5) * pc.speedSpread * 2.4,
+        (this.nextRand() - 0.5) * pc.speedSpread * 2.4,
+        pc.lifeMinSec + this.nextRand() * (pc.lifeMaxSec - pc.lifeMinSec),
+        (this.nextRand() * this.cfg.colors.particles.length) | 0);
+    }
+    this.startShake(ap.completeShakeAmp, ap.completeShakeSec);
+    this.audio.playTone(ap.toneHz, ap.toneSec, ap.toneGain, 'triangle');
+    const rewardText = (stamps > 0 ? ' · 기념 우표 +' + stamps : '') +
+      (healed > 0 ? ' · 체력 +' + healed : ' · 체력 최대');
+    if (res.completedLetter) {
+      showToast('미배달 편지 「' + res.completedLetter.title + '」 완성! 도감에서 읽어 보세요'
+        + rewardText, 2);
+    } else if (!res.added) {
+      showToast('배달 완료! ' + name + '님께 전달 — 모든 미배달 편지를 전달했습니다' + rewardText, 1);
+    } else {
+      showToast('배달 완료! ' + name + '님께 전달 — 미배달 편지 조각 '
+        + res.fragments + '/' + res.goal + rewardText, 1);
+    }
+    this.hudCache = ''; this.updateHud(true);
+  }
+
+  /**
+   * 미배달 편지 조각 1개 추가 — 조각이 fragmentsPerLetter개가 되면 다음 미완성 편지가
+   * 완성되어 도감에 영구 보관되고 조각 수는 0으로 돌아간다. 모든 편지를 완성한 뒤에는
+   * 조각을 더하지 않는다(added=false).
+   */
+  private collectLetterFragment(): {
+    added: boolean; completedLetter: LetterDef | null; fragments: number; goal: number;
+  } {
+    const goal = this.cfg.game.addresseeParcel.fragmentsPerLetter;
+    const L = this.save.data.letters;
+    const next = nextIncompleteLetter(L.completed);
+    if (!next) return { added: false, completedLetter: null, fragments: 0, goal };
+    L.fragments += 1;
+    let completedLetter: LetterDef | null = null;
+    if (L.fragments >= goal) {
+      completedLetter = next;
+      L.completed.push(next.id);
+      L.fragments = 0;
+      this.runNewLetters.push(next);
+    }
+    return { added: true, completedLetter, fragments: L.fragments, goal };
+  }
+
+  /** 소포·운반·표시기·모달 상태를 모두 초기 상태로 되돌린다 (resetRun·endRun 공용) */
+  private clearAddresseeParcel(): void {
+    this.parcelActive = false;
+    this.parcelCarried = false;
+    this.closeParcelOpenOffer();
+    this.hideParcelIndicator();
+    this.hideParcelRecipientTag();
+    if (this.parcelChipShown) this.invalidateHudAnchoredUi();
+    document.getElementById('parcel-carry-chip')?.classList.add('hidden');
+    this.parcelChipShown = false; this.parcelChipName = '';
+    document.getElementById('btn-parcel-open')?.classList.add('hidden');
+    this.parcelOpenBtnShown = false;
+    this.parcelTagName = ''; this.parcelTagMeters = -1;
+    this.parcelIndicatorMeters = -1; this.parcelIndicatorName = '';
+  }
+
+  /**
+   * 운반 중 [열어보기] 버튼·F/E 키 — 실수로 눌러 손해 보지 않도록 확인 모달을 먼저 띄운다.
+   * 염려 350ms 입력 잠금(popupInputLockMs)을 건다. 키 입력을 소비했으면 true.
+   */
+  private requestParcelOpen(): boolean {
+    if (!this.parcelCarried || !this.started || this.over || this.paused) return false;
+    if (this.cardPopup.isOpen || this.chestRevealOpen || this.overtimeOfferOpen
+      || this.parcelOpenOfferOpen) return false;
+    const modal = document.getElementById('parcel-open-modal');
+    if (!modal) return false;
+    const ap = this.cfg.game.addresseeParcel;
+    this.parcelOpenOfferOpen = true;
+    this.paused = true;
+    this.input.resetAll();
+    this.accumulator = 0; this.lastRafMs = 0;
+    const desc = document.getElementById('parcel-open-desc');
+    if (desc) {
+      desc.textContent = '「' + this.parcelRecipientName() + '님」께 배달 중인 소포입니다.\n'
+        + '지금 열면 편지 조각은 사라지고, 대신 체력 +' + ap.openHeal
+        + '와 레벨업 ' + ap.openLevels + '회를 얻습니다.';
+    }
+    modal.classList.remove('hidden');
+    modal.classList.add('is-locked');
+    const buttons = Array.from(modal.querySelectorAll<HTMLButtonElement>('.parcel-open-choice'));
+    for (const b of buttons) b.disabled = true;
+    const lockMs = this.cfg.ui.popupInputLockMs;
+    if (this.parcelOpenUnlockTimer !== null) clearTimeout(this.parcelOpenUnlockTimer);
+    const unlock = (): void => {
+      this.parcelOpenUnlockTimer = null;
+      if (!this.parcelOpenOfferOpen) return;
+      modal.classList.remove('is-locked');
+      for (const b of buttons) b.disabled = false;
+    };
+    if (lockMs <= 0) unlock();
+    else this.parcelOpenUnlockTimer = setTimeout(unlock, lockMs);
+    return true;
+  }
+
+  private isParcelOpenLocked(): boolean {
+    const modal = document.getElementById('parcel-open-modal');
+    return !!modal && modal.classList.contains('is-locked');
+  }
+
+  /** 확인 모달을 닫고 상태만 정리한다 (확정·취소·리셋 공용) */
+  private closeParcelOpenOffer(): void {
+    this.parcelOpenOfferOpen = false;
+    if (this.parcelOpenUnlockTimer !== null) {
+      clearTimeout(this.parcelOpenUnlockTimer);
+      this.parcelOpenUnlockTimer = null;
+    }
+    const modal = document.getElementById('parcel-open-modal');
+    if (modal) {
+      modal.classList.add('hidden');
+      modal.classList.remove('is-locked');
+      for (const b of modal.querySelectorAll<HTMLButtonElement>('.parcel-open-choice')) b.disabled = false;
+    }
+  }
+
+  /** 「그만두기 (계속 배달)」 — 모달만 닫고 운반을 이어 간다 */
+  private cancelParcelOpen(): void {
+    if (!this.parcelOpenOfferOpen || this.isParcelOpenLocked()) return;
+    this.closeParcelOpenOffer();
+    this.pumpPopups();
+  }
+
+  /**
+   * 「열어보기」 확정 — 편지 조각 없이 즉시 보상(체력 회복 + 레벨업 openLevels회).
+   * 레벨업이 발생하면 기존 레벨업 카드 팝업이 이어서 열린다(pumpPopups).
+   */
+  private confirmOpenAddresseeParcel(): void {
+    if (!this.parcelOpenOfferOpen || this.isParcelOpenLocked()) return;
+    this.closeParcelOpenOffer();
+    if (!this.parcelCarried) { this.pumpPopups(); return; }
+    const ap = this.cfg.game.addresseeParcel;
+    this.parcelCarried = false;
+    this.hideParcelIndicator();
+    this.hideParcelRecipientTag();
+    let healed = 0;
+    if (this.hp > 0) {
+      const before = this.hp;
+      this.hp = Math.min(this.maxHp, this.hp + ap.openHeal);
+      healed = Math.round(this.hp - before);
+    }
+    this.audio.playTone(ap.openToneHz, ap.toneSec, ap.toneGain, 'sawtooth');
+    showToast('소포를 열었습니다 — 편지 조각은 사라지고 '
+      + (healed > 0 ? '체력 +' + healed : '체력 최대')
+      + ' · 레벨업 +' + ap.openLevels, 1);
+    this.hudCache = ''; this.updateHud(true);
+    // 즉시 레벨업: 현재 레벨 필요 경험치만큼 지급 → 레벨업 카드 팝업으로 이어진다
+    for (let i = 0; i < ap.openLevels; i++) this.gainExp(this.expNeeded());
+    // 레벨업이 없을 때(openLevels=0)에도 일시정지를 풀고 다음 팝업으로 잇는다
+    this.pumpPopups();
+  }
+
+  /** HUD 높이가 바뀔 때(운반 칩 표시 토글) 그 아래에 붙는 배너·표시기 위치를 다시 재게 한다 */
+  private invalidateHudAnchoredUi(): void {
+    this.deliveryBannerTopSet = false;
+    this.envBannerShown = false;
+    this.deliveryIndicatorTopDirty = true;
+    this.parcelIndicatorShown = false;
+    this.parcelTagShown = false;
+    this.timeStopBannerTopDirty = true;
+  }
+
+  /**
+   * 수취인 지정 소포 HUD — 운반 칩·[열어보기] 버튼·수취인 이름표/방향 표시기.
+   * 렌더마다 호출되며, 표시 여부·문자열이 바뀔 때만 DOM을 갱신한다.
+   */
+  private updateAddresseeHud(baseCamX: number, baseCamY: number, lw: number, lh: number): void {
+    const ap = this.cfg.game.addresseeParcel;
+    const carrying = this.parcelCarried && this.started && !this.over;
+    const visible = carrying && !this.paused;
+    const name = this.parcelRecipientName();
+    // 1) HUD 운반 칩: "○○님께 배달 중"
+    const chipName = document.getElementById('parcel-carry-name');
+    if (visible !== this.parcelChipShown) {
+      this.parcelChipShown = visible;
+      document.getElementById('parcel-carry-chip')?.classList.toggle('hidden', !visible);
+      if (visible && chipName) {
+        const text = name + '님께 배달 중';
+        chipName.textContent = text;
+        this.parcelChipName = text;
+      }
+      this.invalidateHudAnchoredUi();
+    } else if (visible && chipName) {
+      const text = name + '님께 배달 중';
+      if (text !== this.parcelChipName) { this.parcelChipName = text; chipName.textContent = text; }
+    }
+    // 2) [열어보기] 버튼 (운반 중 · 일시정지 아님)
+    if (visible !== this.parcelOpenBtnShown) {
+      this.parcelOpenBtnShown = visible;
+      document.getElementById('btn-parcel-open')?.classList.toggle('hidden', !visible);
+    }
+    // 3) 수취인 표시 — 화면 안이면 이름표+거리, 화면 밖이면 가장자리 방향 표시기
+    if (!carrying) {
+      this.hideParcelIndicator();
+      this.hideParcelRecipientTag();
+      return;
+    }
+    const rx = this.parcelRecipientX - baseCamX;
+    const ry = this.parcelRecipientY - baseCamY;
+    const margin = ap.indicatorViewMarginPx;
+    const onScreen = rx >= -margin && rx <= lw + margin && ry >= -margin && ry <= lh + margin;
+    if (onScreen) {
+      this.hideParcelIndicator();
+      this.updateParcelRecipientTag(rx, ry);
+    } else {
+      this.hideParcelRecipientTag();
+      this.updateParcelIndicator(baseCamX, baseCamY, lw, lh);
+    }
+  }
+
+  /** 화면 안 수취인 이름표 — 청록 우체통 위에 "○○님 · 12m"를 띄운다 */
+  private updateParcelRecipientTag(rx: number, ry: number): void {
+    const el = document.getElementById('parcel-recipient-tag');
+    const nameEl = document.getElementById('parcel-recipient-tag-name');
+    const distEl = document.getElementById('parcel-recipient-tag-dist');
+    if (!el || !nameEl || !distEl) return;
+    const ap = this.cfg.game.addresseeParcel;
+    const name = this.parcelRecipientName();
+    const dx = this.parcelRecipientX - this.px;
+    const dy = this.parcelRecipientY - this.py;
+    const meters = Math.max(1, Math.round(Math.sqrt(dx * dx + dy * dy) / ap.pxPerM));
+    if (!this.parcelTagShown) {
+      nameEl.textContent = name + '님';
+      distEl.textContent = meters + 'm';
+      this.parcelTagName = name; this.parcelTagMeters = meters;
+      el.classList.remove('hidden');
+      this.parcelTagShown = true;
+      const hud = document.getElementById('game-hud');
+      const hudBottom = hud ? hud.getBoundingClientRect().bottom : 0;
+      this.parcelTagMinY = Math.round(hudBottom) + 4;
+      this.parcelTagHalfW = el.offsetWidth * 0.5;
+      this.parcelTagHalfH = el.offsetHeight * 0.5;
+    } else {
+      if (name !== this.parcelTagName) { this.parcelTagName = name; nameEl.textContent = name + '님'; }
+      if (meters !== this.parcelTagMeters) { this.parcelTagMeters = meters; distEl.textContent = meters + 'm'; }
+    }
+    const scaleX = this.vp.cssW / this.vp.logicalW;
+    const scaleY = this.vp.cssH / this.vp.logicalH;
+    const cx = rx * scaleX;
+    const cy = ry * scaleY;
+    const hw = this.parcelTagHalfW; const hh = this.parcelTagHalfH;
+    // 우체통(문패) 위에 이름표를 띄운다 — 화면 밖으로 나가지 않게 안전 범위로 묶는다
+    let tx = Math.round(cx - hw);
+    if (tx < 4) tx = 4;
+    else if (tx > this.vp.cssW - hw * 2 - 4) tx = Math.round(this.vp.cssW - hw * 2 - 4);
+    let ty = Math.round(cy - hh - 58 * scaleY);
+    if (ty < this.parcelTagMinY) ty = Math.round(cy + 28 * scaleY);
+    if (ty < this.parcelTagMinY) ty = this.parcelTagMinY;
+    if (ty > this.vp.cssH - hh * 2 - 4) ty = Math.round(this.vp.cssH - hh * 2 - 4);
+    if (tx !== this.parcelTagTx || ty !== this.parcelTagTy) {
+      this.parcelTagTx = tx; this.parcelTagTy = ty;
+      el.style.transform = 'translate3d(' + tx + 'px,' + ty + 'px,0)';
+    }
+  }
+
+  private hideParcelRecipientTag(): void {
+    if (!this.parcelTagShown && this.parcelTagMeters === -1) return;
+    document.getElementById('parcel-recipient-tag')?.classList.add('hidden');
+    this.parcelTagShown = false;
+    this.parcelTagMeters = -1;
+  }
+
+  /**
+   * 수취인이 화면 밖일 때 화면 가장자리에 방향 화살표 + "○○님 18m" 표시.
+   * 매 프레임 DOM 스타일 변경은 transform만 사용하고, 문자열은 바뀔 때만 갱신한다.
+   */
+  private updateParcelIndicator(baseCamX: number, baseCamY: number, lw: number, lh: number): void {
+    if (!this.parcelCarried || !this.started || this.over) {
+      this.hideParcelIndicator();
+      return;
+    }
+    const ap = this.cfg.game.addresseeParcel;
+    const bx = this.parcelRecipientX - baseCamX;
+    const by = this.parcelRecipientY - baseCamY;
+    const margin = ap.indicatorViewMarginPx;
+    if (bx >= -margin && bx <= lw + margin && by >= -margin && by <= lh + margin) {
+      this.hideParcelIndicator();
+      return;
+    }
+    const el = document.getElementById('parcel-indicator');
+    const arrow = document.getElementById('parcel-indicator-arrow');
+    const label = document.getElementById('parcel-indicator-label');
+    if (!el || !arrow || !label) return;
+    const dx = this.parcelRecipientX - this.px;
+    const dy = this.parcelRecipientY - this.py;
+    const dist = Math.sqrt(dx * dx + dy * dy);
+    const meters = Math.max(1, Math.round(dist / ap.pxPerM));
+    const name = this.parcelRecipientName();
+    const text = name + '님 ' + meters + 'm';
+    if (!this.parcelIndicatorShown) {
+      // 상단 HUD 아래로 내리고, 보스·긴급 배달 표시기가 함께 떠 있으면 그 아래로 내린다
+      const hud = document.getElementById('game-hud');
+      const hudBottom = hud ? hud.getBoundingClientRect().bottom : 0;
+      const stackKey = (this.bossIndicatorShown ? 'b' : '') + (this.deliveryIndicatorShown ? 'd' : '');
+      this.parcelIndicatorStackKey = stackKey;
+      this.parcelIndicatorTopInset = Math.max(54, hudBottom + 16) + stackKey.length * 34;
+      el.classList.remove('hidden');
+      this.parcelIndicatorShown = true;
+      this.parcelIndicatorMeters = meters;
+      this.parcelIndicatorName = name;
+      label.textContent = text;
+      this.parcelIndicatorLabelLen = text.length;
+      this.parcelIndicatorHalfW = Math.max(44, el.offsetWidth * 0.5);
+      this.parcelIndicatorHalfH = Math.max(13, el.offsetHeight * 0.5);
+    } else {
+      const stackKey = (this.bossIndicatorShown ? 'b' : '') + (this.deliveryIndicatorShown ? 'd' : '');
+      if (stackKey !== this.parcelIndicatorStackKey) {
+        const hud = document.getElementById('game-hud');
+        const hudBottom = hud ? hud.getBoundingClientRect().bottom : 0;
+        this.parcelIndicatorStackKey = stackKey;
+        this.parcelIndicatorTopInset = Math.max(54, hudBottom + 16) + stackKey.length * 34;
+      }
+      if (meters !== this.parcelIndicatorMeters || name !== this.parcelIndicatorName) {
+        this.parcelIndicatorMeters = meters;
+        this.parcelIndicatorName = name;
+        label.textContent = text;
+        if (text.length !== this.parcelIndicatorLabelLen) {
+          this.parcelIndicatorLabelLen = text.length;
+          this.parcelIndicatorHalfW = Math.max(44, el.offsetWidth * 0.5);
+          this.parcelIndicatorHalfH = Math.max(13, el.offsetHeight * 0.5);
+        }
+      }
+    }
+
+    // CSS 픽셀 기준 가장자리 안쪽 직사각형에 레이캐스트 (긴급 배달 표시기와 같은 방식)
+    const cssW = this.vp.cssW; const cssH = this.vp.cssH;
+    const cx = cssW * 0.5; const cy = cssH * 0.5;
+    const hw = this.parcelIndicatorHalfW; const hh = this.parcelIndicatorHalfH;
+    const left = hw + 8; const right = cssW - hw - 8;
+    const top = this.parcelIndicatorTopInset + hh;
+    const bottom = cssH - hh - 10;
+    let tx = Infinity; let ty = Infinity;
+    if (dx > 0) tx = (right - cx) / dx; else if (dx < 0) tx = (left - cx) / dx;
+    if (dy > 0) ty = (bottom - cy) / dy; else if (dy < 0) ty = (top - cy) / dy;
+    const t = Math.min(tx, ty);
+    let ix = cx + dx * t; let iy = cy + dy * t;
+    if (!(ix >= left && ix <= right)) ix = Math.max(left, Math.min(right, ix));
+    if (!(iy >= top && iy <= bottom)) iy = Math.max(top, Math.min(bottom, iy));
+    const itx = Math.round(ix - hw); const ity = Math.round(iy - hh);
+    if (itx !== this.parcelIndicatorTx || ity !== this.parcelIndicatorTy) {
+      this.parcelIndicatorTx = itx; this.parcelIndicatorTy = ity;
+      el.style.transform = 'translate3d(' + itx + 'px,' + ity + 'px,0)';
+    }
+    const angle = Math.round(Math.atan2(dy, dx) * 100) / 100;
+    if (angle !== this.parcelIndicatorAngle) {
+      this.parcelIndicatorAngle = angle;
+      arrow.style.transform = 'rotate(' + angle + 'rad)';
+    }
+  }
+
+  private hideParcelIndicator(): void {
+    if (!this.parcelIndicatorShown && this.parcelIndicatorMeters === -1) return;
+    document.getElementById('parcel-indicator')?.classList.add('hidden');
+    this.parcelIndicatorShown = false;
+    this.parcelIndicatorMeters = -1;
+    this.parcelIndicatorName = '';
   }
 
   private addBeam(x1: number, y1: number, x2: number, y2: number, kind: number,
@@ -4228,12 +4913,14 @@ export class GameScene {
       const ir = g.tuning.inkPuddleRadiusPx;
       if (idx * idx + idy * idy <= ir * ir) inkSlow = 1 - g.tuning.inkPuddleSlowFactor;
     }
-    const speed = this.cfg.player.speed * this.speedMul * inkSlow;
+    // 수취인 지정 소포 운반 중에는 이동이 조금 느려진다 (engine.json carrySpeedMul)
+    const carrySlow = this.parcelCarried ? g.addresseeParcel.carrySpeedMul : 1;
+    const speed = this.cfg.player.speed * this.speedMul * inkSlow * carrySlow;
     if (this.dashSec > 0) {
       // 대시 중: 대시 방향으로만 이동하고 입력에 의한 방향 전환은 잠근다 (경계 처리는 일반 이동과 같다)
       const dashCfg = this.cfg.game.dash;
       this.dashSec = Math.max(0, this.dashSec - dt);
-      const dashSpeed = this.cfg.player.speed * this.speedMul * dashCfg.speedMul;
+      const dashSpeed = this.cfg.player.speed * this.speedMul * dashCfg.speedMul * carrySlow;
       this.px += this.dashDirX * dashSpeed * dt;
       this.py += this.dashDirY * dashSpeed * dt;
       this.dashTrailTimer -= dt;
@@ -4259,6 +4946,8 @@ export class GameScene {
 
     // 긴급 배달 미션: 발동 주기·남은 시간·배달 완료 판정 (이동 뒤 위치로 판정)
     this.updateDeliveryMission(dt, timeFrozen);
+    // 수취인 지정 소포: 등장 타이머·줍기·수취인 도착 판정 (이동 뒤 위치로 판정)
+    this.updateAddresseeParcel(dt, timeFrozen);
     // 맵 파괴 오브젝트: 회수·등장 타이머 (일시정지·팝업 중에는 고정 스텝이 멈춰 타이머도 멈춘다)
     this.updateDestructibles(dt, timeFrozen);
 
@@ -4892,6 +5581,7 @@ export class GameScene {
     const camY = baseCamY + shakeY;
     this.updateBossIndicator(baseCamX, baseCamY, lw, lh);
     this.updateDeliveryIndicator(baseCamX, baseCamY, lw, lh);
+    this.updateAddresseeHud(baseCamX, baseCamY, lw, lh);
     this.updateDeliveryBanner();
     this.updateStageEnvBanner();
     const cell = this.cfg.grid.cellSize;
@@ -4978,6 +5668,15 @@ export class GameScene {
         drawDeliveryZone(ctx, gx, gy, dm.pickupRadius, this.gameTime);
       }
     }
+    // 수취인 지정 소포: 수취인 도착 구역 (지면 층 — 적 아래)
+    if (this.parcelCarried) {
+      const gx = this.parcelRecipientX - camX; const gy = this.parcelRecipientY - camY;
+      const ap = this.cfg.game.addresseeParcel;
+      const cull = ap.recipientRadius + 16;
+      if (gx > -cull && gx < lw + cull && gy > -cull && gy < lh + cull) {
+        drawAddresseeZone(ctx, gx, gy, ap.recipientRadius, this.gameTime);
+      }
+    }
     // 반송왕 소인 찍기 예고 원
     if (this.bossState === 3 && this.bossDefIdx >= 0) {
       const r = this.cfg.game.bosses[this.bossDefIdx].aoeRadius;
@@ -5011,6 +5710,13 @@ export class GameScene {
       if (sx < -itemCull || sx > lw + itemCull || sy < -itemCull || sy > lh + itemCull) continue;
       const bob = Math.sin(this.gameTime * fiCfg.floatHz * Math.PI * 2 + fit.phase[i]) * fiCfg.floatAmpPx;
       drawFieldItem(ctx, sx, sy, fit.kind[i], fiCfg.drawRadius, bob);
+    }
+    // 수취인 지정 소포: 바닥에 놓인 이름표 달린 소포 (부유·청록 점선 링)
+    if (this.parcelActive) {
+      const ap = this.cfg.game.addresseeParcel;
+      const bob = Math.sin(this.gameTime * ap.floatHz * Math.PI * 2) * ap.floatAmpPx;
+      drawAddresseeParcel(ctx, this.parcelX - camX, this.parcelY - camY,
+        ap.drawRadius, bob, this.gameTime, lw, lh);
     }
     // 맵 파괴 오브젝트 2종 (낡은 우체통·방치된 소포) — 지면 고정, 컬링·HP 바·피격 플래시 포함
     const dsr = this.destructibles;
@@ -5127,6 +5833,16 @@ export class GameScene {
       if (gx > -cull && gx < lw + cull && gy > -cull && gy < lh + cull) {
         drawDeliveryPostbox(ctx, gx, gy, dm.drawRadius, this.gameTime,
           dm.floatAmpPx, dm.sparkleCount);
+      }
+    }
+    // 수취인 지정 소포: 문패 단 수취인 우체통 (적·플레이어 위 층)
+    if (this.parcelCarried) {
+      const gx = this.parcelRecipientX - camX; const gy = this.parcelRecipientY - camY;
+      const ap = this.cfg.game.addresseeParcel;
+      const cull = ap.recipientRadius * 3;
+      if (gx > -cull && gx < lw + cull && gy > -cull && gy < lh + cull) {
+        drawAddresseePostbox(ctx, gx, gy, ap.recipientRadius, this.gameTime,
+          ap.floatAmpPx, ap.sparkleCount);
       }
     }
     if (this.invincible) {
@@ -5620,9 +6336,10 @@ export class GameScene {
     wrap.scrollTop = 0;
   }
 
-  /** 결과 화면 상단 '배달 일지' 섹션 — 이번 판 업적 달성·신기록 목록 (없으면 null) */
+  /** 결과 화면 상단 '배달 일지' 섹션 — 이번 판 업적 달성·신기록·편지 완성 목록 (없으면 null) */
   private buildJournalResultSection(): HTMLElement | null {
-    if (this.runNewAchievements.length === 0 && this.runNewRecords.length === 0) return null;
+    if (this.runNewAchievements.length === 0 && this.runNewRecords.length === 0
+      && this.runNewLetters.length === 0) return null;
     const section = document.createElement('section');
     section.className = 'pb-section';
     section.id = 'death-journal-section';
@@ -5656,6 +6373,9 @@ export class GameScene {
     }
     for (const label of this.runNewRecords) {
       addRow('신기록', label, 'is-record');
+    }
+    for (const letter of this.runNewLetters) {
+      addRow('편지 완성', '「' + letter.title + '」 — 도감 > 편지에서 읽어 보세요', 'is-letter');
     }
 
     section.append(head, list);
