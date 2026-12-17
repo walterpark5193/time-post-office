@@ -259,6 +259,11 @@ export interface SaveLetters {
   fragments: number;
 }
 
+/** 숙련 의뢰(v7): 완료한 의뢰 id -> 완료 시각(ISO). 보상은 칭호뿐이라 수치는 저장하지 않는다. */
+export interface SaveMastery {
+  completed: Record<string, string>;
+}
+
 export interface SaveData {
   version: number;
   commemorativeStamps: number;
@@ -276,6 +281,8 @@ export interface SaveData {
   achievements: SaveAchievements;
   /** v6: 미배달 편지 — 완성한 편지와 모으는 중인 조각 수 */
   letters: SaveLetters;
+  /** v7: 숙련 의뢰 — 완료한 의뢰 id(완료 시각) */
+  mastery: SaveMastery;
   benchRunsCompleted: number;
   bestDesktopAvgFps: number;
   bestMobileAvgFps: number;

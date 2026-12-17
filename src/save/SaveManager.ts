@@ -4,6 +4,7 @@ import {
   sanitizeAchievements, sanitizeRecords,
 } from '../game/Journal';
 import { createDefaultLetters, sanitizeLetters } from '../game/Letters';
+import { createDefaultMastery, sanitizeMastery } from '../game/Mastery';
 import { STAGES } from '../game/Stages';
 
 /* =========================================================================
@@ -19,6 +20,9 @@ import { STAGES } from '../game/Stages';
      기록으로 시드해 일지가 빈칸으로 보이지 않게 한다 (이미 시드됐으면 다시 하지 않음).
    - v6 (미배달 편지): letters(완성한 편지 id · 모으는 중인 조각 수) 추가
      — 기존 세이브는 { completed: [], fragments: 0 } 기본값으로 병합되고 다른 값은 그대로 보존된다.
+   - v7 (숙련 의뢰): mastery(완료한 의뢰 id → 완료 시각) 추가
+     — 기존 세이브는 { completed: {} } 기본값으로 병합되고 다른 값은 그대로 보존된다.
+     완료 목록은 비수치 보상(칭호)의 근거일 뿐이라 우표·강화 수치는 건드리지 않는다.
    - 런 중 addStamps는 동기 localStorage 쓰기를 묶어(debounce) 기록하고,
      페이지 숨김·종료 시점에 즉시 flush한다. 명시적 save()도 대기 중 저장을 함께 확정한다.
    ========================================================================= */
@@ -99,6 +103,7 @@ export class SaveManager {
       records: createDefaultRecords(),
       achievements: createDefaultAchievements(),
       letters: createDefaultLetters(),
+      mastery: createDefaultMastery(),
       benchRunsCompleted: 0,
       bestDesktopAvgFps: 0,
       bestMobileAvgFps: 0,
@@ -172,6 +177,11 @@ export class SaveManager {
       cur = Object.assign({}, cur, { version: 6, letters: createDefaultLetters() });
     }
 
+    if (cur.version === 6) {
+      // v7 숙련 의뢰: 기존 세이브에는 의뢰 완료 기록이 없다 — 빈 목록으로 병합한다
+      cur = Object.assign({}, cur, { version: 7, mastery: createDefaultMastery() });
+    }
+
     const def = this.createDefault();
     // v5 이전 세이브(또는 시드 전에 마이그레이션된 v5 세이브): 근무지별 기록이
     // 비어 있는데 최고 생존·클리어 횟수가 남아 있으면 첫 근무지 기록에 넣는다.
@@ -205,6 +215,7 @@ export class SaveManager {
       records,
       achievements: sanitizeAchievements(cur.achievements),
       letters: sanitizeLetters(cur.letters, this.fragmentsPerLetter),
+      mastery: sanitizeMastery(cur.mastery),
       commemorativeStamps: Number.isFinite(cur.commemorativeStamps) ? Math.max(0, Math.floor(cur.commemorativeStamps)) : def.commemorativeStamps,
       benchRunsCompleted: Number.isFinite(cur.benchRunsCompleted) ? Math.max(0, Math.floor(cur.benchRunsCompleted)) : def.benchRunsCompleted,
       bestDesktopAvgFps: Number.isFinite(cur.bestDesktopAvgFps) ? cur.bestDesktopAvgFps : 0,
