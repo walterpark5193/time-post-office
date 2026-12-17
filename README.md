@@ -44,6 +44,7 @@ src/
   input/InputManager.ts    # WASD/방향키 + 플로팅 조이스틱(Pointer Events)
   audio/AudioUnlock.ts     # 첫 제스처에서 AudioContext 잠금 해제
   save/SaveManager.ts      # localStorage v2 + 마이그레이션 + Base64 코드
+  save/RunCheckpoint.ts    # 「이어서 배달」 체크포인트 (메타 세이브와 키 분리 · v1 검증)
   ui/
     PopupGuard.ts          # 레벨업 카드 350ms 잠금 + down→up 동일 카드 가드
     repoSnippets.ts        # '저장소 파일' 뷰어 (실제 파일을 ?raw 로 읽음)

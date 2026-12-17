@@ -1,5 +1,8 @@
 import type { EngineConfig, EvolutionDef, StageEnvDef, ViewportMetrics } from '../config/types';
 import { SaveManager } from '../save/SaveManager';
+import {
+  RunCheckpointStore, formatElapsed, RUN_CHECKPOINT_VERSION, type RunCheckpoint,
+} from '../save/RunCheckpoint';
 import { AudioUnlock } from '../audio/AudioUnlock';
 import { SpatialGrid } from '../core/SpatialGrid';
 import {
@@ -78,6 +81,15 @@ const DASH_RING_LENGTH = 2 * Math.PI * 20;
 /** 보스 방향 표시기: 화면 밖 판정 여유(논리 px) · 거리 환산(논리 32px = 1m) */
 const BOSS_INDICATOR_VIEW_MARGIN = 48;
 const BOSS_INDICATOR_PX_PER_M = 32;
+/* ---- 「이어서 배달」 체크포인트 저장 정책 (게임 수치가 아닌 저장 상수) ---- */
+/** 15초 주기 자동 저장 간격(초) */
+const CHECKPOINT_PERIOD_SEC = 15;
+/** 이 시간 전에는 레벨 2 이상일 때만 저장한다 (0초대 무의미한 저장 방지) */
+const CHECKPOINT_MIN_SEC = 15;
+/** 복구 직후 무적 시간(초) — 저장 시점의 적 밀집 속에서 즉시 피격되는 것을 막는다 */
+const CHECKPOINT_RESUME_INVULN_SEC = 3;
+/** 체크포인트가 허용하는 최대 경과 시간(초) — 연장 근무를 넉넉히 포함한다 */
+const CHECKPOINT_MAX_ELAPSED_SEC = 6 * 3600;
 
 /**
  * 점이 다각형 안쪽인지 (광선 교차·짝홀 규칙). 정점은 xs·ys 앞 m개를 쓴다.
@@ -437,6 +449,14 @@ export class GameScene {
   private runNewRecords: string[] = [];
   /** 1분 생존 업적을 한 번만 확인하기 위한 플래그 */
   private firstShiftChecked = false;
+  /* ---- 「이어서 배달」 체크포인트 (메타 세이브와 키 분리 · src/save/RunCheckpoint.ts) ---- */
+  private readonly checkpoint: RunCheckpointStore;
+  /** 마지막 저장 시각(초) · 마지막으로 지나간 1분 경계 — 자동 저장 시점 판정용 */
+  private checkpointAtSec = 0;
+  private checkpointMinute = 0;
+  /** 이번 판 지급 누계 — 체크포인트에 함께 저장한다 */
+  private runStampsGained = 0;
+  private letterFragmentsGained = 0;
 
   constructor(cfg: EngineConfig) {
     this.cfg = cfg;
@@ -475,6 +495,20 @@ export class GameScene {
     this.chainVisited = new Int16Array(cfg.game.tuning.maxChainTargets);
     this.save = new SaveManager(cfg.save, cfg.game.addresseeParcel.fragmentsPerLetter);
     this.save.load();
+    // 체크포인트 검증 규칙은 현재 설정의 유효 ID·상한에서 그대로 가져온다
+    this.checkpoint = new RunCheckpointStore({
+      characterIds: cfg.game.characters.map((c) => c.id),
+      stageIds: STAGES.map((s) => s.id),
+      weaponIds: cfg.game.weapons.map((w) => w.id),
+      passiveIds: cfg.game.passives.map((p) => p.id),
+      weaponMaxLevel: cfg.game.weaponMaxLevel,
+      passiveMaxLevel: cfg.game.passiveMaxLevel,
+      weaponSlots: cfg.game.weaponSlots,
+      passiveSlots: cfg.game.passiveSlots,
+      banishPerRun: cfg.game.levelUp.banishPerRun,
+      skipPerRun: cfg.game.levelUp.skipPerRun,
+      maxElapsedSec: CHECKPOINT_MAX_ELAPSED_SEC,
+    });
     try {
       const rawUnlocks = window.localStorage.getItem(STAGE_UNLOCK_STORAGE_KEY);
       if (rawUnlocks) {
@@ -761,6 +795,8 @@ export class GameScene {
       }
       document.getElementById('start-overlay')!.classList.add('hidden');
       document.getElementById('game-hud')!.classList.remove('hidden');
+      // 새 배달은 저장된 「이어서 배달」 기록을 지우고 처음부터 시작한다
+      this.clearCheckpoint();
       this.resetRun();
       this.started = true; this.paused = false; this.lastRafMs = 0; this.accumulator = 0;
       this.syncDebugPanel();
@@ -839,6 +875,20 @@ export class GameScene {
       btn.addEventListener('click', () => this.banishLevelUpCard(Number(btn.dataset.banishSlot)));
     }
     document.getElementById('btn-resume')!.addEventListener('click', () => this.resumeGame());
+    // 타이틀 「이어서 배달」 — 유효한 체크포인트가 있을 때만 보인다 (refreshResumeButton)
+    document.getElementById('btn-menu-resume')?.addEventListener('click', async () => {
+      const cp = this.checkpoint.read();
+      if (!cp) {
+        this.refreshResumeButton();
+        showToast('이어서 배달할 기록이 없습니다');
+        return;
+      }
+      const audioOk = await this.audio.unlock();
+      if (!audioOk && !this.audio.muted) {
+        showToast('소리 켜기 실패 · 화면을 한 번 더 눌러 보시고 무음 모드인지 확인해 주세요');
+      }
+      this.resumeRun(cp);
+    });
     // 연장 근무 선택 모달 · 일시정지 메뉴의 연장 근무 종료
     document.getElementById('btn-overtime-start')?.addEventListener('click', () => this.onOvertimeStart());
     document.getElementById('btn-overtime-leave')?.addEventListener('click', () => this.onOvertimeLeave());
@@ -849,6 +899,7 @@ export class GameScene {
     });
     document.getElementById('btn-restart')!.addEventListener('click', () => {
       document.getElementById('death-overlay')!.classList.add('hidden');
+      this.clearCheckpoint();
       this.resetRun();
       this.paused = false; this.lastRafMs = 0; this.accumulator = 0;
       this.syncDebugPanel();
@@ -866,6 +917,7 @@ export class GameScene {
       this.renderCharacterSelect();
       this.syncMenuSelection();
       this.resetRun();
+      this.refreshResumeButton();
     });
     // 게임 중 잠금 해제 재시도 — iOS WebKit 은 사용자 활성화를 touchend/click 기준으로
     // 주는 경우가 있어 pointerdown·pointerup 양쪽에 같은 핸들러를 건다.
@@ -897,6 +949,12 @@ export class GameScene {
     this.renderJournalScreen();
     // 메뉴 요약 초기값 — DOM 렌더 뒤 실제 선택 상태에서 한 번 알린다.
     this.syncMenuSelection();
+    // 타이틀 화면으로 돌아올 때마다 「이어서 배달」 카드를 현재 체크포인트로 다시 그린다
+    window.addEventListener(MENU_SCREEN_EVENT, (e: Event) => {
+      const detail = (e as CustomEvent<{ screen?: string }>).detail;
+      if (detail?.screen === 'title') this.refreshResumeButton();
+    });
+    this.refreshResumeButton();
     // 디버그 버튼/패널은 ?debug=1일 때만 생성한다 (일반 플레이에는 DOM 자체가 없음)
     if (new URLSearchParams(window.location.search).get('debug') === '1') {
       this.createDebugUi();
@@ -1195,6 +1253,7 @@ export class GameScene {
     if (amount <= 0) return 0;
     const granted = Math.floor(amount);
     this.save.addStamps(granted);
+    this.runStampsGained += granted;
     return granted;
   }
 
@@ -1872,6 +1931,9 @@ export class GameScene {
     this.px = 0; this.py = 0; this.faceX = 1; this.faceY = 0;
     this.gameTime = 0; this.level = 1; this.exp = 0; this.kills = 0;
     this.pendingLevels = 0; this.over = false; this.iframe = 0;
+    // 「이어서 배달」 자동 저장 기준·이번 판 지급 누계를 새 런으로 되돌린다
+    this.checkpointAtSec = 0; this.checkpointMinute = 0;
+    this.runStampsGained = 0; this.letterFragmentsGained = 0;
     this.clearDashState();
     this.rerollsLeft = 3; this.lastLevelUpCardIds.length = 0;
     // 제외·건너뛰기: 판당 횟수와 제외 목록은 판 단위로만 유지된다
@@ -1982,6 +2044,8 @@ export class GameScene {
     // 연장 근무 중에만 [연장 근무 종료 (결과 보기)] 버튼을 보여 준다
     document.getElementById('btn-overtime-finish')?.classList.toggle('hidden', !this.overtimeActive);
     document.getElementById('pause-modal')!.classList.remove('hidden');
+    // 일시정지 모달을 여는 순간에도 체크포인트를 남긴다 (여기서 창을 닫아도 이어서 배달할 수 있다)
+    this.writeCheckpoint();
   }
 
   private resumeGame(): void {
@@ -1993,6 +2057,8 @@ export class GameScene {
 
   private endRun(cleared: boolean, librarianBonus = false): void {
     if (this.over) return;
+    // 런 정상 종료(클리어·사망·연장 종료) — 「이어서 배달」 기록을 즉시 지운다
+    this.clearCheckpoint();
     // 연장 근무 중에는 클리어가 이미 인정된 상태 → 사망·종료 모두 배달 완료(cleared)로 기록한다
     const wasOvertime = this.overtimeActive;
     const clearedFinal = cleared || wasOvertime;
@@ -2081,6 +2147,236 @@ export class GameScene {
     const t = this.cfg.game.tuning;
     this.audio.playTone(clearedFinal ? t.endRunClearToneHz : t.endRunFailToneHz,
       t.endRunToneSec, t.endRunToneGain, 'triangle');
+  }
+
+  /* ---------------- 「이어서 배달」 체크포인트 ---------------- */
+
+  /**
+   * 지금 런 상태를 체크포인트로 만든다 — 풀·투사체·파티클·파괴물·바닥 오브젝트는 담지 않는다.
+   * 장비는 인덱스가 아닌 engine.json id 로 적어, 설정 순서가 바뀌어도 복구가 어긋나지 않는다.
+   */
+  private buildCheckpoint(): RunCheckpoint {
+    const g = this.cfg.game;
+    const weapons: { id: string; level: number }[] = [];
+    const evolvedIds: string[] = [];
+    for (let i = 0; i < this.weaponLevel.length; i++) {
+      if (this.weaponLevel[i] <= 0) continue;
+      weapons.push({ id: g.weapons[i].id, level: this.weaponLevel[i] });
+      if (this.evolved[i] === 1) evolvedIds.push(g.weapons[i].id);
+    }
+    const passives: { id: string; level: number }[] = [];
+    for (let i = 0; i < this.passiveLevel.length; i++) {
+      if (this.passiveLevel[i] > 0) {
+        passives.push({ id: g.passives[i].id, level: this.passiveLevel[i] });
+      }
+    }
+    return {
+      version: RUN_CHECKPOINT_VERSION,
+      savedAt: Date.now(),
+      charId: g.characters[this.selectedCharacterIdx()].id,
+      stageId: this.stage().id,
+      overtime: this.overtimeActive,
+      overtimeStartSec: this.overtimeActive ? this.overtimeStartSec : 0,
+      overtimeAwardStamps: this.overtimeActive ? this.overtimeAwardStamps : 0,
+      elapsedSec: this.gameTime,
+      rngState: this.rngState >>> 0,
+      hp: this.hp,
+      maxHp: this.maxHp,
+      level: this.level,
+      exp: this.exp,
+      nextExp: this.expNeeded(),
+      weapons,
+      passives,
+      evolvedIds,
+      banishedIds: this.banishedIds.slice(),
+      banishLeft: this.banishLeft,
+      skipLeft: this.skipLeft,
+      kills: this.kills,
+      runStamps: this.runStampsGained,
+      deliveredCount: this.journalRun.deliveries,
+      letterFragmentsGained: this.letterFragmentsGained,
+    };
+  }
+
+  /**
+   * 현재 런을 체크포인트로 저장한다. 팝업·종료 상태에서는 쓰지 않는다
+   * (팝업은 복구 대상이 아니므로 닫힌 뒤 저장해야 상태가 어긋나지 않는다).
+   */
+  private writeCheckpoint(): boolean {
+    if (!this.started || this.over || this.hp <= 0) return false;
+    if (this.pendingLevels > 0 || this.cardPopup.isOpen || this.chestRevealOpen
+      || this.overtimeOfferOpen || this.parcelOpenOfferOpen) return false;
+    const ok = this.checkpoint.write(this.buildCheckpoint());
+    if (ok) {
+      this.checkpointAtSec = this.gameTime;
+      this.checkpointMinute = Math.floor(this.gameTime / 60);
+    }
+    return ok;
+  }
+
+  /**
+   * 1분 경계 도달 + 15초 주기 자동 저장. 경과 15초 전에는 레벨 2 이상일 때만 저장해
+   * 0초대의 무의미한 쓰기를 막는다 (engine.json 수치가 아닌 저장 정책).
+   */
+  private maybeCheckpoint(): void {
+    if (!this.started || this.over || this.paused || this.hp <= 0) return;
+    if (this.cardPopup.isOpen || this.chestRevealOpen || this.overtimeOfferOpen
+      || this.parcelOpenOfferOpen) return;
+    const minutePassed = Math.floor(this.gameTime / 60) > this.checkpointMinute;
+    const periodic = this.gameTime - this.checkpointAtSec >= CHECKPOINT_PERIOD_SEC;
+    if (!minutePassed && !periodic) return;
+    if (this.gameTime < CHECKPOINT_MIN_SEC && this.level < 2) return;
+    this.writeCheckpoint();
+  }
+
+  /** 런 종료·새 런 시작 시 즉시 폐기한다 (타이틀의 「이어서 배달」도 함께 숨긴다). */
+  private clearCheckpoint(): void {
+    this.checkpoint.clear();
+    this.checkpointAtSec = 0;
+    this.checkpointMinute = 0;
+    this.refreshResumeButton();
+  }
+
+  /**
+   * 타이틀 화면 「이어서 배달」 카드 — 유효한 체크포인트가 있을 때만 보이고
+   * 배달원 · 근무지 · 경과 시간(MM:SS) · 레벨을 적는다.
+   */
+  private refreshResumeButton(): void {
+    const btn = document.getElementById('btn-menu-resume');
+    if (!btn) return;
+    const detail = document.getElementById('menu-resume-detail');
+    const cp = this.checkpoint.read();
+    if (!cp) {
+      btn.classList.add('hidden');
+      if (detail) detail.textContent = '';
+      return;
+    }
+    const charDef = this.cfg.game.characters.find((c) => c.id === cp.charId);
+    const stage = STAGES.find((s) => s.id === cp.stageId);
+    const charName = charDef ? charDef.name : cp.charId;
+    const time = formatElapsed(cp.elapsedSec);
+    if (detail) {
+      detail.textContent = charName + ' · ' + (stage ? stage.name : cp.stageId) +
+        ' · ' + time + ' · 레벨 ' + cp.level + (cp.overtime ? ' · 연장 근무' : '');
+    }
+    btn.classList.remove('hidden');
+    btn.setAttribute('aria-label', '이어서 배달 — ' + charName + ' ' + time + ' 레벨 ' + cp.level);
+  }
+
+  /** 「이어서 배달」 진입 — 저장된 배달원·근무지를 고르고 새 런 위에 저장 상태를 덮어쓴다. */
+  private resumeRun(cp: RunCheckpoint): void {
+    this.save.data.selectedCharacter = cp.charId;
+    const stageIdx = STAGES.findIndex((s) => s.id === cp.stageId);
+    if (stageIdx >= 0) {
+      this.stageIdx = stageIdx;
+      // 저장 당시 출근했던 근무지다 — 잠금 표시에 막히지 않도록 해금 상태를 맞춰 둔다
+      this.unlockedStageIds.add(cp.stageId);
+      this.persistStageUnlocks();
+      try {
+        window.localStorage.setItem(STAGE_STORAGE_KEY, cp.stageId);
+      } catch (_) { /* 저장 불가 환경 무시 */ }
+    }
+    this.resetRun();
+    this.applyCheckpoint(cp);
+    document.getElementById('start-overlay')!.classList.add('hidden');
+    document.getElementById('game-hud')!.classList.remove('hidden');
+    this.started = true; this.paused = false; this.lastRafMs = 0; this.accumulator = 0;
+    this.hudCache = '';
+    this.updateHud(true);
+    this.render();
+    this.syncDebugPanel();
+    this.syncMenuSelection();
+    this.startStageBgm();
+    // 복구 안내 — 레벨업·연장 근무 토스트(우선순위 1)보다 우선해 반드시 보이게 한다
+    showToast('이전 배달을 이어갑니다 (' + formatElapsed(cp.elapsedSec) + ')', 2);
+  }
+
+  /**
+   * 저장된 최소 상태를 새 런(resetRun) 위에 덮어쓴다. 풀은 비어 있고 적은
+   * 현재 경과 시간의 웨이브 규칙에 따라 곧 새로 스폰된다 — 크래시·중복 스폰 없음.
+   */
+  private applyCheckpoint(cp: RunCheckpoint): void {
+    const g = this.cfg.game;
+    this.gameTime = cp.elapsedSec;
+    this.rngState = cp.rngState >>> 0;
+    this.level = cp.level;
+    // 다음 레벨 필요 경험치는 현재 설정에서 다시 계산한다 (저장 뒤 설정이 바뀌어도 안전)
+    const need = this.expNeeded();
+    this.exp = cp.exp < need ? cp.exp : 0;
+    this.kills = cp.kills;
+    this.journalRun.kills = cp.kills;
+    this.journalRun.deliveries = cp.deliveredCount;
+    this.runStampsGained = cp.runStamps;
+    this.letterFragmentsGained = cp.letterFragmentsGained;
+
+    this.weaponLevel.fill(0); this.passiveLevel.fill(0); this.evolved.fill(0);
+    this.weaponFirstTimeSec.fill(-1);
+    for (const w of cp.weapons) {
+      const idx = g.weapons.findIndex((def) => def.id === w.id);
+      if (idx < 0) continue;
+      this.weaponLevel[idx] = w.level;
+      // 무기별 첫 획득 시각은 저장하지 않는다 — 딜량 리포트는 경과 0초 기준으로 근사한다
+      this.weaponFirstTimeSec[idx] = 0;
+    }
+    for (const p of cp.passives) {
+      const idx = g.passives.findIndex((def) => def.id === p.id);
+      if (idx >= 0) this.passiveLevel[idx] = p.level;
+    }
+    for (const id of cp.evolvedIds) {
+      const idx = g.weapons.findIndex((def) => def.id === id);
+      if (idx >= 0) this.evolved[idx] = 1;
+    }
+    this.banishedIds.length = 0;
+    for (const id of cp.banishedIds) this.banishedIds.push(id);
+    this.banishLeft = cp.banishLeft;
+    this.skipLeft = cp.skipLeft;
+    // 진화 누계는 진화한 무기 수와 같다 (무기 하나는 한 번만 진화한다)
+    let evolvedCount = 0;
+    for (let i = 0; i < this.evolved.length; i++) if (this.evolved[i] === 1) evolvedCount++;
+    this.journalRun.evolutions = evolvedCount;
+    this.journalRun.evolvedWeapons = evolvedCount;
+
+    // 체력: 패시브·메타·캐릭터 특성으로 최대 체력을 다시 계산한 뒤 저장값을 채운다
+    this.maxHp = 0; this.hp = 0;
+    this.recomputeStats();
+    this.hp = Math.min(this.maxHp, Math.max(1, cp.hp));
+
+    // 복구 직후 3초 무적 — 저장 시점의 적 밀집 속에서 곧바로 피격되지 않게 한다
+    this.iframe = Math.max(this.iframe, CHECKPOINT_RESUME_INVULN_SEC);
+    this.clearDashState();
+
+    // 연장 근무 복원: 클리어 우표는 진입 때 이미 반영됐으므로 metaAwarded 를 유지한다
+    if (cp.overtime) {
+      const ot = g.overtime;
+      this.metaAwarded = true;
+      this.overtimeActive = true;
+      this.overtimeStartSec = cp.overtimeStartSec;
+      this.overtimeAwardStamps = cp.overtimeAwardStamps;
+      this.overtimeStep = -1; // 다음 고정 스텝에서 경과 시간 기준으로 단계·배율을 다시 계산한다
+      this.updateOvertime();
+      this.overtimeEliteTimer = ot.eliteIntervalSec;
+    }
+
+    // 이미 지난 보스는 다시 소환하지 않는다 (경과 시간이 스폰 시각을 넘겨 있다)
+    for (let i = 0; i < g.bosses.length; i++) {
+      if (cp.elapsedSec >= g.bosses[i].spawnSec) this.bossSpawned[i] = 1;
+    }
+    // 1분 생존 업적은 이미 지난 판정이다 — 복구 때 다시 알리지 않는다
+    this.firstShiftChecked = cp.elapsedSec >= 60;
+    this.nextUnlockAtSec = this.nextUnlockReachSec();
+
+    // 스폰·이벤트 타이머: 새 런의 '첫 등장' 시각이 아니라 현재 시간 기준 주기로 다시 센다
+    const tRatio = Math.min(1, cp.elapsedSec / g.runDurationSec);
+    this.spawnTimer = g.spawn.intervalStartSec +
+      (g.spawn.intervalEndSec - g.spawn.intervalStartSec) * tRatio;
+    this.eliteTimer = g.spawn.eliteIntervalSec;
+    this.destructSpawnTimer = g.destructibles.firstSpawnSec;
+    this.parcelSpawnTimer = g.addresseeParcel.firstSpawnSec;
+    this.deliveryNextAtSec = cp.elapsedSec + g.deliveryMission.intervalSec;
+    this.checkpointAtSec = cp.elapsedSec;
+    this.checkpointMinute = Math.floor(cp.elapsedSec / 60);
+    this.hudCache = '';
+    this.updateHud(true);
   }
 
   /* ---------------- 연장 근무(엔드리스) ---------------- */
@@ -2720,6 +3016,8 @@ export class GameScene {
     this.hudCache = '';
     this.pumpPopups();
     this.updateHud(true);
+    // 건너뛰기로 레벨업 1회를 마쳤다 — 다음 팝업이 없으면 체크포인트를 남긴다
+    this.writeCheckpoint();
   }
 
   private applyChoice(cardId: string): void {
@@ -2740,6 +3038,8 @@ export class GameScene {
       this.evolve(Number(cardId.slice(4)));
       this.pumpPopups();
       this.updateHud(true);
+      // 진화 선택 완료도 레벨업 흐름의 끝 — 저장 지점에 포함한다
+      this.writeCheckpoint();
       return;
     } else if (cardId.startsWith('p:')) {
       const idx = Number(cardId.slice(2));
@@ -2752,6 +3052,8 @@ export class GameScene {
     this.hudCache = '';
     this.pumpPopups();
     this.updateHud(true);
+    // 레벨업 완료(카드 선택·회복 직후) — 남은 레벨업·상자 팝업이 없을 때만 저장된다
+    this.writeCheckpoint();
   }
 
   /* ---------------- 스폰 ---------------- */
@@ -4319,6 +4621,7 @@ export class GameScene {
     const next = nextIncompleteLetter(L.completed);
     if (!next) return { added: false, completedLetter: null, fragments: 0, goal };
     L.fragments += 1;
+    this.letterFragmentsGained += 1;
     let completedLetter: LetterDef | null = null;
     if (L.fragments >= goal) {
       completedLetter = next;
@@ -5176,6 +5479,8 @@ export class GameScene {
       this.grantAchievements();
     }
     this.poses.update(dt); // 포즈 타이머만 진행 (게임 수치·판정 없음)
+    // 「이어서 배달」 자동 저장: 1분 경계 + 15초 주기 (0초대·저레벨 초반은 건너뛴다)
+    this.maybeCheckpoint();
     if (this.shakeTimeLeft > 0) {
       this.shakeTimeLeft -= dt;
       if (this.shakeTimeLeft <= 0) { this.shakeTimeLeft = 0; this.shakeAmp = 0; }

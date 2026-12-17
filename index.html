@@ -251,6 +251,17 @@
       </div>
 
       <div class="menu-btn-stack menu-only">
+        <!-- 저장된 「이어서 배달」 기록이 있을 때만 보인다 (GameScene.refreshResumeButton) -->
+        <button id="btn-menu-resume" type="button" class="btn menu-resume-btn hidden">
+          <span class="menu-resume-tag" aria-hidden="true">미완료</span>
+          <span class="menu-resume-body">
+            <span class="menu-resume-label">이어서 배달</span>
+            <span id="menu-resume-detail" class="menu-resume-detail">—</span>
+          </span>
+          <span class="menu-resume-go" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="16" height="16"><path d="M8.4 5.2l10.4 6.8-10.4 6.8z" /></svg>
+          </span>
+        </button>
         <button id="btn-menu-play" type="button" class="btn btn-primary menu-play-btn">
           <span class="menu-play-ico" aria-hidden="true">
             <svg viewBox="0 0 24 24" width="17" height="17"><path d="M8.4 5.2l10.4 6.8-10.4 6.8z" fill="currentColor" /></svg>
