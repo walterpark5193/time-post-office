@@ -57,7 +57,7 @@ import { LETTERS, nextIncompleteLetter, type LetterDef } from './Letters';
  *   로드 전에는 플레이스홀더 폴백.
  * - 스테이지 3종(본관/조선 한양/서부 황야): 배경 색감·바닥 패턴·BGM만 다르고
  *   적 구성·밸런스 수치는 공통이다. 사운드는 WebAudio 절차 생성 + 음소거 토글.
- * - 배달 노선 그리기(engine.json game.deliveryRoute): 지나온 길이 4초 남고, 그 선이
+ * - 배달 노선 그리기(engine.json game.deliveryRoute): 지나온 길이 6.5초 남고, 그 선이
  *   고리로 닫히면 고리 안쪽 적 전체에 소인 폭발. 이동 동선 자체가 공격이 된다.
  * - 범위 밖: 우체국 확장.
  */
@@ -283,8 +283,9 @@ export class GameScene {
   private readonly routeT: Float32Array;
   private routeCount = 0;
   private routeCd = 0;
-  /** 판 누적 발동 횟수 (검증·디버그용 — HUD·저장에 쓰지 않는다) */
+  /** 판 누적 발동 횟수·누적 피해 (결과 화면·검증용 — endRun에서 지우지 않는다) */
   private routeBursts = 0;
+  private routeDamage = 0;
   private routeBurstTtl = 0;
   private readonly routePolyX: Float32Array;
   private readonly routePolyY: Float32Array;
@@ -1752,6 +1753,17 @@ export class GameScene {
       this.spawnAddresseeParcelAt(this.px + 110, this.py);
       showToast('디버그: 수취인 지정 소포 소환');
     });
+    mkBtn('btn-debug-parcel-return', '소포 반송 시험', () => {
+      if (!this.started || this.over) return;
+      // 자동 반송 경로 시험: 소포를 바로 집게 하고 운반 상한을 2초로 줄인다
+      // (감속 해제·다음 등장 타이머 재설정이 실제 returnAddresseeParcel로 돈다)
+      if (!this.parcelCarried) {
+        this.spawnAddresseeParcelAt(this.px, this.py);
+        this.pickupAddresseeParcel();
+      }
+      this.parcelCarryTimer = Math.min(this.parcelCarryTimer, 2);
+      showToast('디버그: 2초 뒤 소포 자동 반송');
+    });
     mkBtn('btn-debug-route', '노선 소인', () => {
       if (!this.started || this.over) return;
       // 지나온 길을 기다리지 않고 원형 노선을 심어 고리 판정을 즉시 시험한다
@@ -1994,8 +2006,8 @@ export class GameScene {
     this.resetFever();
     this.clearDeliveryMission();
     this.clearAddresseeParcel();
-    // 배달 노선 궤적·쿨타임·폭발 자국도 함께 회수한다
-    this.clearDeliveryRoute();
+    // 배달 노선 궤적·쿨타임·폭발 자국도 함께 회수한다 (발동·피해 통계는 결과용으로 보존)
+    this.clearDeliveryRoute(true);
     this.resetStageEnv();
     // 맵 파괴 오브젝트도 전부 풀 회수·타이머 초기화
     this.destructibles.clear();
@@ -3097,10 +3109,11 @@ export class GameScene {
 
   /* ---------------- 피해 ---------------- */
 
+  /** 적에게 피해를 주고 실제로 HP에서 줄어든 양(과잉 피해 제외)을 돌려준다 */
   private damageEnemy(id: number, rawDamage: number, knockX: number, knockY: number,
-    forceCrit: boolean, weaponIdx: number, flat = false): void {
+    forceCrit: boolean, weaponIdx: number, flat = false): number {
     const en = this.enemies;
-    if (en.active[id] === 0) return;
+    if (en.active[id] === 0) return 0;
     // flat: 공격력 배율·치명타를 타지 않는 고정 피해 (특급 소인 폭탄 전용)
     const isCrit = !flat && (forceCrit || this.nextRand() < this.critChance);
     if (isCrit && this.critShakeCooldown <= 0) {
@@ -3111,9 +3124,10 @@ export class GameScene {
     const dmg = flat ? rawDamage
       : rawDamage * this.dmgMul * (isCrit ? this.cfg.projectile.critMultiplier : 1);
     // 무기별 누적 피해 — 실제로 HP에서 줄어든 양(과잉 피해 제외). 핫패스에서는 숫자 누적만 한다.
+    const dealtRaw = dmg < en.hp[id] ? dmg : en.hp[id];
+    const dealt = dealtRaw > 0 ? dealtRaw : 0;
     if (weaponIdx >= 0 && weaponIdx < this.weaponDamage.length) {
-      const dealt = dmg < en.hp[id] ? dmg : en.hp[id];
-      this.weaponDamage[weaponIdx] += dealt > 0 ? dealt : 0;
+      this.weaponDamage[weaponIdx] += dealt;
     }
     en.hp[id] -= dmg;
     en.hitFlash[id] = this.cfg.enemy.hitFlashSec;
@@ -3172,6 +3186,7 @@ export class GameScene {
       // 필드 드롭 아이템 4종: 보스/엘리트/일반 확률·가중치는 engine.json game.fieldItems
       this.tryDropFieldItem(ex, ey, bossIdx >= 0 ? 2 : wasElite ? 1 : 0);
     }
+    return dealt;
   }
 
   private damagePlayer(raw: number): void {
@@ -4217,7 +4232,8 @@ export class GameScene {
     this.hideParcelRecipientTag();
     this.audio.playTone(ap.spawnToneHz, ap.toneSec, ap.toneGain, 'triangle');
     // 접촉 즉시 줍히므로 첫 운반 때만 열어보기 조작을 한 번 더 안내한다
-    const hint = this.parcelCarryHintShown ? '' : ' · 열어보기 F/E·버튼';
+    const hint = this.parcelCarryHintShown ? ''
+      : (this.vp.isMobile ? ' · 열어보기 버튼' : ' · 열어보기 F/E·버튼');
     this.parcelCarryHintShown = true;
     showToast(this.parcelRecipientName() +
       '님께 배달할 소포를 집었습니다 — 도착하면 편지 조각, 열면 즉시 보상' + hint, 1);
@@ -4634,11 +4650,15 @@ export class GameScene {
 
   /* ---------------- 배달 노선 그리기 (우편 노선 · 소인 폭발) ---------------- */
 
-  /** 궤적·쿨타임·폭발 자국·안내 상태를 모두 초기화한다 (resetRun·endRun 공용) */
-  private clearDeliveryRoute(): void {
+  /**
+   * 궤적·쿨타임·폭발 자국·안내 상태를 초기화한다 (resetRun·endRun 공용).
+   * keepStats=true(endRun)면 발동 횟수·누적 피해를 남긴다 — 결과 화면과
+   * 판 종료 후 검증 읽기가 가능해야 한다. 통계 초기화는 resetRun에서만.
+   */
+  private clearDeliveryRoute(keepStats = false): void {
     this.routeCount = 0;
     this.routeCd = 0;
-    this.routeBursts = 0;
+    if (!keepStats) { this.routeBursts = 0; this.routeDamage = 0; }
     this.routeBurstTtl = 0;
     this.routePolyCount = 0;
     this.routeHintShown = false;
@@ -4688,7 +4708,12 @@ export class GameScene {
         pushed = true;
       }
     }
-    if (timeFrozen) return;
+    if (timeFrozen) {
+      // 시간이 얼면 잉크도 마르지 않는다 — 기록 시각을 dt만큼 밀어 점 나이를 고정한다
+      // (렌더 페이드·만료·해제 순간 일괄 만료 방지)
+      for (let i = 0; i < this.routeCount; i++) this.routeT[i] += dt;
+      return;
+    }
     // 2) 수명(trailSec)이 지난 점은 버린다
     while (this.routeCount > 0 && this.gameTime - this.routeT[0] > rt.trailSec) {
       this.shiftRoutePoint();
@@ -4769,6 +4794,8 @@ export class GameScene {
     const minCX = Math.floor(minX) >> shift; const maxCX = Math.floor(maxX) >> shift;
     const minCY = Math.floor(minY) >> shift; const maxCY = Math.floor(maxY) >> shift;
     const kf = this.cfg.game.tuning.knockbackDistanceFactor;
+    // 피해는 경과 시간에 비례해 자란다 (중후반 적 체력 대비 고정 피해가 묻히지 않게)
+    const burstDamage = rt.damage * (1 + rt.damageGrowthPerMin * this.gameTime / 60);
     let hits = 0;
     for (let cellY = minCY; cellY <= maxCY; cellY++) {
       for (let cellX = minCX; cellX <= maxCX; cellX++) {
@@ -4780,7 +4807,7 @@ export class GameScene {
             pointInPolygon(en.x[j], en.y[j], polyX, polyY, m)) {
             const ex = en.x[j] - cx; const ey = en.y[j] - cy;
             const d = Math.max(1, Math.hypot(ex, ey));
-            this.damageEnemy(j, rt.damage,
+            this.routeDamage += this.damageEnemy(j, burstDamage,
               ex / d * rt.knockback * kf, ey / d * rt.knockback * kf, false, -1);
             hits++;
           }
@@ -4809,10 +4836,11 @@ export class GameScene {
     this.routeBursts++;
     const label = hits > 0 ? '고리 안 적 ' + hits + '체' : '고리 안에 적이 없습니다';
     if (!this.routeHintShown) {
-      // 처음 1회만 규칙을 한 줄로 알려 준다 (그 뒤에는 결과만 짧게)
+      // 처음 1회만 규칙을 한 줄로 알려 준다. priority 1은 스폰·보스 예고 전용이라 0으로.
       this.routeHintShown = true;
-      showToast('지나온 길이 고리로 닫혀 소인 폭발! — ' + label, 1);
-    } else {
+      showToast('지나온 길이 고리로 닫혀 소인 폭발! — ' + label);
+    } else if (hits >= rt.toastMinHits) {
+      // 잦은 0~1체 결과 토스트는 생략하고, 유의미한 적중일 때만 알린다
       showToast('소인 폭발 — ' + label);
     }
   }
@@ -6518,7 +6546,56 @@ export class GameScene {
       return list;
     }
     for (const idx of order) list.appendChild(this.buildDamageRow(idx, total));
+    // 배달 노선 소인 — 무기가 아니라 이동 동선 피해라 별도 줄로 노출한다
+    if (this.routeBursts > 0) list.appendChild(this.buildRouteDamageRow(total));
     return list;
+  }
+
+  /** 배달 노선 소인 한 줄(발동 횟수 + 누적 피해 + DPS + 비중) — 무기 줄과 같은 서식 */
+  private buildRouteDamageRow(weaponTotal: number): HTMLElement {
+    const dmg = this.routeDamage;
+    const dps = dmg / Math.max(1, this.gameTime);
+    const share = weaponTotal + dmg > 0 ? dmg / (weaponTotal + dmg) * 100 : 0;
+    const row = document.createElement('div');
+    row.className = 'dmg-row';
+    row.dataset.weaponId = 'delivery-route';
+    row.setAttribute('aria-label',
+      '배달 노선 소인 · 발동 ' + this.routeBursts + '회 · 피해 ' + this.fmtDamage(dmg) +
+      ' · DPS ' + this.fmtDps(dps) + ' · 비중 ' + this.fmtShare(share));
+    const ico = document.createElement('span');
+    ico.className = 'dmg-ico';
+    const main = document.createElement('div');
+    main.className = 'dmg-main';
+    const line = document.createElement('div');
+    line.className = 'dmg-line';
+    const nameEl = document.createElement('span');
+    nameEl.className = 'dmg-name';
+    nameEl.textContent = '배달 노선 소인';
+    const lvEl = document.createElement('span');
+    lvEl.className = 'dmg-lv';
+    lvEl.textContent = '발동 ' + this.routeBursts + '회';
+    const pctEl = document.createElement('span');
+    pctEl.className = 'dmg-pct';
+    pctEl.textContent = this.fmtShare(share);
+    line.append(nameEl, lvEl, pctEl);
+    const bar = document.createElement('div');
+    bar.className = 'dmg-bar';
+    const fill = document.createElement('span');
+    fill.className = 'dmg-bar-fill';
+    fill.style.width = (dmg > 0 ? Math.min(100, Math.max(2, share)) : 0) + '%';
+    bar.appendChild(fill);
+    main.append(line, bar);
+    const nums = document.createElement('div');
+    nums.className = 'dmg-nums';
+    const totalEl = document.createElement('span');
+    totalEl.className = 'dmg-total';
+    totalEl.textContent = this.fmtDamage(dmg);
+    const dpsEl = document.createElement('span');
+    dpsEl.className = 'dmg-dps';
+    dpsEl.textContent = this.fmtDps(dps) + ' DPS';
+    nums.append(totalEl, dpsEl);
+    row.append(ico, main, nums);
+    return row;
   }
 
   /** 진화 조합 한 줄: 무기 + 대응 패시브 → 진화 무기 (보유/미보유/진화 완료 상태) */

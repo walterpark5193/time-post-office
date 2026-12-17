@@ -539,7 +539,8 @@ export function validateEngineConfig(raw: unknown): EngineConfig {
   const route = section(game, 'deliveryRoute');
   const ROUTE_NUM_KEYS = [
     'sampleDistPx', 'trailSec', 'maxPoints', 'closureRadiusPx', 'minLoopAgeSec',
-    'minLoopLengthPx', 'minLoopAreaPx', 'damage', 'knockback', 'cooldownSec',
+    'minLoopLengthPx', 'minLoopAreaPx', 'damage', 'damageGrowthPerMin', 'toastMinHits',
+    'knockback', 'cooldownSec',
     'trailWidthPx', 'trailAlpha', 'cooldownTrailAlpha', 'burstEffectSec',
     'burstParticleCount', 'burstShakeAmp', 'burstShakeSec',
     'burstToneHz', 'burstToneSec', 'burstToneGain'
@@ -563,8 +564,14 @@ export function validateEngineConfig(raw: unknown): EngineConfig {
   if ((route.cooldownTrailAlpha as number) > (route.trailAlpha as number)) {
     fail('game.deliveryRoute.cooldownTrailAlpha', 'trailAlpha 이하 (쿨타임 중엔 더 옅게)');
   }
-  for (const k of ['maxPoints', 'burstParticleCount']) {
+  for (const k of ['maxPoints', 'burstParticleCount', 'toastMinHits']) {
     if ((route[k] as number) % 1 !== 0) fail('game.deliveryRoute.' + k, '정수');
+  }
+  if ((route.damageGrowthPerMin as number) < 0) {
+    fail('game.deliveryRoute.damageGrowthPerMin', '0 이상');
+  }
+  if ((route.toastMinHits as number) < 1) {
+    fail('game.deliveryRoute.toastMinHits', '1 이상');
   }
   if ((route.maxPoints as number) > 512) {
     fail('game.deliveryRoute.maxPoints', '512 이하 (궤적 버퍼 상한)');
