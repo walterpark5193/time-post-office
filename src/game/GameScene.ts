@@ -242,6 +242,10 @@ export class GameScene {
   /** 운반 중 여부 · 수취인 월드 좌표(줍는 순간 정해진다) */
   private parcelCarried = false;
   private parcelRecipientX = 0; private parcelRecipientY = 0;
+  /** 운반 남은 시간(초) — 0이 되면 자동 반송 (carryTimeoutSec) */
+  private parcelCarryTimer = 0;
+  /** 이번 판 첫 운반 안내(열어보기 F/E·버튼) 표시 여부 */
+  private parcelCarryHintShown = false;
   /** 이번 판 소포 배달로 이미 받은 기념 우표 수 (판당 상한 판정) */
   private parcelStampsThisRun = 0;
   /** 이번 판에 새로 완성한 미배달 편지 (결과 화면 표시용) */
@@ -4096,6 +4100,13 @@ export class GameScene {
       const dy = this.py - this.parcelRecipientY;
       if (dx * dx + dy * dy <= ap.recipientRadius * ap.recipientRadius) {
         this.completeAddresseeDelivery();
+        return;
+      }
+      // 운반 시간 상한 — 수취인이 멀어져도 감속이 무기한 유지되지 않게 자동 반송한다.
+      // 시간 정지 중에는 도착 판정만 동작하고 상한 타이머는 멈춘다.
+      if (!timeFrozen) {
+        this.parcelCarryTimer -= dt;
+        if (this.parcelCarryTimer <= 0) this.returnAddresseeParcel();
       }
       return;
     }
@@ -4196,6 +4207,7 @@ export class GameScene {
     const ap = this.cfg.game.addresseeParcel;
     this.parcelActive = false;
     this.parcelCarried = true;
+    this.parcelCarryTimer = ap.carryTimeoutSec;
     const angle = this.nextRand() * Math.PI * 2;
     const dist = ap.recipientMinDistPx +
       this.nextRand() * Math.max(0, ap.recipientMaxDistPx - ap.recipientMinDistPx);
@@ -4204,8 +4216,24 @@ export class GameScene {
     this.hideParcelIndicator();
     this.hideParcelRecipientTag();
     this.audio.playTone(ap.spawnToneHz, ap.toneSec, ap.toneGain, 'triangle');
+    // 접촉 즉시 줍히므로 첫 운반 때만 열어보기 조작을 한 번 더 안내한다
+    const hint = this.parcelCarryHintShown ? '' : ' · 열어보기 F/E·버튼';
+    this.parcelCarryHintShown = true;
     showToast(this.parcelRecipientName() +
-      '님께 배달할 소포를 집었습니다 — 도착하면 편지 조각, 열면 즉시 보상', 1);
+      '님께 배달할 소포를 집었습니다 — 도착하면 편지 조각, 열면 즉시 보상' + hint, 1);
+    this.hudCache = ''; this.updateHud(true);
+  }
+
+  /** 운반 시간 상한 초과 — 보상 없이 자동 반송하고 다음 등장은 간격 뒤부터 센다 */
+  private returnAddresseeParcel(): void {
+    const ap = this.cfg.game.addresseeParcel;
+    this.parcelCarried = false;
+    this.parcelCarryTimer = 0;
+    this.parcelSpawnTimer = ap.spawnIntervalSec;
+    this.hideParcelIndicator();
+    this.hideParcelRecipientTag();
+    this.audio.playTone(ap.openToneHz, ap.toneSec, ap.toneGain, 'triangle');
+    showToast('운반 시간이 지나 소포가 반송됐습니다', 1);
     this.hudCache = ''; this.updateHud(true);
   }
 
@@ -4218,6 +4246,7 @@ export class GameScene {
     const x = this.parcelRecipientX; const y = this.parcelRecipientY;
     const name = this.parcelRecipientName();
     this.parcelCarried = false;
+    this.parcelCarryTimer = 0;
     this.hideParcelIndicator();
     this.hideParcelRecipientTag();
     // 1) 미배달 편지 조각 +1 (모이면 편지 완성)
@@ -4288,6 +4317,8 @@ export class GameScene {
   private clearAddresseeParcel(): void {
     this.parcelActive = false;
     this.parcelCarried = false;
+    this.parcelCarryTimer = 0;
+    this.parcelCarryHintShown = false;
     this.closeParcelOpenOffer();
     this.hideParcelIndicator();
     this.hideParcelRecipientTag();
@@ -4375,6 +4406,7 @@ export class GameScene {
     if (!this.parcelCarried) { this.pumpPopups(); return; }
     const ap = this.cfg.game.addresseeParcel;
     this.parcelCarried = false;
+    this.parcelCarryTimer = 0;
     this.hideParcelIndicator();
     this.hideParcelRecipientTag();
     let healed = 0;
