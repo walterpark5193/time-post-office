@@ -563,6 +563,10 @@ export interface DeliveryRouteConfig {
   minLoopLengthPx: number; minLoopAreaPx: number;
   /** 소인 폭발: 고리 안쪽 적 피해량(공격력 배율 적용) · 넉백 */
   damage: number; knockback: number;
+  /** 피해 시간 성장: 경과 1분마다 damage에 더해지는 비율 (중후반 적 체력 대응) */
+  damageGrowthPerMin: number;
+  /** 결과 토스트를 띄울 최소 적중 수 (첫 안내 이후 — 잦은 0~1체 토스트 방지) */
+  toastMinHits: number;
   /** 발동 쿨타임(초) — 이 동안은 다시 닫혀도 터지지 않는다 */
   cooldownSec: number;
   /** 캔버스 렌더: 노선 선 굵기(논리 px)·최대 불투명도·쿨타임 중 불투명도 (렌더 전용) */
