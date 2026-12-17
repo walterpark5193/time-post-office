@@ -861,6 +861,28 @@
         "toneSec": 0.12,
         "toneGain": 0.05
       },
+      "deliveryRoute": {
+        "sampleDistPx": 11,
+        "trailSec": 4.0,
+        "maxPoints": 96,
+        "closureRadiusPx": 28,
+        "minLoopAgeSec": 0.5,
+        "minLoopLengthPx": 170,
+        "minLoopAreaPx": 2800,
+        "damage": 40,
+        "knockback": 130,
+        "cooldownSec": 5.0,
+        "trailWidthPx": 3.4,
+        "trailAlpha": 0.62,
+        "cooldownTrailAlpha": 0.3,
+        "burstEffectSec": 0.55,
+        "burstParticleCount": 22,
+        "burstShakeAmp": 3,
+        "burstShakeSec": 0.2,
+        "burstToneHz": 660,
+        "burstToneSec": 0.14,
+        "burstToneGain": 0.05
+      },
       "destructibles": {
         "firstSpawnSec": 12,
         "spawnIntervalSec": 14,
