@@ -251,6 +251,14 @@ export interface SaveAchievements {
   unlocked: Record<string, string>;
 }
 
+/** 미배달 편지(v6): 완성한 편지 id(완성 순서)와 모으는 중인 조각 수 */
+export interface SaveLetters {
+  /** 완성한 편지 id 목록 (완성 순서) */
+  completed: string[];
+  /** 다음 편지에 모으는 중인 조각 수 (0 ~ fragmentsPerLetter-1) */
+  fragments: number;
+}
+
 export interface SaveData {
   version: number;
   commemorativeStamps: number;
@@ -266,6 +274,8 @@ export interface SaveData {
   records: SaveRecords;
   /** v5 메타: 배달 일지 — 업적 해금 상태 */
   achievements: SaveAchievements;
+  /** v6: 미배달 편지 — 완성한 편지와 모으는 중인 조각 수 */
+  letters: SaveLetters;
   benchRunsCompleted: number;
   bestDesktopAvgFps: number;
   bestMobileAvgFps: number;
@@ -492,6 +502,43 @@ export interface DeliveryMissionConfig {
   completeParticleCount: number; completeShakeAmp: number; completeShakeSec: number;
   /** 효과음: 완료·등장·시간 초과 주파수, 공통 수명·게인 */
   toneHz: number; spawnToneHz: number; failToneHz: number;
+  toneSec: number; toneGain: number;
+}
+
+/**
+ * 수취인 지정 소포 + 미배달 편지 조각 — engine.json game.addresseeParcel.
+ * 판 중 일정 간격으로 수취인 이름이 적힌 소포가 한 개 나타난다. 줍던 동안엔 이동이
+ * 조금 느려지고, 지정 수취인에게 배달하면 미배달 편지 조각과 보상을 받는다.
+ * 그 자리에서 열어보면 편지 조각은 사라지지만 즉시 보상(체력·레벨업)을 얻는다.
+ * 수치는 여기서만 바꾼다.
+ */
+export interface AddresseeParcelConfig {
+  /** 첫 등장 시각(초) · 소포가 해소(배달·개봉·회수)된 뒤 다음 등장까지 간격(초) */
+  firstSpawnSec: number; spawnIntervalSec: number;
+  /** 플레이어 기준 생성 거리 범위 (논리 px) */
+  minDistPx: number; maxDistPx: number;
+  /** 기존 오브젝트와의 최소 간격(px) · 플레이어가 이 거리 이상 멀어지면 풀로 회수(px) */
+  minGapPx: number; despawnDistPx: number;
+  /** 줍기 판정 반경 (논리 px) */
+  pickupRadius: number;
+  /** 운반 중 이동 속도 배율 (1 미만 — 조금 느려진다) */
+  carrySpeedMul: number;
+  /** 수취인 위치: 플레이어 기준 거리 범위 (논리 px) · 도착 판정 반경 (논리 px) */
+  recipientMinDistPx: number; recipientMaxDistPx: number; recipientRadius: number;
+  /** 캔버스 렌더: 소포 배지 반지름·부유 애니메이션(렌더 전용)·수취인 우체통 주변 반짝임 개수 */
+  drawRadius: number; floatAmpPx: number; floatHz: number; sparkleCount: number;
+  /** 방향 표시기: 화면 밖 판정 여유(논리 px) · 거리 환산(논리 px = 1m) */
+  indicatorViewMarginPx: number; pxPerM: number;
+  /** 배달 완료 보상: 기념 우표·체력 회복·판당 기념 우표 상한 */
+  deliverStamps: number; deliverHeal: number; stampCapPerRun: number;
+  /** 열어보기 보상: 체력 회복·즉시 레벨업 횟수 (편지 조각은 없다) */
+  openHeal: number; openLevels: number;
+  /** 미배달 편지 한 통을 완성하는 조각 수 */
+  fragmentsPerLetter: number;
+  /** 완료 연출: 파티클 수·화면 흔들림(진폭·시간) */
+  completeParticleCount: number; completeShakeAmp: number; completeShakeSec: number;
+  /** 효과음: 배달 완료·등장·열기 주파수, 공통 수명·게인 */
+  toneHz: number; spawnToneHz: number; openToneHz: number;
   toneSec: number; toneGain: number;
 }
 
@@ -764,6 +811,8 @@ export interface GameConfig {
   fieldItems: FieldItemsConfig;
   /** 긴급 배달 미션 (돌발 목적지 퀘스트) */
   deliveryMission: DeliveryMissionConfig;
+  /** 수취인 지정 소포 + 미배달 편지 조각 */
+  addresseeParcel: AddresseeParcelConfig;
   /** 연속 처치 피버 (러시 게이지) */
   fever: FeverConfig;
   /** 긴급 회피(대시) — 쿨타임·무적·잔상 연출 */

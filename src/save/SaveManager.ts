@@ -3,19 +3,22 @@ import {
   createDefaultAchievements, createDefaultRecords, createStageRecord,
   sanitizeAchievements, sanitizeRecords,
 } from '../game/Journal';
+import { createDefaultLetters, sanitizeLetters } from '../game/Letters';
 import { STAGES } from '../game/Stages';
 
 /* =========================================================================
    [MODULE: src/save/SaveManager.ts]
    - Major 6: JSON 손상 시 원본 문자열을 backupKey에 보관 후 기본값 복구 + 알림
    - Minor: version > currentVersion 미래 버전은 로드·가져오기 거부 및 원본 보호
-   - 유지: v0 -> v1 -> v2 -> v3 -> v4 -> v5 순차 마이그레이션 & UTF-8 안전 Base64 코드
+   - 유지: v0 -> v1 -> v2 -> v3 -> v4 -> v5 -> v6 순차 마이그레이션 & UTF-8 안전 Base64 코드
    - v3 (2단계 메타): unlockedCharacters/selectedCharacter/totalRuns/totalClears/bestSurvivalSec 추가
    - v4 (밸런스): permanentUpgrades(영구 강화 단계) 추가
    - v5 (배달 일지): records(누적·근무지별 최고 기록)·achievements(업적 해금) 추가
      — 기존 세이브는 records/achievements 기본값으로 병합되고 다른 값은 그대로 보존된다.
      근무지별 기록이 비어 있는데 기존 bestSurvivalSec/totalClears가 있으면 첫 근무지
      기록으로 시드해 일지가 빈칸으로 보이지 않게 한다 (이미 시드됐으면 다시 하지 않음).
+   - v6 (미배달 편지): letters(완성한 편지 id · 모으는 중인 조각 수) 추가
+     — 기존 세이브는 { completed: [], fragments: 0 } 기본값으로 병합되고 다른 값은 그대로 보존된다.
    - 런 중 addStamps는 동기 localStorage 쓰기를 묶어(debounce) 기록하고,
      페이지 숨김·종료 시점에 즉시 flush한다. 명시적 save()도 대기 중 저장을 함께 확정한다.
    ========================================================================= */
@@ -25,6 +28,8 @@ export class SaveManager {
   private readonly key: string;
   private readonly backupKey: string;
   private readonly currentVersion: number;
+  /** 미배달 편지 한 통을 완성하는 조각 수 (engine.json game.addresseeParcel.fragmentsPerLetter) */
+  private readonly fragmentsPerLetter: number;
   /** Minor 5: 손상 테스트 직전 현재 저장을 보관하는 별도 키 (?bench=1 전용) */
   private readonly corruptTestStashKey: string;
   writeLockedFutureVersion: boolean;
@@ -32,10 +37,11 @@ export class SaveManager {
   /** 묶어 저장(debounce) 대기 타이머 — null이면 대기 없음 */
   private saveTimer: ReturnType<typeof setTimeout> | null = null;
   private flushListenersBound = false;
-  constructor(saveConfig: SaveConfig) {
+  constructor(saveConfig: SaveConfig, fragmentsPerLetter = 5) {
     this.key = saveConfig.storageKey;
     this.backupKey = saveConfig.backupKey;
     this.currentVersion = saveConfig.currentVersion;
+    this.fragmentsPerLetter = Math.max(1, Math.floor(fragmentsPerLetter));
     this.corruptTestStashKey = saveConfig.corruptTestStashKey;
     this.writeLockedFutureVersion = false;
     this.data = this.createDefault();
@@ -92,6 +98,7 @@ export class SaveManager {
       permanentUpgrades: {},
       records: createDefaultRecords(),
       achievements: createDefaultAchievements(),
+      letters: createDefaultLetters(),
       benchRunsCompleted: 0,
       bestDesktopAvgFps: 0,
       bestMobileAvgFps: 0,
@@ -160,6 +167,11 @@ export class SaveManager {
       });
     }
 
+    if (cur.version === 5) {
+      // v6 미배달 편지: 기존 세이브에는 편지 기록이 없다 — 기본값으로 병합한다
+      cur = Object.assign({}, cur, { version: 6, letters: createDefaultLetters() });
+    }
+
     const def = this.createDefault();
     // v5 이전 세이브(또는 시드 전에 마이그레이션된 v5 세이브): 근무지별 기록이
     // 비어 있는데 최고 생존·클리어 횟수가 남아 있으면 첫 근무지 기록에 넣는다.
@@ -192,6 +204,7 @@ export class SaveManager {
       permanentUpgrades: sanitizeUpgrades(cur.permanentUpgrades),
       records,
       achievements: sanitizeAchievements(cur.achievements),
+      letters: sanitizeLetters(cur.letters, this.fragmentsPerLetter),
       commemorativeStamps: Number.isFinite(cur.commemorativeStamps) ? Math.max(0, Math.floor(cur.commemorativeStamps)) : def.commemorativeStamps,
       benchRunsCompleted: Number.isFinite(cur.benchRunsCompleted) ? Math.max(0, Math.floor(cur.benchRunsCompleted)) : def.benchRunsCompleted,
       bestDesktopAvgFps: Number.isFinite(cur.bestDesktopAvgFps) ? cur.bestDesktopAvgFps : 0,

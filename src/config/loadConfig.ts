@@ -488,6 +488,53 @@ export function validateEngineConfig(raw: unknown): EngineConfig {
     fail('game.deliveryMission.sparkleCount', '0 이상 12 이하');
   }
 
+  // 수취인 지정 소포 + 미배달 편지 조각 (game.addresseeParcel) — 주기·거리·운반·보상·연출 검증
+  const addresseeParcel = section(game, 'addresseeParcel');
+  const PARCEL_NUM_KEYS = [
+    'firstSpawnSec', 'spawnIntervalSec', 'minDistPx', 'maxDistPx', 'minGapPx', 'despawnDistPx',
+    'pickupRadius', 'carrySpeedMul', 'recipientMinDistPx', 'recipientMaxDistPx', 'recipientRadius',
+    'drawRadius', 'floatAmpPx', 'floatHz', 'sparkleCount', 'indicatorViewMarginPx', 'pxPerM',
+    'deliverStamps', 'deliverHeal', 'stampCapPerRun', 'openHeal', 'openLevels', 'fragmentsPerLetter',
+    'completeParticleCount', 'completeShakeAmp', 'completeShakeSec',
+    'toneHz', 'spawnToneHz', 'openToneHz', 'toneSec', 'toneGain'
+  ];
+  for (const k of PARCEL_NUM_KEYS) num(addresseeParcel, k, 'game.addresseeParcel');
+  for (const k of ['spawnIntervalSec', 'minDistPx', 'maxDistPx', 'despawnDistPx', 'pickupRadius',
+    'carrySpeedMul', 'recipientMinDistPx', 'recipientMaxDistPx', 'recipientRadius', 'drawRadius',
+    'floatHz', 'pxPerM', 'fragmentsPerLetter', 'toneHz', 'toneSec', 'toneGain']) {
+    num(addresseeParcel, k, 'game.addresseeParcel', true);
+  }
+  for (const k of ['firstSpawnSec', 'minGapPx', 'floatAmpPx', 'indicatorViewMarginPx',
+    'deliverStamps', 'deliverHeal', 'stampCapPerRun', 'openHeal', 'openLevels',
+    'completeParticleCount', 'completeShakeAmp', 'completeShakeSec', 'spawnToneHz', 'openToneHz']) {
+    if ((addresseeParcel[k] as number) < 0) fail('game.addresseeParcel.' + k, '0 이상');
+  }
+  if ((addresseeParcel.sparkleCount as number) % 1 !== 0 ||
+      (addresseeParcel.sparkleCount as number) < 0 || (addresseeParcel.sparkleCount as number) > 12) {
+    fail('game.addresseeParcel.sparkleCount', '0 이상 12 이하 정수');
+  }
+  if ((addresseeParcel.carrySpeedMul as number) >= 1) {
+    fail('game.addresseeParcel.carrySpeedMul', '1 미만 (운반 중 감속)');
+  }
+  if ((addresseeParcel.maxDistPx as number) < (addresseeParcel.minDistPx as number)) {
+    fail('game.addresseeParcel.maxDistPx', 'minDistPx 이상');
+  }
+  if ((addresseeParcel.despawnDistPx as number) <= (addresseeParcel.maxDistPx as number)) {
+    fail('game.addresseeParcel.despawnDistPx', 'maxDistPx 초과 (생성 직후 회수 방지)');
+  }
+  if ((addresseeParcel.recipientMaxDistPx as number) < (addresseeParcel.recipientMinDistPx as number)) {
+    fail('game.addresseeParcel.recipientMaxDistPx', 'recipientMinDistPx 이상');
+  }
+  for (const k of ['deliverStamps', 'stampCapPerRun', 'openLevels', 'fragmentsPerLetter']) {
+    if ((addresseeParcel[k] as number) % 1 !== 0) fail('game.addresseeParcel.' + k, '정수');
+  }
+  if ((addresseeParcel.fragmentsPerLetter as number) > 99) {
+    fail('game.addresseeParcel.fragmentsPerLetter', '99 이하 (편지 한 통의 조각 수)');
+  }
+  if ((addresseeParcel.openLevels as number) > 9) {
+    fail('game.addresseeParcel.openLevels', '9 이하 (열어보기 즉시 레벨업 횟수)');
+  }
+
   // 연속 처치 피버 (game.fever) — 게이지·감쇠·지속 시간·배율·연출 수치 검증
   const fever = section(game, 'fever');
   const FEVER_NUM_KEYS = [

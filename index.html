@@ -94,6 +94,11 @@
     <span id="fever-label" class="mono">피버 0%</span>
   </div>
   <div id="game-build" class="mono"></div>
+  <!-- 수취인 지정 소포 운반 중 칩 (GameScene이 운반 중에만 표시) -->
+  <div id="parcel-carry-chip" class="hidden" aria-hidden="true">
+    <span class="parcel-chip-icon" aria-hidden="true">📦</span>
+    <span id="parcel-carry-name"></span>
+  </div>
   <div id="boss-hud" class="hidden">
     <div id="boss-name" class="mono">보스</div>
     <div id="boss-hp-track"><div id="boss-hp-fill"></div><div class="boss-hp-tick" style="left:70%"></div><div class="boss-hp-tick" style="left:35%"></div></div>
@@ -108,6 +113,12 @@
   </svg>
   <span class="dash-label">대시</span>
   <span id="btn-dash-sec" class="dash-sec mono" aria-hidden="true"></span>
+</button>
+
+<!-- 수취인 지정 소포: 운반 중 [열어보기] 버튼 (PC는 F/E 키) — 운반 중에만 표시된다 -->
+<button id="btn-parcel-open" type="button" class="hidden" aria-label="수취인 지정 소포 열어보기">
+  <span class="parcel-open-label">열어보기</span>
+  <span class="parcel-open-key mono" aria-hidden="true">F</span>
 </button>
 
 <!-- 황금 모래시계: 시간 정지 테두리·배너 (GameScene이 시간 정지 중에만 표시) -->
@@ -149,6 +160,22 @@
     </svg>
   </span>
   <span id="delivery-indicator-label" class="delivery-indicator-label mono"></span>
+</div>
+
+<!-- 수취인 지정 소포: 수취인이 화면 밖일 때 방향 표시기 -->
+<div id="parcel-indicator" class="hidden" aria-hidden="true">
+  <span id="parcel-indicator-arrow" class="parcel-indicator-arrow">
+    <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
+      <path d="M4 12h13M11.5 6.5L17 12l-5.5 5.5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" />
+    </svg>
+  </span>
+  <span id="parcel-indicator-label" class="parcel-indicator-label mono"></span>
+</div>
+
+<!-- 수취인 지정 소포: 수취인이 화면 안일 때 이름표 + 남은 거리 -->
+<div id="parcel-recipient-tag" class="hidden" aria-hidden="true">
+  <span id="parcel-recipient-tag-name" class="parcel-recipient-tag-name"></span>
+  <span id="parcel-recipient-tag-dist" class="parcel-recipient-tag-dist mono"></span>
 </div>
 
 <!-- 진화 소인 문구 연출 -->
@@ -307,6 +334,7 @@
         <button type="button" class="codex-tab" role="tab" aria-selected="false" data-codex-tab="passives">보조 장비</button>
         <button type="button" class="codex-tab" role="tab" aria-selected="false" data-codex-tab="enemies">적 · 보스</button>
         <button type="button" class="codex-tab" role="tab" aria-selected="false" data-codex-tab="characters">배달원</button>
+        <button type="button" class="codex-tab" role="tab" aria-selected="false" data-codex-tab="letters">편지</button>
       </div>
       <div id="codex-body" class="codex-body modal-scroll" role="tabpanel" tabindex="0"></div>
       <div class="menu-footer-bar menu-only codex-footer">
@@ -500,6 +528,20 @@
     <div class="stack-col overtime-actions">
       <button id="btn-overtime-start" type="button" class="btn btn-primary overtime-choice">연장 근무 시작</button>
       <button id="btn-overtime-leave" type="button" class="btn btn-menu-sub overtime-choice">정시 퇴근 (결과 보기)</button>
+    </div>
+  </div>
+</div>
+
+<!-- 수취인 지정 소포 [열어보기] 확인 모달 — 350ms 입력 잠금은 GameScene이 관리 -->
+<div id="parcel-open-modal" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="parcel-open-title">
+  <div class="modal-box sm parcel-open-box">
+    <div class="pill" id="parcel-open-pill">수취인 지정 소포</div>
+    <h2 id="parcel-open-title" class="modal-title">소포를 열어볼까요?</h2>
+    <p id="parcel-open-desc" class="modal-desc"></p>
+    <p id="parcel-open-lock" class="parcel-open-lock mono">잠시 후 선택할 수 있습니다</p>
+    <div class="stack-col parcel-open-actions">
+      <button id="btn-parcel-open-confirm" type="button" class="btn btn-primary parcel-open-choice">열어보기</button>
+      <button id="btn-parcel-open-cancel" type="button" class="btn btn-menu-sub parcel-open-choice">그만두기 (계속 배달)</button>
     </div>
   </div>
 </div>

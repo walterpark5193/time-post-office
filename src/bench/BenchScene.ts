@@ -111,7 +111,7 @@ export class BenchScene {
       storageKey: cfg.save.benchStorageKey,
       backupKey: cfg.save.benchBackupKey,
       corruptTestStashKey: cfg.save.benchCorruptTestStashKey
-    });
+    }, cfg.game.addresseeParcel.fragmentsPerLetter);
     const loadRes = this.save.load();
 
     this.atlas = new SpriteAtlas(cfg);

@@ -1568,6 +1568,31 @@ pre#vite-code-view {
   .pip { width: 4px; height: 4px; }
 }
 
+/* ── 수취인 지정 소포: HUD 운반 칩 ───────────────────────────────────
+ * 상단 HUD 안에 한 줄로 붙는다 — 운반 중에만 보이고, 표시 여부가 바뀌면
+ * GameScene이 배너·표시기 위치를 다시 잰다. */
+#parcel-carry-chip {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: fit-content;
+  max-width: 100%;
+  margin-top: 5px;
+  padding: 3px 8px;
+  border: 1px solid var(--teal);
+  border-radius: 2px;
+  background-color: rgba(44, 90, 96, 0.38);
+  color: #e3f1ee;
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 1.35;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#parcel-carry-chip .parcel-chip-icon { flex: 0 0 auto; font-size: 12px; line-height: 1; }
+#parcel-carry-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+
 /* ── 긴급 회피(대시) 버튼 — 터치(모바일) 전용 ─────────────────────
  * 우체국 인쇄물 결: 밤색 바탕·크림 테두리, 준비되면 황동, 쿨타임 중에는 인주빛.
  * 남은 쿨타임은 SVG 원(stroke-dashoffset)으로 12시부터 시계 방향으로 채운다.
@@ -1633,6 +1658,52 @@ body.touch-ui #btn-dash:not(.hidden) { display: flex; }
 @media (max-height: 420px) {
   /* 가로 소형 화면: 세로 여백을 줄여 HUD·캔버스를 가리지 않게 한다 */
   #btn-dash { width: 56px; height: 56px; bottom: calc(10px + env(safe-area-inset-bottom, 0px)); }
+}
+
+/* ── 수취인 지정 소포: [열어보기] 버튼 ────────────────────────────────
+ * 운반 중에만 보이는 고정 버튼. PC는 F/E 키도 같다. 터치 기기에서는
+ * 대시 버튼(오른쪽 아래) 위에 올려 둔다. */
+#btn-parcel-open {
+  position: fixed;
+  right: max(14px, env(safe-area-inset-right, 0px));
+  bottom: calc(18px + env(safe-area-inset-bottom, 0px));
+  z-index: 22;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 92px;
+  height: 46px;
+  padding: 0 14px;
+  border-radius: 2px;
+  background-color: rgba(27, 21, 18, 0.9);
+  border: 1px solid var(--teal);
+  color: var(--cream);
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-user-select: none;
+  user-select: none;
+}
+#btn-parcel-open:active { background-color: rgba(20, 16, 13, 0.96); }
+#btn-parcel-open .parcel-open-key {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  border: 1px solid rgba(247, 240, 225, 0.5);
+  border-radius: 1px;
+  font-size: 10px;
+  line-height: 1;
+  color: #e8d3a8;
+}
+body.touch-ui #btn-parcel-open .parcel-open-key { display: none; }
+body.touch-ui #btn-parcel-open { bottom: calc(92px + env(safe-area-inset-bottom, 0px)); }
+@media (max-height: 420px) {
+  body.touch-ui #btn-parcel-open { bottom: calc(76px + env(safe-area-inset-bottom, 0px)); }
 }
 
 /* 스킬 아이콘 아틀라스 (64px 셀 · 열/행 수는 SkillIcons.ts가 루트 변수로 주입) */
@@ -2277,6 +2348,9 @@ body.touch-ui #btn-dash:not(.hidden) { display: flex; }
 .journal-result-row.is-achievement .journal-result-value { color: var(--red); }
 .journal-result-row.is-record .journal-result-name { color: var(--teal); }
 .journal-result-row.is-record .journal-result-value { color: var(--teal); }
+.journal-result-row.is-letter { border-bottom-color: rgba(154, 122, 58, 0.5); }
+.journal-result-row.is-letter .journal-result-name { color: #7a5c22; }
+.journal-result-row.is-letter .journal-result-value { color: #7a5c22; }
 
 /* 무기별 딜량 행: [아이콘] [이름·레벨·비중 + 막대] [누적 피해 / DPS] */
 .dmg-row {
@@ -2829,6 +2903,97 @@ body[data-app-mode="game"] #start-overlay[data-menu-screen="journal"] [data-scre
   filter: brightness(0) opacity(0.86);
 }
 
+/* ── 미배달 편지 도감 (codex letters 탭) ─────────────────────────────── */
+.codex-grid-letters { grid-template-columns: 1fr; }
+.codex-letter-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 2px 9px;
+  border-top: 2px solid var(--rule-strong);
+  border-bottom: 1px solid var(--rule);
+  background: none;
+}
+.codex-letter-card.is-complete { border-top-color: var(--red); }
+.codex-letter-card.is-locked .letter-title { color: var(--ink-3); }
+.codex-letter-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 7px;
+  min-width: 0;
+}
+.codex-badge.is-letter { border-color: var(--teal); color: var(--teal); }
+.letter-title {
+  margin: 0;
+  font-family: var(--display);
+  font-weight: 400;
+  font-size: 16px;
+  letter-spacing: 0.03em;
+  line-height: 1.3;
+  color: var(--ink);
+  word-break: keep-all;
+}
+.letter-state {
+  margin-left: auto;
+  flex: 0 0 auto;
+  padding: 1px 6px 2px;
+  border: 1px solid var(--rule);
+  border-radius: 1px;
+  font-size: 9.5px;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  color: var(--ink-3);
+  white-space: nowrap;
+}
+.codex-letter-card.is-complete .letter-state { color: var(--red); border-color: var(--red); transform: rotate(-4deg); }
+.letter-blurb {
+  margin: 0;
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--ink-3);
+  word-break: keep-all;
+}
+.letter-body {
+  margin: 2px 0 0;
+  padding: 8px 10px;
+  border-left: 2px solid var(--rule-strong);
+  background-color: var(--paper-hi);
+  font-size: 12.5px;
+  line-height: 1.8;
+  color: var(--ink);
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+.letter-progress { display: flex; align-items: center; gap: 8px; }
+.letter-progress-label {
+  flex: 0 0 auto;
+  font-size: 10.5px;
+  font-weight: 800;
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
+}
+.letter-progress-bar {
+  flex: 1 1 auto;
+  height: 4px;
+  border-radius: 0;
+  background-color: var(--paper-shade);
+  overflow: hidden;
+}
+.letter-progress-fill { display: block; height: 100%; background-color: var(--teal); }
+.letter-hint {
+  margin: 0;
+  font-size: 10.5px;
+  line-height: 1.5;
+  color: var(--ink-3);
+  word-break: keep-all;
+}
+@media (max-width: 600px) {
+  .letter-title { font-size: 15px; }
+  .letter-body { font-size: 12px; line-height: 1.75; padding: 7px 8px; }
+}
+
 @media (max-width: 600px) {
   body[data-app-mode="game"] #start-overlay[data-menu-screen="codex"] .menu-box,
   body[data-app-mode="game"] #start-overlay[data-menu-screen="journal"] .menu-box {
@@ -3206,6 +3371,68 @@ body[data-app-mode="game"] #start-overlay[data-menu-screen="journal"] .menu-back
   #delivery-banner { animation: none; }
 }
 
+/* ── 수취인 지정 소포: 수취인 방향 표시기 · 화면 안 이름표 ────────────── */
+#parcel-indicator {
+  position: fixed;
+  left: 0;
+  top: 0;
+  z-index: 24;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 9px 4px 7px;
+  border-radius: 2px;
+  background-color: rgba(27, 21, 18, 0.94);
+  border: 1px solid var(--teal);
+  box-shadow: none;
+  color: #cfe6e2;
+  font-size: 11.5px;
+  font-weight: 800;
+  line-height: 1.2;
+  white-space: nowrap;
+  pointer-events: none;
+  will-change: transform;
+  transform: translate3d(-9999px, -9999px, 0);
+}
+.parcel-indicator-arrow {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 0;
+  background-color: transparent;
+  color: #a9d3cd;
+  flex: 0 0 auto;
+  will-change: transform;
+}
+.parcel-indicator-label { letter-spacing: 0.01em; }
+
+#parcel-recipient-tag {
+  position: fixed;
+  left: 0;
+  top: 0;
+  z-index: 24;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 8px 4px;
+  border-radius: 2px;
+  background-color: rgba(27, 21, 18, 0.94);
+  border: 1px solid var(--teal);
+  box-shadow: none;
+  color: var(--cream);
+  font-size: 11.5px;
+  font-weight: 800;
+  line-height: 1.2;
+  white-space: nowrap;
+  pointer-events: none;
+  will-change: transform;
+  transform: translate3d(-9999px, -9999px, 0);
+}
+.parcel-recipient-tag-name { color: #e3f1ee; letter-spacing: 0.01em; }
+.parcel-recipient-tag-dist { color: #e8d3a8; font-variant-numeric: tabular-nums; }
+
 /* ── 소포 상자 개봉 연출 ─────────────────────────────────────────────── */
 #chest-reveal-modal .chest-reveal-box {
   max-width: 340px;
@@ -3391,3 +3618,56 @@ body[data-app-mode="game"] #start-overlay[data-menu-screen="journal"] .menu-back
   cursor: not-allowed;
 }
 .overtime-actions #btn-overtime-leave { min-height: 44px; font-size: 13px; }
+
+/* ── 수취인 지정 소포 [열어보기] 확인 모달 (350ms 입력 잠금) ──────────── */
+#parcel-open-modal { z-index: 40; }
+#parcel-open-modal .parcel-open-box {
+  max-width: 340px;
+  padding: 18px 18px 16px;
+  text-align: center;
+  background-image: var(--grain);
+  border: 1px solid var(--ink);
+  box-shadow:
+    0 18px 44px rgba(0, 0, 0, 0.5),
+    inset 0 0 0 3px var(--paper),
+    inset 0 0 0 4px var(--rule);
+}
+#parcel-open-pill {
+  border: 2px solid var(--teal);
+  color: var(--teal);
+  background-color: rgba(44, 90, 96, 0.08);
+  font-size: 10.5px;
+  letter-spacing: 0.18em;
+  transform: rotate(-1.5deg);
+  border-radius: 1px;
+}
+#parcel-open-title { margin-bottom: 4px; }
+#parcel-open-desc {
+  margin: 0 0 8px;
+  font-size: 12.5px;
+  line-height: 1.6;
+  color: var(--ink-2);
+  white-space: pre-line;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+.parcel-open-lock {
+  margin: 0 0 8px;
+  min-height: 15px;
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  color: var(--red);
+  visibility: hidden;
+}
+#parcel-open-modal.is-locked .parcel-open-lock { visibility: visible; }
+.parcel-open-actions { gap: 8px; }
+.parcel-open-actions .parcel-open-choice {
+  width: 100%;
+  min-height: 46px;
+}
+.parcel-open-actions .parcel-open-choice:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.parcel-open-actions #btn-parcel-open-cancel { min-height: 44px; font-size: 13px; }
