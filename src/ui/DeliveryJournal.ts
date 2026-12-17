@@ -11,11 +11,13 @@ import {
   ACHIEVEMENTS, ACHIEVEMENT_REWARD_TOTAL, buildRecordView, formatClock, formatProgress,
   type RecordView,
 } from '../game/Journal';
+import { CONFIG } from '../config/loadConfig';
+import { orderedContracts, type MasteryDef } from '../game/Mastery';
 import { STAGES } from '../game/Stages';
 
-export type JournalTab = 'records' | 'achievements';
+export type JournalTab = 'records' | 'achievements' | 'mastery';
 
-const JOURNAL_TABS: readonly JournalTab[] = ['records', 'achievements'];
+const JOURNAL_TABS: readonly JournalTab[] = ['records', 'achievements', 'mastery'];
 
 export function isJournalTab(value: string | undefined): value is JournalTab {
   return !!value && (JOURNAL_TABS as readonly string[]).includes(value);
@@ -32,7 +34,16 @@ export function renderJournal(body: HTMLElement, tab: JournalTab, data: SaveData
   const list = document.createElement('div');
   list.className = 'journal-list';
 
-  if (tab === 'achievements') {
+  if (tab === 'mastery') {
+    const contractList = orderedContracts(CONFIG.game.characters.map((c) => c.id));
+    const done = contractList.filter((d) => !!data.mastery.completed[d.id]).length;
+    intro.textContent = '숙련 의뢰 ' + done + '/' + contractList.length +
+      ' 완료 — 배달원마다 한 판 안에서 지켜야 하는 행동 제약입니다. 보상은 기념 우표가 아닌 칭호뿐입니다.';
+    for (const def of contractList) {
+      list.append(buildMasteryCard(def, !!data.mastery.completed[def.id],
+        data.mastery.completed[def.id]));
+    }
+  } else if (tab === 'achievements') {
     const unlocked = ACHIEVEMENTS.filter((a) => !!data.achievements.unlocked[a.id]).length;
     intro.textContent = '업적 ' + unlocked + '/' + ACHIEVEMENTS.length +
       ' 달성 — 업적을 달성하면 해당 배달원의 기념 우표를 1회 지급합니다(합계 +' +
@@ -51,6 +62,67 @@ export function renderJournal(body: HTMLElement, tab: JournalTab, data: SaveData
   }
 
   body.append(intro, list);
+}
+
+/* ---------------- 숙련 의뢰 ---------------- */
+
+/** 배달원 id → 표시 이름 (engine.json characters) */
+function characterName(characterId: string): string {
+  const ch = CONFIG.game.characters.find((c) => c.id === characterId);
+  return ch ? ch.name : characterId;
+}
+
+/**
+ * 숙련 의뢰 카드 — 배달원 · 의뢰명 · 조건 · 완료 여부 · 보상 칭호.
+ * 업적 카드와 같은 장부 모양(journal-ach)을 그대로 쓰고, class 만 mastery 로 구분한다.
+ */
+function buildMasteryCard(def: MasteryDef, completed: boolean, completedAtIso: string | undefined): HTMLElement {
+  const card = document.createElement('article');
+  card.className = 'journal-card journal-ach journal-mastery' + (completed ? ' is-unlocked' : '');
+  card.dataset.masteryId = def.id;
+
+  const head = document.createElement('div');
+  head.className = 'journal-ach-head';
+  const medal = document.createElement('span');
+  medal.className = 'journal-ach-medal';
+  medal.setAttribute('aria-hidden', 'true');
+  medal.textContent = completed ? '★' : '☆';
+  const titles = document.createElement('div');
+  titles.className = 'journal-ach-titles';
+  const nameEl = document.createElement('span');
+  nameEl.className = 'journal-ach-name';
+  nameEl.textContent = def.name;
+  const descEl = document.createElement('span');
+  descEl.className = 'journal-ach-desc';
+  descEl.textContent = def.cond;
+  titles.append(nameEl, descEl);
+  const state = document.createElement('span');
+  state.className = 'journal-ach-state' + (completed ? ' is-done' : '');
+  state.textContent = completed ? '달성' : '진행 중';
+  head.append(medal, titles, state);
+
+  const foot = document.createElement('div');
+  foot.className = 'journal-ach-foot';
+  const who = document.createElement('span');
+  who.className = 'journal-mastery-who';
+  who.textContent = characterName(def.characterId) + ' · ' + def.target;
+  const bar = document.createElement('span');
+  bar.className = 'journal-ach-bar';
+  const fill = document.createElement('span');
+  fill.className = 'journal-ach-fill';
+  fill.style.width = completed ? '100%' : '0%';
+  bar.append(fill);
+  const reward = document.createElement('span');
+  reward.className = 'journal-ach-reward journal-mastery-title';
+  reward.textContent = '칭호 ' + (completed ? '「' + def.title + '」 획득' : '「' + def.title + '」');
+  foot.append(who, bar, reward);
+  card.append(head, foot);
+
+  if (completedAtIso) {
+    const at = new Date(completedAtIso);
+    if (!Number.isNaN(at.getTime())) card.title = '달성: ' + at.toLocaleDateString('ko-KR');
+  }
+  return card;
 }
 
 /* ---------------- 최고 기록 ---------------- */

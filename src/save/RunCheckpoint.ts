@@ -18,6 +18,31 @@ export const RUN_CHECKPOINT_KEY = 'time_post_office_run_checkpoint_v1';
 /** 체크포인트 스키마 버전 — 형식이 바뀌면 올리고 sanitize 규칙도 함께 고친다 */
 export const RUN_CHECKPOINT_VERSION = 1;
 
+/**
+ * 숙련 의뢰 추적 상태(추가 필드) — 복구한 런에서도 의뢰 판정이 어긋나지 않게 최소 카운터만 싣는다.
+ * 이 필드가 없는 예전 v1 체크포인트도 그대로 읽는다(아래 CONSERVATIVE_MASTERY).
+ */
+export interface RunCheckpointMastery {
+  parcelsDelivered: number;
+  parcelsOpened: number;
+  hitsTaken: number;
+  missionsCleared: number;
+  banishesUsed: number;
+  skipsUsed: number;
+  evolutions: number;
+}
+
+/**
+ * mastery 가 없는 예전 체크포인트를 복구할 때 쓰는 값.
+ * 이미 지나간 판에서 무슨 일이 있었는지 알 수 없으므로 "이미 깨졌다" 쪽으로 보수적으로 둔다 —
+ * 뜯어보기·피격을 0으로 두면 조건을 지키지 않은 판에 보상을 주게 되기 때문이다.
+ * (배달·임무·진화 횟수는 0이어도 목표를 일부러 덜어 주지 않을 뿐이라 안전하다.)
+ */
+export const CONSERVATIVE_MASTERY: RunCheckpointMastery = {
+  parcelsDelivered: 0, parcelsOpened: 1, hitsTaken: 1, missionsCleared: 0,
+  banishesUsed: 0, skipsUsed: 0, evolutions: 0,
+};
+
 export interface RunCheckpointSlot {
   /** engine.json game.weapons[].id / game.passives[].id */
   id: string;
@@ -56,6 +81,8 @@ export interface RunCheckpoint {
   runStamps: number;
   deliveredCount: number;
   letterFragmentsGained: number;
+  /** 숙련 의뢰 추적 카운터 (v1 추가 필드 — 없으면 CONSERVATIVE_MASTERY) */
+  mastery: RunCheckpointMastery;
 }
 
 /** 검증에 쓰는 현재 설정값 — 엔진 밖(설정)에서 온 유효 ID·상한만 받는다. */
@@ -124,6 +151,21 @@ function readBanishedIds(raw: unknown, rules: CheckpointRules): string[] | null 
   return out;
 }
 
+/** 숙련 의뢰 카운터 검증: 0 이상 정수 5개. 없거나 어긋나면 null. */
+function readMastery(raw: unknown): RunCheckpointMastery | null {
+  if (!isObj(raw)) return null;
+  const out: RunCheckpointMastery = {
+    parcelsDelivered: 0, parcelsOpened: 0, hitsTaken: 0, missionsCleared: 0,
+    banishesUsed: 0, skipsUsed: 0, evolutions: 0,
+  };
+  for (const key of Object.keys(out) as (keyof RunCheckpointMastery)[]) {
+    const v = raw[key];
+    if (!isIntIn(v, 0, 1000000)) return null;
+    out[key] = v as number;
+  }
+  return out;
+}
+
 /**
  * 체크포인트 원본을 검증해 정규화한다. 하나라도 어긋나면 null(폐기).
  * 크래시 없이 조용히 버리는 것이 원칙이므로 예외를 던지지 않는다.
@@ -182,6 +224,15 @@ export function sanitizeRunCheckpoint(raw: unknown, rules: CheckpointRules): Run
   if (!isIntIn(raw.runStamps, 0, 100000000)) return null;
   if (!isIntIn(raw.deliveredCount, 0, 1000000)) return null;
   if (!isIntIn(raw.letterFragmentsGained, 0, 1000000)) return null;
+  // 숙련 의뢰 카운터: 없으면(이 릴리스 이전 v1 체크포인트) 보수적 기본값, 있는데 틀렸으면 폐기
+  let mastery: RunCheckpointMastery;
+  if (raw.mastery === undefined) {
+    mastery = { ...CONSERVATIVE_MASTERY };
+  } else {
+    const parsedMastery = readMastery(raw.mastery);
+    if (parsedMastery === null) return null;
+    mastery = parsedMastery;
+  }
 
   return {
     version: RUN_CHECKPOINT_VERSION,
@@ -208,6 +259,7 @@ export function sanitizeRunCheckpoint(raw: unknown, rules: CheckpointRules): Run
     runStamps: raw.runStamps as number,
     deliveredCount: raw.deliveredCount as number,
     letterFragmentsGained: raw.letterFragmentsGained as number,
+    mastery,
   };
 }
 

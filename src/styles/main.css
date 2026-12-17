@@ -3298,12 +3298,28 @@ body[data-app-mode="game"] #start-overlay[data-menu-screen="journal"] .menu-back
   white-space: nowrap;
 }
 
+/* 숙련 의뢰 — 업적과 같은 장부 모양, 왼쪽은 배달원·목표, 오른쪽은 보상 칭호 */
+.journal-mastery-who {
+  flex: 0 0 auto;
+  font-size: 10.5px;
+  font-weight: 800;
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.journal-mastery-title { color: var(--ink-2); }
+.journal-mastery.is-unlocked .journal-mastery-title { color: var(--red); }
+
 @media (max-width: 600px) {
   .journal-card { padding: 7px 0 5px; }
   .journal-stat { padding: 3px 1px; }
   .journal-stat dt { font-size: 11px; }
   .journal-stat dd { font-size: 14px; }
   .journal-ach-desc { font-size: 10px; }
+  /* 모바일: 배달원·목표는 줄바꿈 없이 줄이고 보상 칭호는 다음 줄로 내린다 */
+  .journal-ach-foot { flex-wrap: wrap; gap: 4px 8px; }
+  .journal-mastery-who { font-size: 10px; }
+  .journal-mastery-title { flex: 1 0 100%; font-size: 10px; }
   .journal-footer .btn { min-height: 42px; font-size: 12.5px; }
 }
 

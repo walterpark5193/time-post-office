@@ -46,6 +46,9 @@ import {
   buildRecordView, commitClear, commitRun, findNewlyUnlocked, formatDuration, type AchievementDef,
 } from './Journal';
 import { LETTERS, nextIncompleteLetter, type LetterDef } from './Letters';
+import {
+  createMasteryRunState, masteryForCharacter, type MasteryDef, type MasteryRunState,
+} from './Mastery';
 
 /**
  * [MODULE: src/game/GameScene.ts] 2단계 진화·보스·메타 (1단계 플레이 코어 위에 확장)
@@ -457,6 +460,13 @@ export class GameScene {
   /** 이번 판 지급 누계 — 체크포인트에 함께 저장한다 */
   private runStampsGained = 0;
   private letterFragmentsGained = 0;
+  /* ---- 숙련 의뢰 (src/game/Mastery.ts) — 1회 런 안의 행동 제약 판정 ---- */
+  /** 이번 판 의뢰 판정 카운터 (런 시작·체크포인트 복구 때 맞춘다) */
+  private masteryRun: MasteryRunState = createMasteryRunState();
+  /** 의뢰 판정 주기(초) — 매 프레임이 아니라 0.5초마다 본다 */
+  private masteryCheckTimer = 0;
+  /** 이번 판에 새로 달성한 의뢰 (결과 화면 표시용) */
+  private readonly runNewMastery: MasteryDef[] = [];
 
   constructor(cfg: EngineConfig) {
     this.cfg = cfg;
@@ -1276,6 +1286,29 @@ export class GameScene {
     return news;
   }
 
+  /**
+   * 숙련 의뢰 판정 — 이번 판 배달원의 의뢰 하나만 본다(0.5초 주기).
+   * 조건을 채우면 메타 세이브(mastery.completed)에 즉시 저장하고 토스트 1회만 띄운다.
+   * 이미 완료한 의뢰·다른 배달원의 의뢰는 알리지 않는다(중복 달성 알림 방지).
+   * 보상은 칭호뿐이라 우표·영구 강화 수치를 건드리지 않는다.
+   */
+  private checkMastery(): void {
+    if (!this.started || this.over) return;
+    const def = masteryForCharacter(this.cfg.game.characters[this.selectedCharacterIdx()].id);
+    if (def === null) return;
+    if (this.save.data.mastery.completed[def.id]) return;
+    const weapons = this.ownedWeapons();
+    if (weapons > this.masteryRun.maxWeapons) this.masteryRun.maxWeapons = weapons;
+    this.masteryRun.weapons = weapons;
+    this.masteryRun.elapsedSec = this.gameTime;
+    if (!def.done(this.masteryRun)) return;
+    this.save.data.mastery.completed[def.id] = new Date().toISOString();
+    this.save.save();
+    this.runNewMastery.push(def);
+    showToast('숙련 의뢰 달성! ' + def.name + ' · 칭호 「' + def.title + '」', 2);
+    this.hudCache = '';
+  }
+
   /** skill-icons.png를 자르지 않고 <img>로 표시하기 위한 크롭 이미지 (naturalWidth = 원본 512) */
   private buildCodexSkillImg(iconId: string, cellPx: number): HTMLElement | null {
     const frame = getSkillIconFrame(iconId);
@@ -1934,6 +1967,10 @@ export class GameScene {
     // 「이어서 배달」 자동 저장 기준·이번 판 지급 누계를 새 런으로 되돌린다
     this.checkpointAtSec = 0; this.checkpointMinute = 0;
     this.runStampsGained = 0; this.letterFragmentsGained = 0;
+    // 숙련 의뢰: 판정 카운터·달성 목록을 새 런 기준으로 비운다
+    this.masteryRun = createMasteryRunState();
+    this.masteryCheckTimer = 0;
+    this.runNewMastery.length = 0;
     this.clearDashState();
     this.rerollsLeft = 3; this.lastLevelUpCardIds.length = 0;
     // 제외·건너뛰기: 판당 횟수와 제외 목록은 판 단위로만 유지된다
@@ -2195,6 +2232,16 @@ export class GameScene {
       runStamps: this.runStampsGained,
       deliveredCount: this.journalRun.deliveries,
       letterFragmentsGained: this.letterFragmentsGained,
+      // 숙련 의뢰 카운터 — 복구한 런에서도 같은 판정이 이어진다 (무기 수는 equipment 에서 파생)
+      mastery: {
+        parcelsDelivered: this.masteryRun.parcelsDelivered,
+        parcelsOpened: this.masteryRun.parcelsOpened,
+        hitsTaken: this.masteryRun.hitsTaken,
+        missionsCleared: this.masteryRun.missionsCleared,
+        banishesUsed: this.masteryRun.banishesUsed,
+        skipsUsed: this.masteryRun.skipsUsed,
+        evolutions: this.masteryRun.evolutions,
+      },
     };
   }
 
@@ -2308,6 +2355,21 @@ export class GameScene {
     this.journalRun.deliveries = cp.deliveredCount;
     this.runStampsGained = cp.runStamps;
     this.letterFragmentsGained = cp.letterFragmentsGained;
+    // 숙련 의뢰 카운터 복원 — 예전 v1 체크포인트(mastery 없음)는 보수적 기본값으로 채워진다
+    this.masteryRun = {
+      elapsedSec: cp.elapsedSec,
+      weapons: 0,
+      maxWeapons: 0,
+      parcelsDelivered: cp.mastery.parcelsDelivered,
+      parcelsOpened: cp.mastery.parcelsOpened,
+      hitsTaken: cp.mastery.hitsTaken,
+      missionsCleared: cp.mastery.missionsCleared,
+      banishesUsed: cp.mastery.banishesUsed,
+      skipsUsed: cp.mastery.skipsUsed,
+      evolutions: cp.mastery.evolutions,
+    };
+    this.runNewMastery.length = 0;
+    this.masteryCheckTimer = 0;
 
     this.weaponLevel.fill(0); this.passiveLevel.fill(0); this.evolved.fill(0);
     this.weaponFirstTimeSec.fill(-1);
@@ -2721,6 +2783,8 @@ export class GameScene {
     this.evolved[weaponIdx] = 1;
     // 배달 일지: 진화 누적·이번 판 진화 무기 수 (시간의 추적자 · 완전체 풀세트)
     this.journalRun.evolutions++;
+    // 숙련 의뢰: 이번 판 진화 횟수 (레코 — 잔상을 남긴 자)
+    this.masteryRun.evolutions++;
     let evolvedCount = 0;
     for (let i = 0; i < this.evolved.length; i++) if (this.evolved[i] === 1) evolvedCount++;
     this.journalRun.evolvedWeapons = evolvedCount;
@@ -2971,6 +3035,8 @@ export class GameScene {
       return;
     }
     this.banishLeft--;
+    // 숙련 의뢰: 카드 제외 사용 횟수 (레코 — 선별 근무)
+    this.masteryRun.banishesUsed++;
     if (!this.banishedIds.includes(target.id)) this.banishedIds.push(target.id);
     // 교체 후보에서는 표시 중인 다른 카드와 제외한 카드를 뺀다
     const keep: string[] = [];
@@ -3002,6 +3068,8 @@ export class GameScene {
     }
     const lv = this.cfg.game.levelUp;
     this.skipLeft--;
+    // 숙련 의뢰: 건너뛰기 사용 횟수 (레코 — 선별 근무)
+    this.masteryRun.skipsUsed++;
     this.pendingLevels = Math.max(0, this.pendingLevels - 1);
     const skipGranted = this.addRunStamps(lv.skipStampReward);
     const before = this.hp;
@@ -3033,6 +3101,9 @@ export class GameScene {
           this.weaponFirstTimeSec[idx] = this.gameTime;
         }
         this.weaponLevel[idx]++;
+        // 숙련 의뢰: 무기 편성 제약은 '한 번이라도 보유한 최대 무기 수'로 판정한다
+        const owned = this.ownedWeapons();
+        if (owned > this.masteryRun.maxWeapons) this.masteryRun.maxWeapons = owned;
       }
     } else if (cardId.startsWith('evo:')) {
       this.evolve(Number(cardId.slice(4)));
@@ -3496,6 +3567,8 @@ export class GameScene {
     if (this.invincible || this.iframe > 0 || this.dashInvuln > 0 || this.over) return;
     const dmg = Math.max(Math.ceil(raw * this.cfg.game.tuning.playerDamageFloorRatio), raw - this.armor);
     this.hp -= dmg;
+    // 숙련 의뢰: 실제로 피해가 들어간 횟수 (제시 — 한 발의 정밀)
+    this.masteryRun.hitsTaken++;
     this.startShake(3.5, 0.22);
     this.iframe = this.cfg.game.playerIframeSec;
     this.poses.noteHit(); // 렌더 전용: 피격 포즈(Pose4)
@@ -4219,6 +4292,8 @@ export class GameScene {
     const x = this.deliveryX; const y = this.deliveryY;
     // 배달 일지: 긴급 배달 완료 누적 (특급 배송왕 업적 즉시 판정)
     this.journalRun.deliveries++;
+    // 숙련 의뢰: 긴급 배달 완료 횟수 (엘리자베스 — 우산 들고 급행)
+    this.masteryRun.missionsCleared++;
     this.grantAchievements();
     this.clearDeliveryMission();
     this.deliveryNextAtSec = this.gameTime + dm.intervalSec;
@@ -4567,6 +4642,8 @@ export class GameScene {
     this.parcelCarryTimer = 0;
     this.hideParcelIndicator();
     this.hideParcelRecipientTag();
+    // 숙련 의뢰: 뜯지 않고 배달한 횟수 (민준 — 뜯지 않는 배달)
+    this.masteryRun.parcelsDelivered++;
     // 1) 미배달 편지 조각 +1 (모이면 편지 완성)
     const res = this.collectLetterFragment();
     // 2) 기념 우표 — 판당 상한 stampCapPerRun 초과분은 주지 않는다
@@ -4728,6 +4805,8 @@ export class GameScene {
     this.parcelCarryTimer = 0;
     this.hideParcelIndicator();
     this.hideParcelRecipientTag();
+    // 숙련 의뢰: 뜯어보기 횟수 (뜯으면 '뜯지 않는 배달' 조건은 이번 판에서 깨진다)
+    this.masteryRun.parcelsOpened++;
     let healed = 0;
     if (this.hp > 0) {
       const before = this.hp;
@@ -5481,6 +5560,12 @@ export class GameScene {
     this.poses.update(dt); // 포즈 타이머만 진행 (게임 수치·판정 없음)
     // 「이어서 배달」 자동 저장: 1분 경계 + 15초 주기 (0초대·저레벨 초반은 건너뛴다)
     this.maybeCheckpoint();
+    // 숙련 의뢰 판정: 0.5초마다 (매 프레임 판정하지 않는다 — 조건 판정은 카운터 비교뿐)
+    if (this.masteryCheckTimer > 0) this.masteryCheckTimer -= dt;
+    if (this.masteryCheckTimer <= 0) {
+      this.masteryCheckTimer = 0.5;
+      this.checkMastery();
+    }
     if (this.shakeTimeLeft > 0) {
       this.shakeTimeLeft -= dt;
       if (this.shakeTimeLeft <= 0) { this.shakeTimeLeft = 0; this.shakeAmp = 0; }
@@ -7028,7 +7113,7 @@ export class GameScene {
   /** 결과 화면 상단 '배달 일지' 섹션 — 이번 판 업적 달성·신기록·편지 완성 목록 (없으면 null) */
   private buildJournalResultSection(): HTMLElement | null {
     if (this.runNewAchievements.length === 0 && this.runNewRecords.length === 0
-      && this.runNewLetters.length === 0) return null;
+      && this.runNewLetters.length === 0 && this.runNewMastery.length === 0) return null;
     const section = document.createElement('section');
     section.className = 'pb-section';
     section.id = 'death-journal-section';
@@ -7065,6 +7150,10 @@ export class GameScene {
     }
     for (const letter of this.runNewLetters) {
       addRow('편지 완성', '「' + letter.title + '」 — 도감 > 편지에서 읽어 보세요', 'is-letter');
+    }
+    // 숙련 의뢰 달성 — 보상은 칭호뿐이라 문구에 함께 적는다
+    for (const def of this.runNewMastery) {
+      addRow('숙련 의뢰', def.name + ' · 칭호 「' + def.title + '」', 'is-mastery');
     }
 
     section.append(head, list);
