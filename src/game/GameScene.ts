@@ -1762,7 +1762,7 @@ export class GameScene {
         this.pickupAddresseeParcel();
       }
       this.parcelCarryTimer = Math.min(this.parcelCarryTimer, 2);
-      showToast('디버그: 2초 뒤 소포 자동 반송');
+      showToast('디버그: 2초 뒤 소포 자동 반송', 1); // 디버그 전용: 운반 토스트(priority 1)에 가려지지 않게
     });
     mkBtn('btn-debug-route', '노선 소인', () => {
       if (!this.started || this.over) return;
@@ -6564,6 +6564,9 @@ export class GameScene {
       ' · DPS ' + this.fmtDps(dps) + ' · 비중 ' + this.fmtShare(share));
     const ico = document.createElement('span');
     ico.className = 'dmg-ico';
+    const icon = document.createElement('span');
+    applySkillIcon(icon, 'postmark_stamp'); // 소인 스탬프 아이콘 재사용 (빈 아이콘 자리 방지)
+    ico.appendChild(icon);
     const main = document.createElement('div');
     main.className = 'dmg-main';
     const line = document.createElement('div');
