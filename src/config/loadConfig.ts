@@ -492,7 +492,7 @@ export function validateEngineConfig(raw: unknown): EngineConfig {
   const addresseeParcel = section(game, 'addresseeParcel');
   const PARCEL_NUM_KEYS = [
     'firstSpawnSec', 'spawnIntervalSec', 'minDistPx', 'maxDistPx', 'minGapPx', 'despawnDistPx',
-    'pickupRadius', 'carrySpeedMul', 'recipientMinDistPx', 'recipientMaxDistPx', 'recipientRadius',
+    'pickupRadius', 'carrySpeedMul', 'carryTimeoutSec', 'recipientMinDistPx', 'recipientMaxDistPx', 'recipientRadius',
     'drawRadius', 'floatAmpPx', 'floatHz', 'sparkleCount', 'indicatorViewMarginPx', 'pxPerM',
     'deliverStamps', 'deliverHeal', 'stampCapPerRun', 'openHeal', 'openLevels', 'fragmentsPerLetter',
     'completeParticleCount', 'completeShakeAmp', 'completeShakeSec',
@@ -500,7 +500,7 @@ export function validateEngineConfig(raw: unknown): EngineConfig {
   ];
   for (const k of PARCEL_NUM_KEYS) num(addresseeParcel, k, 'game.addresseeParcel');
   for (const k of ['spawnIntervalSec', 'minDistPx', 'maxDistPx', 'despawnDistPx', 'pickupRadius',
-    'carrySpeedMul', 'recipientMinDistPx', 'recipientMaxDistPx', 'recipientRadius', 'drawRadius',
+    'carrySpeedMul', 'carryTimeoutSec', 'recipientMinDistPx', 'recipientMaxDistPx', 'recipientRadius', 'drawRadius',
     'floatHz', 'pxPerM', 'fragmentsPerLetter', 'toneHz', 'toneSec', 'toneGain']) {
     num(addresseeParcel, k, 'game.addresseeParcel', true);
   }

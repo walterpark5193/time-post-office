@@ -837,6 +837,7 @@
         "despawnDistPx": 980,
         "pickupRadius": 30,
         "carrySpeedMul": 0.9,
+        "carryTimeoutSec": 90,
         "recipientMinDistPx": 400,
         "recipientMaxDistPx": 650,
         "recipientRadius": 28,

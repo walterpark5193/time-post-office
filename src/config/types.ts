@@ -523,6 +523,8 @@ export interface AddresseeParcelConfig {
   pickupRadius: number;
   /** 운반 중 이동 속도 배율 (1 미만 — 조금 느려진다) */
   carrySpeedMul: number;
+  /** 운반 시간 상한(초) — 넘기면 소포가 자동 반송되어 감속이 풀린다 (시간 정지 중엔 멈춘다) */
+  carryTimeoutSec: number;
   /** 수취인 위치: 플레이어 기준 거리 범위 (논리 px) · 도착 판정 반경 (논리 px) */
   recipientMinDistPx: number; recipientMaxDistPx: number; recipientRadius: number;
   /** 캔버스 렌더: 소포 배지 반지름·부유 애니메이션(렌더 전용)·수취인 우체통 주변 반짝임 개수 */
