@@ -45,7 +45,8 @@ function numArray(obj: Record<string, unknown>, key: string, path: string, len: 
 }
 
 const POLICIES = ['skip', 'recycleOldest'];
-const BEHAVIORS = ['bomb', 'homing', 'chain', 'trail', 'radial', 'spread', 'cart', 'slowPulse', 'beam'];
+const BEHAVIORS = ['bomb', 'homing', 'chain', 'trail', 'radial', 'spread', 'cart', 'slowPulse', 'beam',
+  'orbit', 'boomerang', 'mine', 'summon', 'knockback', 'intercept', 'artillery', 'route-link'];
 const BOSS_PATTERNS = ['dash', 'parcelRain', 'postmark', 'radial', 'summon', 'aimedFan'];
 const SPAWN_EVENT_FORMS = ['line', 'sides', 'cross', 'ring', 'cluster'];
 // 배달원 고유 특성 수치 키 (CharacterTrait와 동기화)
