@@ -113,9 +113,9 @@ const ARTILLERY_FALL_SEC = 0.55;
 const ARTILLERY_VIEW_SPREAD = 0.8;
 /** 소환 유닛이 플레이어를 도는 반경(px) */
 const SUMMON_ORBIT_RADIUS_PX = 44;
-/** 노선 고리 지속 피해 — 면적 비례 기준 면적(px²): 이 면적에서 피해 1배, 최대 5배 */
-const ROUTE_LINK_AREA_UNIT_PX2 = 2000;
-const ROUTE_LINK_MAX_AREA_FACTOR = 5;
+/** 노선 고리 지속 피해 — 면적 비례 기준 면적(px²): 이 면적에서 피해 1배, 최대 1.5배 */
+const ROUTE_LINK_AREA_UNIT_PX2 = 4000;
+const ROUTE_LINK_MAX_AREA_FACTOR = 1.5;
 /** 반송 도장 방패(intercept) — 이 반경(px) 안의 적 투사체만 지운다 */
 const INTERCEPT_RANGE_PX = 320;
 /** 견습 집배원(summon) — 레벨 보너스(4·7레벨) 1당 공격 사거리 배율 (+25%: 320 → 400 → 480) */
@@ -5872,7 +5872,7 @@ export class GameScene {
         const area = this.routeLinkPolygon();
         if (area <= 0) { this.linkLoopActive = false; break; }
         this.linkLoopActive = true;
-        // 피해는 고리 면적 비례 (기준 면적 2000px² = 1배, 최대 5배)
+        // 피해는 고리 면적 비례 (기준 면적 4000px² = 1배, 최대 1.5배)
         const factor = Math.min(ROUTE_LINK_MAX_AREA_FACTOR,
           Math.max(1, area / ROUTE_LINK_AREA_UNIT_PX2));
         this.aoePolygonDamage(this.linkPolyX, this.linkPolyY, this.linkPolyCount, dmg * factor, idx);
