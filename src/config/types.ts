@@ -327,7 +327,10 @@ export interface ViewportMetrics {
 
 export type WeaponBehavior =
   | 'bomb' | 'homing' | 'chain' | 'trail' | 'radial'
-  | 'spread' | 'cart' | 'slowPulse' | 'beam';
+  | 'spread' | 'cart' | 'slowPulse' | 'beam'
+  // 무기 확장 1차 8종 — 새 행동 축 (engine.json game.weapons[].behavior)
+  | 'orbit' | 'boomerang' | 'mine' | 'summon'
+  | 'knockback' | 'intercept' | 'artillery' | 'route-link';
 
 export interface GameEnemyDef {
   id: string; name: string;

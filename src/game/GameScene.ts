@@ -93,6 +93,29 @@ const CHECKPOINT_MIN_SEC = 15;
 const CHECKPOINT_RESUME_INVULN_SEC = 3;
 /** 체크포인트가 허용하는 최대 경과 시간(초) — 연장 근무를 넉넉히 포함한다 */
 const CHECKPOINT_MAX_ELAPSED_SEC = 6 * 3600;
+/* ---- 무기 확장 1차 8종 (orbit·boomerang·mine·summon·knockback·intercept·artillery·route-link) ---- */
+/** 궤도체 회전 각속도(rad/s) — 반경은 화면 규칙대로 70px 고정(w.radius) */
+const ORBIT_ANGULAR_SPEED = 2.2;
+/** 궤도체가 같은 적을 다시 때리기까지의 간격(초) */
+const ORBIT_HIT_INTERVAL_SEC = 0.45;
+/** 반송 엽서 최대 동시 수 · 투사체별 관통 히트 기록 상한 */
+const MAX_BOOMERANGS = 24;
+const BOOMERANG_HIT_MAX = 16;
+/** 왕복 투사체가 플레이어에게 귀환 판정되는 거리(px) */
+const BOOMERANG_RETURN_RADIUS_PX = 18;
+/** 설치 지뢰 풀 크기 · 무장까지 걸리는 시간(초) · 접촉 판정 여유(px) */
+const MAX_MINES = 16;
+const MINE_ARM_SEC = 0.6;
+const MINE_TRIGGER_PAD_PX = 8;
+/** 항공 낙하 소포 동시 예약 상한 · 낙하 지연(초) · 화면 안 무작위 범위 비율 */
+const MAX_ARTILLERY = 24;
+const ARTILLERY_FALL_SEC = 0.55;
+const ARTILLERY_VIEW_SPREAD = 0.8;
+/** 소환 유닛이 플레이어를 도는 반경(px) */
+const SUMMON_ORBIT_RADIUS_PX = 44;
+/** 노선 고리 지속 피해 — 면적 비례 기준 면적(px²): 이 면적에서 피해 1배, 최대 5배 */
+const ROUTE_LINK_AREA_UNIT_PX2 = 2000;
+const ROUTE_LINK_MAX_AREA_FACTOR = 5;
 
 /**
  * 점이 다각형 안쪽인지 (광선 교차·짝홀 규칙). 정점은 xs·ys 앞 m개를 쓴다.
@@ -408,6 +431,9 @@ export class GameScene {
   private dmgMul = 1; private speedMul = 1; private cdMul = 1;
   private critChance = 0; private armor = 0; private magnetRadius = 64;
   private regenPerSec = 0; private blockChance = 0;
+  /** 무기 확장 1차 새 패시브 4종 파생 배율 — id 로 찾아 recomputeStats 에서 갱신 (기존 0~7 인덱스 코드 유지) */
+  private areaPassiveMul = 1; private knockbackPassiveMul = 1;
+  private expPassiveMul = 1; private critMul = 1.5;
   // 디버그
   private speedIdx = 0; private invincible = false;
   // 테스트 모드(?debug=1) 전용: 새로 스폰되는 적·보스의 HP를 1로 (일반 플레이에서는 항상 false)
@@ -429,6 +455,44 @@ export class GameScene {
   private readonly zoneEvolved: Uint8Array;
   private beamCursor = 0;
   private readonly chainVisited: Int16Array;
+  /* ---- 무기 확장 1차 8종 파생 상태 (런 저장 없음 — resetRun 에서 비우고 복구 뒤 자동 재생성) ---- */
+  /** 궤도(orbit) 적별 재타격 쿨타임(초) — enemies 풀 인덱스 */
+  private readonly orbitHitCd: Float32Array;
+  /** 반송 엽서(boomerang) 왕복 투사체 풀 */
+  private readonly boomActive: Uint8Array;
+  private readonly boomX: Float32Array; private readonly boomY: Float32Array;
+  private readonly boomVx: Float32Array; private readonly boomVy: Float32Array;
+  private readonly boomTtl: Float32Array; private readonly boomOutLeft: Float32Array;
+  private readonly boomSpeed: Float32Array; private readonly boomDamage: Float32Array;
+  private readonly boomRadius: Float32Array; private readonly boomKnockback: Float32Array;
+  /** 0 = 나가는 중 · 1 = 돌아오는 중 (돌아올 때 히트 기록을 비워 같은 적을 다시 때린다) */
+  private readonly boomPhase: Uint8Array; private readonly boomWeaponIdx: Int8Array;
+  private readonly boomEvolved: Uint8Array;
+  private readonly boomHitIds: Int16Array; private readonly boomHitCount: Uint8Array;
+  private boomCursor = 0;
+  /** 등기 봉투 지뢰(mine) 설치 풀 */
+  private readonly mineActive: Uint8Array;
+  private readonly mineX: Float32Array; private readonly mineY: Float32Array;
+  private readonly mineArm: Float32Array; private readonly mineAge: Float32Array;
+  private readonly mineDamage: Float32Array; private readonly mineBlast: Float32Array;
+  private readonly mineTrigger: Float32Array; private readonly mineKnockback: Float32Array;
+  /** 설치 순서(단조 증가) — 가장 오래된 지뢰 교체용 (나이 0 동률에서도 순서를 가린다) */
+  private readonly mineOrder: Float32Array; private mineSerial = 0;
+  private readonly mineWeaponIdx: Int8Array; private readonly mineEvolved: Uint8Array;
+  /** 항공 낙하 소포(artillery) 예약 풀 */
+  private readonly artyActive: Uint8Array;
+  private readonly artyX: Float32Array; private readonly artyY: Float32Array;
+  private readonly artyTtl: Float32Array; private readonly artyTotal: Float32Array;
+  private readonly artyDamage: Float32Array; private readonly artyRadius: Float32Array;
+  private readonly artyKnockback: Float32Array; private readonly artyWeaponIdx: Int8Array;
+  private readonly artyEvolved: Uint8Array;
+  private artyCursor = 0;
+  /** 노선 고리(route-link) 판정용 다각형 버퍼 — 소인 폭발 폴리곤과 분리 */
+  private readonly linkPolyX: Float32Array;
+  private readonly linkPolyY: Float32Array;
+  private linkPolyCount = 0;
+  /** 이번 틱에 노선 고리 지속 피해가 유효했는지 (렌더 점묘 표시용) */
+  private linkLoopActive = false;
   private lastHudMs = 0;
   private hudCache = '';
   /** 빌드 HUD 스냅샷(무기 레벨·진화·패시브 레벨) — 바뀔 때만 DOM을 다시 만든다 */
@@ -507,6 +571,33 @@ export class GameScene {
     this.enemyGrid = new SpatialGrid(cfg.pools.enemies, cfg.grid.cellShift, cfg.grid.tableSize);
     this.stampGrid = new SpatialGrid(cfg.pools.stamps, cfg.grid.cellShift, cfg.grid.tableSize);
     this.chainVisited = new Int16Array(cfg.game.tuning.maxChainTargets);
+    // 무기 확장 1차 파생 풀 — 고정 TypedArray (런 저장 없음, resetRun 에서 비운다)
+    this.orbitHitCd = new Float32Array(cfg.pools.enemies);
+    this.boomActive = new Uint8Array(MAX_BOOMERANGS);
+    this.boomX = new Float32Array(MAX_BOOMERANGS); this.boomY = new Float32Array(MAX_BOOMERANGS);
+    this.boomVx = new Float32Array(MAX_BOOMERANGS); this.boomVy = new Float32Array(MAX_BOOMERANGS);
+    this.boomTtl = new Float32Array(MAX_BOOMERANGS); this.boomOutLeft = new Float32Array(MAX_BOOMERANGS);
+    this.boomSpeed = new Float32Array(MAX_BOOMERANGS); this.boomDamage = new Float32Array(MAX_BOOMERANGS);
+    this.boomRadius = new Float32Array(MAX_BOOMERANGS); this.boomKnockback = new Float32Array(MAX_BOOMERANGS);
+    this.boomPhase = new Uint8Array(MAX_BOOMERANGS); this.boomWeaponIdx = new Int8Array(MAX_BOOMERANGS).fill(-1);
+    this.boomEvolved = new Uint8Array(MAX_BOOMERANGS);
+    this.boomHitIds = new Int16Array(MAX_BOOMERANGS * BOOMERANG_HIT_MAX);
+    this.boomHitCount = new Uint8Array(MAX_BOOMERANGS);
+    this.mineActive = new Uint8Array(MAX_MINES);
+    this.mineX = new Float32Array(MAX_MINES); this.mineY = new Float32Array(MAX_MINES);
+    this.mineArm = new Float32Array(MAX_MINES); this.mineAge = new Float32Array(MAX_MINES);
+    this.mineDamage = new Float32Array(MAX_MINES); this.mineBlast = new Float32Array(MAX_MINES);
+    this.mineTrigger = new Float32Array(MAX_MINES); this.mineKnockback = new Float32Array(MAX_MINES);
+    this.mineOrder = new Float32Array(MAX_MINES);
+    this.mineWeaponIdx = new Int8Array(MAX_MINES).fill(-1); this.mineEvolved = new Uint8Array(MAX_MINES);
+    this.artyActive = new Uint8Array(MAX_ARTILLERY);
+    this.artyX = new Float32Array(MAX_ARTILLERY); this.artyY = new Float32Array(MAX_ARTILLERY);
+    this.artyTtl = new Float32Array(MAX_ARTILLERY); this.artyTotal = new Float32Array(MAX_ARTILLERY);
+    this.artyDamage = new Float32Array(MAX_ARTILLERY); this.artyRadius = new Float32Array(MAX_ARTILLERY);
+    this.artyKnockback = new Float32Array(MAX_ARTILLERY); this.artyWeaponIdx = new Int8Array(MAX_ARTILLERY).fill(-1);
+    this.artyEvolved = new Uint8Array(MAX_ARTILLERY);
+    this.linkPolyX = new Float32Array(cfg.game.deliveryRoute.maxPoints + 2);
+    this.linkPolyY = new Float32Array(cfg.game.deliveryRoute.maxPoints + 2);
     this.save = new SaveManager(cfg.save, cfg.game.addresseeParcel.fragmentsPerLetter);
     this.save.load();
     // 체크포인트 검증 규칙은 현재 설정의 유효 ID·상한에서 그대로 가져온다
@@ -1965,6 +2056,8 @@ export class GameScene {
     this.runNewLetters = [];
     // 배달 노선 궤적·쿨타임·폭발 자국 초기화
     this.clearDeliveryRoute();
+    // 무기 확장 1차 파생 상태(궤도 재타격·반송 엽서·지뢰·낙하 소포·노선 고리) 초기화
+    this.clearWave1State();
     this.feverExpCarry = 0;
     this.timeStopSec = 0; this.magnetAllSec = 0; this.bombFlashTtl = 0;
     this.timeStopUiText = '';
@@ -2051,6 +2144,15 @@ export class GameScene {
     return def.perLevel * Math.min(this.save.upgradeLevel(id), def.costs.length);
   }
 
+  /** 무기 확장 1차 파생 상태를 모두 비운다 (런 시작·복구 뒤 재생성 — 체크포인트 스키마 무관). */
+  private clearWave1State(): void {
+    this.orbitHitCd.fill(0);
+    this.boomActive.fill(0); this.boomHitCount.fill(0); this.boomCursor = 0;
+    this.mineActive.fill(0); this.mineSerial = 0;
+    this.artyActive.fill(0); this.artyCursor = 0;
+    this.linkPolyCount = 0; this.linkLoopActive = false;
+  }
+
   private recomputeStats(): void {
     const p = this.cfg.game.passives;
     const lv = this.passiveLevel;
@@ -2072,6 +2174,24 @@ export class GameScene {
       this.envMagnetActive;
     this.regenPerSec = this.cfg.game.tuning.regenPerLevel * lv[6] + this.metaBonus('regen');
     this.blockChance = p[7].perLevel * lv[7];
+    // 무기 확장 1차 패시브 4종 — 기존 0~7 인덱스 코드는 그대로 두고 id 로 찾아 적용
+    // (분류함=모든 무기 범위, 우편 저울=적 넉백 거리, 우표 묶음=경험치 획득량, 도장 인주=치명타 피해)
+    let areaP = 0; let knockP = 0; let expP = 0; let critP = 0;
+    for (let i = 8; i < p.length; i++) {
+      const l = lv[i];
+      if (l <= 0) continue;
+      switch (p[i].id) {
+        case 'sorting_box': areaP = p[i].perLevel * l; break;
+        case 'postal_scale': knockP = p[i].perLevel * l; break;
+        case 'stamp_bundle': expP = p[i].perLevel * l; break;
+        case 'ink_pad': critP = p[i].perLevel * l; break;
+        default: break;
+      }
+    }
+    this.areaPassiveMul = 1 + areaP;
+    this.knockbackPassiveMul = 1 + knockP;
+    this.expPassiveMul = 1 + expP;
+    this.critMul = this.cfg.projectile.critMultiplier + critP;
     const newMax = Math.round(this.cfg.player.maxHp *
       (1 + p[6].perLevel * lv[6] + this.metaBonus('vitality') + (tr.vitality ?? 0)));
     if (newMax > this.maxHp && this.maxHp > 0) this.hp += newMax - this.maxHp;
@@ -3588,7 +3708,7 @@ export class GameScene {
       this.critShakeCooldown = 0.28;
     }
     const dmg = flat ? rawDamage
-      : rawDamage * this.dmgMul * (isCrit ? this.cfg.projectile.critMultiplier : 1);
+      : rawDamage * this.dmgMul * (isCrit ? this.critMul : 1);
     // 무기별 누적 피해 — 실제로 HP에서 줄어든 양(과잉 피해 제외). 핫패스에서는 숫자 누적만 한다.
     const dealtRaw = dmg < en.hp[id] ? dmg : en.hp[id];
     const dealt = dealtRaw > 0 ? dealtRaw : 0;
@@ -3597,8 +3717,9 @@ export class GameScene {
     }
     en.hp[id] -= dmg;
     en.hitFlash[id] = this.cfg.enemy.hitFlashSec;
-    // 보스 넉백 배율 (engine.json tuning, 기본 0 = 넉백 없음)
-    const kbMul = en.boss[id] >= 0 ? this.cfg.game.tuning.bossKnockbackMultiplier : 1;
+    // 보스 넉백 배율 (engine.json tuning, 기본 0 = 넉백 없음) + 우편 저울 패시브(적 넉백 거리)
+    const kbMul = (en.boss[id] >= 0 ? this.cfg.game.tuning.bossKnockbackMultiplier : 1)
+      * this.knockbackPassiveMul;
     en.x[id] += knockX * kbMul; en.y[id] += knockY * kbMul;
     this.dmgNums.spawn(en.x[id], en.y[id] + this.cfg.projectile.damageNumberOffsetY,
       Math.max(1, Math.round(dmg)), isCrit);
@@ -3617,6 +3738,7 @@ export class GameScene {
       const bossIdx = en.boss[id];
       const deadKind = en.kind[id];
       en.release(id);
+      this.orbitHitCd[id] = 0; // 궤도 재타격 쿨타임이 슬롯 재사용된 새 적에게 남지 않게
       // PR-A: 잉크 괴물 사망 시 감속 웅덩이 (피해 없음, 동시 상한 유지)
       if (bossIdx < 0 && !wasElite
         && this.cfg.game.enemies[deadKind]?.id === 'ink_blob') {
@@ -4005,7 +4127,7 @@ export class GameScene {
     const dc = this.cfg.game.destructibles;
     const isCrit = !flat && (forceCrit || this.nextRand() < this.critChance);
     const dmg = flat ? rawDamage
-      : rawDamage * this.dmgMul * (isCrit ? this.cfg.projectile.critMultiplier : 1);
+      : rawDamage * this.dmgMul * (isCrit ? this.critMul : 1);
     // 파괴물 피해는 무기 딜량 리포트에 넣지 않는다 (적 대상 DPS만 집계)
     void weaponIdx;
     ds.hp[id] -= dmg;
@@ -5460,7 +5582,8 @@ export class GameScene {
     const dmg = w.damage * g.growthDamage[lv - 1] * (evo ? evo.damageMul : 1);
     const levelBonus = (lv >= g.tuning.bonusLevelA ? 1 : 0) + (lv >= g.tuning.bonusLevelB ? 1 : 0);
     const bonus = levelBonus + (evo ? evo.countBonus : 0);
-    const areaMul = (1 + levelBonus * g.tuning.areaBonusPerBonusLevel) * (evo ? evo.areaMul : 1);
+    const areaMul = (1 + levelBonus * g.tuning.areaBonusPerBonusLevel) * (evo ? evo.areaMul : 1)
+      * this.areaPassiveMul;
     const pr = this.projectiles;
 
     switch (w.behavior) {
@@ -5601,6 +5724,420 @@ export class GameScene {
         }
         this.aoeDamage(this.px, this.py, radius, dmg, 0, w.slowFactor, w.slowSec, idx);
         break;
+      }
+      /* ---- 무기 확장 1차 8종 (새 행동 축) ---- */
+      case 'orbit': {
+        // 회전 궤도 — 상시 회전(updateOrbitSweep)이 담당하고, 발사 타이머마다 즉시 한 번 더 훑는다.
+        // 반경은 화면 규칙대로 70px 고정 (w.radius) — 진화는 궤도 수(countBonus)·피해 배율로 반영
+        this.orbitSweepFor(idx, dmg, w.radius, w.count + bonus, w.knockback);
+        break;
+      }
+      case 'boomerang': {
+        const count = w.count + bonus;
+        const target = this.nearestEnemy(this.px, this.py, w.range);
+        let baseA: number;
+        if (target !== -1) {
+          const tx = target >= 0 ? this.enemies.x[target]
+            : this.destructibles.x[-target - DESTRUCT_TARGET_OFFSET];
+          const ty = target >= 0 ? this.enemies.y[target]
+            : this.destructibles.y[-target - DESTRUCT_TARGET_OFFSET];
+          baseA = Math.atan2(ty - this.py, tx - this.px);
+        } else {
+          baseA = Math.atan2(this.faceY, this.faceX);
+        }
+        const speed = w.projectileSpeed;
+        const travel = w.range * areaMul; // 나가는 거리 — 돌아오는 길까지 함께 때린다
+        for (let n = 0; n < count; n++) {
+          const spread = count > 1 ? (n - (count - 1) / 2) * 0.28 : 0;
+          const a = baseA + spread;
+          this.spawnBoomerang(Math.cos(a) * speed, Math.sin(a) * speed,
+            w.radius * areaMul, w.ttlSec, speed, travel, dmg, w.knockback, idx,
+            this.evolved[idx] === 1);
+        }
+        break;
+      }
+      case 'mine': {
+        // 발밑에 지뢰 1개 설치 — 최대 수(w.count + 보너스)를 넘으면 가장 오래된 지뢰를 교체
+        const maxMines = Math.min(MAX_MINES, w.count + bonus);
+        let active = 0; let oldest = -1; let oldestOrder = Infinity; let empty = -1;
+        for (let i = 0; i < MAX_MINES; i++) {
+          if (this.mineActive[i] === 0) { if (empty < 0) empty = i; continue; }
+          active++;
+          if (this.mineOrder[i] < oldestOrder) { oldestOrder = this.mineOrder[i]; oldest = i; }
+        }
+        const slot = active >= maxMines ? oldest : empty;
+        if (slot >= 0) {
+          this.mineActive[slot] = 1;
+          this.mineX[slot] = this.px; this.mineY[slot] = this.py;
+          this.mineArm[slot] = MINE_ARM_SEC; this.mineAge[slot] = 0;
+          this.mineOrder[slot] = ++this.mineSerial;
+          this.mineDamage[slot] = dmg; this.mineBlast[slot] = w.blastRadius * areaMul;
+          this.mineTrigger[slot] = w.radius * areaMul; this.mineKnockback[slot] = w.knockback;
+          this.mineWeaponIdx[slot] = idx; this.mineEvolved[slot] = this.evolved[idx];
+        }
+        break;
+      }
+      case 'summon': {
+        // 소환 유닛은 1기 상한 유지(화면 규칙) — 레벨·진화 보너스는 유닛 수가 아니라 피해·공격 속도·사거리로 반영
+        const count = 1;
+        const evolved = this.evolved[idx] === 1;
+        const atkRange = w.range * areaMul;
+        for (let k = 0; k < count; k++) {
+          const a = this.gameTime * 1.1 + (k / count) * Math.PI * 2;
+          const ux = this.px + Math.cos(a) * SUMMON_ORBIT_RADIUS_PX;
+          const uy = this.py + Math.sin(a) * SUMMON_ORBIT_RADIUS_PX;
+          const target = this.nearestEnemy(ux, uy, atkRange);
+          if (target === -1) continue;
+          if (target >= 0) {
+            const tx = this.enemies.x[target]; const ty = this.enemies.y[target];
+            this.addBeam(ux, uy, tx, ty, 1, evolved);
+            const dx = tx - ux; const dy = ty - uy;
+            const d = Math.hypot(dx, dy) || 1;
+            this.damageEnemy(target, dmg,
+              dx / d * w.knockback * g.tuning.knockbackDistanceFactor,
+              dy / d * w.knockback * g.tuning.knockbackDistanceFactor, false, idx);
+          } else {
+            const dIdx = -target - DESTRUCT_TARGET_OFFSET;
+            const ds = this.destructibles;
+            this.addBeam(ux, uy, ds.x[dIdx], ds.y[dIdx], 1, evolved);
+            this.damageDestructible(dIdx, dmg, idx);
+          }
+        }
+        break;
+      }
+      case 'knockback': {
+        // 플레이어 주변 AoE 충격파 — 넉백 거리 = w.knockback × knockbackDistanceFactor(0.12) × 우편 저울
+        const radius = w.radius * areaMul;
+        this.effects.spawn(EFFECT_STEAM, this.px, this.py, radius, 0.42, this.evolved[idx] === 1, Math.random());
+        this.aoeDamage(this.px, this.py, radius, dmg, w.knockback, 0, 0, idx);
+        this.startShake(2.2, 0.16);
+        break;
+      }
+      case 'intercept': {
+        // 2초마다 적 투사체를 count발까지 삭제 — 도장이 찍혀 지워지는 연출 필수
+        const count = w.count + bonus;
+        const evolved = this.evolved[idx] === 1;
+        for (let n = 0; n < count; n++) {
+          const pr = this.projectiles;
+          let best = -1; let bestSq = Infinity;
+          for (let p = 0; p < pr.cap; p++) {
+            if (pr.active[p] === 0 || pr.hostile[p] !== 1) continue;
+            const dx = pr.x[p] - this.px; const dy = pr.y[p] - this.py;
+            const dSq = dx * dx + dy * dy;
+            if (dSq < bestSq) { bestSq = dSq; best = p; }
+          }
+          if (best < 0) break;
+          this.effects.spawn(EFFECT_STAMP, pr.x[best], pr.y[best], 30, 0.3, evolved, Math.random());
+          const pc = this.cfg.particle;
+          for (let k = 0; k < 6; k++) {
+            const a = this.nextRand() * Math.PI * 2;
+            const sp = pc.speedSpread * (0.25 + this.nextRand() * 0.45);
+            this.particles.spawn(pr.x[best], pr.y[best], Math.cos(a) * sp, Math.sin(a) * sp,
+              pc.lifeMinSec + this.nextRand() * (pc.lifeMaxSec - pc.lifeMinSec),
+              (this.nextRand() * this.cfg.colors.particles.length) | 0);
+          }
+          pr.release(best);
+        }
+        break;
+      }
+      case 'artillery': {
+        // 화면(뷰포트) 무작위 위치에 count발 예약 — 짧은 낙하 지연 뒤 반경 폭발
+        const count = w.count + bonus;
+        const halfW = this.vp.logicalW * 0.5 * ARTILLERY_VIEW_SPREAD;
+        const halfH = this.vp.logicalH * 0.5 * ARTILLERY_VIEW_SPREAD;
+        for (let n = 0; n < count; n++) {
+          const slot = this.artyCursor;
+          this.artyCursor = (this.artyCursor + 1) % MAX_ARTILLERY;
+          this.artyActive[slot] = 1;
+          this.artyX[slot] = this.px + (this.nextRand() * 2 - 1) * halfW;
+          this.artyY[slot] = this.py + (this.nextRand() * 2 - 1) * halfH;
+          this.artyTtl[slot] = ARTILLERY_FALL_SEC; this.artyTotal[slot] = ARTILLERY_FALL_SEC;
+          this.artyDamage[slot] = dmg; this.artyRadius[slot] = w.blastRadius * areaMul;
+          this.artyKnockback[slot] = w.knockback; this.artyWeaponIdx[slot] = idx;
+          this.artyEvolved[slot] = this.evolved[idx];
+        }
+        break;
+      }
+      case 'route-link': {
+        // 현재 배달 노선 궤적(+현재 위치)이 고리 조건을 만족할 때만 고리 안 적을 지속 피해
+        const area = this.routeLinkPolygon();
+        if (area <= 0) { this.linkLoopActive = false; break; }
+        this.linkLoopActive = true;
+        // 피해는 고리 면적 비례 (기준 면적 2000px² = 1배, 최대 5배)
+        const factor = Math.min(ROUTE_LINK_MAX_AREA_FACTOR,
+          Math.max(1, area / ROUTE_LINK_AREA_UNIT_PX2));
+        this.aoePolygonDamage(this.linkPolyX, this.linkPolyY, this.linkPolyCount, dmg * factor, idx);
+        break;
+      }
+    }
+  }
+
+  /* ---------------- 무기 확장 1차 8종 동작 ---------------- */
+
+  /** 궤도 무기 전부를 현재 레벨·진화 기준으로 한 번 훑는다 (매 고정 스텝 — 상시 회전). */
+  private updateOrbitSweep(): void {
+    const g = this.cfg.game;
+    for (let idx = 0; idx < g.weapons.length; idx++) {
+      const w = g.weapons[idx];
+      if (w.behavior !== 'orbit' || this.weaponLevel[idx] === 0) continue;
+      const lv = this.weaponLevel[idx];
+      const evo = this.evolved[idx] === 1 ? this.evolutionByWeapon[idx] : null;
+      const dmg = w.damage * g.growthDamage[lv - 1] * (evo ? evo.damageMul : 1);
+      const levelBonus = (lv >= g.tuning.bonusLevelA ? 1 : 0) + (lv >= g.tuning.bonusLevelB ? 1 : 0);
+      const bonus = levelBonus + (evo ? evo.countBonus : 0);
+      // 궤도 반경은 70px 고정 (화면 규칙) — 궤도 수·피해에 진화 보정을 반영
+      this.orbitSweepFor(idx, dmg, w.radius, w.count + bonus, w.knockback);
+    }
+  }
+
+  /** 궤도체 각각이 닿은 적에게 피해 — 같은 적은 ORBIT_HIT_INTERVAL_SEC 마다 한 번. */
+  private orbitSweepFor(idx: number, dmg: number, radius: number, count: number,
+    knockback: number): void {
+    const en = this.enemies;
+    const grid = this.enemyGrid;
+    const shift = grid.cellShift;
+    const cellSize = this.cfg.grid.cellSize;
+    const kf = this.cfg.game.tuning.knockbackDistanceFactor;
+    const bodyR = 16; // 궤도체 판정 반경(px)
+    for (let k = 0; k < count; k++) {
+      const a = this.gameTime * ORBIT_ANGULAR_SPEED + (k / count) * Math.PI * 2;
+      const ox = this.px + Math.cos(a) * radius;
+      const oy = this.py + Math.sin(a) * radius;
+      const baseCx = Math.floor(ox) >> shift; const baseCy = Math.floor(oy) >> shift;
+      const range = Math.max(1, Math.ceil(bodyR / cellSize));
+      for (let cy = baseCy - range; cy <= baseCy + range; cy++) {
+        for (let cx = baseCx - range; cx <= baseCx + range; cx++) {
+          let j = grid.getHead(cx, cy);
+          while (j !== -1) {
+            const next = grid.nextNode[j];
+            if (en.active[j] === 1 && this.orbitHitCd[j] <= 0 &&
+              grid.entityCellX[j] === cx && grid.entityCellY[j] === cy) {
+              const dx = en.x[j] - ox; const dy = en.y[j] - oy;
+              const sumR = en.radius[j] + bodyR;
+              if (dx * dx + dy * dy <= sumR * sumR) {
+                this.orbitHitCd[j] = ORBIT_HIT_INTERVAL_SEC;
+                const ex = en.x[j] - this.px; const ey = en.y[j] - this.py;
+                const d = Math.max(1, Math.hypot(ex, ey));
+                this.damageEnemy(j, dmg, ex / d * knockback * kf, ey / d * knockback * kf, false, idx);
+              }
+            }
+            j = next;
+          }
+        }
+      }
+    }
+  }
+
+  private spawnBoomerang(vx: number, vy: number, radius: number, ttl: number, speed: number,
+    travel: number, damage: number, knockback: number, weaponIdx: number, evolved: boolean): number {
+    // 링 버퍼: 가득 차면 가장 오래된 칸을 덮어쓴다
+    const id = this.boomCursor;
+    this.boomCursor = (this.boomCursor + 1) % MAX_BOOMERANGS;
+    this.boomActive[id] = 1;
+    this.boomX[id] = this.px; this.boomY[id] = this.py;
+    this.boomVx[id] = vx; this.boomVy[id] = vy;
+    this.boomTtl[id] = ttl; this.boomOutLeft[id] = travel;
+    this.boomSpeed[id] = speed; this.boomDamage[id] = damage;
+    this.boomRadius[id] = radius; this.boomKnockback[id] = knockback;
+    this.boomPhase[id] = 0; this.boomWeaponIdx[id] = weaponIdx;
+    this.boomEvolved[id] = evolved ? 1 : 0;
+    this.boomHitCount[id] = 0;
+    return id;
+  }
+
+  private boomHasHit(p: number, targetId: number): boolean {
+    const base = p * BOOMERANG_HIT_MAX;
+    const n = this.boomHitCount[p];
+    for (let i = 0; i < n; i++) if (this.boomHitIds[base + i] === targetId) return true;
+    return false;
+  }
+
+  private boomRecordHit(p: number, targetId: number): void {
+    const n = this.boomHitCount[p];
+    if (n < BOOMERANG_HIT_MAX) {
+      this.boomHitIds[p * BOOMERANG_HIT_MAX + n] = targetId;
+      this.boomHitCount[p] = n + 1;
+    }
+  }
+
+  /** 반송 엽서 왕복 — 나가서 travel 만큼 간 뒤 플레이어에게 유도로 돌아온다 (관통 ∞, 왕복 각각 피해). */
+  private updateBoomerangs(dt: number): void {
+    const g = this.cfg.game;
+    const en = this.enemies;
+    const grid = this.enemyGrid;
+    const shift = grid.cellShift;
+    const kf = g.tuning.knockbackDistanceFactor;
+    const ds = this.destructibles;
+    for (let p = 0; p < MAX_BOOMERANGS; p++) {
+      if (this.boomActive[p] === 0) continue;
+      this.boomTtl[p] -= dt;
+      if (this.boomTtl[p] <= 0) { this.boomActive[p] = 0; continue; }
+      if (this.boomPhase[p] === 0) {
+        const step = this.boomSpeed[p] * dt;
+        this.boomX[p] += this.boomVx[p] * dt;
+        this.boomY[p] += this.boomVy[p] * dt;
+        this.boomOutLeft[p] -= step;
+        if (this.boomOutLeft[p] <= 0) {
+          // 꺾어서 플레이어에게 돌아온다 — 돌아올 때 같은 적을 다시 때린다
+          this.boomPhase[p] = 1;
+          this.boomHitCount[p] = 0;
+        }
+      } else {
+        const dx = this.px - this.boomX[p];
+        const dy = this.py - this.boomY[p];
+        const d = Math.hypot(dx, dy) || 1;
+        if (d <= BOOMERANG_RETURN_RADIUS_PX) { this.boomActive[p] = 0; continue; }
+        this.boomVx[p] = dx / d * this.boomSpeed[p];
+        this.boomVy[p] = dy / d * this.boomSpeed[p];
+        this.boomX[p] += this.boomVx[p] * dt;
+        this.boomY[p] += this.boomVy[p] * dt;
+      }
+      const spd = Math.hypot(this.boomVx[p], this.boomVy[p]) || 1;
+      const kx = this.boomVx[p] / spd * this.boomKnockback[p] * kf;
+      const ky = this.boomVy[p] / spd * this.boomKnockback[p] * kf;
+      const pcx = Math.floor(this.boomX[p]) >> shift;
+      const pcy = Math.floor(this.boomY[p]) >> shift;
+      for (let oy = -1; oy <= 1; oy++) {
+        const cy = pcy + oy;
+        for (let ox = -1; ox <= 1; ox++) {
+          const cx = pcx + ox;
+          let j = grid.getHead(cx, cy);
+          while (j !== -1) {
+            const next = grid.nextNode[j];
+            if (en.active[j] === 1 && grid.entityCellX[j] === cx && grid.entityCellY[j] === cy
+              && !this.boomHasHit(p, j)) {
+              const dx = en.x[j] - this.boomX[p]; const dy = en.y[j] - this.boomY[p];
+              const sumR = en.radius[j] + this.boomRadius[p];
+              if (dx * dx + dy * dy <= sumR * sumR) {
+                this.boomRecordHit(p, j);
+                this.damageEnemy(j, this.boomDamage[p], kx, ky, false, this.boomWeaponIdx[p]);
+              }
+            }
+            j = next;
+          }
+        }
+      }
+      // 파괴 오브젝트도 같은 규칙 (코드 -(id+2))으로 때린다
+      for (let d = 0; d < ds.cap; d++) {
+        if (ds.active[d] === 0) continue;
+        const code = -(d + DESTRUCT_TARGET_OFFSET);
+        if (this.boomHasHit(p, code)) continue;
+        const dx = ds.x[d] - this.boomX[p]; const dy = ds.y[d] - this.boomY[p];
+        const sumR = ds.radius[d] + this.boomRadius[p];
+        if (dx * dx + dy * dy <= sumR * sumR) {
+          this.boomRecordHit(p, code);
+          this.damageDestructible(d, this.boomDamage[p], this.boomWeaponIdx[p]);
+        }
+      }
+    }
+  }
+
+  /** 등기 봉투 지뢰 — 무장(MINE_ARM_SEC) 뒤 적이 닿으면 폭발해 반경 피해. */
+  private updateMines(dt: number): void {
+    const en = this.enemies;
+    for (let i = 0; i < MAX_MINES; i++) {
+      if (this.mineActive[i] === 0) continue;
+      this.mineAge[i] += dt;
+      if (this.mineArm[i] > 0) { this.mineArm[i] -= dt; continue; }
+      let trig = false;
+      for (let j = 0; j < en.cap; j++) {
+        if (en.active[j] === 0) continue;
+        const dx = en.x[j] - this.mineX[i]; const dy = en.y[j] - this.mineY[i];
+        const rr = this.mineTrigger[i] + en.radius[j] + MINE_TRIGGER_PAD_PX;
+        if (dx * dx + dy * dy <= rr * rr) { trig = true; break; }
+      }
+      if (!trig) continue;
+      this.mineActive[i] = 0;
+      const x = this.mineX[i]; const y = this.mineY[i];
+      const radius = this.mineBlast[i];
+      this.effects.spawn(EFFECT_STAMP, x, y, radius, 0.36, this.mineEvolved[i] === 1, Math.random());
+      this.aoeDamage(x, y, radius, this.mineDamage[i], this.mineKnockback[i], 0, 0, this.mineWeaponIdx[i]);
+      this.startShake(2.5, 0.16);
+    }
+  }
+
+  /** 항공 낙하 소포 — ARTILLERY_FALL_SEC 뒤 예약 지점에 반경 폭발. */
+  private updateArtillery(dt: number): void {
+    for (let i = 0; i < MAX_ARTILLERY; i++) {
+      if (this.artyActive[i] === 0) continue;
+      this.artyTtl[i] -= dt;
+      if (this.artyTtl[i] > 0) continue;
+      this.artyActive[i] = 0;
+      const x = this.artyX[i]; const y = this.artyY[i]; const r = this.artyRadius[i];
+      this.effects.spawn(EFFECT_STAMP, x, y, r, 0.38, this.artyEvolved[i] === 1, Math.random());
+      this.aoeDamage(x, y, r, this.artyDamage[i], this.artyKnockback[i], 0, 0, this.artyWeaponIdx[i]);
+      const pc = this.cfg.particle;
+      for (let k = 0; k < 8; k++) {
+        const a = this.nextRand() * Math.PI * 2;
+        const sp = pc.speedSpread * (0.3 + this.nextRand() * 0.6);
+        this.particles.spawn(x + Math.cos(a) * r * 0.3, y + Math.sin(a) * r * 0.3,
+          Math.cos(a) * sp, Math.sin(a) * sp,
+          pc.lifeMinSec + this.nextRand() * (pc.lifeMaxSec - pc.lifeMinSec),
+          (this.nextRand() * this.cfg.colors.particles.length) | 0);
+      }
+      this.startShake(2.5, 0.16);
+    }
+  }
+
+  /**
+   * 현재 배달 노선 궤적(+현재 위치)을 닫힌 고리로 보고 linkPolyX/Y 를 채운다.
+   * 고리 성립 조건(최소 길이·최소 면적)을 못 넘으면 0 (노선이 없거나 고리가 아니면 발동하지 않는다).
+   */
+  private routeLinkPolygon(): number {
+    const rt = this.cfg.game.deliveryRoute;
+    const n = this.routeCount;
+    this.linkPolyCount = 0;
+    if (n < 4) return 0;
+    let len = 0;
+    for (let k = 1; k < n; k++) {
+      len += Math.hypot(this.routeX[k] - this.routeX[k - 1], this.routeY[k] - this.routeY[k - 1]);
+    }
+    len += Math.hypot(this.px - this.routeX[n - 1], this.py - this.routeY[n - 1]);
+    if (len < rt.minLoopLengthPx) return 0;
+    const polyX = this.linkPolyX; const polyY = this.linkPolyY;
+    let area2 = 0;
+    for (let k = 0; k < n; k++) {
+      polyX[k] = this.routeX[k]; polyY[k] = this.routeY[k];
+      const nx = k + 1 < n ? this.routeX[k + 1] : this.px;
+      const ny = k + 1 < n ? this.routeY[k + 1] : this.py;
+      area2 += this.routeX[k] * ny - nx * this.routeY[k];
+    }
+    // 닫는 변: 현재 위치 → 첫 점
+    area2 += this.px * this.routeY[0] - this.routeX[0] * this.py;
+    const area = Math.abs(area2) * 0.5;
+    if (area < rt.minLoopAreaPx) return 0;
+    polyX[n] = this.px; polyY[n] = this.py;
+    this.linkPolyCount = n + 1;
+    return area;
+  }
+
+  /** 다각형 안쪽 적 전체에 피해 (route-link) — 그리드 경계 상자 후보를 point-in-polygon 으로 거른다. */
+  private aoePolygonDamage(polyX: Float32Array, polyY: Float32Array, m: number,
+    damage: number, weaponIdx: number): void {
+    if (m < 3) return;
+    let minX = polyX[0]; let maxX = polyX[0]; let minY = polyY[0]; let maxY = polyY[0];
+    for (let k = 1; k < m; k++) {
+      const x = polyX[k]; const y = polyY[k];
+      if (x < minX) minX = x; if (x > maxX) maxX = x;
+      if (y < minY) minY = y; if (y > maxY) maxY = y;
+    }
+    const en = this.enemies;
+    const grid = this.enemyGrid;
+    const shift = grid.cellShift;
+    const minCX = Math.floor(minX) >> shift; const maxCX = Math.floor(maxX) >> shift;
+    const minCY = Math.floor(minY) >> shift; const maxCY = Math.floor(maxY) >> shift;
+    for (let cy = minCY; cy <= maxCY; cy++) {
+      for (let cx = minCX; cx <= maxCX; cx++) {
+        let j = grid.getHead(cx, cy);
+        while (j !== -1) {
+          const next = grid.nextNode[j];
+          if (en.active[j] === 1 &&
+            grid.entityCellX[j] === cx && grid.entityCellY[j] === cy &&
+            pointInPolygon(en.x[j], en.y[j], polyX, polyY, m)) {
+            this.damageEnemy(j, damage, 0, 0, false, weaponIdx);
+          }
+          j = next;
+        }
       }
     }
   }
@@ -6106,6 +6643,15 @@ export class GameScene {
       }
     }
 
+    // 무기 확장 1차 — 궤도체(상시 회전) · 반송 엽서 · 지뢰 · 항공 낙하 소포
+    for (let i = 0; i < this.orbitHitCd.length; i++) {
+      if (this.orbitHitCd[i] > 0) this.orbitHitCd[i] = Math.max(0, this.orbitHitCd[i] - dt);
+    }
+    this.updateOrbitSweep();
+    this.updateBoomerangs(dt);
+    this.updateMines(dt);
+    this.updateArtillery(dt);
+
     // 우표 자석/수집
     const st = this.stamps;
     const sGrid = this.stampGrid;
@@ -6166,17 +6712,14 @@ export class GameScene {
         }
       }
     }
-    // 피버 발동 중에는 획득 경험치 ×expMultiplier. 소수 잔량은 버리지 않고
-    // 다음 획득에 더한다 (경험치 1개씩 주울 때도 배율이 실제로 적용되도록).
+    // 피버 발동 중에는 획득 경험치 ×expMultiplier, 우표 묶음 패시브는 항상 ×expPassiveMul.
+    // 소수 잔량은 버리지 않고 다음 획득에 더한다 (경험치 1개씩 주울 때도 배율이 실제로 적용되도록).
     if (gained > 0) {
-      if (this.feverActiveSec > 0) {
-        const total = gained * this.cfg.game.fever.expMultiplier + this.feverExpCarry;
-        const whole = Math.floor(total);
-        this.feverExpCarry = total - whole;
-        if (whole > 0) this.gainExp(whole);
-      } else {
-        this.gainExp(gained);
-      }
+      const mult = this.expPassiveMul * (this.feverActiveSec > 0 ? this.cfg.game.fever.expMultiplier : 1);
+      const total = gained * mult + this.feverExpCarry;
+      const whole = Math.floor(total);
+      this.feverExpCarry = total - whole;
+      if (whole > 0) this.gainExp(whole);
     }
 
     // 소포 상자 획득
@@ -6458,6 +7001,72 @@ export class GameScene {
       drawRouteBurstOutline(ctx, this.routePolyX, this.routePolyY, this.routePolyCount,
         this.routeBurstTtl, routeCfg.burstEffectSec, camX, camY);
     }
+    // 배달 표지판(route-link): 노선 고리 안 지속 피해 — 노선 선과 구분되는 점묘 패턴
+    for (let i = 0; i < this.cfg.game.weapons.length; i++) {
+      if (this.cfg.game.weapons[i].behavior !== 'route-link' || this.weaponLevel[i] === 0) continue;
+      const loopArea = this.routeLinkPolygon();
+      if (loopArea <= 0) break;
+      const polyX = this.linkPolyX; const polyY = this.linkPolyY; const m = this.linkPolyCount;
+      let minX = polyX[0]; let maxX = polyX[0]; let minY = polyY[0]; let maxY = polyY[0];
+      for (let k = 1; k < m; k++) {
+        if (polyX[k] < minX) minX = polyX[k]; if (polyX[k] > maxX) maxX = polyX[k];
+        if (polyY[k] < minY) minY = polyY[k]; if (polyY[k] > maxY) maxY = polyY[k];
+      }
+      const bw = maxX - minX; const bh = maxY - minY;
+      // 후보 점 수가 ~120 이하가 되게 간격을 정한다 (프레임당 계산 상한)
+      const step = Math.max(20, Math.sqrt(Math.max(1, bw * bh) / 120));
+      ctx.fillStyle = '#2c5a60';
+      ctx.globalAlpha = dimMul * (0.42 + 0.22 * Math.sin(this.gameTime * 4.5));
+      for (let gy = minY + step * 0.5; gy < maxY; gy += step) {
+        for (let gx = minX + step * 0.5; gx < maxX; gx += step) {
+          if (!pointInPolygon(gx, gy, polyX, polyY, m)) continue;
+          const sx = gx - camX; const sy = gy - camY;
+          if (sx < -4 || sx > lw + 4 || sy < -4 || sy > lh + 4) continue;
+          ctx.beginPath(); ctx.arc(sx, sy, 2.2, 0, Math.PI * 2); ctx.fill();
+        }
+      }
+      ctx.globalAlpha = 1;
+      break;
+    }
+    // 등기 봉투 지뢰(지면 층): 봉투 모양 + 무장 표시등
+    for (let i = 0; i < MAX_MINES; i++) {
+      if (this.mineActive[i] === 0) continue;
+      const sx = this.mineX[i] - camX; const sy = this.mineY[i] - camY;
+      if (sx < -30 || sx > lw + 30 || sy < -30 || sy > lh + 30) continue;
+      const armed = this.mineArm[i] <= 0;
+      const evo = this.mineEvolved[i] === 1;
+      ctx.save();
+      ctx.translate(sx, sy);
+      ctx.fillStyle = '#f2e8d5';
+      ctx.strokeStyle = evo ? '#9a7a3a' : '#b02f1e';
+      ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.rect(-9, -6, 18, 12); ctx.fill(); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(-9, -6); ctx.lineTo(0, 1); ctx.lineTo(9, -6); ctx.stroke();
+      ctx.globalAlpha = armed ? (0.55 + 0.45 * Math.sin(this.gameTime * 8 + i)) : 0.35;
+      ctx.fillStyle = armed ? '#b02f1e' : '#9a7a3a';
+      ctx.beginPath(); ctx.arc(0, -12, 2.6, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
+    }
+    // 항공 낙하 소포(artillery) 예고: 낙하 지점으로 좁혀드는 원 + 내리꽂는 소포 표식
+    for (let i = 0; i < MAX_ARTILLERY; i++) {
+      if (this.artyActive[i] === 0) continue;
+      const sx = this.artyX[i] - camX; const sy = this.artyY[i] - camY;
+      const r = this.artyRadius[i];
+      if (sx < -r || sx > lw + r || sy < -r || sy > lh + r) continue;
+      const t = 1 - Math.max(0, Math.min(1, this.artyTtl[i] / this.artyTotal[i]));
+      ctx.strokeStyle = '#b02f1e';
+      ctx.lineWidth = 2;
+      ctx.globalAlpha = 0.35 + 0.5 * t;
+      ctx.beginPath(); ctx.arc(sx, sy, r, 0, Math.PI * 2); ctx.stroke();
+      ctx.beginPath(); ctx.arc(sx, sy, r * (1.15 - 0.4 * t), 0, Math.PI * 2); ctx.stroke();
+      const fallY = sy - (1 - t) * 160;
+      ctx.globalAlpha = 0.85;
+      ctx.fillStyle = '#9a7a3a';
+      ctx.fillRect(sx - 6, fallY - 6, 12, 12);
+      ctx.strokeStyle = '#211a14'; ctx.lineWidth = 1.5;
+      ctx.strokeRect(sx - 6, fallY - 6, 12, 12);
+      ctx.globalAlpha = 1;
+    }
     // 소포 상자
     for (let i = 0; i < this.chestActive.length; i++) {
       if (this.chestActive[i] === 0) continue;
@@ -6679,6 +7288,59 @@ export class GameScene {
       }
     }
 
+    // 견습 집배원(summon): 플레이어 주위를 도는 자율 유닛 · 회전 우편함 열쇠(orbit): 궤도선 + 회전하는 열쇠
+    for (let i = 0; i < this.cfg.game.weapons.length; i++) {
+      const w = this.cfg.game.weapons[i];
+      if (this.weaponLevel[i] === 0) continue;
+      if (w.behavior !== 'summon' && w.behavior !== 'orbit') continue;
+      const lv = this.weaponLevel[i];
+      const evo = this.evolved[i] === 1 ? this.evolutionByWeapon[i] : null;
+      const levelBonus = (lv >= tuning.bonusLevelA ? 1 : 0) + (lv >= tuning.bonusLevelB ? 1 : 0);
+      const count = w.behavior === 'summon' ? 1 : w.count + levelBonus + (evo ? evo.countBonus : 0);
+      const evolved = this.evolved[i] === 1;
+      if (w.behavior === 'summon') {
+        for (let k = 0; k < count; k++) {
+          const a = this.gameTime * 1.1 + (k / count) * Math.PI * 2;
+          const ux = this.px + Math.cos(a) * SUMMON_ORBIT_RADIUS_PX - camX;
+          const uy = this.py + Math.sin(a) * SUMMON_ORBIT_RADIUS_PX - camY;
+          ctx.fillStyle = '#2c5a60';
+          ctx.beginPath(); ctx.arc(ux, uy, 9, 0, Math.PI * 2); ctx.fill();
+          ctx.strokeStyle = evolved ? '#f59e0b' : '#211a14'; ctx.lineWidth = 2; ctx.stroke();
+          ctx.fillStyle = '#f2e8d5';
+          ctx.beginPath(); ctx.arc(ux, uy - 1, 4.5, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = '#b02f1e';
+          ctx.fillRect(ux - 7, uy - 9, 14, 4);
+          ctx.fillStyle = '#9a7a3a';
+          ctx.fillRect(ux + 6, uy - 2, 5, 7);
+        }
+      } else {
+        // 궤도 반경은 70px 고정 (w.radius) — 분류함·레벨·진화로 늘리지 않는다
+        const orbitR = w.radius;
+        const cx = this.px - camX; const cy = this.py - camY;
+        // 반투명 궤도선 (화면 규칙: 반경 고정 + 궤도선)
+        ctx.strokeStyle = 'rgba(44, 90, 96, 0.32)';
+        ctx.lineWidth = 1.5;
+        ctx.setLineDash([5, 6]);
+        ctx.beginPath(); ctx.arc(cx, cy, orbitR, 0, Math.PI * 2); ctx.stroke();
+        ctx.setLineDash([]);
+        for (let k = 0; k < count; k++) {
+          const a = this.gameTime * ORBIT_ANGULAR_SPEED + (k / count) * Math.PI * 2;
+          const ox = cx + Math.cos(a) * orbitR;
+          const oy = cy + Math.sin(a) * orbitR;
+          ctx.save();
+          ctx.translate(ox, oy);
+          ctx.rotate(a + Math.PI * 0.5);
+          ctx.fillStyle = '#d9b25a';
+          ctx.strokeStyle = evolved ? '#f59e0b' : '#211a14';
+          ctx.lineWidth = 2;
+          ctx.beginPath(); ctx.arc(0, -8, 5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+          ctx.fillRect(-2.5, -3, 5, 13); ctx.strokeRect(-2.5, -3, 5, 13);
+          ctx.fillRect(2.5, 5, 5, 3); ctx.strokeRect(2.5, 5, 5, 3);
+          ctx.restore();
+        }
+      }
+    }
+
     const pr = this.projectiles;
     // 스킬 아이콘은 64px 셀을 22~50px로 축소해 그리므로 이 구간만 스무딩을 켠다.
     const smoothingWas = ctx.imageSmoothingEnabled;
@@ -6703,6 +7365,26 @@ export class GameScene {
       }
     }
     ctx.imageSmoothingEnabled = smoothingWas;
+
+    // 반송 엽서(boomerang) — 나가는/돌아오는 왕복 엽서
+    for (let i = 0; i < MAX_BOOMERANGS; i++) {
+      if (this.boomActive[i] === 0) continue;
+      const sx = this.boomX[i] - camX; const sy = this.boomY[i] - camY;
+      if (sx < -30 || sx > lw + 30 || sy < -30 || sy > lh + 30) continue;
+      const a = Math.atan2(this.boomVy[i], this.boomVx[i]);
+      ctx.save();
+      ctx.translate(sx, sy);
+      ctx.rotate(a);
+      const r = this.boomRadius[i] + 6;
+      const evo = this.boomEvolved[i] === 1;
+      ctx.fillStyle = evo ? '#fde68a' : '#f2e8d5';
+      ctx.strokeStyle = evo ? '#b45309' : '#b02f1e';
+      ctx.lineWidth = 2;
+      ctx.fillRect(-r, -r * 0.65, r * 2, r * 1.3);
+      ctx.strokeRect(-r, -r * 0.65, r * 2, r * 1.3);
+      ctx.beginPath(); ctx.moveTo(-r, -r * 0.65); ctx.lineTo(0, 0); ctx.lineTo(r, -r * 0.65); ctx.stroke();
+      ctx.restore();
+    }
 
     // 빔/번개·파티클 (가시성 토글 시 옅게)
     const fxDim = this.effectDim ? 0.35 : 1;
