@@ -2349,7 +2349,7 @@ export class GameScene {
       + (left > 0 ? ' (복구 ' + left + '회 남음)' : ' (복구 횟수 소진)');
     btn.setAttribute('aria-label', aria);
     if (left > 0) btn.removeAttribute('title');
-    else btn.setAttribute('title', '복구 ' + MAX_RUN_RESUMES + '회를 모두 썸니다 — 새 배달로 시작해 주세요');
+    else btn.setAttribute('title', '복구 ' + MAX_RUN_RESUMES + '회를 모두 썼습니다 — 새 배달로 시작해 주세요');
   }
 
   /** 「이어서 배달」 진입 — 저장된 배달원·근무지를 고르고 새 런 위에 저장 상태를 덮어쓴다. */
@@ -2383,7 +2383,14 @@ export class GameScene {
     this.startStageBgm();
     // 복구를 쓴 사실을 즉시 기록한다 — 저장 없이 창을 닫아도 같은 기록으로 다시 복구해
     // 무제한 '적 풀 정리 + 3초 무적'을 반복하는 길을 막는다 (기록이 곧 resumeCount 포함)
-    this.writeCheckpoint();
+    if (!this.writeCheckpoint()) {
+      // 레벨업 대기·팝업 열림 같은 가드로 거부되면 resumeCount 가 오른 기록이 남지 않아
+      // 같은 기록으로 3회째 복구할 수 있다 — 이때만 가드 없이 직접 기록한다 (PR #68 사후 리뷰 Minor)
+      if (this.checkpoint.write(this.buildCheckpoint())) {
+        this.checkpointAtSec = this.gameTime;
+        this.checkpointMinute = Math.floor(this.gameTime / 60);
+      }
+    }
     // 복구 안내 — 레벨업·연장 근무 토스트(우선순위 1)보다 우선해 반드시 보이게 한다
     showToast('이전 배달을 이어갑니다 (' + formatElapsed(cp.elapsedSec) + ')'
       + ' · 복구 ' + this.resumeCount + '/' + MAX_RUN_RESUMES, 2);
@@ -2480,6 +2487,13 @@ export class GameScene {
     for (let i = 0; i < g.bosses.length; i++) {
       this.bossKilled[i] = cp.bossKilled[i] ? 1 : 0;
       this.bossSpawned[i] = this.bossKilled[i] === 1 ? 1 : 0;
+    }
+    // 후순위 보스 등장 시각을 지난 복구라면 선순위 보스는 슬롯이 밀려난 뒤다 — 미처치
+    // 기록이어도 다시 소환하지 않는다 (같은 프레임 소환→「물러납니다」 토스트 방지, PR #68 사후 리뷰 Minor)
+    for (let i = 0; i < g.bosses.length - 1; i++) {
+      for (let j = i + 1; j < g.bosses.length; j++) {
+        if (cp.elapsedSec >= g.bosses[j].spawnSec) { this.bossSpawned[i] = 1; break; }
+      }
     }
     // 1분 생존 업적은 이미 지난 판정이다 — 복구 때 다시 알리지 않는다
     this.firstShiftChecked = cp.elapsedSec >= 60;
