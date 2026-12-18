@@ -116,6 +116,10 @@ const SUMMON_ORBIT_RADIUS_PX = 44;
 /** 노선 고리 지속 피해 — 면적 비례 기준 면적(px²): 이 면적에서 피해 1배, 최대 5배 */
 const ROUTE_LINK_AREA_UNIT_PX2 = 2000;
 const ROUTE_LINK_MAX_AREA_FACTOR = 5;
+/** 반송 도장 방패(intercept) — 이 반경(px) 안의 적 투사체만 지운다 */
+const INTERCEPT_RANGE_PX = 320;
+/** 견습 집배원(summon) — 레벨 보너스(4·7레벨) 1당 공격 사거리 배율 (+25%: 320 → 400 → 480) */
+const SUMMON_BONUS_RANGE_PER_LEVEL = 0.25;
 
 /**
  * 점이 다각형 안쪽인지 (광선 교차·짝홀 규칙). 정점은 xs·ys 앞 m개를 쓴다.
@@ -5778,10 +5782,13 @@ export class GameScene {
         break;
       }
       case 'summon': {
-        // 소환 유닛은 1기 상한 유지(화면 규칙) — 레벨·진화 보너스는 유닛 수가 아니라 피해·공격 속도·사거리로 반영
+        // 소환 유닛은 1기 상한 유지(화면 규칙) — 레벨 보너스(4·7레벨)는 유닛 수가 아니라 공격 사거리로 반영한다
+        // (보너스 1당 +25%: 320 → 400 → 480. areaMul의 레벨 보너스분(18%)은 여기서 빼 중복 가산을 막고,
+        // 진화 areaMul·분류함 areaPassiveMul은 그대로 곱한다)
         const count = 1;
         const evolved = this.evolved[idx] === 1;
-        const atkRange = w.range * areaMul;
+        const atkRange = w.range * (1 + levelBonus * SUMMON_BONUS_RANGE_PER_LEVEL)
+          * (evo ? evo.areaMul : 1) * this.areaPassiveMul;
         for (let k = 0; k < count; k++) {
           const a = this.gameTime * 1.1 + (k / count) * Math.PI * 2;
           const ux = this.px + Math.cos(a) * SUMMON_ORBIT_RADIUS_PX;
@@ -5814,9 +5821,10 @@ export class GameScene {
         break;
       }
       case 'intercept': {
-        // 2초마다 적 투사체를 count발까지 삭제 — 도장이 찍혀 지워지는 연출 필수
+        // 2초마다 반경 INTERCEPT_RANGE_PX 안의 적 투사체를 가까운 것부터 count발까지 삭제 — 도장이 찍혀 지워지는 연출 필수
         const count = w.count + bonus;
         const evolved = this.evolved[idx] === 1;
+        const rangeSq = INTERCEPT_RANGE_PX * INTERCEPT_RANGE_PX;
         for (let n = 0; n < count; n++) {
           const pr = this.projectiles;
           let best = -1; let bestSq = Infinity;
@@ -5824,6 +5832,7 @@ export class GameScene {
             if (pr.active[p] === 0 || pr.hostile[p] !== 1) continue;
             const dx = pr.x[p] - this.px; const dy = pr.y[p] - this.py;
             const dSq = dx * dx + dy * dy;
+            if (dSq > rangeSq) continue; // 사거리 밖(화면 밖·보스 원거리 투사체)은 건드리지 않는다
             if (dSq < bestSq) { bestSq = dSq; best = p; }
           }
           if (best < 0) break;
@@ -6080,35 +6089,54 @@ export class GameScene {
   }
 
   /**
-   * 현재 배달 노선 궤적(+현재 위치)을 닫힌 고리로 보고 linkPolyX/Y 를 채운다.
-   * 고리 성립 조건(최소 길이·최소 면적)을 못 넘으면 0 (노선이 없거나 고리가 아니면 발동하지 않는다).
+   * 배달 노선 궤적(+현재 위치)에서 '실제로 닫힌 구간'만 골라 linkPolyX/Y 를 채운다.
+   * 소인 폭발(tryRouteClosure)과 같은 기준(engine.json game.deliveryRoute)을 공유한다:
+   * 현재 위치가 minLoopAgeSec 이상 지난 궤적 점의 closureRadiusPx 안에 있을 때(그 점 → 현재)
+   * 그 구간의 길이 ≥ minLoopLengthPx · 면적 ≥ minLoopAreaPx 인 후보만 고리로 본다.
+   * 후보가 여럿이면 가장 오래된 점(큰 고리)부터 검토하고, 조건을 못 넘으면 더 최근 후보로 넘어간다.
+   * 닫힘 후보가 없으면(뱀길) · 제자리 실타래처럼 면적이 모자라면 0 을 돌려 발동하지 않는다.
    */
   private routeLinkPolygon(): number {
     const rt = this.cfg.game.deliveryRoute;
     const n = this.routeCount;
     this.linkPolyCount = 0;
     if (n < 4) return 0;
-    let len = 0;
-    for (let k = 1; k < n; k++) {
-      len += Math.hypot(this.routeX[k] - this.routeX[k - 1], this.routeY[k] - this.routeY[k - 1]);
+    const closeSq = rt.closureRadiusPx * rt.closureRadiusPx;
+    for (let i = 0; i < n - 2; i++) {
+      const age = this.gameTime - this.routeT[i];
+      if (age < rt.minLoopAgeSec) break; // 뒤의 점은 더 최근이다
+      const cdx = this.px - this.routeX[i];
+      const cdy = this.py - this.routeY[i];
+      if (cdx * cdx + cdy * cdy > closeSq) continue;
+      // 경로 길이: i → 마지막 점 → 현재 위치
+      let len = 0;
+      for (let k = i + 1; k < n; k++) {
+        len += Math.hypot(this.routeX[k] - this.routeX[k - 1], this.routeY[k] - this.routeY[k - 1]);
+      }
+      len += Math.hypot(this.px - this.routeX[n - 1], this.py - this.routeY[n - 1]);
+      if (len < rt.minLoopLengthPx) continue;
+      // 면적(신발끈 공식): i → 마지막 점 → 현재 위치 → i (닫는 변 포함)
+      let area2 = 0;
+      let prevX = this.routeX[i]; let prevY = this.routeY[i];
+      for (let k = i + 1; k < n; k++) {
+        area2 += prevX * this.routeY[k] - this.routeX[k] * prevY;
+        prevX = this.routeX[k]; prevY = this.routeY[k];
+      }
+      area2 += prevX * this.py - this.px * prevY;
+      area2 += this.px * this.routeY[i] - this.routeX[i] * this.py;
+      const area = Math.abs(area2) * 0.5;
+      if (area < rt.minLoopAreaPx) continue;
+      // 다각형 좌표: i번 점 → 마지막 점 → 현재 위치 (렌더·피해 판정이 같은 좌표를 쓴다)
+      const polyX = this.linkPolyX; const polyY = this.linkPolyY;
+      let m = 0;
+      for (let k = i; k < n; k++) {
+        polyX[m] = this.routeX[k]; polyY[m] = this.routeY[k]; m++;
+      }
+      polyX[m] = this.px; polyY[m] = this.py; m++;
+      this.linkPolyCount = m;
+      return area;
     }
-    len += Math.hypot(this.px - this.routeX[n - 1], this.py - this.routeY[n - 1]);
-    if (len < rt.minLoopLengthPx) return 0;
-    const polyX = this.linkPolyX; const polyY = this.linkPolyY;
-    let area2 = 0;
-    for (let k = 0; k < n; k++) {
-      polyX[k] = this.routeX[k]; polyY[k] = this.routeY[k];
-      const nx = k + 1 < n ? this.routeX[k + 1] : this.px;
-      const ny = k + 1 < n ? this.routeY[k + 1] : this.py;
-      area2 += this.routeX[k] * ny - nx * this.routeY[k];
-    }
-    // 닫는 변: 현재 위치 → 첫 점
-    area2 += this.px * this.routeY[0] - this.routeX[0] * this.py;
-    const area = Math.abs(area2) * 0.5;
-    if (area < rt.minLoopAreaPx) return 0;
-    polyX[n] = this.px; polyY[n] = this.py;
-    this.linkPolyCount = n + 1;
-    return area;
+    return 0;
   }
 
   /** 다각형 안쪽 적 전체에 피해 (route-link) — 그리드 경계 상자 후보를 point-in-polygon 으로 거른다. */
