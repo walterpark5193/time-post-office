@@ -18,8 +18,9 @@ import { ART_POSE, PoseAnim } from '../render/PoseAnim';
 import { ProjectileIconSheet } from '../render/ProjectileIcons';
 import { ExpStampSheet, expStampKindForEnemy, expStampKindForExp } from '../render/ExpStampIcons';
 import {
-  EffectPool, EFFECT_BLADE, EFFECT_HOURGLASS, EFFECT_INK, EFFECT_STAMP, EFFECT_STEAM,
-  drawInkZone, drawLaserBeam, drawLightningBeam
+  EffectPool, EFFECT_BLADE, EFFECT_HOURGLASS, EFFECT_INK, EFFECT_STAMP, EFFECT_STEAM, EFFECT_BELL,
+  drawInkZone, drawLaserBeam, drawLightningBeam, drawInkWhipBeam,
+  drawTapeZone, drawWaxZone, drawTimeTrain, drawWave2Projectile
 } from '../render/WeaponEffects';
 import {
   FIELD_ITEM_MAGNET, FIELD_ITEM_HEAL, FIELD_ITEM_HOURGLASS, FIELD_ITEM_BOMB, drawFieldItem
@@ -120,6 +121,22 @@ const ROUTE_LINK_MAX_AREA_FACTOR = 1.5;
 const INTERCEPT_RANGE_PX = 320;
 /** 견습 집배원(summon) — 레벨 보너스(4·7레벨) 1당 공격 사거리 배율 (+25%: 320 → 400 → 480) */
 const SUMMON_BONUS_RANGE_PER_LEVEL = 0.25;
+/* ---- 무기 확장 2차 7종 (기존 행동 변형: chain·radial·trail·spread·homing·bomb·cart) ---- */
+/** 2차 무기 분기 태그 — 무기 인덱스별 1회 계산해 핫패스 문자열 비교를 피한다 */
+const WEAPON_TAG_NONE = 0;
+const WEAPON_TAG_INK_WHIP = 1;
+const WEAPON_TAG_BIKE_BELL = 2;
+const WEAPON_TAG_TAPE_ROLL = 3;
+const WEAPON_TAG_TYPEWRITER = 4;
+const WEAPON_TAG_POSTBOX_MISSILE = 5;
+const WEAPON_TAG_WAX_SEAL = 6;
+const WEAPON_TAG_TIME_TRAIN = 7;
+/** 우편 자전거 벨 3연타 등 예약 연속 타격 풀 크기 */
+const MAX_VOLLEYS = 24;
+/** 봉인 왁스 도장 장판 — 초당 피해 = 착탄 피해 × 이 배율 (0.5초 틱마다 절반씩) */
+const WAX_SEAL_ZONE_DPS_MUL = 0.35;
+/** 시간 우편 열차(cart 변형) — 화면을 끝까지 건넌 뒤 반대편에서 다시 건너는 횟수 기본값 */
+const TIME_TRAIN_DEFAULT_PASSES = 2;
 
 /**
  * 점이 다각형 안쪽인지 (광선 교차·짝홀 규칙). 정점은 xs·ys 앞 m개를 쓴다.
@@ -448,7 +465,7 @@ export class GameScene {
   private readonly beamX2 = new Float32Array(MAX_BEAMS);
   private readonly beamY2 = new Float32Array(MAX_BEAMS);
   private readonly beamTtl = new Float32Array(MAX_BEAMS);
-  private readonly beamKind = new Uint8Array(MAX_BEAMS); // 0=레이저 1=번개
+  private readonly beamKind = new Uint8Array(MAX_BEAMS); // 0=레이저 1=번개 2=잉크 채찍
   /** 빔별 진화 여부 (진화 시 굵기·색) — 시각 전용 */
   private readonly beamEvolved = new Uint8Array(MAX_BEAMS);
   /** 빔별 지그재그 오프셋 (생성 시 1회 난수, 매 프레임 흔들리지 않도록 고정) — 시각 전용 */
@@ -497,6 +514,26 @@ export class GameScene {
   private linkPolyCount = 0;
   /** 이번 틱에 노선 고리 지속 피해가 유효했는지 (렌더 점묘 표시용) */
   private linkLoopActive = false;
+  /* ---- 무기 확장 2차 7종 파생 상태 (런 저장 없음 — resetRun 에서 clearWave1State 와 함께 비운다) ---- */
+  /** 무기 인덱스별 2차 변형 태그 (WEAPON_TAG_*) */
+  private readonly weaponTag: Uint8Array;
+  /** 우편 자전거 벨 예약 연속 타격 풀 (player 중심 충격파를 interval 간격으로 left 회 반복) */
+  private readonly volleyActive: Uint8Array;
+  private readonly volleyLeft: Uint8Array;
+  private readonly volleyTimer: Float32Array;
+  private readonly volleyInterval: Float32Array;
+  private readonly volleyRadius: Float32Array;
+  private readonly volleyDamage: Float32Array;
+  private readonly volleyKnockback: Float32Array;
+  private readonly volleyWeaponIdx: Int8Array;
+  private readonly volleyEvolved: Uint8Array;
+  /** 소포 테이프 롤 — 적별 "테이프에 감긴 시간" 창(초). 0보다 크면 다음 타격에 고정 */
+  private readonly tapeStick: Float32Array;
+  /** 시간 우편 열차 — 투사체별 횡단 시작 x · 진행 방향 · 횡단 거리 · 남은 횡단 수 */
+  private readonly cartStartX: Float32Array;
+  private readonly cartDirX: Float32Array;
+  private readonly cartTravel: Float32Array;
+  private readonly cartPassLeft: Int8Array;
   private lastHudMs = 0;
   private hudCache = '';
   /** 빌드 HUD 스냅샷(무기 레벨·진화·패시브 레벨) — 바뀔 때만 DOM을 다시 만든다 */
@@ -602,6 +639,34 @@ export class GameScene {
     this.artyEvolved = new Uint8Array(MAX_ARTILLERY);
     this.linkPolyX = new Float32Array(cfg.game.deliveryRoute.maxPoints + 2);
     this.linkPolyY = new Float32Array(cfg.game.deliveryRoute.maxPoints + 2);
+    // 무기 확장 2차 파생 풀 — 고정 TypedArray (런 저장 없음, resetRun 에서 비운다)
+    this.weaponTag = new Uint8Array(cfg.game.weapons.length);
+    for (let i = 0; i < cfg.game.weapons.length; i++) {
+      switch (cfg.game.weapons[i].id) {
+        case 'ink_whip': this.weaponTag[i] = WEAPON_TAG_INK_WHIP; break;
+        case 'bike_bell': this.weaponTag[i] = WEAPON_TAG_BIKE_BELL; break;
+        case 'tape_roll': this.weaponTag[i] = WEAPON_TAG_TAPE_ROLL; break;
+        case 'typewriter': this.weaponTag[i] = WEAPON_TAG_TYPEWRITER; break;
+        case 'postbox_missile': this.weaponTag[i] = WEAPON_TAG_POSTBOX_MISSILE; break;
+        case 'wax_seal': this.weaponTag[i] = WEAPON_TAG_WAX_SEAL; break;
+        case 'time_train': this.weaponTag[i] = WEAPON_TAG_TIME_TRAIN; break;
+        default: this.weaponTag[i] = WEAPON_TAG_NONE; break;
+      }
+    }
+    this.volleyActive = new Uint8Array(MAX_VOLLEYS);
+    this.volleyLeft = new Uint8Array(MAX_VOLLEYS);
+    this.volleyTimer = new Float32Array(MAX_VOLLEYS);
+    this.volleyInterval = new Float32Array(MAX_VOLLEYS);
+    this.volleyRadius = new Float32Array(MAX_VOLLEYS);
+    this.volleyDamage = new Float32Array(MAX_VOLLEYS);
+    this.volleyKnockback = new Float32Array(MAX_VOLLEYS);
+    this.volleyWeaponIdx = new Int8Array(MAX_VOLLEYS).fill(-1);
+    this.volleyEvolved = new Uint8Array(MAX_VOLLEYS);
+    this.tapeStick = new Float32Array(cfg.pools.enemies);
+    this.cartStartX = new Float32Array(cfg.pools.projectiles);
+    this.cartDirX = new Float32Array(cfg.pools.projectiles);
+    this.cartTravel = new Float32Array(cfg.pools.projectiles);
+    this.cartPassLeft = new Int8Array(cfg.pools.projectiles);
     this.save = new SaveManager(cfg.save, cfg.game.addresseeParcel.fragmentsPerLetter);
     this.save.load();
     // 체크포인트 검증 규칙은 현재 설정의 유효 ID·상한에서 그대로 가져온다
@@ -2148,13 +2213,17 @@ export class GameScene {
     return def.perLevel * Math.min(this.save.upgradeLevel(id), def.costs.length);
   }
 
-  /** 무기 확장 1차 파생 상태를 모두 비운다 (런 시작·복구 뒤 재생성 — 체크포인트 스키마 무관). */
+  /** 무기 확장 1·2차 파생 상태를 모두 비운다 (런 시작·복구 뒤 재생성 — 체크포인트 스키마 무관). */
   private clearWave1State(): void {
     this.orbitHitCd.fill(0);
     this.boomActive.fill(0); this.boomHitCount.fill(0); this.boomCursor = 0;
     this.mineActive.fill(0); this.mineSerial = 0;
     this.artyActive.fill(0); this.artyCursor = 0;
     this.linkPolyCount = 0; this.linkLoopActive = false;
+    // 2차 파생 상태
+    this.volleyActive.fill(0); this.volleyLeft.fill(0); this.volleyTimer.fill(0);
+    this.tapeStick.fill(0);
+    this.cartPassLeft.fill(0); this.cartDirX.fill(0); this.cartStartX.fill(0); this.cartTravel.fill(0);
   }
 
   private recomputeStats(): void {
@@ -3405,6 +3474,7 @@ export class GameScene {
       ? ART_ID.ELITE_BASE + (this.eliteCount & 1)
       : ART_ID.ENEMY_BASE + kind;
     this.enemyFaceLeft[id] = 0; this.enemyMoving[id] = 0;
+    this.tapeStick[id] = 0; // 슬롯 재사용 시 이전 테이프 감김 창 초기화
     // 위상은 시뮬레이션 RNG를 소모하지 않는 해시로 (PR-A Minor: RNG 열 오염 방지)
     this.enemyPhase[id] = (((id + 1) * 2654435761 + (++this.spawnSerial) * 40503) >>> 0) / 4294967296 * Math.PI * 2;
     this.enemies.damage[id] = def.damage * (elite ? g.spawn.eliteDamageMultiplier : 1);
@@ -3504,6 +3574,7 @@ export class GameScene {
     if (id < 0) return; // bossSpawned 미설정 — 다음 스텝에 재시도
     this.enemies.boss[id] = defIdx;
     this.enemyFaceLeft[id] = 0; this.enemyMoving[id] = 0;
+    this.tapeStick[id] = 0;
     this.enemies.art[id] = ART_ID.BOSS_BASE + defIdx;
     this.enemies.damage[id] = def.damage;
     this.enemies.expValue[id] = def.exp;
@@ -3742,7 +3813,8 @@ export class GameScene {
       const bossIdx = en.boss[id];
       const deadKind = en.kind[id];
       en.release(id);
-      this.orbitHitCd[id] = 0; // 궤도 재타격 쿨타임이 슬롯 재사용된 새 적에게 남지 않게
+      this.orbitHitCd[id] = 0; // 궤도 재타격 쿨타임·테이프 창이 슬롯 재사용된 새 적에게 남지 않게
+      this.tapeStick[id] = 0;
       // PR-A: 잉크 괴물 사망 시 감속 웅덩이 (피해 없음, 동시 상한 유지)
       if (bossIdx < 0 && !wasElite
         && this.cfg.game.enemies[deadKind]?.id === 'ink_blob') {
@@ -5600,7 +5672,11 @@ export class GameScene {
           : this.destructibles.x[-target - DESTRUCT_TARGET_OFFSET];
         const targetY = targetIsEnemy ? this.enemies.y[target]
           : this.destructibles.y[-target - DESTRUCT_TARGET_OFFSET];
-        const count = w.count + bonus;
+        const targetTag = this.weaponTag[idx];
+        // 2차 폭발형 2종(우체통 미사일·봉인 왁스 도장)은 레벨 보너스(4·7레벨)를 개수가 아니라
+        // 범위(areaMul)로 반영한다 — 개수는 기본 + 진화 countBonus 만 (기존 폭발·유도형은 그대로 bonus).
+        const count = w.count + ((targetTag === WEAPON_TAG_POSTBOX_MISSILE || targetTag === WEAPON_TAG_WAX_SEAL)
+          ? (evo ? evo.countBonus : 0) : bonus);
         for (let n = 0; n < count; n++) {
           const spread = (n - (count - 1) / 2) * g.tuning.projectileSpreadRad;
           const baseA = Math.atan2(targetY - this.py, targetX - this.px);
@@ -5629,6 +5705,32 @@ export class GameScene {
       }
       case 'spread': {
         const count = w.count + levelBonus * g.tuning.spreadBonusPerBonusLevel + (evo ? evo.countBonus : 0);
+        if (this.weaponTag[idx] === WEAPON_TAG_TYPEWRITER) {
+          // 2차 변형(전신 타자기): 전방위가 아니라 가장 가까운 적(없으면 바라보는 방향) 쪽 부채꼴로 연사
+          const target = this.nearestEnemy(this.px, this.py, w.range);
+          let baseA: number;
+          if (target !== -1) {
+            const tx = target >= 0 ? this.enemies.x[target]
+              : this.destructibles.x[-target - DESTRUCT_TARGET_OFFSET];
+            const ty = target >= 0 ? this.enemies.y[target]
+              : this.destructibles.y[-target - DESTRUCT_TARGET_OFFSET];
+            baseA = Math.atan2(ty - this.py, tx - this.px);
+          } else {
+            baseA = Math.atan2(this.faceY, this.faceX);
+          }
+          const half = w.fanHalfAngleRad ?? 0.55;
+          for (let n = 0; n < count; n++) {
+            const t = count > 1 ? n / (count - 1) - 0.5 : 0; // -0.5 ~ +0.5
+            const a = baseA + t * 2 * half;
+            const id = pr.spawn(this.px, this.py,
+              Math.cos(a) * w.projectileSpeed, Math.sin(a) * w.projectileSpeed,
+              w.radius, w.ttlSec);
+            if (id < 0) break;
+            pr.weaponIdx[id] = idx; pr.evolved[id] = this.evolved[idx];
+            pr.damage[id] = dmg; pr.pierce[id] = w.pierce + (evo ? evo.pierceBonus : 0); pr.knockback[id] = w.knockback;
+          }
+          break;
+        }
         const offset = this.nextRand() * Math.PI * 2;
         for (let n = 0; n < count; n++) {
           const a = offset + n / count * Math.PI * 2;
@@ -5649,6 +5751,14 @@ export class GameScene {
         if (id >= 0) {
           pr.weaponIdx[id] = idx; pr.evolved[id] = this.evolved[idx];
           pr.damage[id] = dmg; pr.pierce[id] = w.pierce + (evo ? evo.pierceBonus : 0); pr.knockback[id] = w.knockback;
+          if (this.weaponTag[idx] === WEAPON_TAG_TIME_TRAIN) {
+            // 2차 변형(시간 우편 열차): 화면을 passes 회 횡단 — 끝에 닿으면 반대편에서 되돌아와 다시 건넌다
+            const passes = Math.max(1, Math.floor(w.passes ?? TIME_TRAIN_DEFAULT_PASSES));
+            this.cartStartX[id] = startX;
+            this.cartDirX[id] = this.cartDir;
+            this.cartTravel[id] = 2 * (this.vp.logicalW * 0.5 + g.tuning.cartSpawnOffsetPx);
+            this.cartPassLeft[id] = passes - 1;
+          }
         }
         break;
       }
@@ -5656,13 +5766,15 @@ export class GameScene {
         let fromX = this.px; let fromY = this.py;
         let jumpRange = w.range;
         let visited = 0;
+        // 2차 변형(만년필 잉크 채찍): 번개 대신 잉크빛 채찍 빔(kind 2)을 그린다
+        const chainBeamKind = this.weaponTag[idx] === WEAPON_TAG_INK_WHIP ? 2 : 1;
         const maxChain = Math.min(w.chain + levelBonus + (evo ? evo.chainBonus : 0), g.tuning.maxChainTargets, this.chainVisited.length);
         for (let c = 0; c < maxChain; c++) {
           const target = this.nearestUnvisited(fromX, fromY, jumpRange, visited);
           if (target === -1) break; // -1 = 목표 없음 · -(id+2) = 파괴 오브젝트
           this.chainVisited[visited++] = target;
           if (target >= 0) {
-            this.addBeam(fromX, fromY, this.enemies.x[target], this.enemies.y[target], 1,
+            this.addBeam(fromX, fromY, this.enemies.x[target], this.enemies.y[target], chainBeamKind,
               this.evolved[idx] === 1);
             fromX = this.enemies.x[target]; fromY = this.enemies.y[target];
             jumpRange = w.blastRadius * areaMul;
@@ -5671,7 +5783,7 @@ export class GameScene {
             // 번개 연쇄가 파괴 오브젝트로 이어질 때
             const dIdx = -target - DESTRUCT_TARGET_OFFSET;
             const ds = this.destructibles;
-            this.addBeam(fromX, fromY, ds.x[dIdx], ds.y[dIdx], 1, this.evolved[idx] === 1);
+            this.addBeam(fromX, fromY, ds.x[dIdx], ds.y[dIdx], chainBeamKind, this.evolved[idx] === 1);
             fromX = ds.x[dIdx]; fromY = ds.y[dIdx];
             jumpRange = w.blastRadius * areaMul;
             this.damageDestructible(dIdx, dmg, idx);
@@ -5709,6 +5821,26 @@ export class GameScene {
         // 판정·반경·데미지·넉백은 아래 aoeDamage 한 줄 그대로다.
         const radius = w.radius * areaMul;
         const evolved = this.evolved[idx] === 1;
+        if (this.weaponTag[idx] === WEAPON_TAG_BIKE_BELL) {
+          // 2차 변형(우편 자전거 벨): 즉시 1타 + 남은 (hits-1)타를 짧은 간격으로 예약해 "3연타" 충격파
+          const hits = Math.max(1, Math.floor(w.hits ?? 1)) + (evo ? evo.countBonus : 0);
+          this.ringBell(radius, dmg, w.knockback, evolved, idx);
+          const left = hits - 1;
+          if (left > 0) {
+            let slot = -1; let oldest = -Infinity;
+            for (let i = 0; i < MAX_VOLLEYS; i++) {
+              if (this.volleyActive[i] === 0) { slot = i; break; }
+              if (this.volleyTimer[i] > oldest) { oldest = this.volleyTimer[i]; slot = i; }
+            }
+            const interval = Math.max(0.02, w.hitIntervalSec ?? 0.12);
+            this.volleyActive[slot] = 1; this.volleyLeft[slot] = left;
+            this.volleyTimer[slot] = interval; this.volleyInterval[slot] = interval;
+            this.volleyRadius[slot] = radius; this.volleyDamage[slot] = dmg;
+            this.volleyKnockback[slot] = w.knockback; this.volleyWeaponIdx[slot] = idx;
+            this.volleyEvolved[slot] = this.evolved[idx];
+          }
+          break;
+        }
         if (w.id === 'postmark_stamp') {
           this.effects.spawn(EFFECT_STAMP, this.px, this.py, radius, 0.42, evolved, Math.random());
         } else {
@@ -6085,6 +6217,105 @@ export class GameScene {
           (this.nextRand() * this.cfg.colors.particles.length) | 0);
       }
       this.startShake(2.5, 0.16);
+    }
+  }
+
+  /* ---------------- 무기 확장 2차 7종 동작 ---------------- */
+
+  /** 우편 자전거 벨 한 타 — 플레이어 중심 충격파 + 황동 종소리 이펙트. */
+  private ringBell(radius: number, dmg: number, knockback: number, evolved: boolean, idx: number): void {
+    this.effects.spawn(EFFECT_BELL, this.px, this.py, radius, 0.26, evolved, Math.random());
+    this.aoeDamage(this.px, this.py, radius, dmg, knockback, 0, 0, idx);
+  }
+
+  /**
+   * 2차 파생 상태 갱신(매 고정 스텝): 테이프 감김 창 감쇠 + 우편 자전거 벨 예약 연속 타격.
+   */
+  private updateWave2(dt: number): void {
+    // 소포 테이프 롤 — 적별 "감긴 창" 감쇠 (0보다 크면 다음 테이프 타격에 고정)
+    const ts = this.tapeStick;
+    for (let i = 0; i < ts.length; i++) {
+      if (ts[i] > 0) ts[i] = Math.max(0, ts[i] - dt);
+    }
+    // 우편 자전거 벨 — 예약된 나머지 연타를 interval 간격으로 발동
+    for (let i = 0; i < MAX_VOLLEYS; i++) {
+      if (this.volleyActive[i] === 0) continue;
+      this.volleyTimer[i] -= dt;
+      while (this.volleyActive[i] === 1 && this.volleyTimer[i] <= 0) {
+        this.ringBell(this.volleyRadius[i], this.volleyDamage[i], this.volleyKnockback[i],
+          this.volleyEvolved[i] === 1, this.volleyWeaponIdx[i]);
+        this.volleyLeft[i]--;
+        if (this.volleyLeft[i] === 0) {
+          this.volleyActive[i] = 0;
+        } else {
+          this.volleyTimer[i] += this.volleyInterval[i];
+        }
+      }
+    }
+  }
+
+  /**
+   * 소포 테이프 롤 장판 — 원 안의 적에게 장판 피해를 주고 50% 감속(slowSec 1초).
+   * 테이프에 이미 감긴 적(tapeStick > 0)이 다시 맞으면 완전히 고정(slowFactor 1, pinSec)된다.
+   */
+  private tapeZoneTick(cx: number, cy: number, radius: number, damage: number,
+    slowFactor: number, slowSec: number, pinSec: number, weaponIdx: number): void {
+    const en = this.enemies;
+    const grid = this.enemyGrid;
+    const shift = grid.cellShift;
+    const range = Math.max(1, Math.ceil(radius / this.cfg.grid.cellSize));
+    const baseCx = Math.floor(cx) >> shift;
+    const baseCy = Math.floor(cy) >> shift;
+    const rSq = radius * radius;
+    for (let oy = -range; oy <= range; oy++) {
+      const cyCell = baseCy + oy;
+      for (let ox = -range; ox <= range; ox++) {
+        const cxCell = baseCx + ox;
+        let j = grid.getHead(cxCell, cyCell);
+        while (j !== -1) {
+          const next = grid.nextNode[j];
+          if (en.active[j] === 1 && grid.entityCellX[j] === cxCell && grid.entityCellY[j] === cyCell) {
+            const dx = en.x[j] - cx; const dy = en.y[j] - cy;
+            if (dx * dx + dy * dy <= rSq) {
+              if (this.tapeStick[j] > 0) {
+                // 이미 테이프에 감긴 적 — 고정
+                en.slowFactor[j] = Math.max(en.slowFactor[j], 1);
+                en.slowTimer[j] = Math.max(en.slowTimer[j], pinSec);
+              } else {
+                en.slowFactor[j] = Math.max(en.slowFactor[j], slowFactor);
+                en.slowTimer[j] = Math.max(en.slowTimer[j], slowSec);
+              }
+              this.tapeStick[j] = slowSec;
+              this.damageEnemy(j, damage, 0, 0, false, weaponIdx);
+            }
+          }
+          j = next;
+        }
+      }
+    }
+    const ds = this.destructibles;
+    for (let i = 0; i < ds.cap; i++) {
+      if (ds.active[i] === 0) continue;
+      const dx = ds.x[i] - cx; const dy = ds.y[i] - cy;
+      if (dx * dx + dy * dy <= rSq) this.damageDestructible(i, damage, weaponIdx);
+    }
+  }
+
+  /**
+   * 폭발형 투사체 착탄 처리 — 기존 aoeDamage 그대로 + 봉인 왁스 도장은 착탄 지점에 장판을 남긴다.
+   */
+  private blastOnImpact(x: number, y: number, radius: number, damage: number,
+    knockback: number, weaponIdx: number, evolved: number): void {
+    this.aoeDamage(x, y, radius, damage, knockback, 0, 0, weaponIdx);
+    if (weaponIdx >= 0 && this.weaponTag[weaponIdx] === WEAPON_TAG_WAX_SEAL) {
+      const w = this.cfg.game.weapons[weaponIdx];
+      const zoneSec = w.zoneSec ?? 2;
+      const slot = this.zones.spawnZone(x, y, radius, zoneSec,
+        damage * WAX_SEAL_ZONE_DPS_MUL, w.slowFactor);
+      if (slot >= 0) {
+        this.zoneWeaponIdx[slot] = weaponIdx;
+        this.zoneEvolved[slot] = evolved;
+      }
     }
   }
 
@@ -6560,6 +6791,23 @@ export class GameScene {
       pr.ttl[p] -= dt;
       if (pr.ttl[p] <= 0) { pr.release(p); continue; }
 
+      // 2차 변형(시간 우편 열차): 화면 끝에 닿으면 반대편에서 되돌아와 다시 횡단한다
+      if (pr.hostile[p] === 0 && pr.weaponIdx[p] >= 0
+        && this.weaponTag[pr.weaponIdx[p]] === WEAPON_TAG_TIME_TRAIN) {
+        if ((pr.x[p] - this.cartStartX[p]) * this.cartDirX[p] >= this.cartTravel[p]) {
+          if (this.cartPassLeft[p] > 0) {
+            this.cartPassLeft[p]--;
+            this.cartStartX[p] = pr.x[p]; // 화면 끝에서 바로 되돌아와 반대로 다시 건넌다
+            pr.vx[p] = -pr.vx[p];
+            this.cartDirX[p] = -this.cartDirX[p];
+            pr.hitCount[p] = 0; // 새 횡단은 같은 적을 다시 때린다
+          } else {
+            pr.release(p);
+            continue;
+          }
+        }
+      }
+
       if (pr.hostile[p] === 1) {
         const dx = this.px - pr.x[p];
         const dy = this.py - pr.y[p];
@@ -6605,9 +6853,10 @@ export class GameScene {
                 const kx = pr.vx[p] / spd * projKnockback * g.tuning.knockbackDistanceFactor;
                 const ky = pr.vy[p] / spd * projKnockback * g.tuning.knockbackDistanceFactor;
                 if (projBlast > 0) {
+                  const projEvolved = pr.evolved[p];
                   pr.release(p);
-                  this.aoeDamage(projX, projY, projBlast,
-                    projDamage, projKnockback, 0, 0, projWeaponIdx);
+                  this.blastOnImpact(projX, projY, projBlast,
+                    projDamage, projKnockback, projWeaponIdx, projEvolved);
                   consumed = true;
                 } else {
                   this.damageEnemy(j, projDamage, kx, ky, false, projWeaponIdx);
@@ -6643,9 +6892,10 @@ export class GameScene {
             const projBlast = pr.blastRadius[p];
             const projX = pr.x[p]; const projY = pr.y[p];
             if (projBlast > 0) {
+              const projEvolved = pr.evolved[p];
               pr.release(p);
-              this.aoeDamage(projX, projY, projBlast,
-                projDamage, pr.knockback[p], 0, 0, projWeaponIdx);
+              this.blastOnImpact(projX, projY, projBlast,
+                projDamage, pr.knockback[p], projWeaponIdx, projEvolved);
             } else {
               this.damageDestructible(d, projDamage, projWeaponIdx);
               if (pr.pierce[p] > 0) pr.pierce[p]--;
@@ -6666,8 +6916,16 @@ export class GameScene {
       z.tickCd[i] -= dt;
       if (z.tickCd[i] <= 0) {
         z.tickCd[i] = g.tuning.zoneTickSec;
-        this.aoeDamage(z.x[i], z.y[i], z.radius[i], z.dps[i] * g.tuning.zoneTickSec, 0,
-          z.slowFactor[i], g.tuning.zoneSlowSec, this.zoneWeaponIdx[i]);
+        const zWidx = this.zoneWeaponIdx[i];
+        if (zWidx >= 0 && this.weaponTag[zWidx] === WEAPON_TAG_TAPE_ROLL) {
+          // 소포 테이프 롤 — 50% 감속(slowSec 1초) + 이미 감긴 적은 고정(pinSec)
+          const tw = g.weapons[zWidx];
+          this.tapeZoneTick(z.x[i], z.y[i], z.radius[i], z.dps[i] * g.tuning.zoneTickSec,
+            tw.slowFactor, tw.slowSec, tw.pinSec ?? tw.slowSec, zWidx);
+        } else {
+          this.aoeDamage(z.x[i], z.y[i], z.radius[i], z.dps[i] * g.tuning.zoneTickSec, 0,
+            z.slowFactor[i], g.tuning.zoneSlowSec, zWidx);
+        }
       }
     }
 
@@ -6679,6 +6937,7 @@ export class GameScene {
     this.updateBoomerangs(dt);
     this.updateMines(dt);
     this.updateArtillery(dt);
+    this.updateWave2(dt);
 
     // 우표 자석/수집
     const st = this.stamps;
@@ -7003,7 +7262,14 @@ export class GameScene {
       if (sx < -z.radius[i] || sx > lw + z.radius[i] || sy < -z.radius[i] || sy > lh + z.radius[i]) continue;
       // 장판 수명 끝자락은 부드럽게 사라진다 (ttl 비율은 렌더에만 사용)
       const fade = Math.min(1, z.ttl[i] / 0.5);
-      drawInkZone(ctx, sx, sy, z.radius[i], this.zoneEvolved[i] === 1, fade, dimMul);
+      const zTag = this.zoneWeaponIdx[i] >= 0 ? this.weaponTag[this.zoneWeaponIdx[i]] : WEAPON_TAG_NONE;
+      if (zTag === WEAPON_TAG_TAPE_ROLL) {
+        drawTapeZone(ctx, sx, sy, z.radius[i], this.zoneEvolved[i] === 1, fade, dimMul);
+      } else if (zTag === WEAPON_TAG_WAX_SEAL) {
+        drawWaxZone(ctx, sx, sy, z.radius[i], this.zoneEvolved[i] === 1, fade, dimMul);
+      } else {
+        drawInkZone(ctx, sx, sy, z.radius[i], this.zoneEvolved[i] === 1, fade, dimMul);
+      }
     }
     // PR-A 잉크 웅덩이 (감속 지형 — 가시성 토글과 무관하게 식별 가능하게)
     ctx.globalAlpha = 1;
@@ -7378,6 +7644,22 @@ export class GameScene {
       // 무기 투사체는 스킬 아이콘으로 (적 탄환은 weaponIdx=-1이라 기존 스프라이트 유지)
       if (this.projIcons.draw(ctx, pr.weaponIdx[i], pr.evolved[i],
         pr.x[i] - camX, pr.y[i] - camY, pr.vx[i], pr.vy[i], lw, lh)) continue;
+      // 2차 무기(아이콘 미매핑) — 캔버스 도형 폴백
+      const pTag = pr.weaponIdx[i] >= 0 ? this.weaponTag[pr.weaponIdx[i]] : WEAPON_TAG_NONE;
+      if (pTag === WEAPON_TAG_TIME_TRAIN) {
+        const sx = pr.x[i] - camX; const sy = pr.y[i] - camY;
+        if (sx > -80 && sx < lw + 80 && sy > -60 && sy < lh + 60) {
+          drawTimeTrain(ctx, sx, sy, pr.radius[i], pr.vx[i], pr.evolved[i] === 1);
+        }
+        continue;
+      }
+      if (pTag === WEAPON_TAG_TYPEWRITER || pTag === WEAPON_TAG_POSTBOX_MISSILE || pTag === WEAPON_TAG_WAX_SEAL) {
+        const sx = pr.x[i] - camX; const sy = pr.y[i] - camY;
+        drawWave2Projectile(ctx, sx, sy,
+          pTag === WEAPON_TAG_TYPEWRITER ? 1 : pTag === WEAPON_TAG_POSTBOX_MISSILE ? 2 : 3,
+          pr.vx[i], pr.vy[i], pr.evolved[i] === 1, pr.radius[i]);
+        continue;
+      }
       if (pr.radius[i] > 12) {
         // 아이콘 로드 전 폴백: 우편 마차를 큰 사각형으로 표시
         const sx = pr.x[i] - camX; const sy = pr.y[i] - camY;
@@ -7426,6 +7708,9 @@ export class GameScene {
       const x2 = this.beamX2[i] - camX; const y2 = this.beamY2[i] - camY;
       if (this.beamKind[i] === 0) {
         drawLaserBeam(ctx, x1, y1, x2, y2, alpha, this.beamEvolved[i] === 1);
+      } else if (this.beamKind[i] === 2) {
+        drawInkWhipBeam(ctx, x1, y1, x2, y2, alpha, this.beamEvolved[i] === 1,
+          this.beamJitter, i * 8);
       } else {
         drawLightningBeam(ctx, x1, y1, x2, y2, alpha, this.beamEvolved[i] === 1,
           this.beamJitter, i * 8);

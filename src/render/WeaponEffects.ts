@@ -19,6 +19,8 @@ export const EFFECT_HOURGLASS = 3;
 export const EFFECT_STEAM = 4;
 /** 잉크 웅덩이 / 만년필의 바다 (경로 장판) — 디버그 미리보기용 */
 export const EFFECT_INK = 5;
+/** 우편 자전거 벨 / 정시 알림 벨 (짧은 연타 충격파) */
+export const EFFECT_BELL = 6;
 
 /** 동시에 살아 있을 수 있는 이펙트 수 (가장 오래된 칸을 재사용) */
 export const MAX_EFFECTS = 64;
@@ -93,6 +95,7 @@ export class EffectPool {
         case EFFECT_HOURGLASS: drawHourglass(ctx, sx, sy, r, p, evo, dim); break;
         case EFFECT_STEAM: drawSteam(ctx, sx, sy, r, p, evo, seed, dim); break;
         case EFFECT_INK: drawInkZone(ctx, sx, sy, r, evo, Math.min(1, (1 - p) * 3), dim); break;
+        case EFFECT_BELL: drawBell(ctx, sx, sy, r, p, evo, seed, dim); break;
         default: break;
       }
     }
@@ -321,6 +324,32 @@ function drawSteam(ctx: CanvasRenderingContext2D, sx: number, sy: number,
   }
 }
 
+/* ---------------- 근접 충격파: 우편 자전거 벨 ---------------- */
+
+/** 황동빛 종소리 충격파 — 퍼져나가는 2겹 링 + 종이 울리는 4방향 호 */
+function drawBell(ctx: CanvasRenderingContext2D, sx: number, sy: number,
+  r: number, p: number, evolved: boolean, seed: number, dim: number): void {
+  for (let w = 0; w < 2; w++) {
+    const pw = (p - w * 0.18) / (1 - w * 0.18);
+    if (pw <= 0) continue;
+    const ringR = r * (0.3 + 0.7 * Math.sqrt(pw));
+    ctx.globalAlpha = dim * (1 - pw) * (w === 0 ? 0.9 : 0.45);
+    ctx.strokeStyle = evolved ? '#FDE68A' : '#d9b25a';
+    ctx.lineWidth = (w === 0 ? 5 : 2.5) * (1 - pw) + 1.4;
+    ctx.beginPath(); ctx.arc(sx, sy, ringR, 0, TAU); ctx.stroke();
+  }
+  // 종이 울리는 방향 표시 — 4방향 짧은 호
+  const a = (1 - p) * 0.85;
+  if (a <= 0) return;
+  ctx.globalAlpha = dim * a;
+  ctx.strokeStyle = evolved ? '#b45309' : '#9a7a3a';
+  ctx.lineWidth = 2.4;
+  for (let k = 0; k < 4; k++) {
+    const ang = seed * TAU + k * TAU / 4;
+    ctx.beginPath(); ctx.arc(sx, sy, r * 0.84, ang - 0.17, ang + 0.17); ctx.stroke();
+  }
+}
+
 /* ---------------- 빔 계열 ---------------- */
 
 /**
@@ -423,6 +452,211 @@ export function drawLightningBeam(ctx: CanvasRenderingContext2D, x1: number, y1:
   ctx.beginPath(); ctx.arc(x2, y2, 5 * (0.6 + 0.4 * alpha), 0, TAU); ctx.stroke();
   ctx.lineJoin = 'miter';
   ctx.lineCap = 'butt';
+}
+
+/* ---------------- 빔 계열 (2차): 잉크 채찍 ---------------- */
+
+/**
+ * 만년필 잉크 채찍: 시작점→끝점을 6분할한 휘어지는 지그재그 + 짙은 남보라 3겹 선.
+ * 전보 번개(drawLightningBeam)와 달리 푸른 글로우가 아니라 잉크빛 보라 계열이다.
+ */
+export function drawInkWhipBeam(ctx: CanvasRenderingContext2D, x1: number, y1: number,
+  x2: number, y2: number, alpha: number, evolved: boolean,
+  jitter: Float32Array, offset: number): void {
+  const seg = 6;
+  const dx = x2 - x1;
+  const dy = y2 - y1;
+  const len = Math.hypot(dx, dy) || 1;
+  const nx = -dy / len;
+  const ny = dx / len;
+  const amp = Math.min(30, len * 0.08 + 8);
+  ctx.lineJoin = 'round';
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(x1, y1);
+  for (let s = 1; s < seg; s++) {
+    const t = s / seg;
+    const off = (jitter[offset + s] - 0.5) * 2 * amp * Math.sin(t * Math.PI);
+    ctx.lineTo(x1 + dx * t + nx * off, y1 + dy * t + ny * off);
+  }
+  ctx.lineTo(x2, y2);
+  // 3겹: 짙은 외곽 → 보라 몸통 → 연한 잉크 코어 (진화: 금빛 먹물)
+  ctx.globalAlpha = alpha * 0.32;
+  ctx.strokeStyle = evolved ? '#b45309' : '#312e81';
+  ctx.lineWidth = evolved ? 17 : 13;
+  ctx.stroke();
+  ctx.globalAlpha = alpha * 0.72;
+  ctx.strokeStyle = evolved ? '#f59e0b' : '#4c1d95';
+  ctx.lineWidth = evolved ? 9.5 : 7;
+  ctx.stroke();
+  ctx.globalAlpha = alpha;
+  ctx.strokeStyle = evolved ? '#fde68a' : '#c4b5fd';
+  ctx.lineWidth = 2.4;
+  ctx.stroke();
+  // 채찍 끝의 잉크 방울
+  ctx.globalAlpha = alpha * 0.9;
+  ctx.fillStyle = evolved ? '#fde68a' : '#a78bfa';
+  for (let k = 0; k < 3; k++) {
+    const a = hash01(offset + k, 3) * TAU;
+    const d = 4 + hash01(offset + k, 7) * 7;
+    ctx.beginPath();
+    ctx.arc(x2 + Math.cos(a) * d, y2 + Math.sin(a) * d, 1.8 + hash01(offset + k, 11) * 1.6, 0, TAU);
+    ctx.fill();
+  }
+  ctx.lineJoin = 'miter';
+  ctx.lineCap = 'butt';
+}
+
+/* ---------------- 2차 변형 장판/투사체: 테이프 롤 · 봉인 장판 · 열차 · 미사일 ---------------- */
+
+/** 소포 테이프 롤 장판 — 베이지 테이프 원판 + 붉은 인주 테두리와 테이프 결 줄무늬 */
+export function drawTapeZone(ctx: CanvasRenderingContext2D, sx: number, sy: number,
+  r: number, evolved: boolean, fade: number, dim: number): void {
+  const a = fade * dim;
+  if (a <= 0) return;
+  ctx.globalAlpha = a * 0.4;
+  ctx.fillStyle = '#c9b184';
+  ctx.beginPath(); ctx.ellipse(sx, sy, r, r * 0.94, 0, 0, TAU); ctx.fill();
+  ctx.globalAlpha = a * 0.28;
+  ctx.fillStyle = '#e7d9b8';
+  ctx.beginPath(); ctx.ellipse(sx, sy, r * 0.62, r * 0.58, 0, 0, TAU); ctx.fill();
+  ctx.globalAlpha = a * 0.78;
+  ctx.strokeStyle = evolved ? '#b45309' : '#b02f1e';
+  ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.ellipse(sx, sy, r * 0.94, r * 0.88, 0, 0, TAU); ctx.stroke();
+  // 테이프 결 줄무늬 (가로)
+  ctx.globalAlpha = a * 0.5;
+  ctx.lineWidth = 2;
+  for (let k = -2; k <= 2; k++) {
+    const oy = k * r * 0.28;
+    const half = Math.sqrt(Math.max(0, 1 - (oy / (r * 0.85)) * (oy / (r * 0.85)))) * r * 0.84;
+    if (half <= 0) continue;
+    ctx.beginPath(); ctx.moveTo(sx - half, sy + oy); ctx.lineTo(sx + half, sy + oy); ctx.stroke();
+  }
+  if (evolved) {
+    ctx.globalAlpha = a * 0.6;
+    ctx.strokeStyle = '#f59e0b';
+    ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.ellipse(sx, sy, r * 0.8, r * 0.74, 0, 0, TAU); ctx.stroke();
+  }
+}
+
+/** 봉인 왁스 도장 장판 — 인주빛 밀랍 원판 + 가운데 소인 문양 */
+export function drawWaxZone(ctx: CanvasRenderingContext2D, sx: number, sy: number,
+  r: number, evolved: boolean, fade: number, dim: number): void {
+  const a = fade * dim;
+  if (a <= 0) return;
+  ctx.globalAlpha = a * 0.36;
+  ctx.fillStyle = '#7f1d1d';
+  ctx.beginPath(); ctx.ellipse(sx, sy, r, r * 0.93, 0, 0, TAU); ctx.fill();
+  ctx.globalAlpha = a * 0.5;
+  ctx.fillStyle = '#b02f1e';
+  ctx.beginPath(); ctx.ellipse(sx, sy, r * 0.68, r * 0.62, 0, 0, TAU); ctx.fill();
+  ctx.globalAlpha = a * 0.85;
+  ctx.strokeStyle = evolved ? '#f59e0b' : '#fca5a5';
+  ctx.lineWidth = 2.6;
+  ctx.beginPath(); ctx.ellipse(sx, sy, r * 0.9, r * 0.84, 0, 0, TAU); ctx.stroke();
+  // 봉인 소인 문양
+  ctx.beginPath(); ctx.arc(sx, sy, r * 0.34, 0, TAU); ctx.stroke();
+  ctx.lineWidth = 1.8;
+  ctx.beginPath();
+  ctx.moveTo(sx - r * 0.24, sy - r * 0.08); ctx.lineTo(sx + r * 0.24, sy - r * 0.08);
+  ctx.moveTo(sx - r * 0.24, sy + r * 0.08); ctx.lineTo(sx + r * 0.24, sy + r * 0.08);
+  ctx.stroke();
+  if (evolved) {
+    ctx.globalAlpha = a * 0.6;
+    ctx.strokeStyle = '#fde68a';
+    ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.ellipse(sx, sy, r * 0.76, r * 0.7, 0, 0, TAU); ctx.stroke();
+  }
+}
+
+/** 시간 우편 열차(cart 변형) — 기관차 몸통 + 창문 + 시계판 (진행 방향으로 좌우 반전) */
+export function drawTimeTrain(ctx: CanvasRenderingContext2D, sx: number, sy: number,
+  radius: number, dirX: number, evolved: boolean): void {
+  const L = radius * 2.1;
+  const H = radius * 1.1;
+  ctx.save();
+  ctx.translate(sx, sy);
+  if (dirX < 0) ctx.scale(-1, 1);
+  ctx.fillStyle = evolved ? '#f59e0b' : '#2c5a60';
+  ctx.strokeStyle = '#211a14';
+  ctx.lineWidth = 2.5;
+  ctx.beginPath();
+  ctx.moveTo(-L * 0.5, -H * 0.5 + 4);
+  ctx.lineTo(L * 0.28, -H * 0.5 + 4);
+  ctx.quadraticCurveTo(L * 0.5, -H * 0.5 + 4, L * 0.5, 0);
+  ctx.quadraticCurveTo(L * 0.5, H * 0.5 - 4, L * 0.28, H * 0.5 - 4);
+  ctx.lineTo(-L * 0.5, H * 0.5 - 4);
+  ctx.closePath(); ctx.fill(); ctx.stroke();
+  // 창문 3개
+  ctx.fillStyle = evolved ? '#1e1b4b' : '#f2e8d5';
+  for (let k = 0; k < 3; k++) {
+    ctx.fillRect(-L * 0.4 + k * L * 0.24, -H * 0.26, L * 0.16, H * 0.32);
+  }
+  // 시계판 — 시간 우편 열차 표식
+  ctx.fillStyle = '#fde68a';
+  ctx.strokeStyle = '#211a14';
+  ctx.lineWidth = 1.6;
+  ctx.beginPath(); ctx.arc(L * 0.36, 0, H * 0.2, 0, TAU); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = '#b02f1e';
+  ctx.fillRect(-L * 0.5, H * 0.5 - 10, L, 4);
+  ctx.restore();
+}
+
+/**
+ * 2차 투사체 아이콘 폴백(아트 아이콘 미매핑 시) — 캔버스 도형으로 그린다.
+ * kind: 1 = 타자 용지(전신 타자기) · 2 = 우체통 미사일 · 3 = 왁스 도장(봉인 왁스 도장)
+ */
+export function drawWave2Projectile(ctx: CanvasRenderingContext2D, sx: number, sy: number,
+  kind: number, vx: number, vy: number, evolved: boolean, radius: number): void {
+  if (kind === 1) {
+    const a = Math.atan2(vy, vx);
+    ctx.save(); ctx.translate(sx, sy); ctx.rotate(a);
+    ctx.fillStyle = evolved ? '#fde68a' : '#f2e8d5';
+    ctx.strokeStyle = evolved ? '#b45309' : '#211a14';
+    ctx.lineWidth = 1.4;
+    ctx.fillRect(-9, -4, 18, 8); ctx.strokeRect(-9, -4, 18, 8);
+    ctx.fillStyle = evolved ? '#b45309' : '#2c5a60';
+    ctx.fillRect(-5, -1.8, 8, 1.5); ctx.fillRect(-5, 0.9, 6, 1.5);
+    ctx.restore();
+    return;
+  }
+  if (kind === 2) {
+    const a = Math.atan2(vy, vx);
+    ctx.save(); ctx.translate(sx, sy); ctx.rotate(a);
+    ctx.fillStyle = evolved ? '#f59e0b' : '#b02f1e';
+    ctx.strokeStyle = '#211a14'; ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    ctx.moveTo(radius * 1.5, 0);
+    ctx.lineTo(radius * 0.4, -radius * 0.72);
+    ctx.lineTo(-radius * 1.05, -radius * 0.72);
+    ctx.lineTo(-radius * 1.05, radius * 0.72);
+    ctx.lineTo(radius * 0.4, radius * 0.72);
+    ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#f2e8d5';
+    ctx.fillRect(-radius * 0.45, -radius * 0.7, radius * 0.42, radius * 1.4);
+    ctx.fillStyle = evolved ? '#b45309' : '#9a7a3a';
+    ctx.fillRect(-radius * 0.03, -radius * 0.7, radius * 0.14, radius * 1.4);
+    ctx.fillStyle = '#fbbf24';
+    ctx.beginPath();
+    ctx.moveTo(-radius * 1.05, -radius * 0.35);
+    ctx.lineTo(-radius * 1.75, 0);
+    ctx.lineTo(-radius * 1.05, radius * 0.35);
+    ctx.closePath(); ctx.fill();
+    ctx.restore();
+    return;
+  }
+  // kind === 3: 봉인 왁스 도장 — 인주빛 원반 + 밀랍 테두리
+  ctx.save(); ctx.translate(sx, sy);
+  ctx.fillStyle = evolved ? '#f59e0b' : '#b02f1e';
+  ctx.strokeStyle = '#211a14'; ctx.lineWidth = 1.8;
+  ctx.beginPath(); ctx.arc(0, 0, radius + 2.5, 0, TAU); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = '#f2e8d5';
+  ctx.beginPath(); ctx.arc(0, 0, radius * 0.62, 0, TAU); ctx.fill();
+  ctx.fillStyle = evolved ? '#b45309' : '#b02f1e';
+  ctx.beginPath(); ctx.arc(0, 0, radius * 0.32, 0, TAU); ctx.fill();
+  ctx.restore();
 }
 
 /* ---------------- 경로 장판: 잉크 웅덩이 ---------------- */

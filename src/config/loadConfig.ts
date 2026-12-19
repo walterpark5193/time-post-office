@@ -190,6 +190,11 @@ export function validateEngineConfig(raw: unknown): EngineConfig {
       'chain', 'ttlSec', 'slowFactor', 'slowSec', 'knockback', 'range']) {
       num(o, k, 'game.weapons[' + i + ']');
     }
+    // 무기 확장 2차 변형 옵션(선택 필드) — 있으면 양수·유한한 숫자인지 검증
+    for (const k of ['hits', 'zoneSec', 'pinSec', 'fanHalfAngleRad', 'passes']) {
+      if (o[k] !== undefined) num(o, k, 'game.weapons[' + i + ']', true);
+    }
+    if (o.hitIntervalSec !== undefined) num(o, 'hitIntervalSec', 'game.weapons[' + i + ']');
   });
 
   const passives = game.passives;
