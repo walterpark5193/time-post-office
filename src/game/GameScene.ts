@@ -6256,7 +6256,9 @@ export class GameScene {
 
   /**
    * 소포 테이프 롤 장판 — 원 안의 적에게 장판 피해를 주고 50% 감속(slowSec 1초).
-   * 테이프에 이미 감긴 적(tapeStick > 0)이 다시 맞으면 완전히 고정(slowFactor 1, pinSec)된다.
+   * 테이프에 이미 감긴 일반 적(tapeStick > 0)이 다시 맞으면 완전히 고정(slowFactor 1, pinSec)된다.
+   * 보스·엘리트는 장판 2초·쿨 1.8초로 재타격이 이어지면 영구 고정되므로 고정에서 면제하고
+   * 50% 감속(slowFactor, slowSec)만 적용한다.
    */
   private tapeZoneTick(cx: number, cy: number, radius: number, damage: number,
     slowFactor: number, slowSec: number, pinSec: number, weaponIdx: number): void {
@@ -6277,11 +6279,13 @@ export class GameScene {
           if (en.active[j] === 1 && grid.entityCellX[j] === cxCell && grid.entityCellY[j] === cyCell) {
             const dx = en.x[j] - cx; const dy = en.y[j] - cy;
             if (dx * dx + dy * dy <= rSq) {
-              if (this.tapeStick[j] > 0) {
-                // 이미 테이프에 감긴 적 — 고정
+              const heavy = en.boss[j] >= 0 || en.elite[j] === 1;
+              if (this.tapeStick[j] > 0 && !heavy) {
+                // 이미 테이프에 감긴 일반 적 — 고정
                 en.slowFactor[j] = Math.max(en.slowFactor[j], 1);
                 en.slowTimer[j] = Math.max(en.slowTimer[j], pinSec);
               } else {
+                // 첫 타격 또는 보스·엘리트(고정 면제) — 50% 감속만
                 en.slowFactor[j] = Math.max(en.slowFactor[j], slowFactor);
                 en.slowTimer[j] = Math.max(en.slowTimer[j], slowSec);
               }
@@ -6918,7 +6922,7 @@ export class GameScene {
         z.tickCd[i] = g.tuning.zoneTickSec;
         const zWidx = this.zoneWeaponIdx[i];
         if (zWidx >= 0 && this.weaponTag[zWidx] === WEAPON_TAG_TAPE_ROLL) {
-          // 소포 테이프 롤 — 50% 감속(slowSec 1초) + 이미 감긴 적은 고정(pinSec)
+          // 소포 테이프 롤 — 50% 감속(slowSec 1초) + 이미 감긴 일반 적은 고정(pinSec), 보스·엘리트는 고정 면제
           const tw = g.weapons[zWidx];
           this.tapeZoneTick(z.x[i], z.y[i], z.radius[i], z.dps[i] * g.tuning.zoneTickSec,
             tw.slowFactor, tw.slowSec, tw.pinSec ?? tw.slowSec, zWidx);
