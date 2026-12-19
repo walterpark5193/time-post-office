@@ -421,6 +421,74 @@ export interface CharacterTrait {
   vitality?: number;
 }
 
+/** 배달원 고유 규칙 종류 — engine.json game.characters[].rule.kind */
+export type CharacterRuleKind =
+  | 'specialist'
+  | 'dashInk'
+  | 'lightLoadout'
+  | 'thorns'
+  | 'routeMaster'
+  | 'overclockFever';
+
+/** 민준: 레벨업 카드 중 N장은 보유 중인 무기 강화 카드 보장(전부 만렙이면 일반 풀 폴백) */
+export interface SpecialistRule {
+  kind: 'specialist';
+  name: string;
+  guaranteedOwnedWeaponCards: number;
+}
+
+/** 한결: 대시 쿨타임 감소 + 대시 경로에 일정 시간 남는 잉크 자국 생성 */
+export interface DashInkRule {
+  kind: 'dashInk';
+  name: string;
+  dashCooldownReduction: number;
+  inkDurationSec: number;
+  inkDamage: number;
+  inkRadiusPx: number;
+  inkDrops: number;
+}
+
+/** 제시: 보유 무기가 maxWeapons 이하일 때 보유 무기 1종당 피해 배율 가산 */
+export interface LightLoadoutRule {
+  kind: 'lightLoadout';
+  name: string;
+  maxWeapons: number;
+  damagePerWeapon: number;
+}
+
+/** 엘리자베스: 피격 후 windowSec 동안 활성 상태 + 받은 피해 비율을 공격한 적(또는 근접 적)에게 반사 */
+export interface ThornsRule {
+  kind: 'thorns';
+  name: string;
+  windowSec: number;
+  reflectRatio: number;
+  reflectRadiusPx: number;
+}
+
+/** 레코: 배달 노선 고리 피해 보너스 + 최소 고리 길이·면적 기준 완화 */
+export interface RouteMasterRule {
+  kind: 'routeMaster';
+  name: string;
+  routeDamageBonus: number;
+  loopThresholdReduction: number;
+}
+
+/** 노바: 피버 지속 시간 연장 + 피버 발동 중 공격 쿨타임 추가 감소 */
+export interface OverclockFeverRule {
+  kind: 'overclockFever';
+  name: string;
+  feverDurationBonusSec: number;
+  feverExtraHaste: number;
+}
+
+export type CharacterRule =
+  | SpecialistRule
+  | DashInkRule
+  | LightLoadoutRule
+  | ThornsRule
+  | RouteMasterRule
+  | OverclockFeverRule;
+
 export interface CharacterDef {
   id: string; name: string; era: string; startWeaponId: string;
   /** atlas-v2 기본 포즈(Pose1) 프레임 이름 (ArtAtlas가 순서·존재 검증) */
@@ -431,6 +499,8 @@ export interface CharacterDef {
   passiveLabel: string;
   /** 고유 특성 수치 (recomputeStats에서 메타 강화·패시브와 합산) */
   trait: CharacterTrait;
+  /** 배달원 고유 규칙 정의 (수치는 전부 engine.json에서 읽는다) */
+  rule: CharacterRule;
 }
 
 export interface MetaUpgradeDef {
@@ -720,6 +790,8 @@ export interface LevelUpConfig {
   banishPerRun: number;
   /** 판당 레벨업 건너뛰기 횟수 — 0이면 건너뛰기 버튼이 비활성 */
   skipPerRun: number;
+  /** 이미 보유 중인 무기(lv > 0) 카드의 추첨 가중치 배율 (기본 2) */
+  ownedWeaponWeight: number;
   /** 건너뛰기 1회당 기념 우표 보상 */
   skipStampReward: number;
   /** 건너뛰기 1회당 체력 회복량 (최대 체력 한도) */

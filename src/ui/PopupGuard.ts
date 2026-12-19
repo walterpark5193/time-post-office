@@ -138,7 +138,7 @@ export class PopupCardModal {
   }
 
   /** 레벨업 3지선다 등 동적 카드 내용으로 교체한다 (카드 개수는 3개 고정). */
-  setCards(cards: ReadonlyArray<{ id: string; tag: string; name: string; sub: string; iconId?: string }>): void {
+  setCards(cards: ReadonlyArray<{ id: string; tag: string; axis?: string; name: string; sub: string; iconId?: string }>): void {
     for (let i = 0; i < this.cards.length; i++) {
       const btn = this.cards[i];
       const card = cards[i];
@@ -154,9 +154,15 @@ export class PopupCardModal {
       if (cell && cell.classList.contains('card-cell')) cell.classList.remove('hidden');
       btn.dataset.cardId = card.id;
       const tag = btn.querySelector('.card-tag');
+      const axis = btn.querySelector<HTMLElement>('.card-axis');
       const name = btn.querySelector('.card-name');
       const sub = btn.querySelector('.card-sub');
       if (tag) tag.textContent = card.tag;
+      if (axis) {
+        const hasAxis = typeof card.axis === 'string' && card.axis.length > 0;
+        axis.textContent = hasAxis ? card.axis! : '';
+        axis.classList.toggle('hidden', !hasAxis);
+      }
       if (name) name.textContent = card.name;
       if (sub) sub.textContent = card.sub;
       // 스킬 이미지: 아틀라스에 없는 id면 숨김 (빈 네모 방지). 진화 카드는 금색 강조.

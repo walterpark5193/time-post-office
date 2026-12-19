@@ -133,6 +133,7 @@ html, body {
 .char-era,
 .char-sub,
 .char-trait,
+.char-rule,
 .char-cost,
 .upgrade-name,
 .upgrade-desc,
@@ -142,6 +143,7 @@ html, body {
 .codex-name,
 .codex-desc,
 .codex-trait,
+.codex-rule,
 .codex-recipe,
 .codex-none,
 .codex-cost,
@@ -156,6 +158,8 @@ html, body {
 .pb-total,
 .pb-sub,
 .pause-head .pause-trait,
+.pause-head .pause-rule,
+.death-rule-summary,
 .chest-reveal-headline,
 .chest-reveal-title,
 .chest-reveal-weapon,
@@ -1377,12 +1381,34 @@ body:not([data-app-mode="game"]) .menu-hero.title-hero {
 }
 .card-head { grid-area: head; min-width: 0; }
 .card-sub { grid-area: sub; }
-.card-tag { font-size: 9.5px; font-weight: 800; letter-spacing: 0.16em; margin-bottom: 3px; color: var(--ink-3); }
+.card-tag-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 6px;
+  margin-bottom: 3px;
+}
+.card-tag { font-size: 9.5px; font-weight: 800; letter-spacing: 0.16em; margin-bottom: 0; color: var(--ink-3); }
 .card-tag.val-amber,
 .card-tag.val-sky,
 .card-tag.val-green,
 .card-tag.val-violet,
 .card-tag.val-rose { color: var(--ink-3); }
+/* 무기 30종 구분용 행동 축 태그(궤도·왕복·설치·소환·연쇄·방사·장판·부채꼴·유도·폭발·횡단 등) */
+.card-axis {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border: 1px solid var(--teal);
+  border-radius: 1px;
+  background-color: rgba(44, 90, 96, 0.1);
+  color: var(--teal);
+  font-size: 9.5px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  line-height: 1.3;
+  white-space: nowrap;
+}
 .card-name {
   font-family: var(--display);
   font-weight: 400;
@@ -1615,6 +1641,47 @@ pre#vite-code-view {
   background-color: var(--red);
 }
 #fever-bar.is-active #fever-label { color: #f0b5a8; }
+
+/* 배달원 고유 규칙 인게임 HUD 칩 — 평소 대기/활성, 발동 시 강조(.is-active) */
+.char-rule-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 100%;
+  margin-top: 5px;
+  padding: 2px 8px;
+  border: 1px solid rgba(247, 240, 225, 0.22);
+  border-radius: 2px;
+  background-color: rgba(247, 240, 225, 0.06);
+  color: rgba(247, 240, 225, 0.76);
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1.35;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  transition: border-color 0.14s ease, background-color 0.14s ease, color 0.14s ease;
+}
+.char-rule-dot {
+  flex: 0 0 auto;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background-color: rgba(247, 240, 225, 0.35);
+}
+.char-rule-chip.is-active {
+  border-color: rgba(200, 168, 106, 0.92);
+  background-color: rgba(176, 47, 30, 0.34);
+  color: #f6e1b2;
+}
+.char-rule-chip.is-active .char-rule-dot {
+  background-color: #f59e0b;
+}
+#char-rule-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 
 #game-build {
   display: flex;
@@ -2003,6 +2070,15 @@ body.touch-ui #btn-parcel-open { bottom: calc(92px + env(safe-area-inset-bottom,
   color: var(--ink-2);
   word-break: keep-all;
 }
+/* 배달원 고유 규칙 2줄째 — 특성 아래 청록 잉크 한 줄 */
+.char-rule {
+  margin-top: 2px;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1.35;
+  color: var(--teal);
+  word-break: keep-all;
+}
 .char-cost {
   font-size: 10.5px;
   font-weight: 800;
@@ -2176,6 +2252,7 @@ body.touch-ui #btn-parcel-open { bottom: calc(92px + env(safe-area-inset-bottom,
   .char-name { font-size: 13.5px; }
   #character-select .char-sub { -webkit-line-clamp: 2; }
   .char-trait { margin-top: 3px; padding-top: 3px; font-size: 9.5px; line-height: 1.3; }
+  .char-rule { margin-top: 2px; font-size: 9px; line-height: 1.28; }
 }
 
 /* 높이가 짧은 휴대폰: 초상화와 설명을 더 줄여 한 화면 유지 */
@@ -2187,6 +2264,7 @@ body.touch-ui #btn-parcel-open { bottom: calc(92px + env(safe-area-inset-bottom,
   .char-name { font-size: 12.5px; }
   .char-era { font-size: 9px; margin-top: 1px; }
   .char-trait { margin-top: 2px; padding-top: 2px; font-size: 9px; line-height: 1.25; }
+  .char-rule { margin-top: 1px; font-size: 8.5px; line-height: 1.22; }
   .char-cost { padding-top: 3px; font-size: 10px; }
   .upgrade-card { padding: 6px 7px 7px; gap: 4px; }
   .upgrade-name { font-size: 11.5px; }
@@ -2234,6 +2312,7 @@ body.touch-ui #btn-parcel-open { bottom: calc(92px + env(safe-area-inset-bottom,
   .char-era { font-size: 8.5px; }
   .char-sub { font-size: 9.5px; line-height: 1.3; margin-top: 2px; }
   .char-trait { font-size: 8.5px; line-height: 1.2; margin-top: 2px; padding-top: 2px; }
+  .char-rule { font-size: 8px; line-height: 1.18; margin-top: 1px; }
   .char-cost { font-size: 9.5px; padding-top: 2px; }
   .menu-summary-text { font-size: 10.5px; }
 }
@@ -2315,7 +2394,7 @@ body.touch-ui #btn-parcel-open { bottom: calc(92px + env(safe-area-inset-bottom,
 .pause-head .modal-title { margin-bottom: 3px; }
 .pause-head .modal-desc { margin-bottom: 10px; font-size: 12px; }
 .pause-head .pause-trait {
-  margin: -5px 0 10px;
+  margin: -5px 0 4px;
   font-size: 11.5px;
   font-weight: 700;
   line-height: 1.35;
@@ -2323,6 +2402,15 @@ body.touch-ui #btn-parcel-open { bottom: calc(92px + env(safe-area-inset-bottom,
   word-break: keep-all;
 }
 .pause-head .pause-trait:empty { display: none; }
+.pause-head .pause-rule {
+  margin: 0 0 10px;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.35;
+  color: var(--teal);
+  word-break: keep-all;
+}
+.pause-head .pause-rule:empty { display: none; }
 .pause-build {
   flex: 1 1 auto;
   min-height: 0;
@@ -2415,6 +2503,22 @@ body.touch-ui #btn-parcel-open { bottom: calc(92px + env(safe-area-inset-bottom,
 .pb-weapon-list,
 .pb-evo-list { display: flex; flex-direction: column; gap: 0; }
 .pb-empty { font-size: 11.5px; color: var(--ink-3); padding: 4px 2px; }
+
+/* 결과 화면 고유 규칙 기여 1줄 표시 */
+.death-rule-summary {
+  padding: 6px 9px;
+  margin-bottom: 8px;
+  border-left: 2px solid var(--teal);
+  background-color: var(--paper-lo);
+  font-size: 11.5px;
+  font-weight: 700;
+  line-height: 1.45;
+  color: var(--ink);
+}
+.death-rule-summary b {
+  color: var(--teal);
+  font-weight: 800;
+}
 
 /* 결과 화면 '배달 일지' 섹션 */
 .journal-result-list { display: flex; flex-direction: column; gap: 3px; }
@@ -2959,7 +3063,8 @@ body[data-app-mode="game"] #start-overlay[data-menu-screen="journal"] [data-scre
 .codex-badge.obscured,
 .codex-name.obscured,
 .codex-desc.obscured,
-.codex-trait.obscured {
+.codex-trait.obscured,
+.codex-rule.obscured {
   color: var(--ink-3);
   letter-spacing: 0.24em;
 }
@@ -2971,6 +3076,14 @@ body[data-app-mode="game"] #start-overlay[data-menu-screen="journal"] [data-scre
   font-weight: 700;
   line-height: 1.35;
   color: var(--ink-2);
+  word-break: keep-all;
+}
+.codex-rule {
+  margin-top: 2px;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1.35;
+  color: var(--teal);
   word-break: keep-all;
 }
 .codex-char-weapon {

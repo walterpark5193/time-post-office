@@ -1121,8 +1121,9 @@
         "toneGain": 0.04
       },
       "levelUp": {
-        "banishPerRun": 3,
+        "banishPerRun": 5,
         "skipPerRun": 3,
+        "ownedWeaponWeight": 2,
         "skipStampReward": 8,
         "skipHealAmount": 12,
         "banishToneHz": 320,
@@ -1816,7 +1817,12 @@
           "unlockCost": 0,
           "desc": "택배 상자로 시작하는 기본 배달원",
           "passiveLabel": "고유 특성: 자석 범위 +15%",
-          "trait": { "magnet": 0.15 }
+          "trait": { "magnet": 0.15 },
+          "rule": {
+            "kind": "specialist",
+            "name": "스페셜리스트",
+            "guaranteedOwnedWeaponCards": 1
+          }
         },
         {
           "id": "hangyeol",
@@ -1827,7 +1833,16 @@
           "unlockCost": 150,
           "desc": "붓으로 전방위를 긋는다",
           "passiveLabel": "고유 특성: 이동 속도 +10%",
-          "trait": { "speed": 0.1 }
+          "trait": { "speed": 0.1 },
+          "rule": {
+            "kind": "dashInk",
+            "name": "먹빛 보법",
+            "dashCooldownReduction": 0.2,
+            "inkDurationSec": 0.6,
+            "inkDamage": 15,
+            "inkRadiusPx": 24,
+            "inkDrops": 4
+          }
         },
         {
           "id": "jesse",
@@ -1838,7 +1853,13 @@
           "unlockCost": 200,
           "desc": "리볼버 단일 저격",
           "passiveLabel": "고유 특성: 치명타 확률 +8%",
-          "trait": { "crit": 0.08 }
+          "trait": { "crit": 0.08 },
+          "rule": {
+            "kind": "lightLoadout",
+            "name": "경량 무장",
+            "maxWeapons": 3,
+            "damagePerWeapon": 0.08
+          }
         },
         {
           "id": "elizabeth",
@@ -1849,7 +1870,14 @@
           "unlockCost": 250,
           "desc": "증기 우산 둔화 펄스",
           "passiveLabel": "고유 특성: 최대 체력 +20% · 피해 -1",
-          "trait": { "vitality": 0.2, "armor": 1 }
+          "trait": { "vitality": 0.2, "armor": 1 },
+          "rule": {
+            "kind": "thorns",
+            "name": "증기 반격",
+            "windowSec": 1.0,
+            "reflectRatio": 1.0,
+            "reflectRadiusPx": 220
+          }
         },
         {
           "id": "reco",
@@ -1860,7 +1888,13 @@
           "unlockCost": 300,
           "desc": "잔상 검 근접 충격파",
           "passiveLabel": "고유 특성: 공격력 +10%",
-          "trait": { "attack": 0.1 }
+          "trait": { "attack": 0.1 },
+          "rule": {
+            "kind": "routeMaster",
+            "name": "잔상 노선",
+            "routeDamageBonus": 0.3,
+            "loopThresholdReduction": 0.2
+          }
         },
         {
           "id": "nova",
@@ -1871,7 +1905,13 @@
           "unlockCost": 400,
           "desc": "홀로그램 드론 유도 사격",
           "passiveLabel": "고유 특성: 공격 쿨타임 -8%",
-          "trait": { "haste": 0.08 }
+          "trait": { "haste": 0.08 },
+          "rule": {
+            "kind": "overclockFever",
+            "name": "오버클럭 피버",
+            "feverDurationBonusSec": 2.0,
+            "feverExtraHaste": 0.15
+          }
         }
       ]
     }
