@@ -521,6 +521,11 @@ export type CharacterRule =
 
 export interface CharacterDef {
   id: string; name: string; era: string; startWeaponId: string;
+  /**
+   * 레벨업 신규 무기 후보로 등장하는 선호 무기 풀(길이 14 · 비시작 일반 무기 id).
+   * 미보유 무기 카드는 이 목록에 속한 것만 등장하고, 이미 보유한 무기의 강화·진화·합체 카드는 영향을 받지 않는다.
+   */
+  preferredWeaponIds: string[];
   /** atlas-v2 기본 포즈(Pose1) 프레임 이름 (ArtAtlas가 순서·존재 검증) */
   artFrame: string;
   /** 기념 우표 해금 비용 (제안값, 0=기본 해금) */

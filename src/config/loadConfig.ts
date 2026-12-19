@@ -54,6 +54,16 @@ const TRAIT_KEYS = ['attack', 'speed', 'haste', 'crit', 'armor', 'magnet', 'vita
 const CHARACTER_RULE_KINDS = [
   'specialist', 'dashInk', 'lightLoadout', 'thorns', 'routeMaster', 'overclockFever'
 ];
+// 배달원별 선호 무기 풀(하드 필터 14종) — 뮤즈 설계 · Walter 확정 규칙
+const PREFERRED_POOL_SIZE = 14;        // 캐릭터당 선호 무기 수
+const PREFERRED_MIN_CHARS = 3;         // 비시작 일반 무기당 최소 등장 캐릭터 수
+const PREFERRED_MAX_CHARS = 4;         // 비시작 일반 무기당 최대 등장 캐릭터 수 (12종×4 + 12종×3 = 84)
+const PREFERRED_FUSIONS_PER_CHAR = 2;  // 캐릭터당 합체 쌍이 모두 풀에 포함되는 합체 수
+const PREFERRED_FUSION_CHARS = 3;      // 합체 1종당 둘 다 선호하는 캐릭터 수
+const PREFERRED_MAX_SAME_BEHAVIOR = 2; // 캐릭터 풀 안 같은 behavior 최대 종수
+const PREFERRED_EVO_PASSIVE_MIN = 9;   // 진화 패시브(시작 무기 포함) 최소 종수
+const PREFERRED_EVO_PASSIVE_MAX = 10;  // 진화 패시브(시작 무기 포함) 최대 종수
+const PREFERRED_MAX_SAME_PASSIVE = 3;  // 단일 진화 패시브 최대 종수
 
 export function validateEngineConfig(raw: unknown): EngineConfig {
   if (!isObj(raw)) fail('(root)', '객체');
@@ -538,6 +548,123 @@ export function validateEngineConfig(raw: unknown): EngineConfig {
         if (eh < 0 || eh >= 1) fail(rulePath + '.feverExtraHaste', '0 이상 1 미만');
         break;
       }
+    }
+  });
+
+  // ── 배달원별 선호 무기 풀(preferredWeaponIds) 검증 ──
+  // 캐릭터마다 14종 · 비시작 일반 무기(!startOnly && !fusionOnly)만 · 중복 없음.
+  // 비시작 24종은 각각 3~4명의 풀에 등장(12종×4 + 12종×3 = 84), 캐릭터마다 합체 쌍이
+  // 모두 풀에 포함되는 합체 2종, 합체 4종은 각각 둘 다 선호하는 캐릭터 3명.
+  // 같은 behavior 최대 2종 · 진화 패시브(시작 무기 포함) 9~10종 · 단일 패시브 최대 3종.
+  const normalWeaponIds: string[] = [];
+  const weaponBehavior = new Map<string, string>();
+  weapons.forEach((w) => {
+    if (!isObj(w)) return;
+    const id = w.id as string;
+    weaponBehavior.set(id, w.behavior as string);
+    if (w.startOnly !== true && w.fusionOnly !== true) normalWeaponIds.push(id);
+  });
+  const normalWeaponIdSet = new Set(normalWeaponIds);
+  const evoPassiveByWeapon = new Map<string, string>();
+  (evolutions as unknown[]).forEach((e) => {
+    if (!isObj(e)) return;
+    evoPassiveByWeapon.set(e.weaponId as string, e.passiveId as string);
+  });
+  const preferredByChar = new Map<string, string[]>();
+  characters.forEach((c, i) => {
+    if (!isObj(c)) return;
+    const o = c as Record<string, unknown>;
+    const p = 'game.characters[' + i + '].preferredWeaponIds';
+    const raw = o.preferredWeaponIds;
+    if (!Array.isArray(raw) || raw.length !== PREFERRED_POOL_SIZE) {
+      fail(p, '길이 ' + PREFERRED_POOL_SIZE + ' 배열 (선호 무기 풀)');
+    }
+    const ids: string[] = [];
+    const seen = new Set<string>();
+    raw.forEach((v, k) => {
+      if (typeof v !== 'string' || !normalWeaponIdSet.has(v)) {
+        fail(p + '[' + k + ']', '존재하는 비시작 일반 무기 id (!startOnly && !fusionOnly)');
+      }
+      if (seen.has(v)) fail(p + '[' + k + ']', '중복 없는 무기 id');
+      seen.add(v);
+      ids.push(v);
+    });
+    preferredByChar.set(o.id as string, ids);
+    // 캐릭터 풀 안 같은 behavior 최대 2종
+    const behCount = new Map<string, number>();
+    for (const id of ids) {
+      const b = weaponBehavior.get(id) ?? '';
+      behCount.set(b, (behCount.get(b) ?? 0) + 1);
+    }
+    for (const [b, n] of behCount) {
+      if (n > PREFERRED_MAX_SAME_BEHAVIOR) {
+        fail(p, '같은 behavior 는 최대 ' + PREFERRED_MAX_SAME_BEHAVIOR + '종 (' + b + ' ' + n + '종)');
+      }
+    }
+    // 진화 패시브(시작 무기 포함) 9~10종 · 단일 패시브 최대 3종
+    const startId = o.startWeaponId as string;
+    const startPassive = evoPassiveByWeapon.get(startId);
+    if (startPassive === undefined) fail(p, '시작 무기 ' + startId + ' 의 진화 패시브 정의');
+    const passiveList: string[] = [startPassive as string];
+    for (const id of ids) {
+      const ps = evoPassiveByWeapon.get(id);
+      if (ps === undefined) fail(p, '무기 ' + id + ' 의 진화 패시브 정의');
+      passiveList.push(ps as string);
+    }
+    const passCount = new Map<string, number>();
+    for (const pid of passiveList) passCount.set(pid, (passCount.get(pid) ?? 0) + 1);
+    if (passCount.size < PREFERRED_EVO_PASSIVE_MIN || passCount.size > PREFERRED_EVO_PASSIVE_MAX) {
+      fail(p, '진화 패시브(시작 무기 포함) ' + PREFERRED_EVO_PASSIVE_MIN + '~'
+        + PREFERRED_EVO_PASSIVE_MAX + '종 (현재 ' + passCount.size + '종)');
+    }
+    for (const [pid, n] of passCount) {
+      if (n > PREFERRED_MAX_SAME_PASSIVE) {
+        fail(p, '단일 진화 패시브 최대 ' + PREFERRED_MAX_SAME_PASSIVE + '종 (' + pid + ' ' + n + '종)');
+      }
+    }
+  });
+  // 교차 검증 — 비시작 일반 무기 24종 각각 3~4명 풀에 등장 (총 84 = 6명 × 14종)
+  const coverCount = new Map<string, number>();
+  for (const id of normalWeaponIds) coverCount.set(id, 0);
+  for (const ids of preferredByChar.values()) {
+    for (const id of ids) coverCount.set(id, (coverCount.get(id) ?? 0) + 1);
+  }
+  for (const id of normalWeaponIds) {
+    const n = coverCount.get(id) ?? 0;
+    if (n < PREFERRED_MIN_CHARS || n > PREFERRED_MAX_CHARS) {
+      fail('game.characters[].preferredWeaponIds', '비시작 무기 ' + id + ' 등장 캐릭터 '
+        + PREFERRED_MIN_CHARS + '~' + PREFERRED_MAX_CHARS + '명 (현재 ' + n + '명)');
+    }
+  }
+  // 합체 쌍 — 캐릭터마다 2종의 합체가 풀에 모두 포함 · 합체 4종 각각 3명
+  const fusionCharCount = new Map<string, number>();
+  (fusions as unknown[]).forEach((f) => {
+    if (!isObj(f)) return;
+    fusionCharCount.set(f.weaponId as string, 0);
+  });
+  characters.forEach((c, i) => {
+    if (!isObj(c)) return;
+    const o = c as Record<string, unknown>;
+    const set = new Set(preferredByChar.get(o.id as string) ?? []);
+    let covered = 0;
+    (fusions as unknown[]).forEach((f) => {
+      if (!isObj(f)) return;
+      if (set.has(f.weaponA as string) && set.has(f.weaponB as string)) {
+        covered++;
+        fusionCharCount.set(f.weaponId as string, (fusionCharCount.get(f.weaponId as string) ?? 0) + 1);
+      }
+    });
+    if (covered !== PREFERRED_FUSIONS_PER_CHAR) {
+      fail('game.characters[' + i + '].preferredWeaponIds', '합체 쌍이 모두 풀에 포함되는 합체 '
+        + PREFERRED_FUSIONS_PER_CHAR + '종 (현재 ' + covered + '종)');
+    }
+  });
+  (fusions as unknown[]).forEach((f, i) => {
+    if (!isObj(f)) return;
+    const n = fusionCharCount.get(f.weaponId as string) ?? 0;
+    if (n !== PREFERRED_FUSION_CHARS) {
+      fail('game.fusions[' + i + ']', '둘 다 선호하는 캐릭터 ' + PREFERRED_FUSION_CHARS
+        + '명 (현재 ' + n + '명)');
     }
   });
 
