@@ -455,6 +455,14 @@ export function validateEngineConfig(raw: unknown): EngineConfig {
         fail('game.bosses[' + i + '].pattern[' + j + ']', BOSS_PATTERNS.join(' | '));
       }
     });
+    // 소인 찍기(postmark) 패턴 보스는 전용 예고 시간이 0보다 큰 유한한 숫자여야 한다 (PR #78 Minor 1)
+    // — pattern 에 postmark 가 없으면 값이 없거나 0이어도 통과(forgetting_librarian 0).
+    if ((o.pattern as unknown[]).includes('postmark')) {
+      const pt = o.postmarkTelegraphSec;
+      if (typeof pt !== 'number' || !Number.isFinite(pt) || pt <= 0) {
+        fail('game.bosses[' + i + '].postmarkTelegraphSec', 'postmark 패턴 보스는 0보다 큰 유한한 숫자');
+      }
+    }
   });
 
   const characters = game.characters;

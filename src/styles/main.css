@@ -2130,14 +2130,26 @@ body.touch-ui #btn-parcel-open { bottom: calc(92px + env(safe-area-inset-bottom,
   color: var(--ink-2);
   word-break: keep-all;
 }
-/* 배달원 고유 규칙 2줄째 — 특성 아래 청록 잉크 한 줄 */
+/* 배달원 고유 규칙 2줄째 — 특성 아래 청록 잉크 한 줄 · HUD 규칙 칩과 같은 rule_<id> 아이콘을 텍스트 앞에 */
 .char-rule {
+  display: flex;
+  align-items: flex-start;
+  gap: 4px;
   margin-top: 2px;
   font-size: 10px;
   font-weight: 700;
   line-height: 1.35;
   color: var(--teal);
   word-break: keep-all;
+}
+.char-rule-ico {
+  --icon-size: 16px;
+  flex: 0 0 auto;
+  border-radius: 3px;
+  margin-top: 0.5px;
+}
+.char-rule-text {
+  min-width: 0;
 }
 .char-cost {
   font-size: 10.5px;
@@ -2312,7 +2324,8 @@ body.touch-ui #btn-parcel-open { bottom: calc(92px + env(safe-area-inset-bottom,
   .char-name { font-size: 13.5px; }
   #character-select .char-sub { -webkit-line-clamp: 2; }
   .char-trait { margin-top: 3px; padding-top: 3px; font-size: 9.5px; line-height: 1.3; }
-  .char-rule { margin-top: 2px; font-size: 9px; line-height: 1.28; }
+  .char-rule { margin-top: 2px; font-size: 9px; line-height: 1.28; gap: 3px; }
+  .char-rule-ico { --icon-size: 14px; }
 }
 
 /* 높이가 짧은 휴대폰: 초상화와 설명을 더 줄여 한 화면 유지 */
@@ -2324,7 +2337,8 @@ body.touch-ui #btn-parcel-open { bottom: calc(92px + env(safe-area-inset-bottom,
   .char-name { font-size: 12.5px; }
   .char-era { font-size: 9px; margin-top: 1px; }
   .char-trait { margin-top: 2px; padding-top: 2px; font-size: 9px; line-height: 1.25; }
-  .char-rule { margin-top: 1px; font-size: 8.5px; line-height: 1.22; }
+  .char-rule { margin-top: 1px; font-size: 8.5px; line-height: 1.22; gap: 3px; }
+  .char-rule-ico { --icon-size: 13px; }
   .char-cost { padding-top: 3px; font-size: 10px; }
   .upgrade-card { padding: 6px 7px 7px; gap: 4px; }
   .upgrade-name { font-size: 11.5px; }
@@ -2372,7 +2386,8 @@ body.touch-ui #btn-parcel-open { bottom: calc(92px + env(safe-area-inset-bottom,
   .char-era { font-size: 8.5px; }
   .char-sub { font-size: 9.5px; line-height: 1.3; margin-top: 2px; }
   .char-trait { font-size: 8.5px; line-height: 1.2; margin-top: 2px; padding-top: 2px; }
-  .char-rule { font-size: 8px; line-height: 1.18; margin-top: 1px; }
+  .char-rule { font-size: 8px; line-height: 1.18; margin-top: 1px; gap: 2px; }
+  .char-rule-ico { --icon-size: 12px; }
   .char-cost { font-size: 9.5px; padding-top: 2px; }
   .menu-summary-text { font-size: 10.5px; }
 }

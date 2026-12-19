@@ -165,6 +165,7 @@ export class PopupCardModal {
         axis.classList.toggle('hidden', !hasAxis);
       }
       // 합체 가능 배지 — 합체 재료 무기이고 상대 무기를 이미 보유 중일 때(행동 축 태그는 그대로 유지)
+      // 문구 「합체 가능」은 현행 유지 확정(PR #82 결정 기록) — 실플레이에서 오해가 보이면 후속에서 「합체 재료」 검토.
       if (fuseReady) fuseReady.classList.toggle('hidden', card.fuseReady !== true);
       btn.classList.toggle('has-fuse-ready', card.fuseReady === true);
       if (name) name.textContent = card.name;

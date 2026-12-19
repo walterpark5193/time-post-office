@@ -30,6 +30,11 @@ const SIZE: Record<FieldSpriteId, number> = {
   registered_mine: 30,
   apprentice_postman: 38,
 };
+/** 진화·합체 글로우(#f59e0b, shadowBlur 7) 프리렌더 설정 — 사방 여유 패딩과 오버샘플 */
+const GLOW_COLOR = '#f59e0b';
+const GLOW_BLUR = 7;
+const GLOW_PAD = 12;
+const GLOW_SS = 4;
 
 export class FieldSpriteSheet {
   /** 이미지 로드 완료 — false면 호출측이 기존 도형으로 그린다 */
@@ -38,6 +43,8 @@ export class FieldSpriteSheet {
   private retried = false;
   private readonly sx: Record<FieldSpriteId, number>;
   private readonly sy: Record<FieldSpriteId, number>;
+  /** 진화·합체 글로우 프리렌더 캐시 (id별 1회 생성) — PR #82 Minor 2 */
+  private readonly glowCache: Partial<Record<FieldSpriteId, HTMLCanvasElement>> = {};
 
   constructor() {
     const cell = ATLAS.cell;
@@ -73,8 +80,33 @@ export class FieldSpriteSheet {
   }
 
   /**
+   * 진화·합체 글로우가 두른 스프라이트를 오프스크린 캔버스에 1회 프리렌더한다.
+   * 표시 크기(SIZE) 그대로 두고 글로우 번짐이 잘리지 않게 사방에 GLOW_PAD 여유를 둔다.
+   * 오버샘플(GLOW_SS)로 구워 고해상도 화면·회전(열쇠 궤도)에서도 같은 외관을 유지한다.
+   */
+  private buildGlowSprite(id: FieldSpriteId): HTMLCanvasElement | null {
+    const sx = this.sx[id];
+    if (sx < 0) return null;
+    const size = SIZE[id];
+    const box = size + GLOW_PAD * 2;
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.ceil(box * GLOW_SS);
+    canvas.height = Math.ceil(box * GLOW_SS);
+    const g = canvas.getContext('2d');
+    if (!g) return null;
+    g.scale(GLOW_SS, GLOW_SS);
+    g.imageSmoothingEnabled = true;
+    g.shadowColor = GLOW_COLOR;
+    // Canvas 2D shadowBlur 는 현재 변환(scale)에 영향받지 않는 장치 px 단위 — 오버샘플 배율을 곱해
+    // 아래로 4배 축소했을 때 논리 px 기준 blur 7 이 되게 한다 (기존 직접 그리기와 같은 번짐).
+    g.shadowBlur = GLOW_BLUR * GLOW_SS;
+    g.drawImage(this.img, sx, this.sy[id], ATLAS.cell, ATLAS.cell, GLOW_PAD, GLOW_PAD, size, size);
+    return canvas;
+  }
+
+  /**
    * 중심 (cx, cy)에 스프라이트를 그린다.
-   * @param evolved 진화·합체면 금빛 글로우를 두른다
+   * @param evolved 진화·합체면 금빛 글로우를 두른다 (프리렌더 캐시 이미지 사용)
    * @returns true = 그렸다, false = 아직 못 그림(폴백 도형으로)
    */
   draw(ctx: CanvasRenderingContext2D, id: FieldSpriteId, cx: number, cy: number, evolved: boolean): boolean {
@@ -86,11 +118,22 @@ export class FieldSpriteSheet {
     const wasSmooth = ctx.imageSmoothingEnabled;
     ctx.imageSmoothingEnabled = true;
     if (evolved) {
-      ctx.save();
-      ctx.shadowColor = '#f59e0b';
-      ctx.shadowBlur = 7;
-      ctx.drawImage(this.img, sx, this.sy[id], ATLAS.cell, ATLAS.cell, cx - half, cy - half, size, size);
-      ctx.restore();
+      let glow = this.glowCache[id];
+      if (!glow) {
+        const built = this.buildGlowSprite(id);
+        if (built) { this.glowCache[id] = built; glow = built; }
+      }
+      if (glow) {
+        const box = size + GLOW_PAD * 2;
+        ctx.drawImage(glow, cx - box * 0.5, cy - box * 0.5, box, box);
+      } else {
+        // 캔버스 2D 컨텍스트를 못 얻는 환경 폴백 — 기존 직접 글로우 그리기
+        ctx.save();
+        ctx.shadowColor = GLOW_COLOR;
+        ctx.shadowBlur = GLOW_BLUR;
+        ctx.drawImage(this.img, sx, this.sy[id], ATLAS.cell, ATLAS.cell, cx - half, cy - half, size, size);
+        ctx.restore();
+      }
     } else {
       ctx.drawImage(this.img, sx, this.sy[id], ATLAS.cell, ATLAS.cell, cx - half, cy - half, size, size);
     }

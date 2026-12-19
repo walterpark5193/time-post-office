@@ -685,7 +685,7 @@ export interface DeliveryRouteConfig {
   trailSec: number; maxPoints: number;
   /** 고리 판정: 현재 위치가 이 반경 안으로 들어와야 닫힌 것으로 본다 (논리 px) */
   closureRadiusPx: number;
-  /** 고리 후보가 될 점의 최소 나이(초) — 방금 지나온 점으로는 닫히지 않는다 */
+  /** 고리 후보가 될 점의 최소 나이(초) — 방금 지나온 점으로는 닫히지 않는다 (0.2 현행 유지 확정 · PR #82 결정 기록) */
   minLoopAgeSec: number;
   /** 고리 성립 최소 경로 길이(px) · 최소 면적(px²) — 제자리 왕복·실타래는 걸러진다 */
   minLoopLengthPx: number; minLoopAreaPx: number;
