@@ -1,4 +1,6 @@
-import type { EngineConfig, EvolutionDef, StageEnvDef, ViewportMetrics } from '../config/types';
+import type {
+  CharacterDef, EngineConfig, EvolutionDef, StageEnvDef, ViewportMetrics, WeaponDef
+} from '../config/types';
 import { SaveManager } from '../save/SaveManager';
 import {
   RunCheckpointStore, formatElapsed, RUN_CHECKPOINT_VERSION, MAX_RUN_RESUMES, type RunCheckpoint,
@@ -69,7 +71,7 @@ import {
  * - 범위 밖: 우체국 확장.
  */
 
-interface Choice { id: string; tag: string; name: string; sub: string; iconId?: string }
+interface Choice { id: string; tag: string; axis?: string; name: string; sub: string; iconId?: string }
 
 type CodexTab = 'weapons' | 'passives' | 'enemies' | 'characters' | 'letters';
 const CODEX_ICON_CELL_PX = 34;
@@ -137,6 +139,16 @@ const MAX_VOLLEYS = 24;
 const WAX_SEAL_ZONE_DPS_MUL = 0.35;
 /** 시간 우편 열차(cart 변형) — 화면을 끝까지 건넌 뒤 반대편에서 다시 건너는 횟수 기본값 */
 const TIME_TRAIN_DEFAULT_PASSES = 2;
+/* ---- 배달원 고유 규칙 6종 태그 (핫패스 문자열 비교 제거용 정수 상수) ---- */
+const RULE_NONE = 0;
+const RULE_SPECIALIST = 1;
+const RULE_DASH_INK = 2;
+const RULE_LIGHT_LOADOUT = 3;
+const RULE_THORNS = 4;
+const RULE_ROUTE_MASTER = 5;
+const RULE_OVERCLOCK_FEVER = 6;
+/** 한결 고유 규칙(먹빛 보법) 대시 경로 잉크 자국 고정 풀 크기 */
+const MAX_DASH_INKS = 16;
 
 /**
  * 점이 다각형 안쪽인지 (광선 교차·짝홀 규칙). 정점은 xs·ys 앞 m개를 쓴다.
@@ -534,6 +546,53 @@ export class GameScene {
   private readonly cartDirX: Float32Array;
   private readonly cartTravel: Float32Array;
   private readonly cartPassLeft: Int8Array;
+  /* ---- 배달원 고유 규칙 6종 런타임 상태 (고정 TypedArray + 스칼라, 핫패스 할당 없음) ---- */
+  private activeRuleKind = RULE_NONE;
+  private ruleMinjunGuarantee = 0;
+  private ruleDashCdMul = 1;
+  private ruleDashInkDur = 0;
+  private ruleDashInkDmg = 0;
+  private ruleDashInkRadius = 0;
+  private ruleDashInkDrops = 0;
+  private ruleJesseMaxWeapons = 0;
+  private ruleJesseDmgPerWeapon = 0;
+  private ruleJesseActiveBonus = 0;
+  private ruleThornsWindowSec = 0;
+  private ruleThornsReflectRatio = 0;
+  private ruleThornsRadiusPx = 0;
+  private ruleThornsTimer = 0;
+  private ruleRecoDmgMul = 1;
+  private ruleRecoLoopMul = 1;
+  private ruleNovaDurBonusSec = 0;
+  private ruleNovaExtraHaste = 0;
+  private ruleHighlightTimer = 0;
+  private ruleChipHudKey = -1;
+  /** 한결 대시 경로 잉크 자국 고정 풀 + 적별 피격 쿨타임 */
+  private readonly dashInkActive = new Uint8Array(MAX_DASH_INKS);
+  private readonly dashInkX = new Float32Array(MAX_DASH_INKS);
+  private readonly dashInkY = new Float32Array(MAX_DASH_INKS);
+  private readonly dashInkTtl = new Float32Array(MAX_DASH_INKS);
+  private readonly dashInkDur = new Float32Array(MAX_DASH_INKS);
+  private readonly dashInkHitCd: Float32Array;
+  private dashInkCursor = 0;
+  private dashInkDropTimer = 0;
+  private dashInkDropsLeft = 0;
+  private dashInkAliveCount = 0;
+  /** 무기별 제외 여부 캐시 (1=이번 판 제외됨) — HUD 칩 핫패스에서 문자열 결합 없이 조회 */
+  private readonly weaponBanished: Uint8Array;
+  /** 이번 판 고유 규칙 기여 통계 (resetRun 에서만 초기화, endRun 결과 화면까지 보존) */
+  private ruleMinjunGuaranteeCount = 0;
+  private ruleMinjunPickedCount = 0;
+  private ruleHangyeolDashes = 0;
+  private ruleHangyeolInkHits = 0;
+  private ruleHangyeolInkDamage = 0;
+  private ruleJesseBonusDamage = 0;
+  private ruleElizabethReflectCount = 0;
+  private ruleElizabethReflectDamage = 0;
+  private ruleRecoBonusDamage = 0;
+  private ruleNovaFeverCount = 0;
+  private ruleNovaFeverSec = 0;
+  private ruleNovaBonusSec = 0;
   private lastHudMs = 0;
   private hudCache = '';
   /** 빌드 HUD 스냅샷(무기 레벨·진화·패시브 레벨) — 바뀔 때만 DOM을 다시 만든다 */
@@ -663,6 +722,8 @@ export class GameScene {
     this.volleyWeaponIdx = new Int8Array(MAX_VOLLEYS).fill(-1);
     this.volleyEvolved = new Uint8Array(MAX_VOLLEYS);
     this.tapeStick = new Float32Array(cfg.pools.enemies);
+    this.dashInkHitCd = new Float32Array(cfg.pools.enemies);
+    this.weaponBanished = new Uint8Array(cfg.game.weapons.length);
     this.cartStartX = new Float32Array(cfg.pools.projectiles);
     this.cartDirX = new Float32Array(cfg.pools.projectiles);
     this.cartTravel = new Float32Array(cfg.pools.projectiles);
@@ -1151,6 +1212,54 @@ export class GameScene {
 
   /* ---------------- 캐릭터 선택 / 메타 ---------------- */
 
+  /** engine.json 의 캐릭터 고유 규칙 수치를 읽어 동적 설명 한 줄을 만든다 (하드코딩 금지) */
+  private formatCharacterRuleDesc(ch: CharacterDef): string {
+    const r = ch.rule;
+    switch (r.kind) {
+      case 'specialist':
+        return '고유 규칙: 레벨업 카드 ' + r.guaranteedOwnedWeaponCards + '장 보유 무기 강화 보장';
+      case 'dashInk':
+        return '고유 규칙: 대시 쿨타임 -' + Math.round(r.dashCooldownReduction * 100) +
+          '% · 경로 잉크(' + r.inkDurationSec + '초, 피해 ' + r.inkDamage + ')';
+      case 'lightLoadout':
+        return '고유 규칙: 무기 ' + r.maxWeapons + '종 이하 시 1종당 피해 +' +
+          Math.round(r.damagePerWeapon * 100) + '% (최대 +' +
+          Math.round(r.maxWeapons * r.damagePerWeapon * 100) + '%)';
+      case 'thorns':
+        return '고유 규칙: 피격 후 ' + r.windowSec + '초간 받은 피해 ' +
+          Math.round(r.reflectRatio * 100) + '% 반사';
+      case 'routeMaster':
+        return '고유 규칙: 배달 노선 피해 +' + Math.round(r.routeDamageBonus * 100) +
+          '% · 고리 기준 -' + Math.round(r.loopThresholdReduction * 100) + '%';
+      case 'overclockFever':
+        return '고유 규칙: 피버 지속 +' + r.feverDurationBonusSec +
+          '초 · 피버 중 쿨타임 추가 -' + Math.round(r.feverExtraHaste * 100) + '%';
+    }
+  }
+
+  /** 무기 30종 구분용 행동 축 태그 (레벨업·진화 선택 카드 표기 전용) */
+  private weaponAxisLabel(w: WeaponDef): string {
+    switch (w.behavior) {
+      case 'orbit': return '궤도';
+      case 'boomerang': return '왕복';
+      case 'mine': return '설치';
+      case 'summon': return '소환';
+      case 'chain': return '연쇄';
+      case 'trail': return '장판';
+      case 'spread': return w.fanHalfAngleRad !== undefined ? '부채꼴' : '방사';
+      case 'homing': return w.blastRadius > 0 ? '유도·폭발' : '유도';
+      case 'bomb': return w.zoneSec !== undefined ? '폭발·장판' : '폭발';
+      case 'cart': return '횡단';
+      case 'radial': return w.hits !== undefined && w.hits > 1 ? '연타·충격파' : '충격파';
+      case 'slowPulse': return '둔화';
+      case 'beam': return '저격';
+      case 'knockback': return '넉백';
+      case 'intercept': return '요격';
+      case 'artillery': return '낙하·폭발';
+      case 'route-link': return '노선';
+    }
+  }
+
   private selectedCharacterIdx(): number {
     const id = this.save.data.selectedCharacter;
     const idx = this.cfg.game.characters.findIndex((c) => c.id === id);
@@ -1208,6 +1317,10 @@ export class GameScene {
       const trait = document.createElement('div');
       trait.className = 'char-trait' + (unlocked ? '' : ' obscured');
       trait.textContent = unlocked ? ch.passiveLabel : '???';
+      // 고유 규칙 2줄째 — engine.json 의 rule 수치를 읽어 동적 표시
+      const rule = document.createElement('div');
+      rule.className = 'char-rule' + (unlocked ? '' : ' obscured');
+      rule.textContent = unlocked ? this.formatCharacterRuleDesc(ch) : '???';
       const cost = document.createElement('div'); cost.className = 'char-cost';
       cost.textContent = ch.id === selectedId ? '선택됨'
         : unlocked ? '해금됨 · 눌러서 선택'
@@ -1216,7 +1329,7 @@ export class GameScene {
         btn.setAttribute('aria-label', '잠긴 배달원 · 해금: 기념 우표 ' + ch.unlockCost + '개');
       }
       btn.appendChild(portrait); btn.appendChild(era); btn.appendChild(name); btn.appendChild(sub);
-      btn.appendChild(trait); btn.appendChild(cost);
+      btn.appendChild(trait); btn.appendChild(rule); btn.appendChild(cost);
       btn.addEventListener('click', () => {
         if (this.save.isUnlocked(ch.id)) {
           this.save.selectCharacter(ch.id);
@@ -1773,7 +1886,10 @@ export class GameScene {
       const trait = document.createElement('div');
       trait.className = 'codex-trait' + (unlocked ? '' : ' obscured');
       trait.textContent = unlocked ? ch.passiveLabel : '???';
-      wrap.append(top, desc, trait);
+      const rule = document.createElement('div');
+      rule.className = 'codex-rule' + (unlocked ? '' : ' obscured');
+      rule.textContent = unlocked ? this.formatCharacterRuleDesc(ch) : '???';
+      wrap.append(top, desc, trait, rule);
 
       if (unlocked) {
         const weaponRow = document.createElement('div');
@@ -2159,6 +2275,15 @@ export class GameScene {
     this.banishLeft = this.cfg.game.levelUp.banishPerRun;
     this.skipLeft = this.cfg.game.levelUp.skipPerRun;
     this.banishedIds.length = 0; this.currentLevelUpChoices.length = 0;
+    this.weaponBanished.fill(0);
+    // 배달원 고유 규칙 타이머·이번 판 기여 통계 초기화
+    this.ruleThornsTimer = 0; this.ruleHighlightTimer = 0; this.ruleChipHudKey = -1;
+    this.ruleMinjunGuaranteeCount = 0; this.ruleMinjunPickedCount = 0;
+    this.ruleHangyeolDashes = 0; this.ruleHangyeolInkHits = 0; this.ruleHangyeolInkDamage = 0;
+    this.ruleJesseBonusDamage = 0;
+    this.ruleElizabethReflectCount = 0; this.ruleElizabethReflectDamage = 0;
+    this.ruleRecoBonusDamage = 0;
+    this.ruleNovaFeverCount = 0; this.ruleNovaFeverSec = 0; this.ruleNovaBonusSec = 0;
     this.levelUpPopupOpen = false; this.updateLevelUpControls();
     this.pendingChests = 0; this.pendingClear = false; this.metaAwarded = false;
     // 배달 일지: 이번 판 기여분·결과 표시용 목록을 초기화한다
@@ -2204,6 +2329,7 @@ export class GameScene {
     this.hp = this.maxHp;
     this.hudCache = '';
     this.updateHud(true);
+    this.updateRuleChipHud(true);
     this.render();
   }
 
@@ -2226,20 +2352,80 @@ export class GameScene {
     this.cartPassLeft.fill(0); this.cartDirX.fill(0); this.cartStartX.fill(0); this.cartTravel.fill(0);
   }
 
+  /** 현재 선택된 배달원의 고유 규칙 수치를 스칼라 캐시에 동기화한다 (핫패스 프로퍼티·문자열 분기 제거) */
+  private syncCharacterRuleParams(): void {
+    const r = this.cfg.game.characters[this.selectedCharacterIdx()].rule;
+    this.activeRuleKind = RULE_NONE;
+    this.ruleMinjunGuarantee = 0;
+    this.ruleDashCdMul = 1;
+    this.ruleDashInkDur = 0; this.ruleDashInkDmg = 0;
+    this.ruleDashInkRadius = 0; this.ruleDashInkDrops = 0;
+    this.ruleJesseMaxWeapons = 0; this.ruleJesseDmgPerWeapon = 0; this.ruleJesseActiveBonus = 0;
+    this.ruleThornsWindowSec = 0; this.ruleThornsReflectRatio = 0; this.ruleThornsRadiusPx = 0;
+    this.ruleRecoDmgMul = 1; this.ruleRecoLoopMul = 1;
+    this.ruleNovaDurBonusSec = 0; this.ruleNovaExtraHaste = 0;
+    switch (r.kind) {
+      case 'specialist':
+        this.activeRuleKind = RULE_SPECIALIST;
+        this.ruleMinjunGuarantee = r.guaranteedOwnedWeaponCards;
+        break;
+      case 'dashInk':
+        this.activeRuleKind = RULE_DASH_INK;
+        this.ruleDashCdMul = Math.max(0.1, 1 - r.dashCooldownReduction);
+        this.ruleDashInkDur = r.inkDurationSec;
+        this.ruleDashInkDmg = r.inkDamage;
+        this.ruleDashInkRadius = r.inkRadiusPx;
+        this.ruleDashInkDrops = r.inkDrops;
+        break;
+      case 'lightLoadout':
+        this.activeRuleKind = RULE_LIGHT_LOADOUT;
+        this.ruleJesseMaxWeapons = r.maxWeapons;
+        this.ruleJesseDmgPerWeapon = r.damagePerWeapon;
+        break;
+      case 'thorns':
+        this.activeRuleKind = RULE_THORNS;
+        this.ruleThornsWindowSec = r.windowSec;
+        this.ruleThornsReflectRatio = r.reflectRatio;
+        this.ruleThornsRadiusPx = r.reflectRadiusPx;
+        break;
+      case 'routeMaster':
+        this.activeRuleKind = RULE_ROUTE_MASTER;
+        this.ruleRecoDmgMul = 1 + r.routeDamageBonus;
+        this.ruleRecoLoopMul = Math.max(0.1, 1 - r.loopThresholdReduction);
+        break;
+      case 'overclockFever':
+        this.activeRuleKind = RULE_OVERCLOCK_FEVER;
+        this.ruleNovaDurBonusSec = r.feverDurationBonusSec;
+        this.ruleNovaExtraHaste = r.feverExtraHaste;
+        break;
+    }
+  }
+
   private recomputeStats(): void {
     const p = this.cfg.game.passives;
     const lv = this.passiveLevel;
-    // 배달원 고유 특성 보너스 (engine.json characters[].trait) — 메타 강화·패시브와 합산
+    this.syncCharacterRuleParams();
+    // 제시 고유 규칙(경량 무장): 보유 무기가 maxWeapons 이하일 때 보유 무기 1종당 피해 배율 가산
+    if (this.activeRuleKind === RULE_LIGHT_LOADOUT) {
+      const owned = this.ownedWeapons();
+      this.ruleJesseActiveBonus = (owned >= 1 && owned <= this.ruleJesseMaxWeapons)
+        ? owned * this.ruleJesseDmgPerWeapon : 0;
+    }
+    // 배달원 고유 특성 보너스 (engine.json characters[].trait) — 메타 강화·패시브·제시 규칙과 합산
     const tr = this.cfg.game.characters[this.selectedCharacterIdx()].trait;
-    this.dmgMul = 1 + p[0].perLevel * lv[0] + this.metaBonus('attack') + (tr.attack ?? 0);
-    // 연속 처치 피버: 발동 중이면 이동 속도 +20% · 무기 쿨타임 ×0.80을 곱한다
+    this.dmgMul = 1 + p[0].perLevel * lv[0] + this.metaBonus('attack') + (tr.attack ?? 0)
+      + this.ruleJesseActiveBonus;
+    // 연속 처치 피버: 발동 중이면 이동 속도 +20% · 무기 쿨타임 ×0.80 (노바는 피버 중 추가 -15%)
     const fever = this.cfg.game.fever;
     const feverOn = this.feverActiveSec > 0;
+    const feverCdMul = feverOn
+      ? fever.cooldownMul * (this.activeRuleKind === RULE_OVERCLOCK_FEVER ? 1 - this.ruleNovaExtraHaste : 1)
+      : 1;
     this.speedMul = (1 + p[1].perLevel * lv[1] + this.metaBonus('speed') + (tr.speed ?? 0)) *
       (feverOn ? 1 + fever.speedBonus : 1);
     this.cdMul = Math.max(this.cfg.game.tuning.minCooldownMultiplier,
       (1 - p[2].perLevel * lv[2] - this.metaBonus('haste') - (tr.haste ?? 0)) *
-      (feverOn ? fever.cooldownMul : 1));
+      feverCdMul);
     this.critChance = this.cfg.projectile.critChance + p[3].perLevel * lv[3] + this.metaBonus('crit') + (tr.crit ?? 0);
     this.armor = p[4].perLevel * lv[4] + this.metaBonus('armor') + (tr.armor ?? 0);
     this.magnetRadius = this.cfg.game.baseMagnetRadius *
@@ -2287,10 +2473,12 @@ export class GameScene {
     this.input.resetAll();
     this.accumulator = 0; this.lastRafMs = 0;
     document.getElementById('pause-reason')!.textContent = reason;
-    // 현재 출격 중인 배달원 이름·고유 특성 한 줄
+    // 현재 출격 중인 배달원 이름·고유 특성·고유 규칙
     const ch = this.cfg.game.characters[this.selectedCharacterIdx()];
     const pauseTrait = document.getElementById('pause-trait');
     if (pauseTrait) pauseTrait.textContent = ch.name + ' · ' + ch.passiveLabel;
+    const pauseRule = document.getElementById('pause-rule');
+    if (pauseRule) pauseRule.textContent = this.formatCharacterRuleDesc(ch);
     this.renderPauseBuild();
     // 연장 근무 중에만 [연장 근무 종료 (결과 보기)] 버튼을 보여 준다
     document.getElementById('btn-overtime-finish')?.classList.toggle('hidden', !this.overtimeActive);
@@ -2317,6 +2505,7 @@ export class GameScene {
     const overtimeAward = this.overtimeAwardStamps;
     this.over = true; this.paused = true;
     this.timeStopSec = 0; this.magnetAllSec = 0; this.bombFlashTtl = 0;
+    this.ruleThornsTimer = 0; this.ruleHighlightTimer = 0;
     this.timeStopUiText = '';
     this.clearDashState();
     document.getElementById('time-stop-overlay')?.classList.add('hidden');
@@ -2645,7 +2834,14 @@ export class GameScene {
       if (idx >= 0) this.evolved[idx] = 1;
     }
     this.banishedIds.length = 0;
-    for (const id of cp.banishedIds) this.banishedIds.push(id);
+    this.weaponBanished.fill(0);
+    for (const id of cp.banishedIds) {
+      this.banishedIds.push(id);
+      if (id.startsWith('w:')) {
+        const wIdx = g.weapons.findIndex((def) => def.id === id.slice(2));
+        if (wIdx >= 0) this.weaponBanished[wIdx] = 1;
+      }
+    }
     this.banishLeft = cp.banishLeft;
     this.skipLeft = cp.skipLeft;
     // 진화 누계는 진화한 무기 수와 같다 (무기 하나는 한 번만 진화한다)
@@ -3024,12 +3220,14 @@ export class GameScene {
   private openEvolutionChoice(candidates: number[]): void {
     const choices: Choice[] = candidates.slice(0, 3).map((i) => {
       const evo = this.evolutionByWeapon[i]!;
+      const w = this.cfg.game.weapons[i];
       const passive = this.cfg.game.passives.find((pp) => pp.id === evo.passiveId);
       return {
         id: 'evo:' + i, tag: '진화 가능',
-        name: this.cfg.game.weapons[i].name + ' → ' + evo.name,
+        axis: this.weaponAxisLabel(w),
+        name: w.name + ' → ' + evo.name,
         sub: '「' + evo.stampText + '」 · ' + (passive ? passive.name : '') + ' 공명',
-        iconId: 'evo:' + this.cfg.game.weapons[i].id
+        iconId: 'evo:' + w.id
       };
     });
     document.getElementById('card-popup-title')!.textContent =
@@ -3167,6 +3365,7 @@ export class GameScene {
       pool.push({
         id: 'w:' + i,
         tag: lv === 0 ? '새 무기' : '무기 ' + lv + ' → ' + (lv + 1) + '레벨',
+        axis: this.weaponAxisLabel(w),
         name: this.evolved[i] === 1 && this.evolutionByWeapon[i]
           ? this.evolutionByWeapon[i]!.name : w.name,
         sub: w.role + ' · 피해 ' + w.damage + ' · 재사용 ' + w.cooldownSec + '초 (1레벨 기준)'
@@ -3199,34 +3398,95 @@ export class GameScene {
     };
   }
 
+  /** 카드 후보가 이미 보유 중인 무기(lv > 0) 강화 카드인지 */
+  private isOwnedWeaponCardId(cardId: string): boolean {
+    if (!cardId.startsWith('w:')) return false;
+    const idx = Number(cardId.slice(2));
+    return idx >= 0 && idx < this.weaponLevel.length && this.weaponLevel[idx] > 0;
+  }
+
+  /** 레벨업 카드 추첨 가중치 — 보유 중인 무기(lv > 0)는 engine.json ownedWeaponWeight(×2), 나머지는 1 */
+  private choiceDrawWeight(c: Choice): number {
+    return this.isOwnedWeaponCardId(c.id) ? this.cfg.game.levelUp.ownedWeaponWeight : 1;
+  }
+
+  /** 비복원 가중치 추첨에서 1장 인덱스를 뽑는다 (비핫패스 전용) */
+  private pickWeightedChoiceIdx(list: readonly Choice[]): number {
+    let total = 0;
+    for (let i = 0; i < list.length; i++) total += this.choiceDrawWeight(list[i]);
+    if (total <= 0) return (this.nextRand() * list.length) | 0;
+    let roll = this.nextRand() * total;
+    for (let i = 0; i < list.length; i++) {
+      roll -= this.choiceDrawWeight(list[i]);
+      if (roll < 0) return i;
+    }
+    return list.length - 1;
+  }
+
   /**
-   * 후보 풀에서 3장 추첨. excludeIds(직전 표시 3장)를 제외하되,
-   * 제외 후 3장 미만이면 제외를 해제하고 전체 풀에서 뽑는다 (후반 풀 축소 대응).
-   * 풀 자체가 3장 미만이면 부족분을 회복 카드로 채운다 (기존 동작 유지).
+   * 후보 풀에서 3장 가중치 추첨.
+   * - 보유 중인 무기(lv > 0) 카드는 ownedWeaponWeight(×2) 가중치를 받는다.
+   * - 민준 고유 규칙(specialist): 강화 가능한 보유 무기가 후보에 있으면 최소 N장(1장)을 보장한다
+   *   (보유 무기가 모두 만렙이거나 제외되어 후보에 없으면 일반 풀로 폴백).
+   * - excludeIds(직전 표시 3장) 제외 및 3장 미만 시 제외 해제·회복 카드 폴백 규칙은 그대로 유지한다.
    */
   private drawLevelUpChoices(pool: Choice[], excludeIds: readonly string[]): Choice[] {
     let candidates = excludeIds.length > 0
       ? pool.filter((c) => !excludeIds.includes(c.id))
       : pool.slice();
     if (candidates.length < 3) candidates = pool.slice();
-    // 후보 섞기 (비핫패스)
-    for (let i = candidates.length - 1; i > 0; i--) {
-      const j = (this.nextRand() * (i + 1)) | 0;
-      const tmp = candidates[i]; candidates[i] = candidates[j]; candidates[j] = tmp;
+    const remaining = candidates.slice();
+    const choices: Choice[] = [];
+    let guaranteedAdded = 0;
+    if (this.activeRuleKind === RULE_SPECIALIST && this.ruleMinjunGuarantee > 0) {
+      const want = Math.min(3, this.ruleMinjunGuarantee);
+      const ownedPool = remaining.filter((c) => this.isOwnedWeaponCardId(c.id));
+      while (guaranteedAdded < want && ownedPool.length > 0) {
+        const pickIdx = this.pickWeightedChoiceIdx(ownedPool);
+        const picked = ownedPool[pickIdx];
+        ownedPool.splice(pickIdx, 1);
+        const remIdx = remaining.indexOf(picked);
+        if (remIdx >= 0) remaining.splice(remIdx, 1);
+        choices.push(picked);
+        guaranteedAdded++;
+      }
     }
-    const choices = candidates.slice(0, 3);
+    while (choices.length < 3 && remaining.length > 0) {
+      const pickIdx = this.pickWeightedChoiceIdx(remaining);
+      choices.push(remaining[pickIdx]);
+      remaining.splice(pickIdx, 1);
+    }
+    if (guaranteedAdded > 0) {
+      this.ruleMinjunGuaranteeCount++;
+      this.ruleHighlightTimer = 1.6;
+      // 보장 카드가 항상 첫 번째 칸에만 고정되지 않도록 뽑힌 카드를 섞는다
+      for (let i = choices.length - 1; i > 0; i--) {
+        const j = (this.nextRand() * (i + 1)) | 0;
+        const tmp = choices[i]; choices[i] = choices[j]; choices[j] = tmp;
+      }
+    }
     while (choices.length < 3) choices.push(this.healFallbackChoice());
     return choices;
   }
 
   /**
-   * 제외한 카드 자리를 채울 후보 1장.
+   * 제외한 카드 자리를 채울 후보 1장 (보유 무기 가중치 ×2 동일 적용).
    * 표시 중인 다른 카드·제외한 카드는 새 후보에서 빼고, 남은 후보가 없으면 회복 폴백 카드를 쓴다.
    */
   private drawBanishReplacement(pool: Choice[], excludeIds: readonly string[]): Choice {
     const candidates = pool.filter((c) => !excludeIds.includes(c.id));
     if (candidates.length === 0) return this.healFallbackChoice();
-    return candidates[(this.nextRand() * candidates.length) | 0];
+    if (this.activeRuleKind === RULE_SPECIALIST && this.ruleMinjunGuarantee > 0) {
+      const keptOwned = excludeIds.some((id, idx) =>
+        idx < excludeIds.length - 1 && this.isOwnedWeaponCardId(id));
+      if (!keptOwned) {
+        const ownedCandidates = candidates.filter((c) => this.isOwnedWeaponCardId(c.id));
+        if (ownedCandidates.length > 0) {
+          return ownedCandidates[this.pickWeightedChoiceIdx(ownedCandidates)];
+        }
+      }
+    }
+    return candidates[this.pickWeightedChoiceIdx(candidates)];
   }
 
   /** 현재 표시 카드 목록을 보관·동기화한다 (제외 시 그 자리만 교체하기 위해) */
@@ -3322,6 +3582,10 @@ export class GameScene {
     // 제외 목록에는 인덱스가 아니라 engine.json 장비 id 로 남긴다
     const banishedKey = this.banishKeyForCard(target.id);
     if (banishedKey && !this.banishedIds.includes(banishedKey)) this.banishedIds.push(banishedKey);
+    if (target.id.startsWith('w:')) {
+      const wIdx = Number(target.id.slice(2));
+      if (wIdx >= 0 && wIdx < this.weaponBanished.length) this.weaponBanished[wIdx] = 1;
+    }
     // 교체 후보에서는 표시 중인 다른 카드와 제외한 카드를 뺀다
     const keep: string[] = [];
     for (let i = 0; i < this.currentLevelUpChoices.length; i++) {
@@ -3380,14 +3644,20 @@ export class GameScene {
     } else if (cardId.startsWith('w:')) {
       const idx = Number(cardId.slice(2));
       if (this.weaponLevel[idx] < this.cfg.game.weaponMaxLevel) {
+        const wasOwned = this.weaponLevel[idx] > 0;
         // 새 무기 최초 획득 시각 — DPS 분모(무기 획득 후 경과 시간) 기준
-        if (this.weaponLevel[idx] === 0 && this.weaponFirstTimeSec[idx] < 0) {
+        if (!wasOwned && this.weaponFirstTimeSec[idx] < 0) {
           this.weaponFirstTimeSec[idx] = this.gameTime;
         }
         this.weaponLevel[idx]++;
+        if (wasOwned && this.activeRuleKind === RULE_SPECIALIST) {
+          this.ruleMinjunPickedCount++;
+        }
         // 숙련 의뢰: 무기 편성 제약은 '한 번이라도 보유한 최대 무기 수'로 판정한다
         const owned = this.ownedWeapons();
         if (owned > this.masteryRun.maxWeapons) this.masteryRun.maxWeapons = owned;
+        // 제시 고유 규칙(경량 무장): 보유 무기 종수가 바뀌면 공격력 배율을 즉시 재계산한다
+        this.recomputeStats();
       }
     } else if (cardId.startsWith('evo:')) {
       this.evolve(Number(cardId.slice(4)));
@@ -3600,7 +3870,7 @@ export class GameScene {
     document.getElementById('boss-hud')?.classList.add('hidden');
     this.hudCache = '';
     showToast(def.name + ' 처치! 소포 상자 ' + this.cfg.game.meta.bossChestCount + '개');
-    if (def.id === 'forgetting_librarian' && !this.overtimeActive) {
+    if (def.id === 'forgetting_librarian' && !this.overtimeActive && this.hp > 0) {
       // 사서: 상자 3개 즉시 개봉 큐 → 전부 처리 후 클리어(연장 근무 선택 모달, +50 보너스)
       this.pendingChests += this.cfg.game.meta.bossChestCount;
       this.pendingClear = true;
@@ -3669,7 +3939,7 @@ export class GameScene {
           this.bossAoeX + def.aoeRadius, this.bossAoeY, 0);
         const dx = this.px - this.bossAoeX; const dy = this.py - this.bossAoeY;
         if (dx * dx + dy * dy <= def.aoeRadius * def.aoeRadius) {
-          this.damagePlayer(def.aoeDamage);
+          this.damagePlayer(def.aoeDamage, id);
         }
         // PR-C: 페이즈2 소인 찍기 3연속 (위치 순차 예고)
         if (this.bossPhase >= 2 && this.bossRepeat < 2) {
@@ -3707,7 +3977,10 @@ export class GameScene {
           const pid = pr.spawn(x, this.py - tun.bossParcelRainHeightPx, 0,
             def.projectileSpeed, tun.bossParcelRainProjectileRadius,
             tun.bossParcelRainProjectileTtlSec);
-          if (pid >= 0) { pr.hostile[pid] = 1; pr.damage[pid] = def.projectileDamage; }
+          if (pid >= 0) {
+            pr.hostile[pid] = 1; pr.damage[pid] = def.projectileDamage;
+            pr.targetId[pid] = id; pr.targetGen[pid] = en.generation[id];
+          }
         }
         showToast('택배 비가 쏟아집니다!');
         break;
@@ -3728,7 +4001,10 @@ export class GameScene {
           const pid = pr.spawn(en.x[id], en.y[id],
             Math.cos(a) * def.projectileSpeed, Math.sin(a) * def.projectileSpeed,
             tun.bossRadialProjectileRadius, tun.bossRadialProjectileTtlSec);
-          if (pid >= 0) { pr.hostile[pid] = 1; pr.damage[pid] = def.projectileDamage; }
+          if (pid >= 0) {
+            pr.hostile[pid] = 1; pr.damage[pid] = def.projectileDamage;
+            pr.targetId[pid] = id; pr.targetGen[pid] = en.generation[id];
+          }
         }
         break;
       }
@@ -3764,7 +4040,10 @@ export class GameScene {
       const pid = pr.spawn(en.x[id], en.y[id],
         Math.cos(a) * spd, Math.sin(a) * spd,
         tun.bossRadialProjectileRadius, tun.bossRadialProjectileTtlSec);
-      if (pid >= 0) { pr.hostile[pid] = 1; pr.damage[pid] = def.projectileDamage; }
+      if (pid >= 0) {
+        pr.hostile[pid] = 1; pr.damage[pid] = def.projectileDamage;
+        pr.targetId[pid] = id; pr.targetGen[pid] = en.generation[id];
+      }
     }
   }
 
@@ -3790,6 +4069,9 @@ export class GameScene {
     if (weaponIdx >= 0 && weaponIdx < this.weaponDamage.length) {
       this.weaponDamage[weaponIdx] += dealt;
     }
+    if (!flat && dealt > 0 && this.ruleJesseActiveBonus > 0 && this.dmgMul > 0) {
+      this.ruleJesseBonusDamage += dealt * (this.ruleJesseActiveBonus / this.dmgMul);
+    }
     en.hp[id] -= dmg;
     en.hitFlash[id] = this.cfg.enemy.hitFlashSec;
     // 보스 넉백 배율 (engine.json tuning, 기본 0 = 넉백 없음) + 우편 저울 패시브(적 넉백 거리)
@@ -3813,8 +4095,9 @@ export class GameScene {
       const bossIdx = en.boss[id];
       const deadKind = en.kind[id];
       en.release(id);
-      this.orbitHitCd[id] = 0; // 궤도 재타격 쿨타임·테이프 창이 슬롯 재사용된 새 적에게 남지 않게
+      this.orbitHitCd[id] = 0; // 궤도 재타격 쿨타임·테이프 창·대시 잉크 쿨이 슬롯 재사용된 새 적에게 남지 않게
       this.tapeStick[id] = 0;
+      this.dashInkHitCd[id] = 0;
       // PR-A: 잉크 괴물 사망 시 감속 웅덩이 (피해 없음, 동시 상한 유지)
       if (bossIdx < 0 && !wasElite
         && this.cfg.game.enemies[deadKind]?.id === 'ink_blob') {
@@ -3853,7 +4136,34 @@ export class GameScene {
     return dealt;
   }
 
-  private damagePlayer(raw: number): void {
+  /** 엘리자베스 고유 규칙(증기 반격): 받은 피해 비율을 공격한 적(또는 반경 내 근접 적)에게 고정 피해로 반사 */
+  private reflectThornsDamage(reflectDmg: number, attackerId: number): void {
+    if (reflectDmg <= 0) return;
+    const en = this.enemies;
+    let target = (attackerId >= 0 && attackerId < en.cap && en.active[attackerId] === 1)
+      ? attackerId : -1;
+    if (target < 0) {
+      let bestSq = this.ruleThornsRadiusPx * this.ruleThornsRadiusPx;
+      for (let i = 0; i < en.cap; i++) {
+        if (en.active[i] === 0) continue;
+        const dx = en.x[i] - this.px; const dy = en.y[i] - this.py;
+        const dSq = dx * dx + dy * dy;
+        if (dSq <= bestSq) { bestSq = dSq; target = i; }
+      }
+    }
+    this.effects.spawn(EFFECT_STEAM, this.px, this.py, 58, 0.35, false, Math.random());
+    if (target < 0) return;
+    this.addBeam(this.px, this.py, en.x[target], en.y[target], 1, false);
+    const dx = en.x[target] - this.px; const dy = en.y[target] - this.py;
+    const d = Math.hypot(dx, dy) || 1;
+    const kf = this.cfg.game.tuning.knockbackDistanceFactor;
+    const dealt = this.damageEnemy(target, reflectDmg,
+      dx / d * 90 * kf, dy / d * 90 * kf, false, -1, true);
+    this.ruleElizabethReflectCount++;
+    this.ruleElizabethReflectDamage += dealt;
+  }
+
+  private damagePlayer(raw: number, attackerId = -1): void {
     // 대시 중에는 피해를 받지 않는다 (dashInvuln — 대시가 끝난 뒤 남은 시간까지 무적)
     if (this.invincible || this.iframe > 0 || this.dashInvuln > 0 || this.over) return;
     const dmg = Math.max(Math.ceil(raw * this.cfg.game.tuning.playerDamageFloorRatio), raw - this.armor);
@@ -3865,6 +4175,11 @@ export class GameScene {
     this.poses.noteHit(); // 렌더 전용: 피격 포즈(Pose4)
     const ht = this.cfg.game.tuning;
     this.audio.playTone(ht.playerHitToneHz, ht.playerHitToneSec, ht.playerHitToneGain, 'sawtooth');
+    // 엘리자베스 고유 규칙(증기 반격): 피격 후 windowSec 활성 + 받은 피해 100% 반사
+    if (dmg > 0 && this.activeRuleKind === RULE_THORNS) {
+      this.ruleThornsTimer = this.ruleThornsWindowSec;
+      this.reflectThornsDamage(dmg * this.ruleThornsReflectRatio, attackerId);
+    }
     if (this.hp <= 0) {
       this.hp = 0;
       this.endRun(false);
@@ -3883,6 +4198,72 @@ export class GameScene {
   }
 
   /* ---------------- 긴급 회피(대시) ---------------- */
+
+  /** 현재 배달원 규칙(한결 -20%)이 반영된 실제 대시 쿨타임(초) */
+  private effectiveDashCooldownSec(): number {
+    return this.cfg.game.dash.cooldownSec * this.ruleDashCdMul;
+  }
+
+  /** 한결 고유 규칙(먹빛 보법): 대시 경로 지점에 일정 시간 유지되는 잉크 자국 1칸 배치 */
+  private spawnDashInk(x: number, y: number): void {
+    if (this.ruleDashInkDur <= 0 || this.ruleDashInkDmg <= 0) return;
+    const slot = this.dashInkCursor;
+    this.dashInkCursor = (this.dashInkCursor + 1) % MAX_DASH_INKS;
+    if (this.dashInkActive[slot] === 0) this.dashInkAliveCount++;
+    this.dashInkActive[slot] = 1;
+    this.dashInkX[slot] = x;
+    this.dashInkY[slot] = y;
+    this.dashInkTtl[slot] = this.ruleDashInkDur;
+    this.dashInkDur[slot] = this.ruleDashInkDur;
+  }
+
+  /** 한결 대시 잉크 자국 수명·피격 판정 (60Hz 핫패스 — 고정 배열·공간 그리드만 사용, 할당 없음) */
+  private updateDashInks(dt: number): void {
+    const cds = this.dashInkHitCd;
+    for (let i = 0; i < cds.length; i++) {
+      if (cds[i] > 0) cds[i] = Math.max(0, cds[i] - dt);
+    }
+    if (this.dashInkAliveCount <= 0) return;
+    const en = this.enemies;
+    const grid = this.enemyGrid;
+    const shift = grid.cellShift;
+    const r = this.ruleDashInkRadius;
+    const range = Math.max(1, Math.ceil(r / this.cfg.grid.cellSize));
+    for (let i = 0; i < MAX_DASH_INKS; i++) {
+      if (this.dashInkActive[i] === 0) continue;
+      this.dashInkTtl[i] -= dt;
+      if (this.dashInkTtl[i] <= 0) {
+        this.dashInkActive[i] = 0;
+        this.dashInkAliveCount = Math.max(0, this.dashInkAliveCount - 1);
+        continue;
+      }
+      const ix = this.dashInkX[i]; const iy = this.dashInkY[i];
+      const baseCx = Math.floor(ix) >> shift;
+      const baseCy = Math.floor(iy) >> shift;
+      for (let oy = -range; oy <= range; oy++) {
+        const cyCell = baseCy + oy;
+        for (let ox = -range; ox <= range; ox++) {
+          const cxCell = baseCx + ox;
+          let j = grid.getHead(cxCell, cyCell);
+          while (j !== -1) {
+            const next = grid.nextNode[j];
+            if (en.active[j] === 1 && cds[j] <= 0 &&
+              grid.entityCellX[j] === cxCell && grid.entityCellY[j] === cyCell) {
+              const dx = en.x[j] - ix; const dy = en.y[j] - iy;
+              const sumR = en.radius[j] + r;
+              if (dx * dx + dy * dy <= sumR * sumR) {
+                cds[j] = this.ruleDashInkDur;
+                const dealt = this.damageEnemy(j, this.ruleDashInkDmg, 0, 0, false, -1);
+                this.ruleHangyeolInkHits++;
+                this.ruleHangyeolInkDamage += dealt;
+              }
+            }
+            j = next;
+          }
+        }
+      }
+    }
+  }
 
   /**
    * 대시 발동 요청(키보드 Space/Shift · 모바일 대시 버튼 공용).
@@ -3906,8 +4287,16 @@ export class GameScene {
     this.dashDirX = dx; this.dashDirY = dy;
     this.faceX = dx; this.faceY = dy;
     this.dashSec = d.durationSec;
-    this.dashCd = d.cooldownSec; // 쿨타임은 발동 순간부터 센다
+    this.dashCd = this.effectiveDashCooldownSec(); // 쿨타임은 발동 순간부터 센다 (한결 -20%)
     if (d.invulnSec > this.dashInvuln) this.dashInvuln = d.invulnSec;
+    // 한결 고유 규칙(먹빛 보법): 출발점 잉크 자국 + 대시 경로 분할 생성 예약
+    if (this.activeRuleKind === RULE_DASH_INK && this.ruleDashInkDmg > 0) {
+      this.ruleHangyeolDashes++;
+      this.spawnDashInk(this.px, this.py);
+      this.dashInkDropsLeft = Math.max(0, this.ruleDashInkDrops - 1);
+      this.dashInkDropTimer = this.dashInkDropsLeft > 0
+        ? d.durationSec / this.dashInkDropsLeft : 0;
+    }
     // 잔상 버퍼를 비우고 출발 지점을 첫 잔상으로 남긴다
     this.dashTrailTtl.fill(0);
     this.dashTrailIdx = 0;
@@ -3939,7 +4328,7 @@ export class GameScene {
     this.dashTrailIdx = (i + 1) % n;
   }
 
-  /** 대시 상태·쿨타임·잔상·버튼 표시 초기화 (런 리셋·종료 공용) */
+  /** 대시 상태·쿨타임·잔상·잉크 자국·버튼 표시 초기화 (런 리셋·종료 공용) */
   private clearDashState(): void {
     this.dashSec = 0;
     this.dashCd = 0;
@@ -3947,6 +4336,13 @@ export class GameScene {
     this.dashDirX = 1; this.dashDirY = 0;
     this.dashTrailIdx = 0; this.dashTrailTimer = 0;
     this.dashTrailTtl.fill(0);
+    this.dashInkActive.fill(0);
+    this.dashInkTtl.fill(0);
+    this.dashInkHitCd.fill(0);
+    this.dashInkCursor = 0;
+    this.dashInkDropTimer = 0;
+    this.dashInkDropsLeft = 0;
+    this.dashInkAliveCount = 0;
     this.updateDashHud(true);
   }
 
@@ -3958,11 +4354,11 @@ export class GameScene {
   private updateDashHud(force = false): void {
     const btn = document.getElementById('btn-dash') as HTMLButtonElement | null;
     if (!btn) return;
-    const d = this.cfg.game.dash;
+    const effCd = this.effectiveDashCooldownSec();
     const ready = this.dashCd <= 0;
     const visible = this.started && !this.over && !this.paused;
     const remain = Math.max(0, this.dashCd);
-    const ratio = ready ? 1 : Math.max(0, Math.min(1, 1 - remain / d.cooldownSec));
+    const ratio = ready ? 1 : Math.max(0, Math.min(1, 1 - remain / effCd));
     // 매 프레임 문자열을 만들지 않도록 숫자 키로 비교하고, 문구는 바뀔 때만 만든다
     const key = (visible ? 100000 : 0) + (ready ? 10000 : 0) +
       Math.round(remain * 10) * 100 + Math.round(ratio * 40);
@@ -4307,19 +4703,26 @@ export class GameScene {
     if (this.feverGauge >= f.maxGauge) this.startFever();
   }
 
+  /** 현재 배달원 규칙(노바 +2초)이 반영된 피버 지속 시간(초) */
+  private effectiveFeverDurationSec(): number {
+    return this.cfg.game.fever.durationSec + this.ruleNovaDurBonusSec;
+  }
+
   /** 특급 피버 발동: 이동·공격 속도는 recomputeStats가, 획득 경험치는 경험치 획득 경로가 배율을 본다. */
   private startFever(): void {
     const f = this.cfg.game.fever;
+    const dur = this.effectiveFeverDurationSec();
     this.feverGauge = f.maxGauge;
-    this.feverActiveSec = f.durationSec;
+    this.feverActiveSec = dur;
     this.feverDecayTimer = 0;
     // 배달 일지: 특급 피버 발동 누적 (피버 타임 업적 즉시 판정)
     this.journalRun.fevers++;
+    if (this.activeRuleKind === RULE_OVERCLOCK_FEVER) this.ruleNovaFeverCount++;
     this.grantAchievements();
     this.recomputeStats();
     this.startShake(f.shakeAmp, f.shakeSec);
     this.audio.playTone(f.toneHz, f.toneSec, f.toneGain, 'triangle');
-    showToast('특급 피버 발동! ' + f.durationSec.toFixed(0) + '초간 이동·공격·경험치 상승', 1);
+    showToast('특급 피버 발동! ' + dur.toFixed(0) + '초간 이동·공격·경험치 상승', 1);
   }
 
   /**
@@ -4330,6 +4733,13 @@ export class GameScene {
   private updateFever(dt: number): void {
     const f = this.cfg.game.fever;
     if (this.feverActiveSec > 0) {
+      if (this.activeRuleKind === RULE_OVERCLOCK_FEVER) {
+        const prev = this.feverActiveSec;
+        const next = Math.max(0, prev - dt);
+        const b = this.ruleNovaDurBonusSec;
+        this.ruleNovaFeverSec += prev - next;
+        this.ruleNovaBonusSec += Math.max(0, Math.min(prev, b) - Math.min(next, b));
+      }
       this.feverActiveSec -= dt;
       if (this.feverActiveSec <= 0) {
         this.feverActiveSec = 0;
@@ -5395,6 +5805,15 @@ export class GameScene {
     if (pushed && this.routeCd <= 0) this.tryRouteClosure();
   }
 
+  /** 현재 배달원 규칙(레코 20% 완화)이 반영된 배달 노선 최소 고리 길이·면적 */
+  private effectiveRouteMinLoopLength(): number {
+    return this.cfg.game.deliveryRoute.minLoopLengthPx * this.ruleRecoLoopMul;
+  }
+
+  private effectiveRouteMinLoopArea(): number {
+    return this.cfg.game.deliveryRoute.minLoopAreaPx * this.ruleRecoLoopMul;
+  }
+
   /**
    * 고리 닫힘 판정 — 현재 위치가 minLoopAgeSec 이상 지난 궤적 점의 closureRadiusPx 안으로
    * 들어오고, 그 점부터 지금까지의 경로가 최소 길이·최소 면적을 넘으면 고리로 본다.
@@ -5404,6 +5823,8 @@ export class GameScene {
    */
   private tryRouteClosure(): boolean {
     const rt = this.cfg.game.deliveryRoute;
+    const minLen = this.effectiveRouteMinLoopLength();
+    const minArea = this.effectiveRouteMinLoopArea();
     const n = this.routeCount;
     if (n < 4) return false;
     const closeSq = rt.closureRadiusPx * rt.closureRadiusPx;
@@ -5419,7 +5840,7 @@ export class GameScene {
         len += Math.hypot(this.routeX[k] - this.routeX[k - 1], this.routeY[k] - this.routeY[k - 1]);
       }
       len += Math.hypot(this.px - this.routeX[n - 1], this.py - this.routeY[n - 1]);
-      if (len < rt.minLoopLengthPx) continue;
+      if (len < minLen) continue;
       // 면적(신발끈 공식): i → 마지막 점 → 현재 위치를 잇는 다각형
       let area2 = 0;
       let prevX = this.routeX[i]; let prevY = this.routeY[i];
@@ -5428,7 +5849,7 @@ export class GameScene {
         prevX = this.routeX[k]; prevY = this.routeY[k];
       }
       area2 += prevX * this.py - this.px * prevY;
-      if (Math.abs(area2) * 0.5 < rt.minLoopAreaPx) continue;
+      if (Math.abs(area2) * 0.5 < minArea) continue;
       this.triggerRouteBurst(i, Math.abs(area2) * 0.5);
       return true;
     }
@@ -5467,8 +5888,9 @@ export class GameScene {
     const minCX = Math.floor(minX) >> shift; const maxCX = Math.floor(maxX) >> shift;
     const minCY = Math.floor(minY) >> shift; const maxCY = Math.floor(maxY) >> shift;
     const kf = this.cfg.game.tuning.knockbackDistanceFactor;
-    // 피해는 경과 시간에 비례해 자란다 (중후반 적 체력 대비 고정 피해가 묻히지 않게)
-    const burstDamage = rt.damage * (1 + rt.damageGrowthPerMin * this.gameTime / 60);
+    // 피해는 경과 시간에 비례해 자란다 (레코 고유 규칙: 노선 고리 피해 +30%)
+    const burstDamage = rt.damage * (1 + rt.damageGrowthPerMin * this.gameTime / 60)
+      * this.ruleRecoDmgMul;
     let hits = 0;
     for (let cellY = minCY; cellY <= maxCY; cellY++) {
       for (let cellX = minCX; cellX <= maxCX; cellX++) {
@@ -5480,14 +5902,19 @@ export class GameScene {
             pointInPolygon(en.x[j], en.y[j], polyX, polyY, m)) {
             const ex = en.x[j] - cx; const ey = en.y[j] - cy;
             const d = Math.max(1, Math.hypot(ex, ey));
-            this.routeDamage += this.damageEnemy(j, burstDamage,
+            const dealt = this.damageEnemy(j, burstDamage,
               ex / d * rt.knockback * kf, ey / d * rt.knockback * kf, false, -1);
+            this.routeDamage += dealt;
+            if (this.activeRuleKind === RULE_ROUTE_MASTER && this.ruleRecoDmgMul > 1) {
+              this.ruleRecoBonusDamage += dealt * ((this.ruleRecoDmgMul - 1) / this.ruleRecoDmgMul);
+            }
             hits++;
           }
           j = next;
         }
       }
     }
+    if (this.activeRuleKind === RULE_ROUTE_MASTER) this.ruleHighlightTimer = 1.5;
     // 3) 연출: 인주 소인 도장(고리 면적에 맞춘 크기) + 파티클 + 흔들림 + 효과음
     const eqR = Math.max(56, Math.sqrt(loopArea / Math.PI));
     this.effects.spawn(EFFECT_STAMP, cx, cy, eqR, rt.burstEffectSec, true, Math.random());
@@ -5523,8 +5950,7 @@ export class GameScene {
    * 실제 고리 판정 경로를 그대로 돌린다 — 판정·피해·연출이 본게임과 같은 코드로 돈다.
    */
   private debugRouteBurst(): void {
-    const rt = this.cfg.game.deliveryRoute;
-    const radius = Math.max(rt.minLoopLengthPx / (Math.PI * 2), 40);
+    const radius = Math.max(this.effectiveRouteMinLoopLength() / (Math.PI * 2), 40);
     const seg = 16;
     this.routeCount = 0;
     this.routeCd = 0;
@@ -6333,6 +6759,8 @@ export class GameScene {
    */
   private routeLinkPolygon(): number {
     const rt = this.cfg.game.deliveryRoute;
+    const minLen = this.effectiveRouteMinLoopLength();
+    const minArea = this.effectiveRouteMinLoopArea();
     const n = this.routeCount;
     this.linkPolyCount = 0;
     if (n < 4) return 0;
@@ -6349,7 +6777,7 @@ export class GameScene {
         len += Math.hypot(this.routeX[k] - this.routeX[k - 1], this.routeY[k] - this.routeY[k - 1]);
       }
       len += Math.hypot(this.px - this.routeX[n - 1], this.py - this.routeY[n - 1]);
-      if (len < rt.minLoopLengthPx) continue;
+      if (len < minLen) continue;
       // 면적(신발끈 공식): i → 마지막 점 → 현재 위치 → i (닫는 변 포함)
       let area2 = 0;
       let prevX = this.routeX[i]; let prevY = this.routeY[i];
@@ -6360,7 +6788,7 @@ export class GameScene {
       area2 += prevX * this.py - this.px * prevY;
       area2 += this.px * this.routeY[i] - this.routeX[i] * this.py;
       const area = Math.abs(area2) * 0.5;
-      if (area < rt.minLoopAreaPx) continue;
+      if (area < minArea) continue;
       // 다각형 좌표: i번 점 → 마지막 점 → 현재 위치 (렌더·피해 판정이 같은 좌표를 쓴다)
       const polyX = this.linkPolyX; const polyY = this.linkPolyY;
       let m = 0;
@@ -6488,6 +6916,8 @@ export class GameScene {
       this.checkStageUnlock(true);
     }
     if (this.iframe > 0) this.iframe -= dt;
+    if (this.ruleThornsTimer > 0) this.ruleThornsTimer = Math.max(0, this.ruleThornsTimer - dt);
+    if (this.ruleHighlightTimer > 0) this.ruleHighlightTimer = Math.max(0, this.ruleHighlightTimer - dt);
     // 긴급 회피 타이머: 무적·쿨타임은 고정 스텝에서만 흐른다 (일시정지·팝업 중 정지)
     if (this.dashInvuln > 0) this.dashInvuln = Math.max(0, this.dashInvuln - dt);
     if (this.dashCd > 0) this.dashCd = Math.max(0, this.dashCd - dt);
@@ -6528,6 +6958,16 @@ export class GameScene {
         // 지속 시간 동안 잔상을 고르게 나누어 남긴다
         this.dashTrailTimer += dashCfg.durationSec / Math.max(1, dashCfg.afterimageCount);
         this.spawnDashAfterimage();
+      }
+      // 한결 고유 규칙(먹빛 보법): 대시 이동 경로를 따라 잉크 자국을 분할 생성
+      if (this.dashInkDropsLeft > 0) {
+        const stepSec = dashCfg.durationSec / Math.max(1, this.ruleDashInkDrops - 1);
+        this.dashInkDropTimer -= dt;
+        while (this.dashInkDropsLeft > 0 && this.dashInkDropTimer <= 0) {
+          this.spawnDashInk(this.px, this.py);
+          this.dashInkDropsLeft--;
+          this.dashInkDropTimer += stepSec;
+        }
       }
     } else {
       this.px += this.input.moveX * speed * dt;
@@ -6662,6 +7102,8 @@ export class GameScene {
             if (pid >= 0) {
               this.projectiles.hostile[pid] = 1;
               this.projectiles.damage[pid] = en.damage[i];
+              this.projectiles.targetId[pid] = i;
+              this.projectiles.targetGen[pid] = en.generation[i];
             }
           }
         }
@@ -6737,7 +7179,7 @@ export class GameScene {
                 }
                 if (en.contactCd[j] <= 0) {
                   en.contactCd[j] = g.enemyContactCooldownSec;
-                  this.damagePlayer(en.damage[j]);
+                  this.damagePlayer(en.damage[j], j);
                   if (this.over) return;
                 }
               }
@@ -6819,9 +7261,13 @@ export class GameScene {
         if (dx * dx + dy * dy <= minD * minD) {
           const blocked = this.nextRand() < this.blockChance;
           const hostileDamage = pr.damage[p];
+          const srcId = pr.targetId[p];
+          const srcGen = pr.targetGen[p];
+          const attacker = (srcId >= 0 && srcId < en.cap && en.active[srcId] === 1
+            && en.generation[srcId] === srcGen) ? srcId : -1;
           pr.release(p);
           if (!blocked) {
-            this.damagePlayer(hostileDamage);
+            this.damagePlayer(hostileDamage, attacker);
             if (this.over) return;
           }
         }
@@ -6942,6 +7388,7 @@ export class GameScene {
     this.updateMines(dt);
     this.updateArtillery(dt);
     this.updateWave2(dt);
+    this.updateDashInks(dt);
 
     // 우표 자석/수집
     const st = this.stamps;
@@ -7275,6 +7722,17 @@ export class GameScene {
         drawInkZone(ctx, sx, sy, z.radius[i], this.zoneEvolved[i] === 1, fade, dimMul);
       }
     }
+    // 한결 고유 규칙(먹빛 보법): 대시 경로에 남는 잉크 자국 렌더
+    if (this.dashInkAliveCount > 0) {
+      const inkR = this.ruleDashInkRadius;
+      for (let i = 0; i < MAX_DASH_INKS; i++) {
+        if (this.dashInkActive[i] === 0) continue;
+        const sx = this.dashInkX[i] - camX; const sy = this.dashInkY[i] - camY;
+        if (sx < -inkR || sx > lw + inkR || sy < -inkR || sy > lh + inkR) continue;
+        const fade = Math.min(1, this.dashInkTtl[i] / Math.max(0.15, this.dashInkDur[i] * 0.5));
+        drawInkZone(ctx, sx, sy, inkR, false, fade, dimMul);
+      }
+    }
     // PR-A 잉크 웅덩이 (감속 지형 — 가시성 토글과 무관하게 식별 가능하게)
     ctx.globalAlpha = 1;
     for (let i = 0; i < this.inkTtl.length; i++) {
@@ -7512,6 +7970,18 @@ export class GameScene {
       ctx.strokeStyle = 'rgba(249, 115, 22, ' + (0.45 + pulse * 0.35).toFixed(2) + ')';
       ctx.lineWidth = fv.auraWidthPx;
       ctx.beginPath(); ctx.arc(ax, ay, auraR, 0, Math.PI * 2); ctx.stroke();
+    }
+    // 엘리자베스 고유 규칙(증기 반격): 피격 후 1초 반사 활성 중 플레이어 둘레 증기 오라
+    if (this.ruleThornsTimer > 0 && this.started && !this.over) {
+      const ax = this.px - camX; const ay = this.py - camY;
+      const ratio = this.ruleThornsWindowSec > 0
+        ? Math.min(1, this.ruleThornsTimer / this.ruleThornsWindowSec) : 1;
+      ctx.save();
+      ctx.globalAlpha = 0.35 + 0.45 * ratio;
+      ctx.strokeStyle = '#cbd5e1';
+      ctx.lineWidth = 2.4;
+      ctx.beginPath(); ctx.arc(ax, ay, 24 + (1 - ratio) * 4, 0, Math.PI * 2); ctx.stroke();
+      ctx.restore();
     }
     // 긴급 회피(대시) 잔상 트레일 — 플레이어 뒤에 옅은 고스트로 겹쳐 그린다 (렌더 전용)
     if (this.artAtlas.ready && this.dashTrailTtl.length > 0) {
@@ -7770,6 +8240,7 @@ export class GameScene {
     this.updateTimeStopUi();
     this.updateFeverHud();
     this.updateDashHud();
+    this.updateRuleChipHud();
   }
 
   private drawSprite(ctx: CanvasRenderingContext2D, camX: number, camY: number,
@@ -8184,12 +8655,170 @@ export class GameScene {
     wrap.scrollTop = 0;
   }
 
+  /**
+   * 인게임 HUD 고유 규칙 상태 칩 — 숫자 캐시 키로 비교해 값이 바뀔 때만 문자열·DOM을 갱신한다
+   * (60Hz 렌더 핫패스에서 문자열 할당 없음). 발동·활성 상태에서는 .is-active 강조를 켠다.
+   */
+  private updateRuleChipHud(force = false): void {
+    const chip = document.getElementById('char-rule-chip');
+    const textEl = document.getElementById('char-rule-text');
+    if (!chip || !textEl) return;
+    let active = false;
+    let valA = 0;
+    let valB = 0;
+    switch (this.activeRuleKind) {
+      case RULE_SPECIALIST: {
+        const maxLv = this.cfg.game.weaponMaxLevel;
+        let hasUpgradable = false;
+        for (let i = 0; i < this.weaponLevel.length; i++) {
+          const lv = this.weaponLevel[i];
+          if (lv > 0 && lv < maxLv && this.weaponBanished[i] === 0) {
+            hasUpgradable = true; break;
+          }
+        }
+        const hi = this.ruleHighlightTimer > 0;
+        active = hi || hasUpgradable;
+        valA = (hi ? 2 : hasUpgradable ? 1 : 0);
+        valB = this.ruleMinjunGuaranteeCount;
+        break;
+      }
+      case RULE_DASH_INK: {
+        active = this.dashSec > 0 || this.dashInkAliveCount > 0;
+        valA = active ? 0 : Math.round(Math.max(0, this.dashCd) * 10);
+        valB = this.ruleHangyeolInkHits;
+        break;
+      }
+      case RULE_LIGHT_LOADOUT: {
+        const owned = this.ownedWeapons();
+        active = this.ruleJesseActiveBonus > 0;
+        valA = owned;
+        valB = Math.round(this.ruleJesseActiveBonus * 100);
+        break;
+      }
+      case RULE_THORNS: {
+        active = this.ruleThornsTimer > 0;
+        valA = active ? Math.ceil(this.ruleThornsTimer * 10) : 0;
+        valB = this.ruleElizabethReflectCount;
+        break;
+      }
+      case RULE_ROUTE_MASTER: {
+        active = this.routeBurstTtl > 0 || this.ruleHighlightTimer > 0 || this.linkLoopActive;
+        valA = active ? 0 : Math.round(Math.max(0, this.routeCd) * 10);
+        valB = this.routeBursts;
+        break;
+      }
+      case RULE_OVERCLOCK_FEVER: {
+        active = this.feverActiveSec > 0;
+        valA = active ? Math.ceil(this.feverActiveSec * 10) : Math.round(this.feverGauge);
+        valB = this.ruleNovaFeverCount;
+        break;
+      }
+      default:
+        break;
+    }
+    const key = this.activeRuleKind * 10000000 + (active ? 1000000 : 0) + valA * 1000 + (valB % 1000);
+    if (!force && key === this.ruleChipHudKey) return;
+    this.ruleChipHudKey = key;
+    const ch = this.cfg.game.characters[this.selectedCharacterIdx()];
+    const ruleName = ch.rule.name;
+    let label = ruleName;
+    switch (this.activeRuleKind) {
+      case RULE_SPECIALIST:
+        label = valA === 2
+          ? ruleName + ' · 강화 보장 발동! (' + this.ruleMinjunGuaranteeCount + '회)'
+          : valA === 1
+          ? ruleName + ' · 보유 무기 강화 보장 활성'
+          : ruleName + ' · 보유 무기 모두 최대 레벨';
+        break;
+      case RULE_DASH_INK:
+        label = active
+          ? ruleName + ' · 경로 잉크 자국 발동!'
+          : valA <= 0
+          ? ruleName + ' · 대시 준비 (-' + Math.round((1 - this.ruleDashCdMul) * 100) + '%)'
+          : ruleName + ' · 대시 ' + (valA / 10).toFixed(1) + 's';
+        break;
+      case RULE_LIGHT_LOADOUT:
+        label = active
+          ? ruleName + ' · 피해 +' + valB + '% (' + valA + '/' + this.ruleJesseMaxWeapons + '종)'
+          : ruleName + ' · 비활성 (' + valA + '/' + this.ruleJesseMaxWeapons + '종 초과)';
+        break;
+      case RULE_THORNS:
+        label = active
+          ? ruleName + ' · 반사 발동 ' + (valA / 10).toFixed(1) + 's'
+          : ruleName + ' · 피격 반사 대기';
+        break;
+      case RULE_ROUTE_MASTER:
+        label = active
+          ? ruleName + ' · 고리 발동! (' + this.routeBursts + '회)'
+          : valA > 0
+          ? ruleName + ' · 쿨 ' + (valA / 10).toFixed(1) + 's (+' + Math.round((this.ruleRecoDmgMul - 1) * 100) + '%)'
+          : ruleName + ' · 고리 준비 (+' + Math.round((this.ruleRecoDmgMul - 1) * 100) + '%)';
+        break;
+      case RULE_OVERCLOCK_FEVER:
+        label = active
+          ? ruleName + ' · 발동 ' + (valA / 10).toFixed(1) + 's (쿨 -' + Math.round(this.ruleNovaExtraHaste * 100) + '%)'
+          : ruleName + ' · 대기 (+' + this.ruleNovaDurBonusSec + '초)';
+        break;
+      default:
+        break;
+    }
+    textEl.textContent = label;
+    chip.classList.toggle('is-active', active);
+  }
+
+  /** 결과 화면 상단: 이번 판 배달원 고유 규칙 기여 1줄 요약 */
+  private buildCharacterRuleResultRow(): HTMLElement {
+    const ch = this.cfg.game.characters[this.selectedCharacterIdx()];
+    const r = ch.rule;
+    const box = document.createElement('div');
+    box.id = 'death-rule-summary';
+    box.className = 'death-rule-summary';
+    const tag = document.createElement('b');
+    tag.textContent = '고유 규칙 [' + r.name + ']';
+    let detail = '';
+    switch (r.kind) {
+      case 'specialist':
+        detail = ' — 보유 무기 강화 카드 보장 ' + this.ruleMinjunGuaranteeCount +
+          '회 · 강화 선택 ' + this.ruleMinjunPickedCount + '회';
+        break;
+      case 'dashInk':
+        detail = ' — 대시 ' + this.ruleHangyeolDashes + '회 · 잉크 자국 적중 ' +
+          this.ruleHangyeolInkHits + '회 · 누적 피해 ' + this.fmtDamage(this.ruleHangyeolInkDamage);
+        break;
+      case 'lightLoadout': {
+        const owned = this.ownedWeapons();
+        const activePct = owned >= 1 && owned <= r.maxWeapons
+          ? '+' + Math.round(owned * r.damagePerWeapon * 100) + '%' : '비활성';
+        detail = ' — 추가 피해 ' + this.fmtDamage(this.ruleJesseBonusDamage) +
+          ' (최종 보유 무기 ' + owned + '종 · ' + activePct + ')';
+        break;
+      }
+      case 'thorns':
+        detail = ' — 반사 발동 ' + this.ruleElizabethReflectCount +
+          '회 · 반사 피해 ' + this.fmtDamage(this.ruleElizabethReflectDamage);
+        break;
+      case 'routeMaster':
+        detail = ' — 고리 폭발 ' + this.routeBursts + '회 · 노선 총 피해 ' +
+          this.fmtDamage(this.routeDamage) + ' (규칙 보너스 +' +
+          this.fmtDamage(this.ruleRecoBonusDamage) + ')';
+        break;
+      case 'overclockFever': {
+        detail = ' — 피버 발동 ' + this.ruleNovaFeverCount + '회 · 누적 지속 ' +
+          this.ruleNovaFeverSec.toFixed(1) + '초 (연장 보너스 +' +
+          this.ruleNovaBonusSec.toFixed(1) + '초)';
+        break;
+      }
+    }
+    box.append(tag, detail);
+    return box;
+  }
+
   /** 결과 화면의 무기별 최종 딜량 리포트를 그린다 (딜량 높은 순) */
   private renderDeathReport(): void {
     const wrap = document.getElementById('death-report');
     if (!wrap) return;
     const total = this.totalWeaponDamage();
-    const parts: HTMLElement[] = [];
+    const parts: HTMLElement[] = [this.buildCharacterRuleResultRow()];
     // 이번 판에 새로 달성한 업적·신기록이 있으면 딜량 위에 먼저 보여 준다
     const journalSection = this.buildJournalResultSection();
     if (journalSection) parts.push(journalSection);

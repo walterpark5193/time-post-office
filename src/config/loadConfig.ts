@@ -51,6 +51,9 @@ const BOSS_PATTERNS = ['dash', 'parcelRain', 'postmark', 'radial', 'summon', 'ai
 const SPAWN_EVENT_FORMS = ['line', 'sides', 'cross', 'ring', 'cluster'];
 // 배달원 고유 특성 수치 키 (CharacterTrait와 동기화)
 const TRAIT_KEYS = ['attack', 'speed', 'haste', 'crit', 'armor', 'magnet', 'vitality'];
+const CHARACTER_RULE_KINDS = [
+  'specialist', 'dashInk', 'lightLoadout', 'thorns', 'routeMaster', 'overclockFever'
+];
 
 export function validateEngineConfig(raw: unknown): EngineConfig {
   if (!isObj(raw)) fail('(root)', '객체');
@@ -409,6 +412,69 @@ export function validateEngineConfig(raw: unknown): EngineConfig {
       fail('game.characters[' + i + '].startWeaponId', '존재하는 무기 id');
     }
     num(o, 'unlockCost', 'game.characters[' + i + ']');
+    const rulePath = 'game.characters[' + i + '].rule';
+    if (!isObj(o.rule)) fail(rulePath, '객체');
+    const rule = o.rule as Record<string, unknown>;
+    if (!CHARACTER_RULE_KINDS.includes(rule.kind as string)) {
+      fail(rulePath + '.kind', CHARACTER_RULE_KINDS.join(' | '));
+    }
+    str(rule, 'name', rulePath);
+    switch (rule.kind) {
+      case 'specialist': {
+        num(rule, 'guaranteedOwnedWeaponCards', rulePath, true);
+        const gc = rule.guaranteedOwnedWeaponCards as number;
+        if (!Number.isInteger(gc) || gc < 1 || gc > 3) {
+          fail(rulePath + '.guaranteedOwnedWeaponCards', '1 이상 3 이하 정수');
+        }
+        break;
+      }
+      case 'dashInk': {
+        num(rule, 'dashCooldownReduction', rulePath);
+        const red = rule.dashCooldownReduction as number;
+        if (red < 0 || red >= 1) fail(rulePath + '.dashCooldownReduction', '0 이상 1 미만');
+        num(rule, 'inkDurationSec', rulePath, true);
+        num(rule, 'inkDamage', rulePath, true);
+        num(rule, 'inkRadiusPx', rulePath, true);
+        num(rule, 'inkDrops', rulePath, true);
+        const drops = rule.inkDrops as number;
+        if (!Number.isInteger(drops) || drops < 1 || drops > 16) {
+          fail(rulePath + '.inkDrops', '1 이상 16 이하 정수');
+        }
+        break;
+      }
+      case 'lightLoadout': {
+        num(rule, 'maxWeapons', rulePath, true);
+        const mw = rule.maxWeapons as number;
+        if (!Number.isInteger(mw) || mw < 1 || mw > (game.weaponSlots as number)) {
+          fail(rulePath + '.maxWeapons', '1 이상 weaponSlots 이하 정수');
+        }
+        num(rule, 'damagePerWeapon', rulePath, true);
+        break;
+      }
+      case 'thorns': {
+        num(rule, 'windowSec', rulePath, true);
+        num(rule, 'reflectRatio', rulePath, true);
+        num(rule, 'reflectRadiusPx', rulePath, true);
+        break;
+      }
+      case 'routeMaster': {
+        num(rule, 'routeDamageBonus', rulePath, true);
+        num(rule, 'loopThresholdReduction', rulePath);
+        const lr = rule.loopThresholdReduction as number;
+        if (lr < 0 || lr >= 1) fail(rulePath + '.loopThresholdReduction', '0 이상 1 미만');
+        break;
+      }
+      case 'overclockFever': {
+        num(rule, 'feverDurationBonusSec', rulePath);
+        if ((rule.feverDurationBonusSec as number) < 0) {
+          fail(rulePath + '.feverDurationBonusSec', '0 이상');
+        }
+        num(rule, 'feverExtraHaste', rulePath);
+        const eh = rule.feverExtraHaste as number;
+        if (eh < 0 || eh >= 1) fail(rulePath + '.feverExtraHaste', '0 이상 1 미만');
+        break;
+      }
+    }
   });
 
   const meta = section(game, 'meta');
@@ -598,6 +664,17 @@ export function validateEngineConfig(raw: unknown): EngineConfig {
   if ((route.closureRadiusPx as number) >= (route.minLoopLengthPx as number)) {
     fail('game.deliveryRoute.closureRadiusPx', 'minLoopLengthPx 미만');
   }
+  // 배달원 고유 규칙(routeMaster) 완화 뒤에도 최소 고리 길이가 닫힘 반경×2 이상인지 확인
+  characters.forEach((c, i) => {
+    const rule = (c as Record<string, unknown>).rule as Record<string, unknown>;
+    if (rule.kind === 'routeMaster') {
+      const effLen = (route.minLoopLengthPx as number) * (1 - (rule.loopThresholdReduction as number));
+      if (effLen < (route.closureRadiusPx as number) * 2) {
+        fail('game.characters[' + i + '].rule.loopThresholdReduction',
+          '완화 후 minLoopLengthPx 가 closureRadiusPx×2 이상이어야 함');
+      }
+    }
+  });
 
   // 연속 처치 피버 (game.fever) — 게이지·감쇠·지속 시간·배율·연출 수치 검증
   const fever = section(game, 'fever');
@@ -650,14 +727,17 @@ export function validateEngineConfig(raw: unknown): EngineConfig {
     fail('game.dash.afterimageCount', '정수 (고정 배열 크기)');
   }
 
-  // 레벨업 카드 제외·건너뛰기 (game.levelUp) — 판당 횟수·보상·효과음 수치 검증
+  // 레벨업 카드 제외·건너뛰기 (game.levelUp) — 판당 횟수·보유 무기 가중치·보상·효과음 수치 검증
   const levelUp = section(game, 'levelUp');
   const LEVELUP_NUM_KEYS = [
-    'banishPerRun', 'skipPerRun', 'skipStampReward', 'skipHealAmount',
+    'banishPerRun', 'skipPerRun', 'ownedWeaponWeight', 'skipStampReward', 'skipHealAmount',
     'banishToneHz', 'banishToneSec', 'banishToneGain',
     'skipToneHz', 'skipToneSec', 'skipToneGain'
   ];
   for (const k of LEVELUP_NUM_KEYS) num(levelUp, k, 'game.levelUp');
+  if ((levelUp.ownedWeaponWeight as number) < 1) {
+    fail('game.levelUp.ownedWeaponWeight', '1 이상');
+  }
   for (const k of ['banishToneHz', 'banishToneSec', 'banishToneGain',
     'skipToneHz', 'skipToneSec', 'skipToneGain']) {
     num(levelUp, k, 'game.levelUp', true);

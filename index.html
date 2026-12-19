@@ -93,6 +93,11 @@
     <div id="fever-track"><div id="fever-fill"></div></div>
     <span id="fever-label" class="mono">피버 0%</span>
   </div>
+  <!-- 배달원 고유 규칙 상태 칩 (대기/활성 표시 · 발동 시 강조) -->
+  <div id="char-rule-chip" class="char-rule-chip" aria-hidden="true">
+    <span class="char-rule-dot" aria-hidden="true"></span>
+    <span id="char-rule-text" class="mono"></span>
+  </div>
   <div id="game-build" class="mono"></div>
   <!-- 수취인 지정 소포 운반 중 칩 (GameScene이 운반 중에만 표시) -->
   <div id="parcel-carry-chip" class="hidden" aria-hidden="true">
@@ -440,6 +445,7 @@
       <h2 class="modal-title">일시정지</h2>
       <p id="pause-reason" class="modal-desc">잠시 배달을 멈췄습니다.</p>
       <p id="pause-trait" class="pause-trait"></p>
+      <p id="pause-rule" class="pause-rule"></p>
     </div>
     <!-- 현재 빌드 요약: 무기별 딜량·DPS + 진화 조합표 (GameScene이 동적 생성) -->
     <div id="pause-build" class="pause-build modal-scroll"></div>
@@ -469,7 +475,10 @@
         <button type="button" data-card-id="speed_boost" data-locked="true" class="card-btn">
           <span class="card-icon" aria-hidden="true"><span class="skill-icon"></span></span>
           <div class="card-head">
-            <div class="card-tag val-amber">카드 A</div>
+            <div class="card-tag-row">
+              <div class="card-tag val-amber">카드 A</div>
+              <span class="card-axis hidden"></span>
+            </div>
             <div class="card-name">발걸음 보정</div>
           </div>
           <div class="card-sub">잠금이 풀린 뒤 카드를 눌러 선택합니다.</div>
@@ -480,7 +489,10 @@
         <button type="button" data-card-id="magnet_boost" data-locked="true" class="card-btn">
           <span class="card-icon" aria-hidden="true"><span class="skill-icon"></span></span>
           <div class="card-head">
-            <div class="card-tag val-sky">카드 B</div>
+            <div class="card-tag-row">
+              <div class="card-tag val-sky">카드 B</div>
+              <span class="card-axis hidden"></span>
+            </div>
             <div class="card-name">우표 자석 확인</div>
           </div>
           <div class="card-sub">잠금 중 실수로 눌리는 입력을 막습니다.</div>
@@ -491,7 +503,10 @@
         <button type="button" data-card-id="stamp_bonus" data-locked="true" class="card-btn">
           <span class="card-icon" aria-hidden="true"><span class="skill-icon"></span></span>
           <div class="card-head">
-            <div class="card-tag val-green">카드 C</div>
+            <div class="card-tag-row">
+              <div class="card-tag val-green">카드 C</div>
+              <span class="card-axis hidden"></span>
+            </div>
             <div class="card-name">기념 우표 기록</div>
           </div>
           <div class="card-sub">선택 시 기념 우표 +5 저장 연동</div>
@@ -499,7 +514,7 @@
         <button type="button" class="card-banish-btn hidden" data-banish-slot="2" title="이 카드를 이번 판 후보에서 제외">제외</button>
       </div>
     </div>
-    <p id="card-banish-state" class="card-banish-state hidden">카드 제외 남은 3회</p>
+    <p id="card-banish-state" class="card-banish-state hidden">카드 제외 남은 5회</p>
     <div class="card-tools">
       <button id="btn-card-reroll" type="button" class="btn btn-primary card-tool-btn hidden">다시 뽑기 (남은 3회)</button>
       <button id="btn-card-skip" type="button" class="btn card-tool-btn hidden">건너뛰기 (남은 3회)</button>
