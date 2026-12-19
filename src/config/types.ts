@@ -368,6 +368,11 @@ export interface WeaponDef {
   fanHalfAngleRad?: number;
   /** 화면 횡단 횟수 — 시간 우편 열차 */
   passes?: number;
+  /* ---- 합체 진화 4종(무기+무기) 전용 ---- */
+  /** true면 합체로만 획득하는 합체 무기 — 일반 레벨업 후보 풀에서 제외하고 Lv.8 고정·추가 진화 불가 */
+  fusionOnly?: boolean;
+  /** 연쇄 점프마다 피해 배율 (0 초과 1 이하, 없으면 1 = 감쇠 없음) — 합체 「먹빛 전신 회선」 */
+  chainFalloff?: number;
 }
 
 /** 진화 정의 (2단계, 수치 제안값): 무기 Lv.8 + 대응 패시브 Lv.1 이상 + 소포 상자 */
@@ -377,6 +382,29 @@ export interface EvolutionDef {
   stampText: string;
   damageMul: number; cooldownMul: number; countBonus: number;
   areaMul: number; pierceBonus: number; chainBonus: number;
+}
+
+/**
+ * 합체 진화 정의 (무기 Lv.8 + 무기 Lv.8 → 합체 무기 1개, 패시브 불필요).
+ * weaponA + weaponB 를 소모해 weaponId(weapons[] 끝의 fusionOnly 무기)를 얻는다.
+ * 수치는 진화와 같은 배율 구조에, 합체별 특화 파라미터를 선택 필드로 둔다.
+ */
+export interface FusionDef {
+  /** 합체 무기 id (game.weapons[].fusionOnly === true) */
+  weaponId: string;
+  /** 소모할 무기 쌍 (engine.json game.weapons[].id) — behavior 는 weaponA 것을 재사용한다 */
+  weaponA: string; weaponB: string;
+  name: string;
+  /** 합체 수락 시 화면에 찍히는 소인 문구 */
+  stampText: string;
+  /** 카드 설명 한 줄 */
+  desc: string;
+  damageMul: number; cooldownMul: number; countBonus: number;
+  areaMul: number; pierceBonus: number; chainBonus: number;
+  /** 「반송 우편함 요새」: 궤도 열쇠가 적 투사체를 요격하는 주기(초) */
+  orbitInterceptCooldownSec?: number;
+  /** 「전국 집배망」: 노선 위 적에게 주는 추가 피해 비율 (0.3 = +30%) */
+  summonRouteBonus?: number;
 }
 
 /** 보스 패턴 종류 — engine.json bosses[].pattern 순서대로 순환 실행 */
@@ -937,6 +965,8 @@ export interface GameConfig {
   weapons: WeaponDef[];
   passives: PassiveDef[];
   evolutions: EvolutionDef[];
+  /** 합체 진화 4종 (무기+무기) — evolutions[] 와 별도 분류 */
+  fusions: FusionDef[];
   bosses: BossDef[];
   characters: CharacterDef[];
   meta: MetaConfig;

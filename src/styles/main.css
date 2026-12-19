@@ -1379,6 +1379,27 @@ body:not([data-app-mode="game"]) .menu-hero.title-hero {
   box-shadow: inset 0 0 0 1px rgba(176, 47, 30, 0.35);
   background-color: #efe0c9;
 }
+/* 합체 카드 — 두 무기 아이콘을 나란히 놓고 「합체」 배지 */
+.card-icon.is-pair {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  width: auto;
+  min-width: 46px;
+  padding: 0 3px;
+}
+.card-icon.is-pair .skill-icon { --icon-size: 20px; }
+.card-fusion .card-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border: 1px solid var(--red);
+  border-radius: 1px;
+  background-color: rgba(176, 47, 30, 0.1);
+  color: var(--red);
+  letter-spacing: 0.12em;
+}
 .card-head { grid-area: head; min-width: 0; }
 .card-sub { grid-area: sub; }
 .card-tag-row {
@@ -1899,6 +1920,26 @@ body.touch-ui #btn-parcel-open { bottom: calc(92px + env(safe-area-inset-bottom,
     radial-gradient(circle at 50% 50%, transparent 0 20%, rgba(255, 246, 224, 0.85) 22% 30%, transparent 32% 44%, rgba(255, 246, 224, 0.75) 46% 54%, transparent 56%),
     radial-gradient(circle at 50% 50%, #b02f1e 0 100%);
   box-shadow: 0 0 0 1px rgba(201, 162, 39, 0.9);
+}
+
+/* 합체 아이콘 'fuse:a+b' — 첫 무기 프레임 + 금테·소인(.evo)에 둘째 무기 아이콘을 왼쪽 위에 작게 겹침 */
+.skill-icon.fusion::before {
+  content: '';
+  position: absolute;
+  left: -10%;
+  top: -10%;
+  width: 46%;
+  height: 46%;
+  --icon2-size: calc(var(--icon-size, 24px) * 0.46);
+  background-image: url('../assets/skill-icons.png');
+  background-repeat: no-repeat;
+  background-color: #211a14;
+  background-size: calc(var(--icon2-size) * var(--skill-atlas-cols, 8)) calc(var(--icon2-size) * var(--skill-atlas-rows, 8));
+  background-position: calc(var(--icon2-col, 0) * var(--icon2-size) * -1) calc(var(--icon2-row, 0) * var(--icon2-size) * -1);
+  border-radius: 30%;
+  box-shadow: 0 0 0 1.5px #c9a227, 0 0 0 3px var(--paper-hi, #f2e8d5);
+  pointer-events: none;
+  z-index: 1;
 }
 
 #debug-panel {
@@ -3073,6 +3114,41 @@ body[data-app-mode="game"] #start-overlay[data-menu-screen="journal"] [data-scre
   border-color: var(--red);
   color: var(--red);
   background-color: transparent;
+}
+/* 합체 분류 — 진화와 별도 「합체」 배지·소제목·겹친 둘째 무기 아이콘 */
+.codex-badge.is-fusion {
+  border-color: var(--red);
+  color: var(--red);
+  background-color: rgba(176, 47, 30, 0.08);
+}
+.codex-subhead {
+  margin: 18px 0 8px;
+  padding-bottom: 5px;
+  border-bottom: 1px solid var(--rule-strong);
+  font-family: var(--display);
+  font-weight: 400;
+  font-size: 15px;
+  letter-spacing: 0.04em;
+  color: var(--ink);
+}
+.codex-subhead.is-fusion {
+  border-bottom-color: rgba(176, 47, 30, 0.5);
+  color: var(--red);
+}
+.codex-card.is-fusion {
+  border-color: rgba(176, 47, 30, 0.45);
+  background-color: #f4e7d2;
+}
+.codex-fusion-sub {
+  position: absolute;
+  left: -4px;
+  top: -4px;
+  display: block;
+  overflow: hidden;
+  border-radius: 30%;
+  border: 1px solid #c9a227;
+  background-color: #211a14;
+  z-index: 2;
 }
 .codex-badge.is-era {
   border-color: var(--rule);
