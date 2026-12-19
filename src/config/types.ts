@@ -355,6 +355,19 @@ export interface WeaponDef {
   slowFactor: number; slowSec: number; knockback: number;
   /** true면 캐릭터 시작 무기 전용 — 레벨업 풀에서 신규 획득 불가 (보유 시 강화만) */
   startOnly: boolean;
+  /* ---- 무기 확장 2차 7종(기존 행동 변형) 선택 필드 — engine.json에 있을 때만 읽는다 ---- */
+  /** 한 번 발사에 연속 발동하는 타격 횟수 (기본 1) — 우편 자전거 벨 3연타 */
+  hits?: number;
+  /** 연속 타격 사이 간격(초) */
+  hitIntervalSec?: number;
+  /** 착탄 뒤 남는 장판 지속(초) — 봉인 왁스 도장 */
+  zoneSec?: number;
+  /** 테이프에 감긴 적을 고정하는 시간(초) — 소포 테이프 롤 */
+  pinSec?: number;
+  /** 전방 부채꼴 반각(rad) — 전신 타자기 */
+  fanHalfAngleRad?: number;
+  /** 화면 횡단 횟수 — 시간 우편 열차 */
+  passes?: number;
 }
 
 /** 진화 정의 (2단계, 수치 제안값): 무기 Lv.8 + 대응 패시브 Lv.1 이상 + 소포 상자 */
