@@ -1273,7 +1273,8 @@ export class GameScene {
           Math.round(r.damagePerWeapon * 100) + '% (최대 +' +
           Math.round(r.maxWeapons * r.damagePerWeapon * 100) + '%)';
       case 'thorns':
-        return '고유 규칙: 피격 후 ' + r.windowSec + '초간 받은 피해 ' +
+        // 실제 반사는 피격 즉시 1회 · windowSec(1.0)은 HUD 표시용 — 문구는 즉시 반사로 정정 (PR #82 Minor 1)
+        return '고유 규칙: 피격 시 받은 피해 ' +
           Math.round(r.reflectRatio * 100) + '% 반사';
       case 'routeMaster':
         return '고유 규칙: 배달 노선 피해 +' + Math.round(r.routeDamageBonus * 100) +
@@ -1365,9 +1366,21 @@ export class GameScene {
       trait.className = 'char-trait' + (unlocked ? '' : ' obscured');
       trait.textContent = unlocked ? ch.passiveLabel : '???';
       // 고유 규칙 2줄째 — engine.json 의 rule 수치를 읽어 동적 표시
+      // 해금 배달원은 HUD 규칙 칩과 같은 rule_<배달원 id> 아이콘을 텍스트 앞에 붙인다 (PR #82 Minor 1)
       const rule = document.createElement('div');
       rule.className = 'char-rule' + (unlocked ? '' : ' obscured');
-      rule.textContent = unlocked ? this.formatCharacterRuleDesc(ch) : '???';
+      if (unlocked) {
+        const ruleIco = document.createElement('span');
+        ruleIco.className = 'skill-icon char-rule-ico';
+        ruleIco.setAttribute('aria-hidden', 'true');
+        if (applySkillIcon(ruleIco, 'rule_' + ch.id)) rule.appendChild(ruleIco);
+        const ruleTxt = document.createElement('span');
+        ruleTxt.className = 'char-rule-text';
+        ruleTxt.textContent = this.formatCharacterRuleDesc(ch);
+        rule.appendChild(ruleTxt);
+      } else {
+        rule.textContent = '???'; // 잠긴 배달원은 기존 ??? 가림 유지 (아이콘 없음)
+      }
       // 선호 무기 풀 14종 — 아틀라스 프레임 재사용 아이콘 + 툴팁(무기 이름).
       // 잠긴 배달원은 정체·구성 공개 금지 규칙에 따라 ??? 로 가린다.
       const pref = document.createElement('div');
@@ -1479,7 +1492,8 @@ export class GameScene {
         + g.weaponMaxLevel + ' 합체는 패시브 없이 합체 카드로 얻습니다.';
       const curChar = g.characters[this.selectedCharacterIdx()];
       intro.textContent += ' 현재 배달원(' + curChar.name + ') 기준 — 「선호」 배지 '
-        + curChar.preferredWeaponIds.length + '종 외 미보유 무기는 「이 배달원은 취급 안 함」.';
+        + curChar.preferredWeaponIds.length + '종 외 미보유 무기는 「이 배달원은 취급 안 함」'
+        + ' (자기 시작 무기와 이미 보유한 무기는 예외 — 구 저장본의 풀 밖 보유 무기도 강화 카드는 계속 나옵니다).';
       body.append(intro, this.buildCodexWeapons());
     } else if (this.codexTab === 'passives') {
       intro.textContent = '보조 장비 ' + g.passives.length
@@ -3479,6 +3493,9 @@ export class GameScene {
     });
     document.getElementById('card-popup-title')!.textContent =
       '소포 상자 개봉! 진화할 무기를 고르세요';
+    // 표시 카드(evo:i)로 currentLevelUpChoices 동기화 — 직전 레벨업 카드가 남지 않게 (PR #82)
+    // levelUpPopupOpen=false 라 리롤·제외 버튼은 기존 가드대로 숨김.
+    this.setCurrentLevelUpChoices(choices);
     this.levelUpPopupOpen = false; this.updateLevelUpControls();
     this.cardPopup.setCards(choices);
     this.paused = true;
@@ -3802,6 +3819,8 @@ export class GameScene {
   private drawLevelUpChoices(pool: Choice[], excludeIds: readonly string[]): Choice[] {
     // 합체 카드: 자격을 갖춘 동안 항상 선택지에 포함한다(진화 카드와 같은 우선순위).
     // 거절(다른 카드 선택)하면 다음 레벨업에 다시 제안되지만 강제하지는 않는다.
+    // 합체 2종 이상이 동시에 자격을 갖추면 합체 카드가 2장 이상(최대 3장) 표시된다 — 현행 유지 확정
+    //   (PR #82 결정 기록: 뮤즈 Minor 1 · Gemini 동의).
     const fusionChoices = pool.filter((c) => c.id.startsWith('fuse:'));
     const normalPool = fusionChoices.length > 0
       ? pool.filter((c) => !c.id.startsWith('fuse:')) : pool;
@@ -8356,7 +8375,8 @@ export class GameScene {
       ctx.save();
       ctx.translate(sx, sy);
       // 등기 봉투 지뢰 스프라이트(뮤즈 작화) — 로드 전에는 기존 도형 폴백
-      ctx.globalAlpha = armed ? (0.7 + 0.3 * Math.sin(this.gameTime * 8 + i)) : 0.4;
+      // 무장 깜빡임 하한 0.55(0.775±0.225) — 무장 전 0.4와 겹치지 않게 (PR #82 Minor 1)
+      ctx.globalAlpha = armed ? (0.775 + 0.225 * Math.sin(this.gameTime * 8 + i)) : 0.4;
       if (this.fieldSprites.draw(ctx, 'registered_mine', 0, 0, evo)) {
         ctx.restore();
         continue;
