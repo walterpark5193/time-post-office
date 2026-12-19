@@ -138,7 +138,7 @@ export class PopupCardModal {
   }
 
   /** 레벨업 3지선다 등 동적 카드 내용으로 교체한다 (카드 개수는 3개 고정). */
-  setCards(cards: ReadonlyArray<{ id: string; tag: string; axis?: string; name: string; sub: string; iconId?: string }>): void {
+  setCards(cards: ReadonlyArray<{ id: string; tag: string; axis?: string; name: string; sub: string; iconId?: string; fuseReady?: boolean }>): void {
     for (let i = 0; i < this.cards.length; i++) {
       const btn = this.cards[i];
       const card = cards[i];
@@ -155,6 +155,7 @@ export class PopupCardModal {
       btn.dataset.cardId = card.id;
       const tag = btn.querySelector('.card-tag');
       const axis = btn.querySelector<HTMLElement>('.card-axis');
+      const fuseReady = btn.querySelector<HTMLElement>('.card-fuse-ready');
       const name = btn.querySelector('.card-name');
       const sub = btn.querySelector('.card-sub');
       if (tag) tag.textContent = card.tag;
@@ -163,6 +164,9 @@ export class PopupCardModal {
         axis.textContent = hasAxis ? card.axis! : '';
         axis.classList.toggle('hidden', !hasAxis);
       }
+      // 합체 가능 배지 — 합체 재료 무기이고 상대 무기를 이미 보유 중일 때(행동 축 태그는 그대로 유지)
+      if (fuseReady) fuseReady.classList.toggle('hidden', card.fuseReady !== true);
+      btn.classList.toggle('has-fuse-ready', card.fuseReady === true);
       if (name) name.textContent = card.name;
       if (sub) sub.textContent = card.sub;
       // 합체 카드: 두 무기 아이콘을 나란히 놓고 '합체' 배지(card-fusion)를 붙인다.

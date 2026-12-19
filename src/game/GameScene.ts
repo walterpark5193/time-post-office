@@ -72,7 +72,11 @@ import {
  * - 범위 밖: 우체국 확장.
  */
 
-interface Choice { id: string; tag: string; axis?: string; name: string; sub: string; iconId?: string }
+interface Choice {
+  id: string; tag: string; axis?: string; name: string; sub: string; iconId?: string;
+  /** 레벨업 카드 「합체 가능」 배지 — 합체 재료이고 상대 무기를 이미 보유 중이며 합체 미완·미진화일 때 */
+  fuseReady?: boolean;
+}
 
 type CodexTab = 'weapons' | 'passives' | 'enemies' | 'characters' | 'letters';
 const CODEX_ICON_CELL_PX = 34;
@@ -1364,6 +1368,35 @@ export class GameScene {
       const rule = document.createElement('div');
       rule.className = 'char-rule' + (unlocked ? '' : ' obscured');
       rule.textContent = unlocked ? this.formatCharacterRuleDesc(ch) : '???';
+      // 선호 무기 풀 14종 — 아틀라스 프레임 재사용 아이콘 + 툴팁(무기 이름).
+      // 잠긴 배달원은 정체·구성 공개 금지 규칙에 따라 ??? 로 가린다.
+      const pref = document.createElement('div');
+      pref.className = 'char-pref' + (unlocked ? '' : ' obscured');
+      pref.dataset.charId = ch.id;
+      if (unlocked) {
+        const prefLabel = document.createElement('div');
+        prefLabel.className = 'char-pref-label';
+        prefLabel.textContent = '선호 무기 ' + ch.preferredWeaponIds.length + '종';
+        pref.appendChild(prefLabel);
+        const prefIcons = document.createElement('div');
+        prefIcons.className = 'char-pref-icons';
+        const prefNames: string[] = [];
+        for (const wid of ch.preferredWeaponIds) {
+          const wDef = this.cfg.game.weapons.find((ww) => ww.id === wid);
+          const ico = document.createElement('span');
+          ico.className = 'char-pref-icon';
+          if (applySkillIcon(ico, wid)) {
+            ico.title = wDef ? wDef.name : wid;
+            prefIcons.appendChild(ico);
+          }
+          prefNames.push(wDef ? wDef.name : wid);
+        }
+        prefIcons.setAttribute('role', 'img');
+        prefIcons.setAttribute('aria-label', '선호 무기: ' + prefNames.join(', '));
+        pref.appendChild(prefIcons);
+      } else {
+        pref.textContent = '선호 무기 ???';
+      }
       const cost = document.createElement('div'); cost.className = 'char-cost';
       cost.textContent = ch.id === selectedId ? '선택됨'
         : unlocked ? '해금됨 · 눌러서 선택'
@@ -1372,7 +1405,7 @@ export class GameScene {
         btn.setAttribute('aria-label', '잠긴 배달원 · 해금: 기념 우표 ' + ch.unlockCost + '개');
       }
       btn.appendChild(portrait); btn.appendChild(era); btn.appendChild(name); btn.appendChild(sub);
-      btn.appendChild(trait); btn.appendChild(rule); btn.appendChild(cost);
+      btn.appendChild(trait); btn.appendChild(rule); btn.appendChild(pref); btn.appendChild(cost);
       btn.addEventListener('click', () => {
         if (this.save.isUnlocked(ch.id)) {
           this.save.selectCharacter(ch.id);
@@ -1444,6 +1477,9 @@ export class GameScene {
         + '종 · 합체 ' + g.fusions.length + '종 · 진화 ' + g.evolutions.length
         + '종 — 무기 Lv.' + g.weaponMaxLevel + ' + 보조 장비 Lv.1 + 소포 상자로 진화, 두 무기 Lv.'
         + g.weaponMaxLevel + ' 합체는 패시브 없이 합체 카드로 얻습니다.';
+      const curChar = g.characters[this.selectedCharacterIdx()];
+      intro.textContent += ' 현재 배달원(' + curChar.name + ') 기준 — 「선호」 배지 '
+        + curChar.preferredWeaponIds.length + '종 외 미보유 무기는 「이 배달원은 취급 안 함」.';
       body.append(intro, this.buildCodexWeapons());
     } else if (this.codexTab === 'passives') {
       intro.textContent = '보조 장비 ' + g.passives.length
@@ -1732,6 +1768,8 @@ export class GameScene {
 
   private buildCodexWeapons(): HTMLElement {
     const g = this.cfg.game;
+    const curChar = g.characters[this.selectedCharacterIdx()];
+    const prefSet = new Set(curChar.preferredWeaponIds);
     const grid = document.createElement('div');
     grid.className = 'codex-list codex-grid-weapons';
     grid.dataset.category = 'weapon';
@@ -1744,19 +1782,37 @@ export class GameScene {
       card.className = 'codex-card codex-weapon-card';
       card.dataset.weaponId = w.id;
       card.dataset.category = 'weapon';
+      // 현재 선택한 배달원 기준 — 선호 무기 「선호」 배지 · 비선호(미취급)는 흐리게 + 문구
+      const isPref = prefSet.has(w.id);
+      const isOwnStart = w.id === curChar.startWeaponId;
+      const notPreferred = !isPref && !isOwnStart;
+      card.dataset.pref = isPref ? 'preferred' : isOwnStart ? 'start' : 'not-preferred';
+      if (notPreferred) card.classList.add('is-not-preferred');
 
       const head = document.createElement('div');
       head.className = 'codex-card-head';
       head.appendChild(this.createCodexIcon(w.id, 'lg'));
       const titleWrap = document.createElement('div');
       titleWrap.className = 'codex-card-title';
+      const badgeRow = document.createElement('div');
+      badgeRow.className = 'codex-badge-row';
+      const prefBadge = document.createElement('span');
+      prefBadge.className = 'codex-badge ' + (isPref ? 'is-preferred' : isOwnStart ? 'is-start' : 'is-not-preferred');
+      prefBadge.textContent = isPref ? '선호' : isOwnStart ? '시작 무기' : '미취급';
       const name = document.createElement('div');
       name.className = 'codex-name';
       name.textContent = w.name;
+      badgeRow.append(prefBadge, name);
       const desc = document.createElement('div');
       desc.className = 'codex-desc';
       desc.textContent = w.role;
-      titleWrap.append(name, desc);
+      titleWrap.append(badgeRow, desc);
+      if (notPreferred) {
+        const note = document.createElement('div');
+        note.className = 'codex-pref-note';
+        note.textContent = '이 배달원은 취급 안 함';
+        titleWrap.appendChild(note);
+      }
       head.appendChild(titleWrap);
       card.appendChild(head);
 
@@ -1798,7 +1854,7 @@ export class GameScene {
     const heading = document.createElement('h3');
     heading.className = 'codex-subhead is-fusion';
     heading.textContent = '합체 ' + this.fusionIdxList.length + '종 — 두 무기 Lv.' + g.weaponMaxLevel
-      + ' 합체 (패시브 불필요 · Lv.' + g.weaponMaxLevel + ' 고정 · 추가 진화 불가)';
+      + ' 합체 (패시브 불필요 · Lv.' + g.weaponMaxLevel + ' 고정 · 추가 진화 불가) · 둘 다 선호하는 배달원만';
     wrap.appendChild(heading);
     const fgrid = document.createElement('div');
     fgrid.className = 'codex-list codex-grid-weapons codex-grid-fusions';
@@ -1809,8 +1865,13 @@ export class GameScene {
       const wa = g.weapons[this.fusionPairA[fi]];
       const wb = g.weapons[this.fusionPairB[fi]];
       const fusionIcon = 'fuse:' + f.weaponA + '+' + f.weaponB;
+      // 합체 쌍 둘 다 선호 목록에 있는 배달원만 합체 가능 — 해당 배달원 목록과 현재 배달원 가능 여부를 명시
+      const eligibleChars = g.characters.filter((c) =>
+        c.preferredWeaponIds.includes(f.weaponA) && c.preferredWeaponIds.includes(f.weaponB));
+      const curEligible = eligibleChars.some((c) => c.id === curChar.id);
       const card = document.createElement('article');
-      card.className = 'codex-card codex-weapon-card is-fusion';
+      card.className = 'codex-card codex-weapon-card is-fusion' + (curEligible ? '' : ' is-fusion-unavailable');
+      card.dataset.fusionAvailable = curEligible ? 'true' : 'false';
       card.dataset.weaponId = w.id;
       card.dataset.category = 'fusion';
 
@@ -1853,8 +1914,30 @@ export class GameScene {
       recipe.appendChild(arrow);
       recipe.appendChild(this.makeCodexRecipePart(fusionIcon, f.name, 'codex-part-evo'));
       card.appendChild(recipe);
+      // 합체 가능 배달원 목록 — 잠긴 배달원은 ???(기존 가림 규칙) · 현재 배달원은 표시
+      const charsRow = document.createElement('div');
+      charsRow.className = 'codex-fusion-chars' + (curEligible ? ' is-available' : ' is-unavailable');
+      const charsLabel = document.createElement('span');
+      charsLabel.className = 'codex-recipe-label';
+      charsLabel.textContent = '합체 가능 배달원';
+      charsRow.appendChild(charsLabel);
+      for (const c of eligibleChars) {
+        const tagEl = document.createElement('span');
+        const unlocked = this.save.isUnlocked(c.id);
+        tagEl.className = 'codex-fusion-char' + (c.id === curChar.id ? ' is-current' : '');
+        tagEl.dataset.charId = c.id;
+        tagEl.textContent = unlocked ? c.name : '???';
+        charsRow.appendChild(tagEl);
+      }
+      const fusionNote = document.createElement('div');
+      fusionNote.className = 'codex-fusion-note';
+      fusionNote.textContent = curEligible
+        ? '현재 배달원(' + curChar.name + ') 합체 가능 — 둘 다 선호하는 배달원만 합체할 수 있습니다.'
+        : '현재 배달원(' + curChar.name + ')은 합체 불가 — 둘 다 선호하는 배달원만 합체할 수 있습니다.';
+      card.append(charsRow, fusionNote);
       card.setAttribute('aria-label',
-        f.name + ' — 합체 조합: ' + wa.name + ' + ' + wb.name + ' → ' + f.name);
+        f.name + ' — 합체 조합: ' + wa.name + ' + ' + wb.name + ' → ' + f.name
+        + ' · 합체 가능 배달원 ' + eligibleChars.length + '명');
       fgrid.appendChild(card);
     }
     wrap.appendChild(fgrid);
@@ -3587,9 +3670,35 @@ export class GameScene {
     return null;
   }
 
+  /** 현재 선택한 배달원의 선호 무기 id 집합 — 미보유 신규 무기 후보 하드 필터(14종) */
+  private preferredWeaponIdSet(): Set<string> {
+    const ch = this.cfg.game.characters[this.selectedCharacterIdx()];
+    return new Set(ch ? ch.preferredWeaponIds : []);
+  }
+
+  /**
+   * 레벨업 카드 「합체 가능」 배지 판정 — 이 무기가 합체 재료이고,
+   * 같은 합체 쌍의 상대 무기를 이미 보유 중이며, 합체 미완·둘 다 미진화일 때.
+   * (합체 카드 등장 조건인 양쪽 Lv.8 여부와 별개로, 상대를 이미 들고 있으면 배지를 붙인다)
+   */
+  private fusionReadyForWeaponCard(weaponIdx: number): boolean {
+    for (const fi of this.fusionIdxList) {
+      const a = this.fusionPairA[fi];
+      const b = this.fusionPairB[fi];
+      if (a !== weaponIdx && b !== weaponIdx) continue;
+      if (this.weaponLevel[fi] > 0) continue; // 이미 합체 완료
+      const other = a === weaponIdx ? b : a;
+      if (other < 0 || this.weaponLevel[other] <= 0) continue; // 상대 미보유
+      if (this.evolved[weaponIdx] === 1 || this.evolved[other] === 1) continue; // 진화하면 합체 불가
+      return true;
+    }
+    return false;
+  }
+
   /** 레벨업 후보 풀 (현재 빌드 상태 기준 — 리롤·제외 후에도 같은 상태로 재구성된다) */
   private levelUpPool(): Choice[] {
     const g = this.cfg.game;
+    const preferredIds = this.preferredWeaponIdSet();
     const pool: Choice[] = [];
     for (let i = 0; i < g.weapons.length; i++) {
       const lv = this.weaponLevel[i];
@@ -3597,6 +3706,9 @@ export class GameScene {
       if (this.banishedIds.includes('w:' + w.id)) continue; // 이번 판 제외한 장비
       if (w.fusionOnly === true) continue; // 합체 무기는 합체 카드로만 획득 (일반 후보 풀 제외)
       if (lv === 0 && w.startOnly) continue; // 타 캐릭터 시작 무기 획득 불가
+      // 선호 무기 풀 하드 필터 — 미보유(신규) 무기 카드는 현재 배달원의 preferredWeaponIds 14종만 등장.
+      // 이미 보유한 무기(lv > 0)의 강화 카드와 진화·합체 카드는 이 필터 대상이 아니다(풀 밖이어도 항상 등장).
+      if (lv === 0 && !preferredIds.has(w.id)) continue;
       if (lv === 0 && this.ownedWeapons() >= g.weaponSlots) continue;
       if (lv >= g.weaponMaxLevel) continue;
       pool.push({
@@ -3608,7 +3720,8 @@ export class GameScene {
         sub: w.role + ' · 피해 ' + w.damage + ' · 재사용 ' + w.cooldownSec + '초 (1레벨 기준)'
           + this.evolutionHintForWeapon(i) + this.fusionHintForWeapon(i),
         iconId: this.evolved[i] === 1 && this.evolutionByWeapon[i]
-          ? 'evo:' + w.id : w.id
+          ? 'evo:' + w.id : w.id,
+        fuseReady: this.fusionReadyForWeaponCard(i)
       });
     }
     for (let i = 0; i < g.passives.length; i++) {
