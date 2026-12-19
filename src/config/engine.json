@@ -1764,6 +1764,7 @@
           "projectileDamage": 14,
           "aoeRadius": 95,
           "aoeDamage": 26,
+          "postmarkTelegraphSec": 0.8,
           "summonCount": 0,
           "pattern": ["dash", "parcelRain", "postmark"]
         },
@@ -1786,6 +1787,7 @@
           "projectileDamage": 16,
           "aoeRadius": 0,
           "aoeDamage": 0,
+          "postmarkTelegraphSec": 0,
           "summonCount": 6,
           "pattern": ["radial", "summon", "aimedFan"]
         }

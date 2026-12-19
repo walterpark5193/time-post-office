@@ -397,6 +397,8 @@ export interface BossDef {
   projectileCount: number; projectileSpeed: number; projectileDamage: number;
   /** 반송왕 소인 찍기 */
   aoeRadius: number; aoeDamage: number;
+  /** 소인 찍기 전용 예고 시간(초). 돌진 telegraphSec과 분리 (0이면 미사용) */
+  postmarkTelegraphSec: number;
   /** 사서 소환 */
   summonCount: number;
   /** 패턴 순환 순서 (engine.json 데이터 — 코드에 보스별 분기 하드코딩 금지) */

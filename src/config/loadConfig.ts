@@ -369,7 +369,7 @@ export function validateEngineConfig(raw: unknown): EngineConfig {
     for (const k of ['spawnSec', 'hp', 'speed', 'damage', 'radius', 'exp', 'patternIntervalSec']) {
       num(o, k, 'game.bosses[' + i + ']', true);
     }
-    for (const k of ['dashSpeed', 'dashSec', 'telegraphSec', 'projectileCount', 'projectileSpeed',
+    for (const k of ['dashSpeed', 'dashSec', 'telegraphSec', 'postmarkTelegraphSec', 'projectileCount', 'projectileSpeed',
       'projectileDamage', 'aoeRadius', 'aoeDamage', 'summonCount']) {
       num(o, k, 'game.bosses[' + i + ']');
     }
