@@ -1,5 +1,5 @@
 import type {
-  CharacterDef, EngineConfig, EvolutionDef, StageEnvDef, ViewportMetrics, WeaponDef
+  CharacterDef, EngineConfig, EvolutionDef, FusionDef, StageEnvDef, ViewportMetrics, WeaponDef
 } from '../config/types';
 import { SaveManager } from '../save/SaveManager';
 import {
@@ -39,7 +39,7 @@ import {
 } from '../render/StageEnvFx';
 import { InputManager } from '../input/InputManager';
 import { PopupCardModal } from '../ui/PopupGuard';
-import { applySkillIcon, getSkillIconFrame, isEvoIconFallback, SKILL_ICONS_URL } from '../ui/SkillIcons';
+import { applySkillIcon, getSkillIconFrame, getFusionSecondaryFrame, fusionIconParts, isEvoIconFallback, SKILL_ICONS_URL } from '../ui/SkillIcons';
 import { createMetaIcon } from '../ui/MetaIcons';
 import { emitMenuSelection, MENU_SCREEN_EVENT } from '../ui/menuSelection';
 import { renderJournal, isJournalTab, type JournalTab } from '../ui/DeliveryJournal';
@@ -133,6 +133,14 @@ const WEAPON_TAG_TYPEWRITER = 4;
 const WEAPON_TAG_POSTBOX_MISSILE = 5;
 const WEAPON_TAG_WAX_SEAL = 6;
 const WEAPON_TAG_TIME_TRAIN = 7;
+const WEAPON_TAG_INK_SEAL_ROUTE = 8;
+/* ---- 합체 진화 4종 (무기+무기) ---- */
+/** 「반송 우편함 요새」 궤도 열쇠 요격 판정 여유(px) — 열쇠 판정 반경(16) + 투사체 반지름 + 이 값 */
+const ORBIT_INTERCEPT_PAD_PX = 8;
+/** 「전국 집배망」 소환체가 배달 노선을 따라 순찰하는 속도(px/s) */
+const MAIL_NET_PATROL_SPEED_PX = 140;
+/** 「전국 집배망」 노선 위 판정 반폭(px) — 배달 노선 선에서 이 거리 안이면 노선 위 적 */
+const MAIL_NET_ROUTE_HALF_WIDTH_PX = 26;
 /** 우편 자전거 벨 3연타 등 예약 연속 타격 풀 크기 */
 const MAX_VOLLEYS = 24;
 /** 봉인 왁스 도장 장판 — 초당 피해 = 착탄 피해 × 이 배율 (0.5초 틱마다 절반씩) */
@@ -260,6 +268,19 @@ export class GameScene {
   private readonly evolutionByWeapon: (EvolutionDef | null)[];
   /** 무기별 진화 짝 패시브 인덱스 캐시 (-1 = 진화 없음) — 카드·후보 판정 공용 */
   private readonly evoPassiveIdx: Int16Array;
+  /** 합체 정의 (무기 인덱스별 — 합체 무기에만 존재, 없으면 null) */
+  private readonly fusionByWeapon: (FusionDef | null)[];
+  /** 합체 무기 인덱스별 소모할 두 무기 인덱스 (합체 무기가 아니면 -1) */
+  private readonly fusionPairA: Int16Array;
+  private readonly fusionPairB: Int16Array;
+  /** 합체 무기 인덱스 목록 (game.weapons 순서) */
+  private readonly fusionIdxList: number[];
+  /** 무기 슬롯 순서(획득 순) — 합체는 먼저 소모한 무기의 자리(첫 번째 슬롯)에 들어가고 나머지 한 자리는 비워진다 */
+  private readonly weaponOrder: number[] = [];
+  /** 「반송 우편함 요새」 궤도 열쇠 요격 쿨타임(초) — 무기 인덱스별 */
+  private readonly orbitInterceptTimer: Float32Array;
+  /** 「전국 집배망」 소환체의 현재 위치(월드) — fireWeapon·render 공용 계산 결과 */
+  private summonUnitX = 0; private summonUnitY = 0; private summonUnitOnRoute = false;
   // 가시성 토글 (렌더 전용 — 시뮬레이션·밸런스·저장 형식 무변경)
   private effectDim = false;
   private damageNumbers = true;
@@ -712,6 +733,7 @@ export class GameScene {
         case 'postbox_missile': this.weaponTag[i] = WEAPON_TAG_POSTBOX_MISSILE; break;
         case 'wax_seal': this.weaponTag[i] = WEAPON_TAG_WAX_SEAL; break;
         case 'time_train': this.weaponTag[i] = WEAPON_TAG_TIME_TRAIN; break;
+        case 'ink_seal_route': this.weaponTag[i] = WEAPON_TAG_INK_SEAL_ROUTE; break;
         default: this.weaponTag[i] = WEAPON_TAG_NONE; break;
       }
     }
@@ -784,6 +806,20 @@ export class GameScene {
         ? cfg.game.passives.findIndex((pp) => pp.id === evo.passiveId) : -1;
     }
     this.evolved = new Uint8Array(cfg.game.weapons.length);
+    // 합체 진화 4종 — 무기 인덱스별 합체 정의·소모 쌍 캐시 (수치는 전부 engine.json game.fusions)
+    this.fusionByWeapon = cfg.game.weapons.map((w) =>
+      cfg.game.fusions.find((f) => f.weaponId === w.id) ?? null);
+    this.fusionPairA = new Int16Array(cfg.game.weapons.length).fill(-1);
+    this.fusionPairB = new Int16Array(cfg.game.weapons.length).fill(-1);
+    this.fusionIdxList = [];
+    for (let i = 0; i < cfg.game.weapons.length; i++) {
+      const f = this.fusionByWeapon[i];
+      if (!f) continue;
+      this.fusionPairA[i] = cfg.game.weapons.findIndex((w) => w.id === f.weaponA);
+      this.fusionPairB[i] = cfg.game.weapons.findIndex((w) => w.id === f.weaponB);
+      this.fusionIdxList.push(i);
+    }
+    this.orbitInterceptTimer = new Float32Array(cfg.game.weapons.length);
     this.projIcons = new ProjectileIconSheet(cfg.game.weapons.map((w) => w.id));
     this.expStamps = new ExpStampSheet();
     this.chestX = new Float32Array(cfg.game.tuning.chestPoolSize);
@@ -1400,8 +1436,10 @@ export class GameScene {
     const intro = document.createElement('p');
     intro.className = 'codex-intro';
     if (this.codexTab === 'weapons') {
-      intro.textContent = '무기 ' + g.weapons.length + '종 · 진화 ' + g.evolutions.length
-        + '종 — 무기 Lv.' + g.weaponMaxLevel + ' + 보조 장비 Lv.1 + 소포 상자로 진화합니다.';
+      intro.textContent = '무기 ' + g.weapons.filter((w) => w.fusionOnly !== true).length
+        + '종 · 합체 ' + g.fusions.length + '종 · 진화 ' + g.evolutions.length
+        + '종 — 무기 Lv.' + g.weaponMaxLevel + ' + 보조 장비 Lv.1 + 소포 상자로 진화, 두 무기 Lv.'
+        + g.weaponMaxLevel + ' 합체는 패시브 없이 합체 카드로 얻습니다.';
       body.append(intro, this.buildCodexWeapons());
     } else if (this.codexTab === 'passives') {
       intro.textContent = '보조 장비 ' + g.passives.length
@@ -1624,11 +1662,30 @@ export class GameScene {
     const box = document.createElement('span');
     box.className = size === 'lg' ? 'codex-ico' : 'codex-ico codex-ico-sm';
     if (isEvoIconFallback(iconId)) box.classList.add('evo');
+    const parts = fusionIconParts(iconId);
+    if (parts) box.classList.add('evo', 'fusion');
     const clip = document.createElement('span');
     clip.className = 'codex-icon-clip';
-    const img = this.buildCodexSkillImg(iconId, size === 'lg' ? CODEX_ICON_CELL_PX : CODEX_ICON_SM_CELL_PX);
+    const cellPx = size === 'lg' ? CODEX_ICON_CELL_PX : CODEX_ICON_SM_CELL_PX;
+    const img = this.buildCodexSkillImg(iconId, cellPx);
     if (img) clip.appendChild(img);
     box.appendChild(clip);
+    if (parts) {
+      // 합체 아이콘: 둘째 무기 아이콘을 작게 겹쳐 표시 (신규 제작 없음)
+      const subPx = Math.max(8, Math.round(cellPx * 0.5));
+      const sub = document.createElement('span');
+      sub.className = 'codex-fusion-sub';
+      sub.style.width = subPx + 'px';
+      sub.style.height = subPx + 'px';
+      const subImg = this.buildCodexSkillImg(parts[1], subPx);
+      if (subImg) sub.appendChild(subImg);
+      box.appendChild(sub);
+      const sec = getFusionSecondaryFrame(iconId);
+      if (sec) {
+        box.style.setProperty('--icon2-col', String(sec.col));
+        box.style.setProperty('--icon2-row', String(sec.row));
+      }
+    }
     return box;
   }
 
@@ -1673,13 +1730,16 @@ export class GameScene {
     const g = this.cfg.game;
     const grid = document.createElement('div');
     grid.className = 'codex-list codex-grid-weapons';
+    grid.dataset.category = 'weapon';
     for (let i = 0; i < g.weapons.length; i++) {
       const w = g.weapons[i];
+      if (w.fusionOnly === true) continue; // 합체 무기는 진화와 별도 「합체」 분류로 아래에 그린다
       const evo = this.evolutionByWeapon[i];
       const passive = evo ? g.passives.find((p) => p.id === evo.passiveId) : null;
       const card = document.createElement('article');
       card.className = 'codex-card codex-weapon-card';
       card.dataset.weaponId = w.id;
+      card.dataset.category = 'weapon';
 
       const head = document.createElement('div');
       head.className = 'codex-card-head';
@@ -1726,7 +1786,75 @@ export class GameScene {
       card.appendChild(recipe);
       grid.appendChild(card);
     }
-    return grid;
+    if (this.fusionIdxList.length === 0) return grid;
+    // 진화와 별도 「합체」 분류 — 두 무기 Lv.8 → 합체 무기 (패시브 불필요 · Lv.8 고정 · 추가 진화 불가)
+    const wrap = document.createElement('div');
+    wrap.className = 'codex-fusion-section';
+    wrap.append(grid);
+    const heading = document.createElement('h3');
+    heading.className = 'codex-subhead is-fusion';
+    heading.textContent = '합체 ' + this.fusionIdxList.length + '종 — 두 무기 Lv.' + g.weaponMaxLevel
+      + ' 합체 (패시브 불필요 · Lv.' + g.weaponMaxLevel + ' 고정 · 추가 진화 불가)';
+    wrap.appendChild(heading);
+    const fgrid = document.createElement('div');
+    fgrid.className = 'codex-list codex-grid-weapons codex-grid-fusions';
+    fgrid.dataset.category = 'fusion';
+    for (const fi of this.fusionIdxList) {
+      const w = g.weapons[fi];
+      const f = this.fusionByWeapon[fi]!;
+      const wa = g.weapons[this.fusionPairA[fi]];
+      const wb = g.weapons[this.fusionPairB[fi]];
+      const fusionIcon = 'fuse:' + f.weaponA + '+' + f.weaponB;
+      const card = document.createElement('article');
+      card.className = 'codex-card codex-weapon-card is-fusion';
+      card.dataset.weaponId = w.id;
+      card.dataset.category = 'fusion';
+
+      const head = document.createElement('div');
+      head.className = 'codex-card-head';
+      head.appendChild(this.createCodexIcon(fusionIcon, 'lg'));
+      const titleWrap = document.createElement('div');
+      titleWrap.className = 'codex-card-title';
+      const badgeRow = document.createElement('div');
+      badgeRow.className = 'codex-badge-row';
+      const badge = document.createElement('span');
+      badge.className = 'codex-badge is-fusion';
+      badge.textContent = '합체';
+      const name = document.createElement('div');
+      name.className = 'codex-name';
+      name.textContent = f.name;
+      badgeRow.append(badge, name);
+      const desc = document.createElement('div');
+      desc.className = 'codex-desc';
+      desc.textContent = f.desc;
+      titleWrap.append(badgeRow, desc);
+      head.appendChild(titleWrap);
+      card.appendChild(head);
+
+      const recipe = document.createElement('div');
+      recipe.className = 'codex-recipe';
+      const label = document.createElement('span');
+      label.className = 'codex-recipe-label';
+      label.textContent = '합체 조합';
+      recipe.appendChild(label);
+      recipe.appendChild(this.makeCodexRecipePart(wa.id, wa.name));
+      const op = document.createElement('span');
+      op.className = 'codex-op';
+      op.textContent = '+';
+      recipe.appendChild(op);
+      recipe.appendChild(this.makeCodexRecipePart(wb.id, wb.name));
+      const arrow = document.createElement('span');
+      arrow.className = 'codex-op codex-arrow';
+      arrow.textContent = '→';
+      recipe.appendChild(arrow);
+      recipe.appendChild(this.makeCodexRecipePart(fusionIcon, f.name, 'codex-part-evo'));
+      card.appendChild(recipe);
+      card.setAttribute('aria-label',
+        f.name + ' — 합체 조합: ' + wa.name + ' + ' + wb.name + ' → ' + f.name);
+      fgrid.appendChild(card);
+    }
+    wrap.appendChild(fgrid);
+    return wrap;
   }
 
   private buildCodexPassives(): HTMLElement {
@@ -2095,6 +2223,25 @@ export class GameScene {
       this.pendingChests++;
       this.pumpPopups();
     });
+    mkBtn('btn-debug-fusion', '합체 강제', () => {
+      if (!this.started || this.over) return;
+      // 아직 합체하지 않은 첫 합체 쌍을 Lv.8(미진화)로 만들고 레벨업 선택지를 연다
+      for (const fi of this.fusionIdxList) {
+        if (this.weaponLevel[fi] > 0) continue;
+        const a = this.fusionPairA[fi]; const b = this.fusionPairB[fi];
+        this.weaponLevel[a] = this.cfg.game.weaponMaxLevel;
+        this.weaponLevel[b] = this.cfg.game.weaponMaxLevel;
+        this.evolved[a] = 0; this.evolved[b] = 0;
+        for (const idx of [a, b]) {
+          if (this.weaponFirstTimeSec[idx] < 0) this.weaponFirstTimeSec[idx] = this.gameTime;
+        }
+        this.recomputeStats();
+        this.pendingLevels++;
+        this.pumpPopups();
+        showToast('디버그: 합체 조건 충족 — 레벨업 선택지에서 합체 카드 확인');
+        return;
+      }
+    });
     mkBtn('btn-debug-vfx', '이펙트 미리보기', () => {
       if (this.started && !this.over) this.previewWeaponEffects(false);
     });
@@ -2329,6 +2476,7 @@ export class GameScene {
     const startWeaponIdx = startIdx >= 0 ? startIdx : 0;
     this.weaponLevel[startWeaponIdx] = 1; // 선택 캐릭터 시작 무기
     this.weaponFirstTimeSec[startWeaponIdx] = 0;
+    this.weaponOrder.length = 0; this.weaponOrder.push(startWeaponIdx);
     this.maxHp = 0; this.hp = 0;
     this.recomputeStats(); // 영구 강화(최대 체력 포함) 반영
     this.hp = this.maxHp;
@@ -2347,6 +2495,8 @@ export class GameScene {
   /** 무기 확장 1·2차 파생 상태를 모두 비운다 (런 시작·복구 뒤 재생성 — 체크포인트 스키마 무관). */
   private clearWave1State(): void {
     this.orbitHitCd.fill(0);
+    this.orbitInterceptTimer.fill(0);
+    this.summonUnitOnRoute = false;
     this.boomActive.fill(0); this.boomHitCount.fill(0); this.boomCursor = 0;
     this.mineActive.fill(0); this.mineSerial = 0;
     this.artyActive.fill(0); this.artyCursor = 0;
@@ -2604,13 +2754,15 @@ export class GameScene {
     const g = this.cfg.game;
     const weapons: { id: string; level: number; firstSec: number }[] = [];
     const evolvedIds: string[] = [];
-    for (let i = 0; i < this.weaponLevel.length; i++) {
+    // 슬롯 순서(획득 순)대로 적는다 — 합체는 먼저 소모한 무기의 자리(첫 번째 슬롯)에 들어간다
+    const slotOrder = this.orderedOwnedWeaponIdx();
+    for (const i of slotOrder) {
       if (this.weaponLevel[i] <= 0) continue;
       weapons.push({
         id: g.weapons[i].id,
         level: this.weaponLevel[i],
         // 무기별 첫 획득 시각 — 복구 판의 딜량 리포트 DPS 분모를 실제와 맞춘다
-        firstSec: Math.max(0, Math.min(this.weaponFirstTimeSec[i], this.gameTime)),
+        firstSec: Math.max(0, Math.min(this.weaponFirstTimeSec[i] < 0 ? 0 : this.weaponFirstTimeSec[i], this.gameTime)),
       });
       if (this.evolved[i] === 1) evolvedIds.push(g.weapons[i].id);
     }
@@ -2823,12 +2975,15 @@ export class GameScene {
 
     this.weaponLevel.fill(0); this.passiveLevel.fill(0); this.evolved.fill(0);
     this.weaponFirstTimeSec.fill(-1);
+    this.weaponOrder.length = 0;
     for (const w of cp.weapons) {
       const idx = g.weapons.findIndex((def) => def.id === w.id);
       if (idx < 0) continue;
       this.weaponLevel[idx] = w.level;
       // 무기별 첫 획득 시각을 그대로 살린다 — 0으로 근사하면 복구 판 DPS가 실제보다 낮게 나온다
       this.weaponFirstTimeSec[idx] = Math.max(0, Math.min(w.firstSec, cp.elapsedSec));
+      // 합체 무기는 id 그대로 weapons[] 에 실려 오므로 별도 필드 없이 그대로 복구된다
+      if (!this.weaponOrder.includes(idx)) this.weaponOrder.push(idx);
     }
     for (const p of cp.passives) {
       const idx = g.passives.findIndex((def) => def.id === p.id);
@@ -3265,7 +3420,7 @@ export class GameScene {
     this.hudCache = ''; this.updateHud(true);
   }
 
-  private showEvolutionStamp(evo: EvolutionDef): void {
+  private showEvolutionStamp(evo: { stampText: string }): void {
     const el = document.getElementById('evolution-stamp');
     const text = document.getElementById('evolution-stamp-text');
     if (!el || !text) return;
@@ -3295,6 +3450,62 @@ export class GameScene {
     return n;
   }
 
+  /**
+   * 보유 무기 인덱스를 슬롯 순서(획득 순)로 돌려준다.
+   * 합체 무기는 소모한 두 무기 중 먼저 자리한 무기(첫 번째 슬롯)의 자리에 들어간다.
+   */
+  private orderedOwnedWeaponIdx(): number[] {
+    const out: number[] = [];
+    for (let k = 0; k < this.weaponOrder.length; k++) {
+      const idx = this.weaponOrder[k];
+      if (idx >= 0 && idx < this.weaponLevel.length && this.weaponLevel[idx] > 0 && !out.includes(idx)) {
+        out.push(idx);
+      }
+    }
+    for (let i = 0; i < this.weaponLevel.length; i++) {
+      if (this.weaponLevel[i] > 0 && !out.includes(i)) out.push(i);
+    }
+    return out;
+  }
+
+  /** 합체 전용 무기(engine.json weapons[].fusionOnly)인지 */
+  private isFusionWeaponIdx(idx: number): boolean {
+    return idx >= 0 && idx < this.cfg.game.weapons.length
+      && this.cfg.game.weapons[idx].fusionOnly === true;
+  }
+
+  /** 무기 표시 이름 — 진화했으면 진화명, 합체 무기는 합체명(w.name) 그대로 */
+  private weaponDisplayName(idx: number): string {
+    const evo = this.evolutionByWeapon[idx];
+    if (this.evolved[idx] === 1 && evo) return evo.name;
+    return this.cfg.game.weapons[idx].name;
+  }
+
+  /** 무기 표시 아이콘 id — 진화 'evo:<id>' · 합체 'fuse:<A>+<B>' · 일반 '<id>' */
+  private weaponDisplayIconId(idx: number): string {
+    const w = this.cfg.game.weapons[idx];
+    const evo = this.evolutionByWeapon[idx];
+    if (this.evolved[idx] === 1 && evo) return 'evo:' + w.id;
+    const f = this.fusionByWeapon[idx];
+    if (f) return 'fuse:' + f.weaponA + '+' + f.weaponB;
+    return w.id;
+  }
+
+  /**
+   * 합체 카드 자격: 합체 무기 미보유 + 두 재료 무기 모두 Lv.8 + 둘 다 미진화.
+   * 한쪽이라도 이미 진화했으면 합체 카드는 뜨지 않는다.
+   */
+  private fusionChoiceEligible(fusionIdx: number): boolean {
+    const g = this.cfg.game;
+    if (this.fusionByWeapon[fusionIdx] === null) return false;
+    if (this.weaponLevel[fusionIdx] > 0) return false;
+    const a = this.fusionPairA[fusionIdx]; const b = this.fusionPairB[fusionIdx];
+    if (a < 0 || b < 0) return false;
+    if (this.weaponLevel[a] < g.weaponMaxLevel || this.weaponLevel[b] < g.weaponMaxLevel) return false;
+    if (this.evolved[a] === 1 || this.evolved[b] === 1) return false;
+    return true;
+  }
+
   /** 진화 레시피 힌트 (레벨업 카드 표시 전용 — 밸런스·진화 판정 무변경) */
   private evolutionHintForWeapon(weaponIdx: number): string {
     const evo = this.evolutionByWeapon[weaponIdx];
@@ -3305,6 +3516,22 @@ export class GameScene {
     return '\n진화 「' + evo.name + '」 ← Lv.' + this.cfg.game.weaponMaxLevel
       + ' + ' + (passive ? passive.name : evo.passiveId)
       + (passiveReady ? ' (보유)' : ' (미보유)') + ' + 소포 상자';
+  }
+
+  /** 합체 레시피 힌트 (레벨업 카드 표시 전용) — 짝 무기도 Lv.8이면 합체 카드가 등장한다 (패시브 불필요) */
+  private fusionHintForWeapon(weaponIdx: number): string {
+    const g = this.cfg.game;
+    let out = '';
+    for (const fi of this.fusionIdxList) {
+      const a = this.fusionPairA[fi]; const b = this.fusionPairB[fi];
+      if (a !== weaponIdx && b !== weaponIdx) continue;
+      if (this.weaponLevel[fi] > 0 || this.evolved[a] === 1 || this.evolved[b] === 1) continue;
+      const f = this.fusionByWeapon[fi]!;
+      const other = a === weaponIdx ? b : a;
+      out += '\n합체 「' + f.name + '」 ← ' + g.weapons[other].name + ' Lv.' + g.weaponMaxLevel
+        + ' 도 함께 (패시브 불필요)';
+    }
+    return out;
   }
 
   private evolutionHintForPassive(passiveIdx: number): string {
@@ -3364,6 +3591,7 @@ export class GameScene {
       const lv = this.weaponLevel[i];
       const w = g.weapons[i];
       if (this.banishedIds.includes('w:' + w.id)) continue; // 이번 판 제외한 장비
+      if (w.fusionOnly === true) continue; // 합체 무기는 합체 카드로만 획득 (일반 후보 풀 제외)
       if (lv === 0 && w.startOnly) continue; // 타 캐릭터 시작 무기 획득 불가
       if (lv === 0 && this.ownedWeapons() >= g.weaponSlots) continue;
       if (lv >= g.weaponMaxLevel) continue;
@@ -3374,7 +3602,7 @@ export class GameScene {
         name: this.evolved[i] === 1 && this.evolutionByWeapon[i]
           ? this.evolutionByWeapon[i]!.name : w.name,
         sub: w.role + ' · 피해 ' + w.damage + ' · 재사용 ' + w.cooldownSec + '초 (1레벨 기준)'
-          + this.evolutionHintForWeapon(i),
+          + this.evolutionHintForWeapon(i) + this.fusionHintForWeapon(i),
         iconId: this.evolved[i] === 1 && this.evolutionByWeapon[i]
           ? 'evo:' + w.id : w.id
       });
@@ -3390,6 +3618,23 @@ export class GameScene {
         tag: lv === 0 ? '새 보조 장비' : '보조 ' + lv + ' → ' + (lv + 1) + '레벨',
         name: p.name, sub: p.desc + this.evolutionHintForPassive(i),
         iconId: p.id
+      });
+    }
+    // 합체 카드 — 지정 쌍 두 무기가 모두 Lv.8·미진화일 때 합체 카드 1장 (진화 카드와 같은 우선순위)
+    for (const fi of this.fusionIdxList) {
+      if (!this.fusionChoiceEligible(fi)) continue;
+      const f = this.fusionByWeapon[fi]!;
+      const w = g.weapons[fi];
+      const wa = g.weapons[this.fusionPairA[fi]];
+      const wb = g.weapons[this.fusionPairB[fi]];
+      pool.push({
+        id: 'fuse:' + fi,
+        tag: '합체',
+        axis: this.weaponAxisLabel(w),
+        name: f.name,
+        sub: wa.name + ' + ' + wb.name + ' → 합체 · Lv.' + g.weaponMaxLevel + ' 고정 · 추가 진화 불가\n'
+          + f.desc + '\n두 무기의 진화는 사라집니다',
+        iconId: 'fuse:' + f.weaponA + '+' + f.weaponB
       });
     }
     return pool;
@@ -3438,20 +3683,26 @@ export class GameScene {
    * - excludeIds(직전 표시 3장) 제외 및 3장 미만 시 제외 해제·회복 카드 폴백 규칙은 그대로 유지한다.
    */
   private drawLevelUpChoices(pool: Choice[], excludeIds: readonly string[]): Choice[] {
+    // 합체 카드: 자격을 갖춘 동안 항상 선택지에 포함한다(진화 카드와 같은 우선순위).
+    // 거절(다른 카드 선택)하면 다음 레벨업에 다시 제안되지만 강제하지는 않는다.
+    const fusionChoices = pool.filter((c) => c.id.startsWith('fuse:'));
+    const normalPool = fusionChoices.length > 0
+      ? pool.filter((c) => !c.id.startsWith('fuse:')) : pool;
     let candidates = excludeIds.length > 0
-      ? pool.filter((c) => !excludeIds.includes(c.id))
-      : pool.slice();
-    if (candidates.length < 3) candidates = pool.slice();
+      ? normalPool.filter((c) => !excludeIds.includes(c.id))
+      : normalPool.slice();
+    if (candidates.length < 3) candidates = normalPool.slice();
     const remaining = candidates.slice();
     const choices: Choice[] = [];
+    for (const fc of fusionChoices) { if (choices.length < 3) choices.push(fc); }
     let guaranteedAdded = 0;
     if (this.activeRuleKind === RULE_SPECIALIST && this.ruleMinjunGuarantee > 0) {
-      const want = Math.min(3, this.ruleMinjunGuarantee);
+      const want = Math.min(3 - choices.length, this.ruleMinjunGuarantee);
       let ownedPool = remaining.filter((c) => this.isOwnedWeaponCardId(c.id));
       if (ownedPool.length === 0 && excludeIds.length > 0) {
         // 리롤: 직전 3장 제외 때문에 후보에 보유 무기 강화 카드가 하나도 없으면
         // '항상 1장 보장'을 우선해 제외됐던 보유 무기 강화 카드까지 다시 허용한다.
-        ownedPool = pool.filter((c) => this.isOwnedWeaponCardId(c.id));
+        ownedPool = normalPool.filter((c) => this.isOwnedWeaponCardId(c.id));
       }
       while (guaranteedAdded < want && ownedPool.length > 0) {
         const pickIdx = this.pickWeightedChoiceIdx(ownedPool);
@@ -3555,7 +3806,8 @@ export class GameScene {
   private syncBanishButtons(): void {
     for (const btn of document.querySelectorAll<HTMLButtonElement>('#card-list .card-banish-btn')) {
       const card = this.currentLevelUpChoices[Number(btn.dataset.banishSlot)];
-      const usable = this.levelUpPopupOpen && !!card && card.id !== 'heal' && !card.id.startsWith('evo:');
+      const usable = this.levelUpPopupOpen && !!card && card.id !== 'heal'
+        && !card.id.startsWith('evo:') && !card.id.startsWith('fuse:');
       btn.classList.toggle('hidden', !usable);
       btn.disabled = this.banishLeft <= 0;
     }
@@ -3583,7 +3835,7 @@ export class GameScene {
   private banishLevelUpCard(slot: number): void {
     if (!this.levelUpPopupOpen || !this.cardPopup.isOpen || this.banishLeft <= 0) return;
     const target = this.currentLevelUpChoices[slot];
-    if (!target || target.id === 'heal' || target.id.startsWith('evo:')) return;
+    if (!target || target.id === 'heal' || target.id.startsWith('evo:') || target.id.startsWith('fuse:')) return;
     if (this.cardPopup.inputLocked()) {
       showToast('팝업 350ms 입력 보호 구간입니다.');
       return;
@@ -3655,11 +3907,16 @@ export class GameScene {
       this.hp = Math.min(this.maxHp, this.hp + this.cfg.game.tuning.healAmount);
     } else if (cardId.startsWith('w:')) {
       const idx = Number(cardId.slice(2));
-      if (this.weaponLevel[idx] < this.cfg.game.weaponMaxLevel) {
+      const wDef = this.cfg.game.weapons[idx];
+      // 합체 무기는 Lv.8 고정 · 추가 진화 불가 — 어떤 경로로도 레벨을 올리지 않는다
+      if (wDef && wDef.fusionOnly !== true && this.weaponLevel[idx] < this.cfg.game.weaponMaxLevel) {
         const wasOwned = this.weaponLevel[idx] > 0;
         // 새 무기 최초 획득 시각 — DPS 분모(무기 획득 후 경과 시간) 기준
-        if (!wasOwned && this.weaponFirstTimeSec[idx] < 0) {
-          this.weaponFirstTimeSec[idx] = this.gameTime;
+        if (!wasOwned) {
+          if (this.weaponFirstTimeSec[idx] < 0) {
+            this.weaponFirstTimeSec[idx] = this.gameTime;
+          }
+          if (!this.weaponOrder.includes(idx)) this.weaponOrder.push(idx);
         }
         this.weaponLevel[idx]++;
         if (wasOwned && this.activeRuleKind === RULE_SPECIALIST) {
@@ -3671,6 +3928,9 @@ export class GameScene {
         // 제시 고유 규칙(경량 무장): 보유 무기 종수가 바뀌면 공격력 배율을 즉시 재계산한다
         this.recomputeStats();
       }
+    } else if (cardId.startsWith('fuse:')) {
+      // 합체 카드 수락: 두 무기 소모 → 합체 무기 Lv.8 고정 (첫 번째 슬롯 · 다른 슬롯 1개 빔)
+      this.applyFusion(Number(cardId.slice(5)));
     } else if (cardId.startsWith('evo:')) {
       this.evolve(Number(cardId.slice(4)));
       this.pumpPopups();
@@ -3691,6 +3951,58 @@ export class GameScene {
     this.updateHud(true);
     // 레벨업 완료(카드 선택·회복 직후) — 남은 레벨업·상자 팝업이 없을 때만 저장된다
     this.writeCheckpoint();
+  }
+
+  /**
+   * 합체 수락 처리 — 두 재료 무기를 소모해 합체 무기 1개가 먼저 자리한 무기의 슬롯(첫 번째 슬롯)에 들어가고
+   * 다른 한 슬롯은 비워진다(새 무기를 받을 자리). 합체 무기는 Lv.8 고정 · 추가 진화 불가이며
+   * 소모한 두 무기의 진화는 이 판에서 사라진다.
+   */
+  private applyFusion(fusionIdx: number): boolean {
+    const g = this.cfg.game;
+    const f = this.fusionByWeapon[fusionIdx];
+    if (!f) return false;
+    if (!this.fusionChoiceEligible(fusionIdx)) return false;
+    const a = this.fusionPairA[fusionIdx]; const b = this.fusionPairB[fusionIdx];
+    const max = g.weaponMaxLevel;
+    // 슬롯 순서: 두 소모 슬롯 중 먼저 자리한 쪽이 합체 자리가 되고 둘째 소모 슬롯은 비운다
+    const nextOrder: number[] = [];
+    let placed = false;
+    for (let k = 0; k < this.weaponOrder.length; k++) {
+      const idx = this.weaponOrder[k];
+      if (idx === a || idx === b) {
+        if (!placed) { nextOrder.push(fusionIdx); placed = true; }
+        continue;
+      }
+      nextOrder.push(idx);
+    }
+    if (!placed) nextOrder.unshift(fusionIdx);
+    this.weaponOrder.length = 0;
+    for (const idx of nextOrder) this.weaponOrder.push(idx);
+    // 누적 딜량·첫 획득 시각 승계 (딜량 리포트의 합체 무기 DPS 분모)
+    const tA = this.weaponFirstTimeSec[a]; const tB = this.weaponFirstTimeSec[b];
+    let firstSec = this.gameTime;
+    if (tA >= 0) firstSec = Math.min(firstSec, tA);
+    if (tB >= 0) firstSec = Math.min(firstSec, tB);
+    this.weaponDamage[fusionIdx] += this.weaponDamage[a] + this.weaponDamage[b];
+    this.weaponDamage[a] = 0; this.weaponDamage[b] = 0;
+    this.weaponFirstTimeSec[fusionIdx] = firstSec;
+    this.weaponFirstTimeSec[a] = -1; this.weaponFirstTimeSec[b] = -1;
+    // 두 무기 소모 → 합체 무기 Lv.8 고정
+    this.weaponLevel[a] = 0; this.weaponLevel[b] = 0;
+    this.weaponTimer[a] = 0; this.weaponTimer[b] = 0;
+    this.evolved[a] = 0; this.evolved[b] = 0;
+    this.weaponLevel[fusionIdx] = max;
+    this.weaponTimer[fusionIdx] = 0;
+    this.orbitInterceptTimer[fusionIdx] = 0;
+    // 무기 수 변화(제시 경량 무장 등)·장비 스탯 즉시 반영
+    this.recomputeStats();
+    this.startShake(4.5, 0.28);
+    this.showEvolutionStamp(f);
+    showToast('합체! ' + g.weapons[a].name + ' + ' + g.weapons[b].name + ' → ' + f.name);
+    this.audio.playTone(g.tuning.endRunClearToneHz, g.tuning.endRunToneSec, g.tuning.endRunToneGain, 'triangle');
+    this.hudCache = ''; this.updateHud(true);
+    return true;
   }
 
   /* ---------------- 스폰 ---------------- */
@@ -6097,11 +6409,15 @@ export class GameScene {
     const w = g.weapons[idx];
     const lv = this.weaponLevel[idx];
     const evo = this.evolved[idx] === 1 ? this.evolutionByWeapon[idx] : null;
-    const dmg = w.damage * g.growthDamage[lv - 1] * (evo ? evo.damageMul : 1);
+    // 합체 무기 — 진화와 같은 배율 구조(피해·쿨타임·개수·범위)에 합체별 특화 파라미터를 더한다
+    const fusion = this.fusionByWeapon[idx];
+    const enhanced = evo !== null || fusion !== null; // 진화급 시각 강조(금테·소인)
+    const dmg = w.damage * g.growthDamage[lv - 1]
+      * (evo ? evo.damageMul : fusion ? fusion.damageMul : 1);
     const levelBonus = (lv >= g.tuning.bonusLevelA ? 1 : 0) + (lv >= g.tuning.bonusLevelB ? 1 : 0);
-    const bonus = levelBonus + (evo ? evo.countBonus : 0);
-    const areaMul = (1 + levelBonus * g.tuning.areaBonusPerBonusLevel) * (evo ? evo.areaMul : 1)
-      * this.areaPassiveMul;
+    const bonus = levelBonus + (evo ? evo.countBonus : fusion ? fusion.countBonus : 0);
+    const areaMul = (1 + levelBonus * g.tuning.areaBonusPerBonusLevel)
+      * (evo ? evo.areaMul : fusion ? fusion.areaMul : 1) * this.areaPassiveMul;
     const pr = this.projectiles;
 
     switch (w.behavior) {
@@ -6208,27 +6524,33 @@ export class GameScene {
         let fromX = this.px; let fromY = this.py;
         let jumpRange = w.range;
         let visited = 0;
-        // 2차 변형(만년필 잉크 채찍): 번개 대신 잉크빛 채찍 빔(kind 2)을 그린다
-        const chainBeamKind = this.weaponTag[idx] === WEAPON_TAG_INK_WHIP ? 2 : 1;
-        const maxChain = Math.min(w.chain + levelBonus + (evo ? evo.chainBonus : 0), g.tuning.maxChainTargets, this.chainVisited.length);
+        // 2차 변형(만년필 잉크 채찍) · 합체 「먹빛 전신 회선」: 번개 대신 잉크빛 채찍 빔(kind 2)을 그린다
+        const chainBeamKind = this.weaponTag[idx] === WEAPON_TAG_INK_WHIP || fusion !== null ? 2 : 1;
+        const maxChain = Math.min(w.chain + levelBonus + (evo ? evo.chainBonus : fusion ? fusion.chainBonus : 0),
+          g.tuning.maxChainTargets, this.chainVisited.length);
+        // 연쇄 피해 감쇠 — 무기 chainFalloff(기본 1 = 감쇠 없음). 합체는 점프마다 95% (감쇠 5%)
+        const falloff = w.chainFalloff ?? 1;
+        let jumpMul = 1;
         for (let c = 0; c < maxChain; c++) {
           const target = this.nearestUnvisited(fromX, fromY, jumpRange, visited);
           if (target === -1) break; // -1 = 목표 없음 · -(id+2) = 파괴 오브젝트
           this.chainVisited[visited++] = target;
+          const jumpDmg = dmg * jumpMul;
+          jumpMul *= falloff;
           if (target >= 0) {
             this.addBeam(fromX, fromY, this.enemies.x[target], this.enemies.y[target], chainBeamKind,
-              this.evolved[idx] === 1);
+              enhanced);
             fromX = this.enemies.x[target]; fromY = this.enemies.y[target];
             jumpRange = w.blastRadius * areaMul;
-            this.damageEnemy(target, dmg, 0, 0, false, idx);
+            this.damageEnemy(target, jumpDmg, 0, 0, false, idx);
           } else {
             // 번개 연쇄가 파괴 오브젝트로 이어질 때
             const dIdx = -target - DESTRUCT_TARGET_OFFSET;
             const ds = this.destructibles;
-            this.addBeam(fromX, fromY, ds.x[dIdx], ds.y[dIdx], chainBeamKind, this.evolved[idx] === 1);
+            this.addBeam(fromX, fromY, ds.x[dIdx], ds.y[dIdx], chainBeamKind, enhanced);
             fromX = ds.x[dIdx]; fromY = ds.y[dIdx];
             jumpRange = w.blastRadius * areaMul;
-            this.damageDestructible(dIdx, dmg, idx);
+            this.damageDestructible(dIdx, jumpDmg, idx);
           }
         }
         break;
@@ -6238,12 +6560,12 @@ export class GameScene {
         if (target === -1) return;
         if (target >= 0) {
           this.addBeam(this.px, this.py, this.enemies.x[target], this.enemies.y[target], 0,
-            this.evolved[idx] === 1);
+            enhanced);
           this.damageEnemy(target, dmg, 0, 0, this.nextRand() < g.tuning.beamCritChance, idx);
         } else {
           const dIdx = -target - DESTRUCT_TARGET_OFFSET;
           const ds = this.destructibles;
-          this.addBeam(this.px, this.py, ds.x[dIdx], ds.y[dIdx], 0, this.evolved[idx] === 1);
+          this.addBeam(this.px, this.py, ds.x[dIdx], ds.y[dIdx], 0, enhanced);
           this.damageDestructible(dIdx, dmg, idx, this.nextRand() < g.tuning.beamCritChance);
         }
         break;
@@ -6251,9 +6573,9 @@ export class GameScene {
       case 'trail': {
         const slot = this.zones.spawnZone(this.px, this.py, w.radius * areaMul, w.ttlSec,
           dmg * g.tuning.trailDpsMultiplier, w.slowFactor);
-        // 진화(만년필의 바다) 금테 표시 — 장판 풀 칸에 진화 여부만 기억한다
+        // 진화(만년필의 바다)·합체(먹빛 봉인 노선) 금테 표시 — 장판 풀 칸에 여부만 기억한다
         if (slot >= 0) {
-          this.zoneEvolved[slot] = this.evolved[idx];
+          this.zoneEvolved[slot] = enhanced ? 1 : 0;
           this.zoneWeaponIdx[slot] = idx;
         }
         break;
@@ -6358,15 +6680,24 @@ export class GameScene {
       case 'summon': {
         // 소환 유닛은 1기 상한 유지(화면 규칙) — 레벨 보너스(4·7레벨)는 유닛 수가 아니라 공격 사거리로 반영한다
         // (보너스 1당 +25%: 320 → 400 → 480. areaMul의 레벨 보너스분(18%)은 여기서 빼 중복 가산을 막고,
-        // 진화 areaMul·분류함 areaPassiveMul은 그대로 곱한다)
+        // 진화·합체 areaMul·분류함 areaPassiveMul은 그대로 곱한다)
         const count = 1;
-        const evolved = this.evolved[idx] === 1;
+        const evolved = enhanced;
         const atkRange = w.range * (1 + levelBonus * SUMMON_BONUS_RANGE_PER_LEVEL)
-          * (evo ? evo.areaMul : 1) * this.areaPassiveMul;
+          * (evo ? evo.areaMul : fusion ? fusion.areaMul : 1) * this.areaPassiveMul;
+        // 합체 「전국 집배망」: 소환체가 배달 노선 궤적을 따라 순찰한다 (노선이 없으면 기존 궤도)
+        const patrol = fusion !== null && fusion.summonRouteBonus !== undefined;
+        const routeBonus = patrol ? (fusion!.summonRouteBonus ?? 0) : 0;
         for (let k = 0; k < count; k++) {
-          const a = this.gameTime * 1.1 + (k / count) * Math.PI * 2;
-          const ux = this.px + Math.cos(a) * SUMMON_ORBIT_RADIUS_PX;
-          const uy = this.py + Math.sin(a) * SUMMON_ORBIT_RADIUS_PX;
+          let ux: number; let uy: number;
+          if (patrol) {
+            this.computeSummonUnitPos(idx);
+            ux = this.summonUnitX; uy = this.summonUnitY;
+          } else {
+            const a = this.gameTime * 1.1 + (k / count) * Math.PI * 2;
+            ux = this.px + Math.cos(a) * SUMMON_ORBIT_RADIUS_PX;
+            uy = this.py + Math.sin(a) * SUMMON_ORBIT_RADIUS_PX;
+          }
           const target = this.nearestEnemy(ux, uy, atkRange);
           if (target === -1) continue;
           if (target >= 0) {
@@ -6374,7 +6705,9 @@ export class GameScene {
             this.addBeam(ux, uy, tx, ty, 1, evolved);
             const dx = tx - ux; const dy = ty - uy;
             const d = Math.hypot(dx, dy) || 1;
-            this.damageEnemy(target, dmg,
+            // 「전국 집배망」: 노선 위에 있는 적에게는 추가 피해 (summonRouteBonus)
+            const hitDmg = routeBonus > 0 && this.isPointOnRoute(tx, ty) ? dmg * (1 + routeBonus) : dmg;
+            this.damageEnemy(target, hitDmg,
               dx / d * w.knockback * g.tuning.knockbackDistanceFactor,
               dy / d * w.knockback * g.tuning.knockbackDistanceFactor, false, idx);
           } else {
@@ -6457,7 +6790,7 @@ export class GameScene {
 
   /* ---------------- 무기 확장 1차 8종 동작 ---------------- */
 
-  /** 궤도 무기 전부를 현재 레벨·진화 기준으로 한 번 훑는다 (매 고정 스텝 — 상시 회전). */
+  /** 궤도 무기 전부를 현재 레벨·진화·합체 기준으로 한 번 훑는다 (매 고정 스텝 — 상시 회전). */
   private updateOrbitSweep(): void {
     const g = this.cfg.game;
     for (let idx = 0; idx < g.weapons.length; idx++) {
@@ -6465,10 +6798,12 @@ export class GameScene {
       if (w.behavior !== 'orbit' || this.weaponLevel[idx] === 0) continue;
       const lv = this.weaponLevel[idx];
       const evo = this.evolved[idx] === 1 ? this.evolutionByWeapon[idx] : null;
-      const dmg = w.damage * g.growthDamage[lv - 1] * (evo ? evo.damageMul : 1);
+      const fusion = this.fusionByWeapon[idx];
+      const dmg = w.damage * g.growthDamage[lv - 1]
+        * (evo ? evo.damageMul : fusion ? fusion.damageMul : 1);
       const levelBonus = (lv >= g.tuning.bonusLevelA ? 1 : 0) + (lv >= g.tuning.bonusLevelB ? 1 : 0);
-      const bonus = levelBonus + (evo ? evo.countBonus : 0);
-      // 궤도 반경은 70px 고정 (화면 규칙) — 궤도 수·피해에 진화 보정을 반영
+      const bonus = levelBonus + (evo ? evo.countBonus : fusion ? fusion.countBonus : 0);
+      // 궤도 반경은 70px 고정 (화면 규칙) — 궤도 수·피해에 진화·합체 보정을 반영
       this.orbitSweepFor(idx, dmg, w.radius, w.count + bonus, w.knockback);
     }
   }
@@ -6482,10 +6817,38 @@ export class GameScene {
     const cellSize = this.cfg.grid.cellSize;
     const kf = this.cfg.game.tuning.knockbackDistanceFactor;
     const bodyR = 16; // 궤도체 판정 반경(px)
+    // 합체 「반송 우편함 요새」: 궤도 열쇠가 적 투사체를 요격한다 (fusions[].orbitInterceptCooldownSec 주기)
+    const fusion = this.fusionByWeapon[idx];
+    const interceptCd = fusion ? fusion.orbitInterceptCooldownSec : undefined;
+    const pr = this.projectiles;
     for (let k = 0; k < count; k++) {
       const a = this.gameTime * ORBIT_ANGULAR_SPEED + (k / count) * Math.PI * 2;
       const ox = this.px + Math.cos(a) * radius;
       const oy = this.py + Math.sin(a) * radius;
+      // 키에 닿은 적 투사체 요격 — 닿는 순간 도장이 찍혀 지워진다 (아군 투사체·공격은 그대로)
+      if (interceptCd !== undefined && this.orbitInterceptTimer[idx] <= 0) {
+        let best = -1; let bestSq = Infinity;
+        for (let p = 0; p < pr.cap; p++) {
+          if (pr.active[p] === 0 || pr.hostile[p] !== 1) continue;
+          const pdx = pr.x[p] - ox; const pdy = pr.y[p] - oy;
+          const rr = bodyR + pr.radius[p] + ORBIT_INTERCEPT_PAD_PX;
+          const dSq = pdx * pdx + pdy * pdy;
+          if (dSq <= rr * rr && dSq < bestSq) { bestSq = dSq; best = p; }
+        }
+        if (best >= 0) {
+          this.effects.spawn(EFFECT_STAMP, pr.x[best], pr.y[best], 30, 0.3, true, Math.random());
+          const pc = this.cfg.particle;
+          for (let q = 0; q < 6; q++) {
+            const pa = this.nextRand() * Math.PI * 2;
+            const sp = pc.speedSpread * (0.25 + this.nextRand() * 0.45);
+            this.particles.spawn(pr.x[best], pr.y[best], Math.cos(pa) * sp, Math.sin(pa) * sp,
+              pc.lifeMinSec + this.nextRand() * (pc.lifeMaxSec - pc.lifeMinSec),
+              (this.nextRand() * this.cfg.colors.particles.length) | 0);
+          }
+          pr.release(best);
+          this.orbitInterceptTimer[idx] = interceptCd;
+        }
+      }
       const baseCx = Math.floor(ox) >> shift; const baseCy = Math.floor(oy) >> shift;
       const range = Math.max(1, Math.ceil(bodyR / cellSize));
       for (let cy = baseCy - range; cy <= baseCy + range; cy++) {
@@ -6847,6 +7210,66 @@ export class GameScene {
         }
       }
     }
+  }
+
+  /**
+   * 「전국 집배망」 소환체 위치 — 배달 노선 궤적(routeX/Y, 오래된 점 → 최신 점)을
+   * MAIL_NET_PATROL_SPEED_PX 로 왕복 순찰한다. 궤적이 없으면(2점 미만) 플레이어 주위 궤도(기존 소환체).
+   * 결과는 summonUnitX/Y · summonUnitOnRoute 에 쓴다 (fireWeapon·render 공용).
+   */
+  private computeSummonUnitPos(idx: number): void {
+    const n = this.routeCount;
+    if (n >= 2) {
+      let total = 0;
+      for (let k = 1; k < n; k++) {
+        total += Math.hypot(this.routeX[k] - this.routeX[k - 1], this.routeY[k] - this.routeY[k - 1]);
+      }
+      if (total >= 1) {
+        const phase = (this.gameTime * MAIL_NET_PATROL_SPEED_PX) % (2 * total);
+        const dist = phase <= total ? phase : 2 * total - phase; // 왕복(0 → total → 0)
+        let acc = 0;
+        for (let k = 1; k < n; k++) {
+          const x0 = this.routeX[k - 1]; const y0 = this.routeY[k - 1];
+          const x1 = this.routeX[k]; const y1 = this.routeY[k];
+          const seg = Math.hypot(x1 - x0, y1 - y0);
+          if (acc + seg >= dist) {
+            const t = seg > 0 ? (dist - acc) / seg : 0;
+            this.summonUnitX = x0 + (x1 - x0) * t;
+            this.summonUnitY = y0 + (y1 - y0) * t;
+            this.summonUnitOnRoute = true;
+            return;
+          }
+          acc += seg;
+        }
+        this.summonUnitX = this.routeX[n - 1]; this.summonUnitY = this.routeY[n - 1];
+        this.summonUnitOnRoute = true;
+        return;
+      }
+    }
+    // 노선 궤적이 없을 때는 기존 소환체처럼 플레이어 주위를 돈다
+    const a = this.gameTime * 1.1;
+    this.summonUnitX = this.px + Math.cos(a) * SUMMON_ORBIT_RADIUS_PX;
+    this.summonUnitY = this.py + Math.sin(a) * SUMMON_ORBIT_RADIUS_PX;
+    this.summonUnitOnRoute = false;
+    void idx;
+  }
+
+  /** 「전국 집배망」 노선 위 판정 — 배달 노선 궤적 선에서 MAIL_NET_ROUTE_HALF_WIDTH_PX 안에 있는가 */
+  private isPointOnRoute(x: number, y: number): boolean {
+    const n = this.routeCount;
+    if (n < 2) return false;
+    const hwSq = MAIL_NET_ROUTE_HALF_WIDTH_PX * MAIL_NET_ROUTE_HALF_WIDTH_PX;
+    for (let k = 1; k < n; k++) {
+      const ax = this.routeX[k - 1]; const ay = this.routeY[k - 1];
+      const bx = this.routeX[k]; const by = this.routeY[k];
+      const vx = bx - ax; const vy = by - ay;
+      const lenSq = vx * vx + vy * vy;
+      let t = lenSq > 0 ? ((x - ax) * vx + (y - ay) * vy) / lenSq : 0;
+      if (t < 0) t = 0; else if (t > 1) t = 1;
+      const dx = x - (ax + vx * t); const dy = y - (ay + vy * t);
+      if (dx * dx + dy * dy <= hwSq) return true;
+    }
+    return false;
   }
 
   private nearestUnvisited(x: number, y: number, maxDist: number, visitedCount: number): number {
@@ -7221,7 +7644,8 @@ export class GameScene {
         const lv = this.weaponLevel[i];
         const evoCd = this.evolved[i] === 1 && this.evolutionByWeapon[i]
           ? this.evolutionByWeapon[i]!.cooldownMul : 1;
-        this.weaponTimer[i] += g.weapons[i].cooldownSec * g.growthCooldown[lv - 1] * this.cdMul * evoCd;
+        const fusionCd = this.fusionByWeapon[i] ? this.fusionByWeapon[i]!.cooldownMul : 1;
+        this.weaponTimer[i] += g.weapons[i].cooldownSec * g.growthCooldown[lv - 1] * this.cdMul * evoCd * fusionCd;
         guard++;
       }
       if (this.weaponTimer[i] < -g.tuning.weaponTimerDebtClampSec) this.weaponTimer[i] = 0;
@@ -7383,8 +7807,10 @@ export class GameScene {
       if (z.tickCd[i] <= 0) {
         z.tickCd[i] = g.tuning.zoneTickSec;
         const zWidx = this.zoneWeaponIdx[i];
-        if (zWidx >= 0 && this.weaponTag[zWidx] === WEAPON_TAG_TAPE_ROLL) {
+        if (zWidx >= 0 && (this.weaponTag[zWidx] === WEAPON_TAG_TAPE_ROLL
+          || this.weaponTag[zWidx] === WEAPON_TAG_INK_SEAL_ROUTE)) {
           // 소포 테이프 롤 — 50% 감속(slowSec 1초) + 이미 감긴 일반 적은 고정(pinSec), 보스·엘리트는 고정 면제
+          // 합체 「먹빛 봉인 노선」 — 같은 규칙에 느린 감속(55%·1.2초) + 짧은 속박(0.8초)을 무기 수치대로 적용
           const tw = g.weapons[zWidx];
           this.tapeZoneTick(z.x[i], z.y[i], z.radius[i], z.dps[i] * g.tuning.zoneTickSec,
             tw.slowFactor, tw.slowSec, tw.pinSec ?? tw.slowSec, zWidx);
@@ -7398,6 +7824,9 @@ export class GameScene {
     // 무기 확장 1차 — 궤도체(상시 회전) · 반송 엽서 · 지뢰 · 항공 낙하 소포
     for (let i = 0; i < this.orbitHitCd.length; i++) {
       if (this.orbitHitCd[i] > 0) this.orbitHitCd[i] = Math.max(0, this.orbitHitCd[i] - dt);
+    }
+    for (let i = 0; i < this.orbitInterceptTimer.length; i++) {
+      if (this.orbitInterceptTimer[i] > 0) this.orbitInterceptTimer[i] = Math.max(0, this.orbitInterceptTimer[i] - dt);
     }
     this.updateOrbitSweep();
     this.updateBoomerangs(dt);
@@ -7730,7 +8159,7 @@ export class GameScene {
       // 장판 수명 끝자락은 부드럽게 사라진다 (ttl 비율은 렌더에만 사용)
       const fade = Math.min(1, z.ttl[i] / 0.5);
       const zTag = this.zoneWeaponIdx[i] >= 0 ? this.weaponTag[this.zoneWeaponIdx[i]] : WEAPON_TAG_NONE;
-      if (zTag === WEAPON_TAG_TAPE_ROLL) {
+      if (zTag === WEAPON_TAG_TAPE_ROLL || zTag === WEAPON_TAG_INK_SEAL_ROUTE) {
         drawTapeZone(ctx, sx, sy, z.radius[i], this.zoneEvolved[i] === 1, fade, dimMul);
       } else if (zTag === WEAPON_TAG_WAX_SEAL) {
         drawWaxZone(ctx, sx, sy, z.radius[i], this.zoneEvolved[i] === 1, fade, dimMul);
@@ -8073,20 +8502,32 @@ export class GameScene {
     }
 
     // 견습 집배원(summon): 플레이어 주위를 도는 자율 유닛 · 회전 우편함 열쇠(orbit): 궤도선 + 회전하는 열쇠
+    // 합체 「전국 집배망」(summon)은 배달 노선을 따라 순찰, 「반송 우편함 요새」(orbit)는 열쇠 수·금테에 합체 보정
     for (let i = 0; i < this.cfg.game.weapons.length; i++) {
       const w = this.cfg.game.weapons[i];
       if (this.weaponLevel[i] === 0) continue;
       if (w.behavior !== 'summon' && w.behavior !== 'orbit') continue;
       const lv = this.weaponLevel[i];
       const evo = this.evolved[i] === 1 ? this.evolutionByWeapon[i] : null;
+      const fusion = this.fusionByWeapon[i];
       const levelBonus = (lv >= tuning.bonusLevelA ? 1 : 0) + (lv >= tuning.bonusLevelB ? 1 : 0);
-      const count = w.behavior === 'summon' ? 1 : w.count + levelBonus + (evo ? evo.countBonus : 0);
-      const evolved = this.evolved[i] === 1;
+      const count = w.behavior === 'summon' ? 1
+        : w.count + levelBonus + (evo ? evo.countBonus : fusion ? fusion.countBonus : 0);
+      const evolved = this.evolved[i] === 1 || fusion !== null;
       if (w.behavior === 'summon') {
+        const patrol = fusion !== null && fusion.summonRouteBonus !== undefined;
+        if (patrol) this.computeSummonUnitPos(i);
         for (let k = 0; k < count; k++) {
-          const a = this.gameTime * 1.1 + (k / count) * Math.PI * 2;
-          const ux = this.px + Math.cos(a) * SUMMON_ORBIT_RADIUS_PX - camX;
-          const uy = this.py + Math.sin(a) * SUMMON_ORBIT_RADIUS_PX - camY;
+          let wx: number; let wy: number;
+          if (patrol) {
+            wx = this.summonUnitX; wy = this.summonUnitY;
+          } else {
+            const a = this.gameTime * 1.1 + (k / count) * Math.PI * 2;
+            wx = this.px + Math.cos(a) * SUMMON_ORBIT_RADIUS_PX;
+            wy = this.py + Math.sin(a) * SUMMON_ORBIT_RADIUS_PX;
+          }
+          const ux = wx - camX;
+          const uy = wy - camY;
           ctx.fillStyle = '#2c5a60';
           ctx.beginPath(); ctx.arc(ux, uy, 9, 0, Math.PI * 2); ctx.fill();
           ctx.strokeStyle = evolved ? '#f59e0b' : '#211a14'; ctx.lineWidth = 2; ctx.stroke();
@@ -8098,7 +8539,7 @@ export class GameScene {
           ctx.fillRect(ux + 6, uy - 2, 5, 7);
         }
       } else {
-        // 궤도 반경은 70px 고정 (w.radius) — 분류함·레벨·진화로 늘리지 않는다
+        // 궤도 반경은 70px 고정 (w.radius) — 분류함·레벨·진화·합체로 늘리지 않는다
         const orbitR = w.radius;
         const cx = this.px - camX; const cy = this.py - camY;
         // 반투명 궤도선 (화면 규칙: 반경 고정 + 궤도선)
@@ -8347,6 +8788,8 @@ export class GameScene {
     const addItem = (iconId: string, label: string, level: number, max: number, evolved: boolean): void => {
       const item = document.createElement('div');
       item.className = evolved ? 'build-item is-evolved' : 'build-item';
+      // 합체 무기: 합체 아이콘 1개(첫 무기 + 금테·소인 + 둘째 무기 겹침)만 표시
+      if (iconId.startsWith('fuse:')) item.classList.add('is-fused');
       item.setAttribute('aria-label', label + ' ' + level + '레벨');
       item.title = label + ' ' + level + '/' + max + '레벨';
       const iconWrap = document.createElement('span');
@@ -8365,13 +8808,15 @@ export class GameScene {
       item.appendChild(pips);
       frag.appendChild(item);
     };
-    for (let i = 0; i < g.weapons.length; i++) {
+    // 슬롯 순서(획득 순)대로 그린다 — 합체 무기는 먼저 소모한 무기의 자리(첫 번째 슬롯)에 들어간다
+    const slotOrder = this.orderedOwnedWeaponIdx();
+    for (const i of slotOrder) {
       const lv = this.weaponLevel[i];
       if (lv <= 0) continue;
       const evo = this.evolutionByWeapon[i];
       const evolved = this.evolved[i] === 1 && !!evo;
-      addItem(evolved ? 'evo:' + g.weapons[i].id : g.weapons[i].id,
-        evolved && evo ? evo.name : g.weapons[i].name, lv, g.weaponMaxLevel, evolved);
+      const fused = this.isFusionWeaponIdx(i);
+      addItem(this.weaponDisplayIconId(i), this.weaponDisplayName(i), lv, g.weaponMaxLevel, evolved || fused);
     }
     for (let i = 0; i < g.passives.length; i++) {
       const lv = this.passiveLevel[i];
@@ -8449,13 +8894,14 @@ export class GameScene {
     const w = g.weapons[idx];
     const evo = this.evolutionByWeapon[idx];
     const evolved = this.evolved[idx] === 1 && !!evo;
-    const name = evolved && evo ? evo.name : w.name;
+    const enhanced = evolved || this.isFusionWeaponIdx(idx);
+    const name = this.weaponDisplayName(idx);
     const dmg = this.weaponDamage[idx];
     const dps = this.weaponDps(idx);
     const share = total > 0 ? dmg / total * 100 : 0;
 
     const row = document.createElement('div');
-    row.className = 'dmg-row' + (evolved ? ' is-evolved' : '');
+    row.className = 'dmg-row' + (enhanced ? ' is-evolved' : '');
     row.dataset.weaponId = w.id;
     row.setAttribute('aria-label',
       name + ' Lv.' + this.weaponLevel[idx] + ' · 피해 ' + this.fmtDamage(dmg) +
@@ -8464,7 +8910,7 @@ export class GameScene {
     const ico = document.createElement('span');
     ico.className = 'dmg-ico';
     const icon = document.createElement('span');
-    applySkillIcon(icon, evolved ? 'evo:' + w.id : w.id);
+    applySkillIcon(icon, this.weaponDisplayIconId(idx));
     ico.appendChild(icon);
 
     const main = document.createElement('div');

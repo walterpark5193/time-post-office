@@ -198,6 +198,14 @@ export function validateEngineConfig(raw: unknown): EngineConfig {
       if (o[k] !== undefined) num(o, k, 'game.weapons[' + i + ']', true);
     }
     if (o.hitIntervalSec !== undefined) num(o, 'hitIntervalSec', 'game.weapons[' + i + ']');
+    // 합체 진화 4종(무기+무기) — 합체 전용 무기 플래그·연쇄 감쇠 배율 검증
+    if (o.fusionOnly !== undefined && typeof o.fusionOnly !== 'boolean') {
+      fail('game.weapons[' + i + '].fusionOnly', 'boolean');
+    }
+    if (o.chainFalloff !== undefined) {
+      num(o, 'chainFalloff', 'game.weapons[' + i + ']', true);
+      if ((o.chainFalloff as number) > 1) fail('game.weapons[' + i + '].chainFalloff', '1 이하');
+    }
   });
 
   const passives = game.passives;
@@ -339,6 +347,9 @@ export function validateEngineConfig(raw: unknown): EngineConfig {
     str(o, 'name', 'game.evolutions[' + i + ']');
     str(o, 'stampText', 'game.evolutions[' + i + ']');
     if (!weaponIds.has(o.weaponId as string)) fail('game.evolutions[' + i + '].weaponId', '존재하는 무기 id');
+    if ((weapons.find((w) => isObj(w) && w.id === o.weaponId) as Record<string, unknown>).fusionOnly === true) {
+      fail('game.evolutions[' + i + '].weaponId', '합체 전용 무기는 추가 진화 불가');
+    }
     if (!passiveIds.has(o.passiveId as string)) fail('game.evolutions[' + i + '].passiveId', '존재하는 패시브 id');
     if (evoWeapons.has(o.weaponId as string)) fail('game.evolutions[' + i + '].weaponId', '무기당 진화 1종');
     evoWeapons.add(o.weaponId as string);
@@ -356,6 +367,59 @@ export function validateEngineConfig(raw: unknown): EngineConfig {
         (tuning.maxChainTargets as number)) {
       fail('game.evolutions[' + i + '].chainBonus',
         '무기 chain + 2 + chainBonus <= maxChainTargets');
+    }
+  });
+
+  // 합체 진화 4종 (game.fusions) — 무기 쌍 → 합체 무기. 진화와 별도 분류
+  const fusions = game.fusions;
+  if (!Array.isArray(fusions) || fusions.length === 0) fail('game.fusions', '비어 있지 않은 배열');
+  const fusionWeaponIds = new Set<string>();
+  const fusionPairUsed = new Set<string>();
+  fusions.forEach((f, i) => {
+    const p = 'game.fusions[' + i + ']';
+    if (!isObj(f)) fail(p, '객체');
+    const o = f as Record<string, unknown>;
+    for (const k of ['weaponId', 'weaponA', 'weaponB', 'name', 'stampText', 'desc']) str(o, k, p);
+    const wid = o.weaponId as string;
+    const wa = o.weaponA as string;
+    const wb = o.weaponB as string;
+    if (!weaponIds.has(wid)) fail(p + '.weaponId', '존재하는 무기 id');
+    if (fusionWeaponIds.has(wid)) fail(p + '.weaponId', '합체 무기당 정의 1종');
+    fusionWeaponIds.add(wid);
+    const defW = weapons.find((w) => isObj(w) && w.id === wid) as Record<string, unknown>;
+    if (defW.fusionOnly !== true) fail(p + '.weaponId', 'fusionOnly 무기 id');
+    for (const [key, val] of [['weaponA', wa], ['weaponB', wb]] as [string, string][]) {
+      if (!weaponIds.has(val)) fail(p + '.' + key, '존재하는 무기 id');
+      const src = weapons.find((w) => isObj(w) && w.id === val) as Record<string, unknown>;
+      if (src.fusionOnly === true) fail(p + '.' + key, '일반 무기 id (합체 무기는 재료가 될 수 없다)');
+      if (fusionPairUsed.has(val)) fail(p + '.' + key, '다른 합체와 겹치지 않는 무기 id');
+      fusionPairUsed.add(val);
+    }
+    if (wa === wb) fail(p + '.weaponB', 'weaponA 와 다른 무기 id');
+    const srcA = weapons.find((w) => isObj(w) && w.id === wa) as Record<string, unknown>;
+    if (defW.behavior !== srcA.behavior) fail(p + '.weaponId', 'weaponA 의 behavior 재사용');
+    for (const k of ['damageMul', 'cooldownMul', 'areaMul']) num(o, k, p, true);
+    for (const k of ['countBonus', 'pierceBonus', 'chainBonus']) {
+      num(o, k, p);
+      if (!Number.isInteger(o[k]) || (o[k] as number) < 0) fail(p + '.' + k, '0 이상 정수');
+    }
+    if (o.orbitInterceptCooldownSec !== undefined) num(o, 'orbitInterceptCooldownSec', p, true);
+    if (o.summonRouteBonus !== undefined) {
+      num(o, 'summonRouteBonus', p);
+      if ((o.summonRouteBonus as number) < 0 || (o.summonRouteBonus as number) > 5) {
+        fail(p + '.summonRouteBonus', '0 이상 5 이하');
+      }
+    }
+    // 연쇄 상한: 합체 무기 chain + 레벨 보너스 2 + chainBonus <= maxChainTargets
+    if ((defW.chain as number) + 2 + (o.chainBonus as number) > (tuning.maxChainTargets as number)) {
+      fail(p + '.chainBonus', '합체 무기 chain + 2 + chainBonus <= maxChainTargets');
+    }
+  });
+  // fusionOnly 무기는 반드시 합체 정의 1종에 연결돼야 한다 (누락된 합체 전용 무기 금지)
+  weapons.forEach((w, i) => {
+    const o = w as Record<string, unknown>;
+    if (o.fusionOnly === true && !fusionWeaponIds.has(o.id as string)) {
+      fail('game.weapons[' + i + '].fusionOnly', 'game.fusions[].weaponId 와 연결된 합체 무기');
     }
   });
 

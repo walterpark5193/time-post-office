@@ -1,5 +1,5 @@
 import { showToast } from '../utils/uiHelpers';
-import { applySkillIcon } from './SkillIcons';
+import { applySkillIcon, fusionIconParts } from './SkillIcons';
 
 /** pointerup 좌표가 해당 엘리먼트의 화면 사각형 안인지 확인한다 (Minor 1). */
 function isPointInsideRect(el: HTMLElement, clientX: number, clientY: number): boolean {
@@ -165,11 +165,32 @@ export class PopupCardModal {
       }
       if (name) name.textContent = card.name;
       if (sub) sub.textContent = card.sub;
-      // 스킬 이미지: 아틀라스에 없는 id면 숨김 (빈 네모 방지). 진화 카드는 금색 강조.
-      const iconEl = btn.querySelector<HTMLElement>('.card-icon .skill-icon');
-      if (iconEl) {
-        const shown = applySkillIcon(iconEl, card.iconId);
-        btn.classList.toggle('card-evolved', shown && card.id.startsWith('evo:'));
+      // 합체 카드: 두 무기 아이콘을 나란히 놓고 '합체' 배지(card-fusion)를 붙인다.
+      // 스킬 이미지: 아틀라스에 없는 id면 숨김 (빈 네모 방지). 진화·합체 카드는 금색 강조.
+      const iconWrap = btn.querySelector<HTMLElement>('.card-icon');
+      const iconEl = iconWrap?.querySelector<HTMLElement>('.skill-icon');
+      const isFuse = card.id.startsWith('fuse:');
+      btn.classList.toggle('card-fusion', isFuse);
+      if (iconWrap && iconEl) {
+        const pair = isFuse ? fusionIconParts(card.iconId) : null;
+        let extra = iconWrap.querySelector<HTMLElement>('.card-icon-extra');
+        if (pair) {
+          // 첫 무기 아이콘 + 둘째 무기 아이콘을 나란히
+          applySkillIcon(iconEl, pair[0]);
+          if (!extra) {
+            extra = document.createElement('span');
+            extra.className = 'skill-icon card-icon-extra';
+            iconWrap.appendChild(extra);
+          }
+          applySkillIcon(extra, pair[1]);
+          iconWrap.classList.add('is-pair');
+          btn.classList.toggle('card-evolved', true);
+        } else {
+          if (extra) extra.remove();
+          iconWrap.classList.remove('is-pair');
+          const shown = applySkillIcon(iconEl, card.iconId);
+          btn.classList.toggle('card-evolved', shown && (card.id.startsWith('evo:') || isFuse));
+        }
       }
     }
   }
