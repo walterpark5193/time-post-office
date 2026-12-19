@@ -3957,7 +3957,8 @@ export class GameScene {
         if (this.bossPhase >= 2 && this.bossRepeat < 2) {
           this.bossRepeat++;
           this.bossState = 3;
-          this.bossStateTimer = def.telegraphSec;
+          // 소인 찍기 전용 예고(돌진 telegraphSec과 분리 — 기본 이속으로 95px 반경을 벗어날 수 있게)
+          this.bossStateTimer = def.postmarkTelegraphSec;
           this.bossAoeX = this.px; this.bossAoeY = this.py;
           // 연속 2·3회째는 토스트 생략 (예고 원으로 표시, PR-C Minor 중복 방지)
         } else this.bossRepeat = 0;
@@ -3997,9 +3998,9 @@ export class GameScene {
         showToast('택배 비가 쏟아집니다!');
         break;
       }
-      case 'postmark': { // 소인 찍기 예고
+      case 'postmark': { // 소인 찍기 예고 — 전용 예고 시간(postmarkTelegraphSec)
         this.bossState = 3;
-        this.bossStateTimer = def.telegraphSec;
+        this.bossStateTimer = def.postmarkTelegraphSec;
         this.bossAoeX = this.px; this.bossAoeY = this.py;
         showToast('소인 찍기 예고 — 벗어나세요!', 1);
         break;
