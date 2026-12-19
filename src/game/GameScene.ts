@@ -566,7 +566,10 @@ export class GameScene {
   private ruleNovaDurBonusSec = 0;
   private ruleNovaExtraHaste = 0;
   private ruleHighlightTimer = 0;
-  private ruleChipHudKey = -1;
+  private ruleChipHudKind = -1;
+  private ruleChipHudActive = 0;
+  private ruleChipHudA = -1;
+  private ruleChipHudB = -1;
   /** 한결 대시 경로 잉크 자국 고정 풀 + 적별 피격 쿨타임 */
   private readonly dashInkActive = new Uint8Array(MAX_DASH_INKS);
   private readonly dashInkX = new Float32Array(MAX_DASH_INKS);
@@ -2277,7 +2280,8 @@ export class GameScene {
     this.banishedIds.length = 0; this.currentLevelUpChoices.length = 0;
     this.weaponBanished.fill(0);
     // 배달원 고유 규칙 타이머·이번 판 기여 통계 초기화
-    this.ruleThornsTimer = 0; this.ruleHighlightTimer = 0; this.ruleChipHudKey = -1;
+    this.ruleThornsTimer = 0; this.ruleHighlightTimer = 0;
+    this.ruleChipHudKind = -1; this.ruleChipHudActive = 0; this.ruleChipHudA = -1; this.ruleChipHudB = -1;
     this.ruleMinjunGuaranteeCount = 0; this.ruleMinjunPickedCount = 0;
     this.ruleHangyeolDashes = 0; this.ruleHangyeolInkHits = 0; this.ruleHangyeolInkDamage = 0;
     this.ruleJesseBonusDamage = 0;
@@ -3428,6 +3432,8 @@ export class GameScene {
    * - 보유 중인 무기(lv > 0) 카드는 ownedWeaponWeight(×2) 가중치를 받는다.
    * - 민준 고유 규칙(specialist): 강화 가능한 보유 무기가 후보에 있으면 최소 N장(1장)을 보장한다
    *   (보유 무기가 모두 만렙이거나 제외되어 후보에 없으면 일반 풀로 폴백).
+   *   리롤로 직전 3장이 제외돼 후보에 보유 무기 카드가 없을 때는 보장을 우선해
+   *   제외됐던 보유 무기 강화 카드까지 다시 허용한다.
    * - excludeIds(직전 표시 3장) 제외 및 3장 미만 시 제외 해제·회복 카드 폴백 규칙은 그대로 유지한다.
    */
   private drawLevelUpChoices(pool: Choice[], excludeIds: readonly string[]): Choice[] {
@@ -3440,7 +3446,12 @@ export class GameScene {
     let guaranteedAdded = 0;
     if (this.activeRuleKind === RULE_SPECIALIST && this.ruleMinjunGuarantee > 0) {
       const want = Math.min(3, this.ruleMinjunGuarantee);
-      const ownedPool = remaining.filter((c) => this.isOwnedWeaponCardId(c.id));
+      let ownedPool = remaining.filter((c) => this.isOwnedWeaponCardId(c.id));
+      if (ownedPool.length === 0 && excludeIds.length > 0) {
+        // 리롤: 직전 3장 제외 때문에 후보에 보유 무기 강화 카드가 하나도 없으면
+        // '항상 1장 보장'을 우선해 제외됐던 보유 무기 강화 카드까지 다시 허용한다.
+        ownedPool = pool.filter((c) => this.isOwnedWeaponCardId(c.id));
+      }
       while (guaranteedAdded < want && ownedPool.length > 0) {
         const pickIdx = this.pickWeightedChoiceIdx(ownedPool);
         const picked = ownedPool[pickIdx];
@@ -4153,7 +4164,8 @@ export class GameScene {
     }
     this.effects.spawn(EFFECT_STEAM, this.px, this.py, 58, 0.35, false, Math.random());
     if (target < 0) return;
-    this.addBeam(this.px, this.py, en.x[target], en.y[target], 1, false);
+    // 번개(kind 1)가 아닌 직선 빔(kind 0) — 증기 반격 연출
+    this.addBeam(this.px, this.py, en.x[target], en.y[target], 0, false);
     const dx = en.x[target] - this.px; const dy = en.y[target] - this.py;
     const d = Math.hypot(dx, dy) || 1;
     const kf = this.cfg.game.tuning.knockbackDistanceFactor;
@@ -4219,11 +4231,11 @@ export class GameScene {
 
   /** 한결 대시 잉크 자국 수명·피격 판정 (60Hz 핫패스 — 고정 배열·공간 그리드만 사용, 할당 없음) */
   private updateDashInks(dt: number): void {
+    if (this.dashInkAliveCount <= 0) return; // 잉크 자국이 없으면 피격 쿨타임 루프도 건너뛴다
     const cds = this.dashInkHitCd;
     for (let i = 0; i < cds.length; i++) {
       if (cds[i] > 0) cds[i] = Math.max(0, cds[i] - dt);
     }
-    if (this.dashInkAliveCount <= 0) return;
     const en = this.enemies;
     const grid = this.enemyGrid;
     const shift = grid.cellShift;
@@ -4235,6 +4247,8 @@ export class GameScene {
       if (this.dashInkTtl[i] <= 0) {
         this.dashInkActive[i] = 0;
         this.dashInkAliveCount = Math.max(0, this.dashInkAliveCount - 1);
+        // 마지막 잉크가 사라지면 남은 피격 쿨타임도 함께 정리한다 (다음 대시 잉크가 곧바로 적중하도록)
+        if (this.dashInkAliveCount === 0) this.dashInkHitCd.fill(0);
         continue;
       }
       const ix = this.dashInkX[i]; const iy = this.dashInkY[i];
@@ -8656,7 +8670,7 @@ export class GameScene {
   }
 
   /**
-   * 인게임 HUD 고유 규칙 상태 칩 — 숫자 캐시 키로 비교해 값이 바뀔 때만 문자열·DOM을 갱신한다
+   * 인게임 HUD 고유 규칙 상태 칩 — 숫자 필드 캐시(종류·활성·값)로 비교해 값이 바뀔 때만 문자열·DOM을 갱신한다
    * (60Hz 렌더 핫패스에서 문자열 할당 없음). 발동·활성 상태에서는 .is-active 강조를 켠다.
    */
   private updateRuleChipHud(force = false): void {
@@ -8716,9 +8730,13 @@ export class GameScene {
       default:
         break;
     }
-    const key = this.activeRuleKind * 10000000 + (active ? 1000000 : 0) + valA * 1000 + (valB % 1000);
-    if (!force && key === this.ruleChipHudKey) return;
-    this.ruleChipHudKey = key;
+    const act = active ? 1 : 0;
+    if (!force && this.ruleChipHudKind === this.activeRuleKind && this.ruleChipHudActive === act
+      && this.ruleChipHudA === valA && this.ruleChipHudB === valB) return;
+    this.ruleChipHudKind = this.activeRuleKind;
+    this.ruleChipHudActive = act;
+    this.ruleChipHudA = valA;
+    this.ruleChipHudB = valB;
     const ch = this.cfg.game.characters[this.selectedCharacterIdx()];
     const ruleName = ch.rule.name;
     let label = ruleName;
