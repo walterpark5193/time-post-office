@@ -2,7 +2,7 @@
   "image": "skill-icons.png",
   "cell": 64,
   "cols": 8,
-  "rows": 5,
+  "rows": 8,
   "frames": {
     "parcel_box": {
       "col": 0,
@@ -159,6 +159,106 @@
     "heal": {
       "col": 6,
       "row": 4
+    },
+    "mailbox_key": {
+      "col": 7,
+      "row": 4
+    },
+    "return_postcard": {
+      "col": 0,
+      "row": 5
+    },
+    "registered_mine": {
+      "col": 1,
+      "row": 5
+    },
+    "apprentice_postman": {
+      "col": 2,
+      "row": 5
+    },
+    "parcel_conveyor": {
+      "col": 3,
+      "row": 5
+    },
+    "return_stamp_shield": {
+      "col": 4,
+      "row": 5
+    },
+    "airdrop_parcel": {
+      "col": 5,
+      "row": 5
+    },
+    "delivery_signpost": {
+      "col": 6,
+      "row": 5
+    },
+    "sorting_box": {
+      "col": 7,
+      "row": 5
+    },
+    "postal_scale": {
+      "col": 0,
+      "row": 6
+    },
+    "stamp_bundle": {
+      "col": 1,
+      "row": 6
+    },
+    "ink_pad": {
+      "col": 2,
+      "row": 6
+    },
+    "rule_minjun": {
+      "col": 3,
+      "row": 6
+    },
+    "rule_hangyeol": {
+      "col": 4,
+      "row": 6
+    },
+    "rule_jesse": {
+      "col": 5,
+      "row": 6
+    },
+    "rule_elizabeth": {
+      "col": 6,
+      "row": 6
+    },
+    "rule_reco": {
+      "col": 7,
+      "row": 6
+    },
+    "rule_nova": {
+      "col": 0,
+      "row": 7
+    },
+    "ink_whip": {
+      "col": 1,
+      "row": 7
+    },
+    "bike_bell": {
+      "col": 2,
+      "row": 7
+    },
+    "tape_roll": {
+      "col": 3,
+      "row": 7
+    },
+    "typewriter": {
+      "col": 4,
+      "row": 7
+    },
+    "postbox_missile": {
+      "col": 5,
+      "row": 7
+    },
+    "wax_seal": {
+      "col": 6,
+      "row": 7
+    },
+    "time_train": {
+      "col": 7,
+      "row": 7
     }
   }
 }

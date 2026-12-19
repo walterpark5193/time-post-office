@@ -39,7 +39,7 @@ import {
 } from '../render/StageEnvFx';
 import { InputManager } from '../input/InputManager';
 import { PopupCardModal } from '../ui/PopupGuard';
-import { applySkillIcon, getSkillIconFrame, SKILL_ICONS_URL } from '../ui/SkillIcons';
+import { applySkillIcon, getSkillIconFrame, isEvoIconFallback, SKILL_ICONS_URL } from '../ui/SkillIcons';
 import { createMetaIcon } from '../ui/MetaIcons';
 import { emitMenuSelection, MENU_SCREEN_EVENT } from '../ui/menuSelection';
 import { renderJournal, isJournalTab, type JournalTab } from '../ui/DeliveryJournal';
@@ -1623,6 +1623,7 @@ export class GameScene {
   private createCodexIcon(iconId: string, size: 'lg' | 'sm'): HTMLElement {
     const box = document.createElement('span');
     box.className = size === 'lg' ? 'codex-ico' : 'codex-ico codex-ico-sm';
+    if (isEvoIconFallback(iconId)) box.classList.add('evo');
     const clip = document.createElement('span');
     clip.className = 'codex-icon-clip';
     const img = this.buildCodexSkillImg(iconId, size === 'lg' ? CODEX_ICON_CELL_PX : CODEX_ICON_SM_CELL_PX);
@@ -8676,6 +8677,7 @@ export class GameScene {
   private updateRuleChipHud(force = false): void {
     const chip = document.getElementById('char-rule-chip');
     const textEl = document.getElementById('char-rule-text');
+    const iconEl = document.getElementById('char-rule-icon');
     if (!chip || !textEl) return;
     let active = false;
     let valA = 0;
@@ -8781,6 +8783,7 @@ export class GameScene {
         break;
     }
     textEl.textContent = label;
+    if (iconEl) applySkillIcon(iconEl, 'rule_' + ch.id);
     chip.classList.toggle('is-active', active);
   }
 
