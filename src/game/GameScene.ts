@@ -18,6 +18,7 @@ import {
 } from '../render/ArtAtlas';
 import { ART_POSE, PoseAnim } from '../render/PoseAnim';
 import { ProjectileIconSheet } from '../render/ProjectileIcons';
+import { FieldSpriteSheet } from '../render/FieldSprites';
 import { ExpStampSheet, expStampKindForEnemy, expStampKindForExp } from '../render/ExpStampIcons';
 import {
   EffectPool, EFFECT_BLADE, EFFECT_HOURGLASS, EFFECT_INK, EFFECT_STAMP, EFFECT_STEAM, EFFECT_BELL,
@@ -196,6 +197,8 @@ export class GameScene {
   private readonly numAtlas: BitmapNumberAtlas;
   /** 투사체형 무기의 캔버스 투사체를 스킬 아이콘으로 그리는 시트 (렌더 전용) */
   private readonly projIcons: ProjectileIconSheet;
+  /** 필드 스프라이트(궤도 열쇠·등기 봉투 지뢰·견습 집배원) 시트 (렌더 전용) */
+  private readonly fieldSprites: FieldSpriteSheet;
   /** 적이 떨어뜨리는 경험치 우표 아이콘 시트 (렌더 전용) */
   private readonly expStamps: ExpStampSheet;
   private readonly enemies: EnemyPool;
@@ -821,6 +824,7 @@ export class GameScene {
     }
     this.orbitInterceptTimer = new Float32Array(cfg.game.weapons.length);
     this.projIcons = new ProjectileIconSheet(cfg.game.weapons.map((w) => w.id));
+    this.fieldSprites = new FieldSpriteSheet();
     this.expStamps = new ExpStampSheet();
     this.chestX = new Float32Array(cfg.game.tuning.chestPoolSize);
     this.chestY = new Float32Array(cfg.game.tuning.chestPoolSize);
@@ -8238,6 +8242,13 @@ export class GameScene {
       const evo = this.mineEvolved[i] === 1;
       ctx.save();
       ctx.translate(sx, sy);
+      // 등기 봉투 지뢰 스프라이트(뮤즈 작화) — 로드 전에는 기존 도형 폴백
+      ctx.globalAlpha = armed ? (0.7 + 0.3 * Math.sin(this.gameTime * 8 + i)) : 0.4;
+      if (this.fieldSprites.draw(ctx, 'registered_mine', 0, 0, evo)) {
+        ctx.restore();
+        continue;
+      }
+      ctx.globalAlpha = 1;
       ctx.fillStyle = '#f2e8d5';
       ctx.strokeStyle = evo ? '#9a7a3a' : '#b02f1e';
       ctx.lineWidth = 2;
@@ -8528,6 +8539,8 @@ export class GameScene {
           }
           const ux = wx - camX;
           const uy = wy - camY;
+          // 견습 집배원 스프라이트(뮤즈 작화) — 로드 전에는 기존 도형 폴백
+          if (this.fieldSprites.draw(ctx, 'apprentice_postman', ux, uy, evolved)) continue;
           ctx.fillStyle = '#2c5a60';
           ctx.beginPath(); ctx.arc(ux, uy, 9, 0, Math.PI * 2); ctx.fill();
           ctx.strokeStyle = evolved ? '#f59e0b' : '#211a14'; ctx.lineWidth = 2; ctx.stroke();
@@ -8555,12 +8568,15 @@ export class GameScene {
           ctx.save();
           ctx.translate(ox, oy);
           ctx.rotate(a + Math.PI * 0.5);
-          ctx.fillStyle = '#d9b25a';
-          ctx.strokeStyle = evolved ? '#f59e0b' : '#211a14';
-          ctx.lineWidth = 2;
-          ctx.beginPath(); ctx.arc(0, -8, 5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-          ctx.fillRect(-2.5, -3, 5, 13); ctx.strokeRect(-2.5, -3, 5, 13);
-          ctx.fillRect(2.5, 5, 5, 3); ctx.strokeRect(2.5, 5, 5, 3);
+          // 회전 우편함 열쇠 스프라이트(뮤즈 작화, 셀은 열쇠 손잡이가 위) — 로드 전에는 기존 도형 폴백
+          if (!this.fieldSprites.draw(ctx, 'mailbox_key', 0, 0, evolved)) {
+            ctx.fillStyle = '#d9b25a';
+            ctx.strokeStyle = evolved ? '#f59e0b' : '#211a14';
+            ctx.lineWidth = 2;
+            ctx.beginPath(); ctx.arc(0, -8, 5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+            ctx.fillRect(-2.5, -3, 5, 13); ctx.strokeRect(-2.5, -3, 5, 13);
+            ctx.fillRect(2.5, 5, 5, 3); ctx.strokeRect(2.5, 5, 5, 3);
+          }
           ctx.restore();
         }
       }

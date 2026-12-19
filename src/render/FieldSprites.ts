@@ -1,0 +1,100 @@
+import atlasData from '../assets/field-sprites.json';
+import fieldSpritesUrl from '../assets/field-sprites.png?url';
+
+/**
+ * [MODULE: src/render/FieldSprites.ts]
+ * 필드 스프라이트 아틀라스(field-sprites.png 384×128, 128px 셀 3열×1행)를 캔버스에 그린다.
+ * 대상 3종(뮤즈 작화 2026-12-19): mailbox_key(궤도 열쇠) · registered_mine(등기 봉투 지뢰)
+ * · apprentice_postman(견습 집배원 소환체).
+ * - 표시 전용: 반경·피해·충돌·시뮬레이션 수치에 관여하지 않는다.
+ * - 이미지 로드 전이거나 프레임이 없으면 false → 호출측이 기존 캔버스 도형으로 그린다.
+ * - 진화·합체 표시는 아이콘의 금테·소인처럼 금빛 글로우(#f59e0b)로 대신한다.
+ */
+
+interface FieldFrame { col: number; row: number }
+interface FieldAtlas {
+  image: string;
+  cell: number;
+  cols: number;
+  rows: number;
+  frames: Record<string, FieldFrame>;
+}
+
+const ATLAS = atlasData as FieldAtlas;
+
+export type FieldSpriteId = 'mailbox_key' | 'registered_mine' | 'apprentice_postman';
+
+/** 표시 크기(논리 px, 128px 셀 한 변) — 셀 안 내용은 116px로 맞춰 두었다. */
+const SIZE: Record<FieldSpriteId, number> = {
+  mailbox_key: 26,
+  registered_mine: 30,
+  apprentice_postman: 38,
+};
+
+export class FieldSpriteSheet {
+  /** 이미지 로드 완료 — false면 호출측이 기존 도형으로 그린다 */
+  ready = false;
+  private readonly img: HTMLImageElement;
+  private retried = false;
+  private readonly sx: Record<FieldSpriteId, number>;
+  private readonly sy: Record<FieldSpriteId, number>;
+
+  constructor() {
+    const cell = ATLAS.cell;
+    const imgW = ATLAS.cols * cell;
+    const imgH = ATLAS.rows * cell;
+    this.sx = { mailbox_key: -1, registered_mine: -1, apprentice_postman: -1 };
+    this.sy = { mailbox_key: -1, registered_mine: -1, apprentice_postman: -1 };
+    for (const id of Object.keys(SIZE) as FieldSpriteId[]) {
+      const f = ATLAS.frames[id];
+      if (!f) continue;
+      const x = f.col * cell;
+      const y = f.row * cell;
+      if (x < 0 || y < 0 || x + cell > imgW || y + cell > imgH) continue;
+      this.sx[id] = x;
+      this.sy[id] = y;
+    }
+    this.img = new Image();
+    this.img.onload = () => { this.ready = true; };
+    this.img.onerror = () => {
+      if (this.retried) {
+        console.warn('[field-sprites.png] 필드 스프라이트 로드 실패 — 기본 도형으로 표시합니다.');
+        return;
+      }
+      this.retried = true;
+      this.img.src = fieldSpritesUrl + (fieldSpritesUrl.includes('?') ? '&' : '?') + 'retry=1';
+    };
+    this.img.src = fieldSpritesUrl;
+  }
+
+  /** 이 스프라이트가 그려질 수 있는 상태인지 (로드 완료 + 프레임 존재) */
+  has(id: FieldSpriteId): boolean {
+    return this.ready && this.sx[id] >= 0;
+  }
+
+  /**
+   * 중심 (cx, cy)에 스프라이트를 그린다.
+   * @param evolved 진화·합체면 금빛 글로우를 두른다
+   * @returns true = 그렸다, false = 아직 못 그림(폴백 도형으로)
+   */
+  draw(ctx: CanvasRenderingContext2D, id: FieldSpriteId, cx: number, cy: number, evolved: boolean): boolean {
+    if (!this.ready) return false;
+    const sx = this.sx[id];
+    if (sx < 0) return false;
+    const size = SIZE[id];
+    const half = size * 0.5;
+    const wasSmooth = ctx.imageSmoothingEnabled;
+    ctx.imageSmoothingEnabled = true;
+    if (evolved) {
+      ctx.save();
+      ctx.shadowColor = '#f59e0b';
+      ctx.shadowBlur = 7;
+      ctx.drawImage(this.img, sx, this.sy[id], ATLAS.cell, ATLAS.cell, cx - half, cy - half, size, size);
+      ctx.restore();
+    } else {
+      ctx.drawImage(this.img, sx, this.sy[id], ATLAS.cell, ATLAS.cell, cx - half, cy - half, size, size);
+    }
+    ctx.imageSmoothingEnabled = wasSmooth;
+    return true;
+  }
+}
