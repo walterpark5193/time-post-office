@@ -1662,20 +1662,18 @@ pre#vite-code-view {
   text-overflow: ellipsis;
   transition: border-color 0.14s ease, background-color 0.14s ease, color 0.14s ease;
 }
-.char-rule-dot {
+.char-rule-ico {
+  --icon-size: 14px;
   flex: 0 0 auto;
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background-color: rgba(247, 240, 225, 0.35);
+  border-radius: 3px;
 }
 .char-rule-chip.is-active {
   border-color: rgba(200, 168, 106, 0.92);
   background-color: rgba(176, 47, 30, 0.34);
   color: #f6e1b2;
 }
-.char-rule-chip.is-active .char-rule-dot {
-  background-color: #f59e0b;
+.char-rule-chip.is-active .char-rule-ico {
+  box-shadow: 0 0 0 1px rgba(245, 158, 11, 0.9);
 }
 #char-rule-text {
   min-width: 0;
@@ -1878,8 +1876,29 @@ body.touch-ui #btn-parcel-open { bottom: calc(92px + env(safe-area-inset-bottom,
   height: var(--icon-size, 24px);
   background-image: url('../assets/skill-icons.png');
   background-repeat: no-repeat;
-  background-size: calc(var(--icon-size, 24px) * var(--skill-atlas-cols, 8)) calc(var(--icon-size, 24px) * var(--skill-atlas-rows, 5));
+  background-size: calc(var(--icon-size, 24px) * var(--skill-atlas-cols, 8)) calc(var(--icon-size, 24px) * var(--skill-atlas-rows, 8));
   background-position: calc(var(--icon-size, 24px) * var(--icon-col, 0) * -1) calc(var(--icon-size, 24px) * var(--icon-row, 0) * -1);
+}
+
+/* 진화 금테·소인 오버레이 — evo:<id> 전용 프레임이 없는 신규 무기용 (기본 아이콘 재사용) */
+.skill-icon.evo, .codex-ico.evo {
+  position: relative;
+  border-radius: 6px;
+  box-shadow: inset 0 0 0 2px #c9a227;
+}
+.skill-icon.evo::after, .codex-ico.evo::after {
+  content: '';
+  position: absolute;
+  right: -3%;
+  bottom: -3%;
+  width: 36%;
+  height: 36%;
+  border-radius: 50%;
+  pointer-events: none;
+  background:
+    radial-gradient(circle at 50% 50%, transparent 0 20%, rgba(255, 246, 224, 0.85) 22% 30%, transparent 32% 44%, rgba(255, 246, 224, 0.75) 46% 54%, transparent 56%),
+    radial-gradient(circle at 50% 50%, #b02f1e 0 100%);
+  box-shadow: 0 0 0 1px rgba(201, 162, 39, 0.9);
 }
 
 #debug-panel {
