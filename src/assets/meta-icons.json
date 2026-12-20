@@ -2,7 +2,7 @@
   "image": "meta-icons.png",
   "cell": 128,
   "cols": 4,
-  "rows": 2,
+  "rows": 3,
   "frames": {
     "attack": {
       "col": 0,
@@ -35,6 +35,22 @@
     "regen": {
       "col": 3,
       "row": 1
+    },
+    "area": {
+      "col": 0,
+      "row": 2
+    },
+    "exp": {
+      "col": 1,
+      "row": 2
+    },
+    "knockback": {
+      "col": 2,
+      "row": 2
+    },
+    "crit_damage": {
+      "col": 3,
+      "row": 2
     }
   }
 }

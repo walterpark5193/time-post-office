@@ -3197,10 +3197,10 @@ export class GameScene {
         default: break;
       }
     }
-    this.areaPassiveMul = 1 + areaP;
-    this.knockbackPassiveMul = 1 + knockP;
-    this.expPassiveMul = 1 + expP + (dm ? dm.expBonus : 0);
-    this.critMul = this.cfg.projectile.critMultiplier + critP;
+    this.areaPassiveMul = 1 + areaP + this.metaBonus('area');
+    this.knockbackPassiveMul = 1 + knockP + this.metaBonus('knockback');
+    this.expPassiveMul = 1 + expP + this.metaBonus('exp') + (dm ? dm.expBonus : 0);
+    this.critMul = this.cfg.projectile.critMultiplier + critP + this.metaBonus('crit_damage');
     const newMax = Math.round(this.cfg.player.maxHp *
       (1 + p[6].perLevel * lv[6] + this.metaBonus('vitality') + (tr.vitality ?? 0))
       * (dm ? dm.maxHpMul : 1));
