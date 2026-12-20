@@ -4229,6 +4229,90 @@ export class GameScene {
       state.textContent = '카드 제외 남은 ' + this.banishLeft + '회';
     }
     this.syncBanishButtons();
+    this.renderLevelUpRecipes();
+  }
+
+  /** 레벨업 모달 하단 빠른 조합표: 보유 무기의 1:1 진화·무기+무기 합체 짝을 표시하고 현재 카드 매칭 강조 */
+  private renderLevelUpRecipes(): void {
+    const panel = document.getElementById('levelup-recipe-panel') as HTMLDetailsElement | null;
+    const summary = document.getElementById('levelup-recipe-summary');
+    const body = document.getElementById('levelup-recipe-body');
+    if (!panel || !summary || !body) return;
+    if (!this.levelUpPopupOpen) {
+      panel.classList.add('hidden');
+      return;
+    }
+    const g = this.cfg.game;
+    const offeredIds = new Set(this.currentLevelUpChoices.map((c) => c.id));
+    const rows: HTMLElement[] = [];
+    let matchCount = 0;
+
+    // 1) 보유 무기의 1:1 진화 짝 패시브
+    for (let i = 0; i < g.weapons.length; i++) {
+      if (this.weaponLevel[i] <= 0 || this.evolved[i] === 1) continue;
+      const evo = this.evolutionByWeapon[i];
+      if (!evo) continue;
+      const pIdx = this.evoPassiveIdx[i];
+      if (pIdx < 0) continue;
+      const pDef = g.passives[pIdx];
+      const hasPassive = this.passiveLevel[pIdx] > 0;
+      const isMatch = offeredIds.has('p:' + pIdx);
+      if (isMatch) matchCount++;
+      const row = document.createElement('div');
+      row.className = 'lr-row' + (isMatch ? ' is-match' : '');
+      const parts = document.createElement('span');
+      parts.className = 'lr-parts';
+      parts.textContent = g.weapons[i].name + ' + ' + pDef.name + ' → ' + evo.name;
+      const badge = document.createElement('span');
+      badge.className = 'lr-tag' + (hasPassive ? ' is-ready' : '');
+      badge.textContent = hasPassive ? '보조 보유' : (isMatch ? '카드 등장!' : '진화 짝');
+      row.append(parts, badge);
+      rows.push(row);
+    }
+
+    // 2) 보유 무기가 재료로 포함된 무기+무기 합체 레시피
+    const prefSet = new Set(g.characters[this.selectedCharacterIdx()].preferredWeaponIds);
+    for (let k = 0; k < this.fusionIdxList.length; k++) {
+      const fi = this.fusionIdxList[k];
+      if (this.weaponLevel[fi] > 0) continue; // 이미 합체 완료
+      const f = this.fusionByWeapon[fi];
+      if (!f) continue;
+      const a = this.fusionPairA[fi];
+      const b = this.fusionPairB[fi];
+      if (a < 0 || b < 0) continue;
+      if (this.evolved[a] === 1 || this.evolved[b] === 1) continue; // 한쪽이라도 진화한 재료는 합체 불가
+      const hasA = this.weaponLevel[a] > 0 && this.evolved[a] === 0;
+      const hasB = this.weaponLevel[b] > 0 && this.evolved[b] === 0;
+      if (!hasA && !hasB) continue;
+      const partnerIdx = hasA ? b : a;
+      const partnerDef = g.weapons[partnerIdx];
+      // 상대 무기를 미보유 상태이고 현재 배달원 선호 풀에도 없으면 표시 생략
+      if (!(hasA && hasB) && !prefSet.has(partnerDef.id)) continue;
+      const isMatch = !(hasA && hasB) && offeredIds.has('w:' + partnerIdx);
+      if (isMatch) matchCount++;
+      const ready = hasA && hasB && this.weaponLevel[a] >= g.weaponMaxLevel && this.weaponLevel[b] >= g.weaponMaxLevel;
+      const row = document.createElement('div');
+      row.className = 'lr-row' + (isMatch ? ' is-match' : '');
+      const parts = document.createElement('span');
+      parts.className = 'lr-parts';
+      parts.textContent = g.weapons[a].name + ' + ' + g.weapons[b].name + ' → ' + f.name;
+      const badge = document.createElement('span');
+      badge.className = 'lr-tag is-fusion' + (ready ? ' is-ready' : '');
+      badge.textContent = ready ? '합체 가능!' : (hasA && hasB ? '양쪽 보유' : (isMatch ? '합체 짝 등장!' : '합체 짝'));
+      row.append(parts, badge);
+      rows.push(row);
+    }
+
+    if (rows.length === 0) {
+      panel.classList.add('hidden');
+      body.replaceChildren();
+      return;
+    }
+    panel.classList.remove('hidden');
+    summary.textContent = matchCount > 0
+      ? '내 무기 조합표 (' + rows.length + '건 · 현재 카드 중 짝 ' + matchCount + '건!)'
+      : '내 무기 진화·합체 조합표 (' + rows.length + '건)';
+    body.replaceChildren(...rows);
   }
 
   /** 카드별 제외 버튼 — 회복 카드·비레벨업 팝업에서는 숨기고, 횟수를 다 쓰면 비활성 */
@@ -10863,6 +10947,50 @@ export class GameScene {
     evoSection.append(
       this.buildStatHead('진화 조합표', 0, 'Lv.8 + 보조 장비 + 소포 상자'), evoList);
     root.appendChild(evoSection);
+
+    // 무기+무기 합체 조합표 (보유 무기가 재료로 포함된 합체 레시피 표시)
+    const fuseSection = document.createElement('section');
+    fuseSection.className = 'pb-section';
+    fuseSection.id = 'pause-fusion-section';
+    const fuseList = document.createElement('div');
+    fuseList.className = 'pb-evo-list';
+    const prefSet = new Set(g.characters[this.selectedCharacterIdx()].preferredWeaponIds);
+    let fuseCount = 0;
+    for (let k = 0; k < this.fusionIdxList.length; k++) {
+      const fi = this.fusionIdxList[k];
+      const f = this.fusionByWeapon[fi];
+      if (!f) continue;
+      const a = this.fusionPairA[fi];
+      const b = this.fusionPairB[fi];
+      if (a < 0 || b < 0) continue;
+      const done = this.weaponLevel[fi] > 0;
+      if (!done && (this.evolved[a] === 1 || this.evolved[b] === 1)) continue; // 한쪽이라도 진화한 재료는 합체 불가
+      const hasA = this.weaponLevel[a] > 0 && this.evolved[a] === 0;
+      const hasB = this.weaponLevel[b] > 0 && this.evolved[b] === 0;
+      if (!done && !hasA && !hasB) continue;
+      if (!done && !(hasA && hasB)) {
+        const partnerId = hasA ? g.weapons[b].id : g.weapons[a].id;
+        if (!prefSet.has(partnerId)) continue;
+      }
+      const row = document.createElement('div');
+      row.className = 'lr-row';
+      const parts = document.createElement('span');
+      parts.className = 'lr-parts';
+      parts.textContent = g.weapons[a].name + ' + ' + g.weapons[b].name + ' → ' + f.name;
+      const badge = document.createElement('span');
+      const ready = !done && hasA && hasB
+        && this.weaponLevel[a] >= g.weaponMaxLevel && this.weaponLevel[b] >= g.weaponMaxLevel;
+      badge.className = 'lr-tag is-fusion' + (done ? ' is-done' : ready ? ' is-ready' : '');
+      badge.textContent = done ? '합체 완료' : ready ? '합체 가능' : (hasA && hasB ? '양쪽 보유' : '짝 필요');
+      row.append(parts, badge);
+      fuseList.appendChild(row);
+      fuseCount++;
+    }
+    if (fuseCount > 0) {
+      fuseSection.append(
+        this.buildStatHead('합체 조합표', 0, '무기 Lv.8 + 무기 Lv.8'), fuseList);
+      root.appendChild(fuseSection);
+    }
 
     wrap.replaceChildren(root);
     wrap.scrollTop = 0;

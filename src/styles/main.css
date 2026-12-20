@@ -4160,3 +4160,74 @@ body[data-app-mode="game"] #start-overlay[data-menu-screen="journal"] .menu-back
   .char-pref-icons { grid-template-columns: repeat(13, max-content); gap: 1px; }
   .char-pref-icon { --icon-size: 11px; }
 }
+
+/* ── 레벨업·일시정지 인게임 합체·진화 빠른 조합표 ─────────────────────── */
+.levelup-recipe {
+  margin-top: 10px;
+  border: 1px solid var(--rule);
+  border-radius: 2px;
+  background-color: var(--paper-lo);
+  text-align: left;
+}
+.levelup-recipe.hidden { display: none; }
+.levelup-recipe-summary {
+  padding: 7px 10px;
+  font-size: 11.5px;
+  font-weight: 800;
+  color: var(--ink-2);
+  cursor: pointer;
+  user-select: none;
+  list-style: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.levelup-recipe-summary::after {
+  content: '▼';
+  font-size: 11px;
+  color: var(--ink-3);
+}
+.levelup-recipe[open] .levelup-recipe-summary::after { content: '▲'; }
+.levelup-recipe-body {
+  padding: 6px 10px 8px;
+  border-top: 1px dashed var(--rule);
+  max-height: 150px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.lr-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 11px;
+  line-height: 1.35;
+  color: var(--ink);
+  padding: 3px 5px;
+  border-radius: 2px;
+}
+.lr-row.is-match {
+  background-color: rgba(176, 47, 30, 0.1);
+  box-shadow: inset 2px 0 0 var(--red);
+}
+.lr-parts {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+  min-width: 0;
+}
+.lr-tag {
+  font-size: 9.5px;
+  font-weight: 800;
+  padding: 1px 5px;
+  border-radius: 1px;
+  border: 1px solid var(--rule-strong);
+  color: var(--ink-2);
+  white-space: nowrap;
+}
+.lr-tag.is-fusion { border-color: var(--red); color: var(--red); }
+.lr-tag.is-ready { background-color: var(--teal); border-color: var(--teal); color: #fff; }
+.lr-tag.is-done { background-color: var(--amber); border-color: var(--amber); color: #fff; }
