@@ -8306,7 +8306,7 @@ export class GameScene {
 
   /** 선분 (x1,y1)-(x2,y2) 반폭 halfW 안의 모든 적에게 피해 (전신주 테더·시곗바늘 스윕 공용, 무할당) */
   private damageSegment(x1: number, y1: number, x2: number, y2: number, halfW: number,
-    damage: number, knockback: number, weaponIdx: number): void {
+    damage: number, knockback: number, slowFactor: number, slowSec: number, weaponIdx: number): void {
     const en = this.enemies;
     const grid = this.enemyGrid;
     const shift = grid.cellShift;
@@ -8330,6 +8330,10 @@ export class GameScene {
             const hitR = halfW + en.radius[j];
             if (dx * dx + dy * dy <= hitR * hitR) {
               const d = Math.hypot(dx, dy) || 1;
+              if (slowFactor > 0) {
+                en.slowFactor[j] = Math.max(en.slowFactor[j], slowFactor);
+                en.slowTimer[j] = Math.max(en.slowTimer[j], slowSec);
+              }
               this.damageEnemy(j, damage, dx / d * knockback * kf, dy / d * knockback * kf, false, weaponIdx);
             }
           }
@@ -8365,8 +8369,9 @@ export class GameScene {
         this.poleTickCd[i] = POLE_TICK_SEC;
         const dx = this.poleX[i] - this.px; const dy = this.poleY[i] - this.py;
         if (dx * dx + dy * dy <= maxLinkSq) {
+          const pw = this.poleWeaponIdx[i] >= 0 ? this.cfg.game.weapons[this.poleWeaponIdx[i]] : null;
           this.damageSegment(this.px, this.py, this.poleX[i], this.poleY[i], 14,
-            this.poleDmg[i], 6, this.poleWeaponIdx[i]);
+            this.poleDmg[i], 6, pw ? pw.slowFactor : 0, pw ? pw.slowSec : 0, this.poleWeaponIdx[i]);
         }
       }
     }
@@ -8383,7 +8388,7 @@ export class GameScene {
         const x2 = this.px + Math.cos(this.sweepAngle[i]) * this.sweepLen[i];
         const y2 = this.py + Math.sin(this.sweepAngle[i]) * this.sweepLen[i];
         this.damageSegment(this.px, this.py, x2, y2, 12,
-          this.sweepDmg[i], this.sweepKb[i], this.sweepWeaponIdx[i]);
+          this.sweepDmg[i], this.sweepKb[i], 0, 0, this.sweepWeaponIdx[i]);
       }
     }
 
@@ -8456,7 +8461,9 @@ export class GameScene {
       if (this.decoyTtl[i] <= 0) {
         this.decoyActive[i] = 0;
         this.effects.spawn(EFFECT_STAMP, dx0, dy0, this.decoyBlastR[i], 0.44, this.decoyEvolved[i] === 1, Math.random());
-        this.aoeDamage(dx0, dy0, this.decoyBlastR[i], this.decoyDmg[i], this.decoyKb[i], 0, 0, this.decoyWeaponIdx[i]);
+        const dw = this.decoyWeaponIdx[i] >= 0 ? this.cfg.game.weapons[this.decoyWeaponIdx[i]] : null;
+        this.aoeDamage(dx0, dy0, this.decoyBlastR[i], this.decoyDmg[i], this.decoyKb[i],
+          dw ? dw.slowFactor : 0, dw ? dw.slowSec : 0, this.decoyWeaponIdx[i]);
         this.startShake(2.4, 0.16);
         continue;
       }
@@ -9285,6 +9292,14 @@ export class GameScene {
                     projDamage, projKnockback, projWeaponIdx, projEvolved);
                   consumed = true;
                 } else {
+                  // 상태이상 감속 — 직격 투사체에도 slowFactor가 선언된 무기(봉랍 토치 등)는 명중 시 감속을 건다
+                  if (projWeaponIdx >= 0) {
+                    const projW = g.weapons[projWeaponIdx];
+                    if (projW.slowFactor > 0) {
+                      en.slowFactor[j] = Math.max(en.slowFactor[j], projW.slowFactor);
+                      en.slowTimer[j] = Math.max(en.slowTimer[j], projW.slowSec);
+                    }
+                  }
                   this.damageEnemy(j, projDamage, kx, ky, false, projWeaponIdx);
                   if (pr.pierce[p] > 0) {
                     pr.pierce[p]--;
