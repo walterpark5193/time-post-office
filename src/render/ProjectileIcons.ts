@@ -52,17 +52,17 @@ interface ProjectileVisual {
 }
 
 const DEFAULT_VISUAL: ProjectileVisual = {
-  size: 52, sizeEvo: 60, rot: ROT.VELOCITY, rotEvo: ROT.VELOCITY
+  size: 39, sizeEvo: 45, rot: ROT.VELOCITY, rotEvo: ROT.VELOCITY
 };
 
 const VISUALS: Record<string, ProjectileVisual> = {
-  parcel_box: { size: 56, sizeEvo: 64, rot: ROT.NONE, rotEvo: ROT.VELOCITY_ROCKET },
-  stamp_bomb: { size: 56, sizeEvo: 64, rot: ROT.NONE, rotEvo: ROT.NONE },
-  letter_plane: { size: 56, sizeEvo: 64, rot: ROT.VELOCITY, rotEvo: ROT.VELOCITY },
-  compass_needle: { size: 48, sizeEvo: 52, rot: ROT.VELOCITY_UP, rotEvo: ROT.VELOCITY },
-  brush: { size: 48, sizeEvo: 52, rot: ROT.VELOCITY_BRUSH, rotEvo: ROT.VELOCITY_BRUSH },
-  mail_cart: { size: 96, sizeEvo: 104, rot: ROT.FLIP_FACE_LEFT, rotEvo: ROT.FLIP_FACE_RIGHT },
-  hologram_drone: { size: 56, sizeEvo: 64, rot: ROT.NONE, rotEvo: ROT.NONE }
+  parcel_box: { size: 42, sizeEvo: 48, rot: ROT.NONE, rotEvo: ROT.VELOCITY_ROCKET },
+  stamp_bomb: { size: 42, sizeEvo: 48, rot: ROT.NONE, rotEvo: ROT.NONE },
+  letter_plane: { size: 42, sizeEvo: 48, rot: ROT.VELOCITY, rotEvo: ROT.VELOCITY },
+  compass_needle: { size: 36, sizeEvo: 39, rot: ROT.VELOCITY_UP, rotEvo: ROT.VELOCITY },
+  brush: { size: 36, sizeEvo: 39, rot: ROT.VELOCITY_BRUSH, rotEvo: ROT.VELOCITY_BRUSH },
+  mail_cart: { size: 72, sizeEvo: 78, rot: ROT.FLIP_FACE_LEFT, rotEvo: ROT.FLIP_FACE_RIGHT },
+  hologram_drone: { size: 42, sizeEvo: 48, rot: ROT.NONE, rotEvo: ROT.NONE }
 };
 
 const ATLAS = atlasData as IconAtlas;
