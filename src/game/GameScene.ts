@@ -4256,7 +4256,7 @@ export class GameScene {
       if (pIdx < 0) continue;
       const pDef = g.passives[pIdx];
       const hasPassive = this.passiveLevel[pIdx] > 0;
-      const isMatch = offeredIds.has('p:' + pDef.id) || offeredIds.has(pDef.id);
+      const isMatch = offeredIds.has('p:' + pIdx);
       if (isMatch) matchCount++;
       const row = document.createElement('div');
       row.className = 'lr-row' + (isMatch ? ' is-match' : '');
@@ -4280,6 +4280,7 @@ export class GameScene {
       const a = this.fusionPairA[fi];
       const b = this.fusionPairB[fi];
       if (a < 0 || b < 0) continue;
+      if (this.evolved[a] === 1 || this.evolved[b] === 1) continue; // 한쪽이라도 진화한 재료는 합체 불가
       const hasA = this.weaponLevel[a] > 0 && this.evolved[a] === 0;
       const hasB = this.weaponLevel[b] > 0 && this.evolved[b] === 0;
       if (!hasA && !hasB) continue;
@@ -4287,7 +4288,7 @@ export class GameScene {
       const partnerDef = g.weapons[partnerIdx];
       // 상대 무기를 미보유 상태이고 현재 배달원 선호 풀에도 없으면 표시 생략
       if (!(hasA && hasB) && !prefSet.has(partnerDef.id)) continue;
-      const isMatch = !(hasA && hasB) && (offeredIds.has('w:' + partnerDef.id) || offeredIds.has(partnerDef.id));
+      const isMatch = !(hasA && hasB) && offeredIds.has('w:' + partnerIdx);
       if (isMatch) matchCount++;
       const ready = hasA && hasB && this.weaponLevel[a] >= g.weaponMaxLevel && this.weaponLevel[b] >= g.weaponMaxLevel;
       const row = document.createElement('div');
@@ -4304,6 +4305,7 @@ export class GameScene {
 
     if (rows.length === 0) {
       panel.classList.add('hidden');
+      body.replaceChildren();
       return;
     }
     panel.classList.remove('hidden');
@@ -10962,6 +10964,7 @@ export class GameScene {
       const b = this.fusionPairB[fi];
       if (a < 0 || b < 0) continue;
       const done = this.weaponLevel[fi] > 0;
+      if (!done && (this.evolved[a] === 1 || this.evolved[b] === 1)) continue; // 한쪽이라도 진화한 재료는 합체 불가
       const hasA = this.weaponLevel[a] > 0 && this.evolved[a] === 0;
       const hasB = this.weaponLevel[b] > 0 && this.evolved[b] === 0;
       if (!done && !hasA && !hasB) continue;

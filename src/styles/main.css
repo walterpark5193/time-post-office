@@ -4183,11 +4183,11 @@ body[data-app-mode="game"] #start-overlay[data-menu-screen="journal"] .menu-back
   justify-content: space-between;
 }
 .levelup-recipe-summary::after {
-  content: '▾';
+  content: '▼';
   font-size: 11px;
   color: var(--ink-3);
 }
-.levelup-recipe[open] .levelup-recipe-summary::after { content: '▴'; }
+.levelup-recipe[open] .levelup-recipe-summary::after { content: '▲'; }
 .levelup-recipe-body {
   padding: 6px 10px 8px;
   border-top: 1px dashed var(--rule);
