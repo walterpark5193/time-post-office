@@ -4272,3 +4272,7 @@ body[data-app-mode="game"] #start-overlay[data-menu-screen="journal"] .menu-back
   letter-spacing: 0.04em;
 }
 .night-surcharge-chip.hidden { display: none; }
+/* 모바일 터치 높이 보강 — 메뉴 주요 버튼(44px)에 가깝게 */
+@media (max-width: 540px) {
+  .night-surcharge-btn { min-height: 40px; }
+}
