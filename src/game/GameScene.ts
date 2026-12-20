@@ -167,9 +167,11 @@ const POLE_TICK_SEC = 0.32;
 const POLE_LINK_MAX_PX = 310;
 const MAX_SWEEPS = 6;
 const SWEEP_TICK_SEC = 0.14;
+const SWEEP_HIT_INTERVAL_SEC = 0.42;
 const MAX_CLUSTERS = 16;
 const MAX_PENDULUMS = 6;
 const PENDULUM_TICK_SEC = 0.14;
+const PENDULUM_HIT_INTERVAL_SEC = 0.42;
 const MAX_DECOYS = 6;
 const DECOY_PULL_SPEED_PX = 82;
 /** 봉인 왁스 도장 장판 — 초당 피해 = 착탄 피해 × 이 배율 (0.5초 틱마다 절반씩) */
@@ -634,6 +636,9 @@ export class GameScene {
   private clusterCursor = 0;
 
   private readonly enemyMarkTimer: Float32Array;
+  /** 회전빔(sweep)·시계 추(pendulum) 적별 재타격 쿨타임(초) — orbit과 동일 패턴 */
+  private readonly sweepHitCd: Float32Array;
+  private readonly pendHitCd: Float32Array;
 
   private readonly pendActive: Uint8Array;
   private readonly pendBaseAngle: Float32Array; private readonly pendPhase: Float32Array;
@@ -969,6 +974,8 @@ export class GameScene {
     this.clusterWeaponIdx = new Int8Array(MAX_CLUSTERS).fill(-1); this.clusterEvolved = new Uint8Array(MAX_CLUSTERS);
 
     this.enemyMarkTimer = new Float32Array(cfg.pools.enemies);
+    this.sweepHitCd = new Float32Array(cfg.pools.enemies);
+    this.pendHitCd = new Float32Array(cfg.pools.enemies);
 
     this.pendActive = new Uint8Array(MAX_PENDULUMS);
     this.pendBaseAngle = new Float32Array(MAX_PENDULUMS); this.pendPhase = new Float32Array(MAX_PENDULUMS);
@@ -2888,6 +2895,8 @@ export class GameScene {
     this.sweepActive.fill(0); this.sweepCursor = 0;
     this.clusterActive.fill(0); this.clusterCursor = 0;
     this.enemyMarkTimer.fill(0);
+    this.sweepHitCd.fill(0);
+    this.pendHitCd.fill(0);
     this.pendActive.fill(0); this.pendCursor = 0;
     this.decoyActive.fill(0); this.decoyCursor = 0;
   }
@@ -7948,6 +7957,22 @@ export class GameScene {
           }
         }
       }
+      // 파괴 가능 오브젝트 충돌 (bounce)
+      const dsB = this.destructibles;
+      if (dsB.count > 0) {
+        for (let d = 0; d < dsB.cap; d++) {
+          if (dsB.active[d] === 0) continue;
+          const hitCode = -(d + DESTRUCT_TARGET_OFFSET);
+          if (this.bounceLastEnemy[i] === hitCode) continue;
+          const dx = dsB.x[d] - nx; const dy = dsB.y[d] - ny;
+          const sumR = dsB.radius[d] + r;
+          if (dx * dx + dy * dy <= sumR * sumR) {
+            this.bounceLastEnemy[i] = hitCode;
+            this.damageDestructible(d, this.bounceDmg[i], this.bounceWeaponIdx[i]);
+            break;
+          }
+        }
+      }
     }
 
     // 2) 기송관 소용돌이(vortex) — 주변 적 흡인 + 주기 피해
@@ -8060,6 +8085,24 @@ export class GameScene {
           }
         }
       }
+      // 파괴 가능 오브젝트 충돌 (arc)
+      if (!hitEnd && this.destructibles.count > 0) {
+        const dsA = this.destructibles;
+        for (let d = 0; d < dsA.cap; d++) {
+          if (dsA.active[d] === 0) continue;
+          const hitCode = -(d + DESTRUCT_TARGET_OFFSET);
+          if (this.arcLastEnemy[i] === hitCode) continue;
+          const dx = dsA.x[d] - nx; const dy = dsA.y[d] - ny;
+          const sumR = dsA.radius[d] + r;
+          if (dx * dx + dy * dy <= sumR * sumR) {
+            this.arcLastEnemy[i] = hitCode;
+            this.damageDestructible(d, this.arcDmg[i], this.arcWeaponIdx[i]);
+            if (this.arcPierce[i] > 0) this.arcPierce[i]--;
+            else hitEnd = true;
+            break;
+          }
+        }
+      }
       if (hitEnd || this.arcTtl[i] <= 0) {
         if (this.arcBlast[i] > 0) {
           this.aoeDamage(nx, ny, this.arcBlast[i], this.arcDmg[i] * 0.6, this.arcKb[i] * 0.5, 0, 0, this.arcWeaponIdx[i]);
@@ -8100,6 +8143,24 @@ export class GameScene {
               }
             }
             j = next;
+          }
+        }
+      }
+      // 파괴 가능 오브젝트 충돌 (spiral)
+      if (!consumed && this.destructibles.count > 0) {
+        const dsS = this.destructibles;
+        for (let d = 0; d < dsS.cap; d++) {
+          if (dsS.active[d] === 0) continue;
+          const hitCode = -(d + DESTRUCT_TARGET_OFFSET);
+          if (this.spiralLastEnemy[i] === hitCode) continue;
+          const dx = dsS.x[d] - nx; const dy = dsS.y[d] - ny;
+          const sumR = dsS.radius[d] + r;
+          if (dx * dx + dy * dy <= sumR * sumR) {
+            this.spiralLastEnemy[i] = hitCode;
+            this.damageDestructible(d, this.spiralDmg[i], this.spiralWeaponIdx[i]);
+            if (this.spiralPierce[i] > 0) this.spiralPierce[i]--;
+            else this.spiralActive[i] = 0;
+            break;
           }
         }
       }
@@ -8173,6 +8234,35 @@ export class GameScene {
         } else {
           this.ricoActive[i] = 0;
         }
+      } else if (this.destructibles.count > 0) {
+        // 파괴 가능 오브젝트 충돌 (ricochet) — 명중 후 인근 적으로 도탄 가능
+        const dsR = this.destructibles;
+        for (let d = 0; d < dsR.cap; d++) {
+          if (dsR.active[d] === 0) continue;
+          const hitCode = -(d + DESTRUCT_TARGET_OFFSET);
+          if (this.ricoLastEnemy[i] === hitCode) continue;
+          const dx = dsR.x[d] - nx; const dy = dsR.y[d] - ny;
+          const sumR = dsR.radius[d] + r;
+          if (dx * dx + dy * dy <= sumR * sumR) {
+            this.damageDestructible(d, this.ricoDmg[i], this.ricoWeaponIdx[i]);
+            this.ricoLastEnemy[i] = hitCode;
+            if (this.ricoLeft[i] > 0) {
+              this.ricoLeft[i]--;
+              const nextEnemy = this.nearestEnemy(nx, ny, this.ricoRange[i]);
+              if (nextEnemy >= 0) {
+                const spd = this.ricoSpeed[i] || 1;
+                const a = Math.atan2(en.y[nextEnemy] - ny, en.x[nextEnemy] - nx);
+                this.ricoVx[i] = Math.cos(a) * spd;
+                this.ricoVy[i] = Math.sin(a) * spd;
+              } else {
+                this.ricoActive[i] = 0;
+              }
+            } else {
+              this.ricoActive[i] = 0;
+            }
+            break;
+          }
+        }
       }
     }
   }
@@ -8181,24 +8271,26 @@ export class GameScene {
   private renderWave3Ground(ctx: CanvasRenderingContext2D, camX: number, camY: number, lw: number, lh: number): void {
     const g = this.cfg.game;
     const fxDim = this.effectDim ? 0.35 : 1;
-    // 먹향로(aura) 상시 오라 링
+    // 먹향로(aura) 상시 오라 링 — 진화·합체(울림 먹향 성역) areaMul 모두 반영
     for (let idx = 0; idx < g.weapons.length; idx++) {
       const w = g.weapons[idx];
       if (w.behavior !== 'aura' || this.weaponLevel[idx] === 0) continue;
       const lv = this.weaponLevel[idx];
       const evo = this.evolved[idx] === 1 ? this.evolutionByWeapon[idx] : null;
+      const fusion = this.fusionByWeapon[idx];
+      const enhanced = evo !== null || fusion !== null;
       const levelBonus = (lv >= g.tuning.bonusLevelA ? 1 : 0) + (lv >= g.tuning.bonusLevelB ? 1 : 0);
       const areaMul = (1 + levelBonus * g.tuning.areaBonusPerBonusLevel)
-        * (evo ? evo.areaMul : 1) * this.areaPassiveMul;
+        * (evo ? evo.areaMul : fusion ? fusion.areaMul : 1) * this.areaPassiveMul;
       const r = w.radius * areaMul;
       const sx = this.px - camX; const sy = this.py - camY;
       ctx.save();
       ctx.globalAlpha = 0.22 * fxDim;
-      ctx.fillStyle = evo ? '#d97706' : '#3b4a6b';
+      ctx.fillStyle = enhanced ? '#d97706' : '#3b4a6b';
       ctx.beginPath(); ctx.arc(sx, sy, r, 0, Math.PI * 2); ctx.fill();
       ctx.globalAlpha = 0.55 * fxDim;
-      ctx.strokeStyle = evo ? '#f59e0b' : '#64748b';
-      ctx.lineWidth = evo ? 2.5 : 1.8;
+      ctx.strokeStyle = enhanced ? '#f59e0b' : '#64748b';
+      ctx.lineWidth = enhanced ? 2.5 : 1.8;
       ctx.setLineDash([8, 6]);
       ctx.lineDashOffset = -this.gameTime * 28;
       ctx.beginPath(); ctx.arc(sx, sy, r, 0, Math.PI * 2); ctx.stroke();
@@ -8333,7 +8425,8 @@ export class GameScene {
 
   /** 선분 (x1,y1)-(x2,y2) 반폭 halfW 안의 모든 적에게 피해 (전신주 테더·시곗바늘 스윕 공용, 무할당) */
   private damageSegment(x1: number, y1: number, x2: number, y2: number, halfW: number,
-    damage: number, knockback: number, slowFactor: number, slowSec: number, weaponIdx: number): void {
+    damage: number, knockback: number, slowFactor: number, slowSec: number, weaponIdx: number,
+    hitCd?: Float32Array, hitIntervalSec = 0): void {
     const en = this.enemies;
     const grid = this.enemyGrid;
     const shift = grid.cellShift;
@@ -8349,7 +8442,8 @@ export class GameScene {
         let j = grid.getHead(cx, cy);
         while (j !== -1) {
           const next = grid.nextNode[j];
-          if (en.active[j] === 1 && grid.entityCellX[j] === cx && grid.entityCellY[j] === cy) {
+          if (en.active[j] === 1 && (!hitCd || hitCd[j] <= 0)
+            && grid.entityCellX[j] === cx && grid.entityCellY[j] === cy) {
             const px = en.x[j] - x1; const py = en.y[j] - y1;
             const t = Math.max(0, Math.min(1, (px * vx + py * vy) / lenSq));
             const dx = en.x[j] - (x1 + vx * t);
@@ -8357,6 +8451,7 @@ export class GameScene {
             const hitR = halfW + en.radius[j];
             if (dx * dx + dy * dy <= hitR * hitR) {
               const d = Math.hypot(dx, dy) || 1;
+              if (hitCd && hitIntervalSec > 0) hitCd[j] = hitIntervalSec;
               if (slowFactor > 0) {
                 en.slowFactor[j] = Math.max(en.slowFactor[j], slowFactor);
                 en.slowTimer[j] = Math.max(en.slowTimer[j], slowSec);
@@ -8370,6 +8465,48 @@ export class GameScene {
     }
   }
 
+  /** 시계 추(pendulum) 적별 재타격 쿨타임 적용 원형 타격 (무할당) */
+  private pendulumHitAoE(cx: number, cy: number, radius: number, damage: number,
+    knockback: number, weaponIdx: number): void {
+    const en = this.enemies;
+    const grid = this.enemyGrid;
+    const shift = grid.cellShift;
+    const range = Math.max(1, Math.ceil(radius / this.cfg.grid.cellSize));
+    const baseCx = Math.floor(cx) >> shift;
+    const baseCy = Math.floor(cy) >> shift;
+    const rSq = radius * radius;
+    const kf = this.cfg.game.tuning.knockbackDistanceFactor;
+    for (let oy = -range; oy <= range; oy++) {
+      const cyCell = baseCy + oy;
+      for (let ox = -range; ox <= range; ox++) {
+        const cxCell = baseCx + ox;
+        let j = grid.getHead(cxCell, cyCell);
+        while (j !== -1) {
+          const next = grid.nextNode[j];
+          if (en.active[j] === 1 && this.pendHitCd[j] <= 0
+            && grid.entityCellX[j] === cxCell && grid.entityCellY[j] === cyCell) {
+            const dx = en.x[j] - cx; const dy = en.y[j] - cy;
+            const sumR = radius + en.radius[j];
+            if (dx * dx + dy * dy <= sumR * sumR) {
+              this.pendHitCd[j] = PENDULUM_HIT_INTERVAL_SEC;
+              const d = Math.hypot(dx, dy) || 1;
+              this.damageEnemy(j, damage, dx / d * knockback * kf, dy / d * knockback * kf, false, weaponIdx);
+            }
+          }
+          j = next;
+        }
+      }
+    }
+    const ds = this.destructibles;
+    if (ds.count > 0) {
+      for (let d = 0; d < ds.cap; d++) {
+        if (ds.active[d] === 0) continue;
+        const dx = ds.x[d] - cx; const dy = ds.y[d] - cy;
+        if (dx * dx + dy * dy <= rSq) this.damageDestructible(d, damage, weaponIdx);
+      }
+    }
+  }
+
   /** Wave 4 신규 8종 고정 스텝 업데이트 (할당 0) */
   private updateWave4(dt: number): void {
     const en = this.enemies;
@@ -8378,11 +8515,13 @@ export class GameScene {
     const cellSize = this.cfg.grid.cellSize;
     const pr = this.projectiles;
 
-    // 바코드 표식 타이머 감쇠
+    // 바코드 표식 · 회전빔/시계 추 적별 재타격 쿨타임 감쇠
     for (let i = 0; i < this.enemyMarkTimer.length; i++) {
       if (this.enemyMarkTimer[i] > 0) {
         this.enemyMarkTimer[i] = en.active[i] === 1 ? Math.max(0, this.enemyMarkTimer[i] - dt) : 0;
       }
+      if (this.sweepHitCd[i] > 0) this.sweepHitCd[i] = Math.max(0, this.sweepHitCd[i] - dt);
+      if (this.pendHitCd[i] > 0) this.pendHitCd[i] = Math.max(0, this.pendHitCd[i] - dt);
     }
 
     // 1) 전신주(tether) — 플레이어↔전신주 전류선 피해
@@ -8415,7 +8554,8 @@ export class GameScene {
         const x2 = this.px + Math.cos(this.sweepAngle[i]) * this.sweepLen[i];
         const y2 = this.py + Math.sin(this.sweepAngle[i]) * this.sweepLen[i];
         this.damageSegment(this.px, this.py, x2, y2, 12,
-          this.sweepDmg[i], this.sweepKb[i], 0, 0, this.sweepWeaponIdx[i]);
+          this.sweepDmg[i], this.sweepKb[i], 0, 0, this.sweepWeaponIdx[i],
+          this.sweepHitCd, SWEEP_HIT_INTERVAL_SEC);
       }
     }
 
@@ -8442,6 +8582,16 @@ export class GameScene {
             }
             j = next;
           }
+        }
+      }
+      // 파괴 가능 오브젝트 충돌 (cluster)
+      if (!detonate && this.destructibles.count > 0) {
+        const dsC = this.destructibles;
+        for (let d = 0; d < dsC.cap; d++) {
+          if (dsC.active[d] === 0) continue;
+          const dx = dsC.x[d] - nx; const dy = dsC.y[d] - ny;
+          const sumR = dsC.radius[d] + r;
+          if (dx * dx + dy * dy <= sumR * sumR) { detonate = true; break; }
         }
       }
       if (detonate) {
@@ -8476,7 +8626,7 @@ export class GameScene {
         const a = this.pendBaseAngle[i] + Math.sin(this.pendPhase[i]) * 1.1;
         const hx = this.px + Math.cos(a) * this.pendLen[i];
         const hy = this.py + Math.sin(a) * this.pendLen[i];
-        this.aoeDamage(hx, hy, this.pendHeadR[i], this.pendDmg[i], this.pendKb[i], 0, 0, this.pendWeaponIdx[i]);
+        this.pendulumHitAoE(hx, hy, this.pendHeadR[i], this.pendDmg[i], this.pendKb[i], this.pendWeaponIdx[i]);
       }
     }
 
