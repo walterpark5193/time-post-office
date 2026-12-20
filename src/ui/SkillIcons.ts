@@ -25,35 +25,8 @@ interface SkillIconAtlas {
 
 const DATA = atlasData as SkillIconAtlas;
 
-/** 아틀라스 전용 프레임이 아직 없는 확장 무기 id의 대체 아이콘 매핑 (아틀라스 미수정 유지) */
-const FALLBACK_ICON_MAP: Record<string, string> = {
-  return_ball: 'return_postcard',
-  pneumatic_tube: 'hourglass',
-  ink_censer: 'ink_puddle',
-  auto_sorter: 'hologram_drone',
-  paper_cutter: 'afterimage_blade',
-  brass_weight: 'parcel_box',
-  clock_spring: 'mailbox_key',
-  postal_coin: 'stamp_bomb',
-  // Wave 4
-  telegraph_pole: 'telegraph',
-  post_clock_hand: 'red_pen',
-  wax_torch: 'wax_seal',
-  parcel_cluster: 'airdrop_parcel',
-  barcode_scanner: 'compass_needle',
-  deadline_stamp: 'postmark_stamp',
-  clock_pendulum: 'ink_whip',
-  decoy_mailbox: 'registered_mine',
-  // Wave 5
-  letter_opener: 'return_postcard',
-  chrono_orb: 'mailbox_key',
-  dry_ice_parcel: 'registered_mine',
-  carrier_pigeon: 'apprentice_postman',
-  zip_laser: 'red_pen',
-  weather_balloon: 'airdrop_parcel',
-  sticky_stamp_trail: 'tape_roll',
-  postcode_beacon: 'delivery_signpost',
-};
+/** 아틀라스 전용 프레임이 없는 예외 id의 대체 아이콘 매핑 (Wave 3~5 24종 전용 프레임 반영으로 비움) */
+const FALLBACK_ICON_MAP: Record<string, string> = {};
 
 function resolveBaseFrame(id: string): SkillIconFrame | undefined {
   if (Object.prototype.hasOwnProperty.call(DATA.frames, id)) return DATA.frames[id];
