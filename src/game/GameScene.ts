@@ -350,9 +350,10 @@ export class GameScene {
   private readonly prefersReducedMotion: boolean;
   private shakeAmp = 0; private shakeDur = 0; private shakeTimeLeft = 0;
   private critShakeCooldown = 0;
-  /** 보스 격파 슬로우모션 피니시 · 골드 플래시 · 연속 처치 콤보 마일스톤 (스칼라, 무할당) */
+  /** 보스 격파 슬로우모션 피니시 · 연속 처치 콤보 마일스톤 (스칼라, 무할당) */
   private bossSlowMoSec = 0;
-  private bossFinishFlashSec = 0;
+  /** 사서 처치 시 소포 상자·클리어 팝업을 피니시 슬로우모션 종료까지 미루는 플래그 */
+  private bossFinishPopupsPending = false;
   private killStreak = 0;
   private killStreakTimer = 0;
   private lastStreakMilestone = 0;
@@ -2924,7 +2925,7 @@ export class GameScene {
     document.getElementById('chest-reveal-modal')?.classList.add('hidden');
     document.getElementById('chest-reveal-modal')?.classList.remove('is-opening');
     this.shakeAmp = 0; this.shakeDur = 0; this.shakeTimeLeft = 0; this.critShakeCooldown = 0;
-    this.bossSlowMoSec = 0; this.bossFinishFlashSec = 0;
+    this.bossSlowMoSec = 0; this.bossFinishPopupsPending = false;
     this.killStreak = 0; this.killStreakTimer = 0; this.lastStreakMilestone = 0;
     this.hideBossIndicator();
     if (this.evolutionStampTimer !== null) {
@@ -3254,6 +3255,7 @@ export class GameScene {
     const overtimeSec = wasOvertime ? Math.max(0, this.gameTime - this.overtimeStartSec) : 0;
     const overtimeAward = this.overtimeAwardStamps;
     this.over = true; this.paused = true;
+    this.bossFinishPopupsPending = false;
     this.timeStopSec = 0; this.magnetAllSec = 0; this.bombFlashTtl = 0;
     this.ruleThornsTimer = 0; this.ruleHighlightTimer = 0;
     this.timeStopUiText = '';
@@ -3879,6 +3881,8 @@ export class GameScene {
 
   /** 팝업 우선순위: 레벨업 → 소포 상자(개봉 연출 → 진화) → 사서 클리어 → 재개 */
   private pumpPopups(): void {
+    // 보스 피니시 슬로우모션이 끝나기 전에는 팝업을 열지 않는다 (열면 paused로 슬로우모션이 동결된다)
+    if (this.bossFinishPopupsPending) return;
     if (this.cardPopup.isOpen || this.chestRevealOpen || this.overtimeOfferOpen
       || this.parcelOpenOfferOpen || this.over || !this.started) return;
     if (this.pendingLevels > 0) { this.openLevelUp(); return; }
@@ -4964,7 +4968,6 @@ export class GameScene {
     // 보스 격파 슬로우모션 피니시 + 대형 「배달 완료」 소인 연출
     if (!this.prefersReducedMotion) {
       this.bossSlowMoSec = BOSS_SLOWMO_SEC;
-      this.bossFinishFlashSec = 0.35;
       this.startShake(5.5, 0.32);
     }
     this.effects.spawn(EFFECT_STAMP, x, y, 160, 0.65, true, Math.random());
@@ -4973,9 +4976,13 @@ export class GameScene {
     showToast(def.name + ' 처치! 소포 상자 ' + this.cfg.game.meta.bossChestCount + '개');
     if (def.id === 'forgetting_librarian' && !this.overtimeActive && this.hp > 0) {
       // 사서: 상자 3개 즉시 개봉 큐 → 전부 처리 후 클리어(연장 근무 선택 모달, +50 보너스)
+      // 피니시 슬로우모션이 남아 있으면 개봉 모달을 바로 열지 않는다 — 열면 paused로 동결되어
+      // 소인이 모달에 가리고 슬로우모션이 연장 근무 시작까지 밀린다. 모션이 끝나면 fixedUpdate에서 pumpPopups.
+      // reduced-motion이면 슬로우모션이 없으므로(bossSlowMoSec=0) 여기서 바로 연다.
       this.pendingChests += this.cfg.game.meta.bossChestCount;
       this.pendingClear = true;
-      this.pumpPopups();
+      if (this.bossSlowMoSec > 0) this.bossFinishPopupsPending = true;
+      else this.pumpPopups();
     } else {
       for (let i = 0; i < this.cfg.game.meta.bossChestCount; i++) {
         this.dropChest(x + (i - 1) * 44, y + (i % 2) * 36 - 18);
@@ -5214,7 +5221,15 @@ export class GameScene {
       if (bossIdx >= 0) this.onBossDeath(bossIdx, ex, ey);
       else if (wasElite) this.dropChest(ex, ey);
       this.kills++;
+      // 배달 일지: 한 판 처치 수 — 500체 업적(백전노장 집배원)만 즉시 확인한다
+      this.journalRun.kills = this.kills;
+      let achievementToasted = false;
+      if (this.kills >= 500 && !this.save.data.achievements.unlocked.veteran_500) {
+        achievementToasted = this.grantAchievements().length > 0;
+      }
       // 연속 처치 콤보 마일스톤 (4초 내 연속 처치 유지, 50/100/200/300/500/1000 도달 시 배너)
+      // 업적 확인 뒤에 띄운다 — 같은 처치에서 업적 토스트(우선순위 2)가 겹치면 같은 우선순위로 큐잉해
+      // 업적 토스트가 끝난 뒤 콤보 토스트가 이어 표시되게 한다(우선순위 1이면 업적 토스트에 즉시 덮여 사라진다).
       this.killStreak++;
       this.killStreakTimer = KILL_STREAK_WINDOW_SEC;
       for (let m = 0; m < KILL_STREAK_MILESTONES.length; m++) {
@@ -5225,14 +5240,9 @@ export class GameScene {
           const tag = ms >= 500 ? '우체국 전설의 페이스!'
             : ms >= 200 ? '특급 집배원 폭주!'
             : '특급 연속 배달!';
-          showToast(ms + ' 연속 처치! — ' + tag, 1);
+          showToast(ms + ' 연속 처치! — ' + tag, achievementToasted ? 2 : 1);
           break;
         }
-      }
-      // 배달 일지: 한 판 처치 수 — 500체 업적(백전노장 집배원)만 즉시 확인한다
-      this.journalRun.kills = this.kills;
-      if (this.kills >= 500 && !this.save.data.achievements.unlocked.veteran_500) {
-        this.grantAchievements();
       }
       // 연속 처치 피버: 종류별 게이지 충전 (일반·엘리트·보스)
       this.addFeverCharge(bossIdx >= 0 ? 2 : wasElite ? 1 : 0);
@@ -9423,7 +9433,8 @@ export class GameScene {
     }
     const timeFrozen = this.timeStopSec > 0;
     if (!this.overtimeActive) {
-      if (this.gameTime >= g.runDurationSec) {
+      // 보스 피니시(슬로우모션) 중이면 15분 클리어도 잠시 미룬다 — 피니시 종료 후 사서 클리어(+50 보너스) 흐름으로 이어진다
+      if (this.gameTime >= g.runDurationSec && !this.bossFinishPopupsPending) {
         // 15분 클리어: 바로 결과 화면이 아니라 연장 근무 선택 모달을 먼저 띄운다
         this.openOvertimeOffer(false);
         return;
@@ -9938,8 +9949,10 @@ export class GameScene {
         this.lastStreakMilestone = 0;
       }
     }
-    if (this.bossFinishFlashSec > 0) {
-      this.bossFinishFlashSec = Math.max(0, this.bossFinishFlashSec - dt);
+    // 보스 피니시 슬로우모션 종료(tick에서 실시간으로 0.45초 감소) — 미뤄 둔 소포 상자·클리어 팝업을 이제 연다
+    if (this.bossFinishPopupsPending && this.bossSlowMoSec <= 0) {
+      this.bossFinishPopupsPending = false;
+      if (!this.over) this.pumpPopups();
     }
 
     // 우표 자석/수집
