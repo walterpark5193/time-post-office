@@ -111,12 +111,12 @@ function drawStamp(ctx: CanvasRenderingContext2D, sx: number, sy: number,
   // 1) 원형 충격파 링 2겹
   ctx.globalAlpha = dim * (1 - p) * 0.9;
   ctx.strokeStyle = evolved ? '#F59E0B' : '#DC2626';
-  ctx.lineWidth = 7 * (1 - p) + 1.5;
+  ctx.lineWidth = 14 * (1 - p) + 3;
   ctx.beginPath(); ctx.arc(sx, sy, r * (0.35 + 0.65 * Math.sqrt(p)), 0, TAU); ctx.stroke();
   const p2 = (p - 0.18) / 0.82;
   if (p2 > 0) {
     ctx.globalAlpha = dim * (1 - p2) * 0.45;
-    ctx.lineWidth = 3 * (1 - p2) + 1;
+    ctx.lineWidth = 6 * (1 - p2) + 2;
     ctx.beginPath(); ctx.arc(sx, sy, r * (0.2 + 0.8 * Math.sqrt(p2)), 0, TAU); ctx.stroke();
   }
 
@@ -129,14 +129,14 @@ function drawStamp(ctx: CanvasRenderingContext2D, sx: number, sy: number,
     ctx.rotate((seed - 0.5) * 0.5);
     ctx.strokeStyle = '#B91C1C';
     ctx.globalAlpha = dim * fade * 0.92;
-    ctx.lineWidth = 3.4;
+    ctx.lineWidth = 6.8;
     ctx.beginPath(); ctx.arc(0, 0, mr, 0, TAU); ctx.stroke();
     ctx.globalAlpha = dim * fade * 0.8;
-    ctx.lineWidth = 1.5;
+    ctx.lineWidth = 3;
     ctx.beginPath(); ctx.arc(0, 0, mr * 0.8, 0, TAU); ctx.stroke();
     // 가로 물결/선 2줄
     ctx.globalAlpha = dim * fade * 0.85;
-    ctx.lineWidth = 2.6;
+    ctx.lineWidth = 5.2;
     for (let line = 0; line < 2; line++) {
       const y0 = -mr * 0.22 + line * mr * 0.44;
       ctx.beginPath();
@@ -150,10 +150,10 @@ function drawStamp(ctx: CanvasRenderingContext2D, sx: number, sy: number,
     if (evolved) {
       ctx.strokeStyle = '#F59E0B';
       ctx.globalAlpha = dim * fade * 0.95;
-      ctx.lineWidth = 2.2;
+      ctx.lineWidth = 4.4;
       ctx.beginPath(); ctx.arc(0, 0, mr * 1.14, 0, TAU); ctx.stroke();
       ctx.globalAlpha = dim * fade * 0.5;
-      ctx.lineWidth = 6;
+      ctx.lineWidth = 12;
       ctx.beginPath(); ctx.arc(0, 0, mr * 1.14, 0.55, 0.55 + TAU * 0.7); ctx.stroke();
     }
     ctx.restore();
@@ -167,7 +167,7 @@ function drawStamp(ctx: CanvasRenderingContext2D, sx: number, sy: number,
     ctx.globalAlpha = dim * (1 - p) * 0.5;
     ctx.beginPath();
     ctx.arc(sx + Math.cos(a) * d, sy + Math.sin(a) * d,
-      1.6 + 2.4 * hash01(seed, k + 21) * (1 - p), 0, TAU);
+      3.2 + 4.8 * hash01(seed, k + 21) * (1 - p), 0, TAU);
     ctx.fill();
   }
 }
@@ -180,7 +180,7 @@ function drawBlade(ctx: CanvasRenderingContext2D, sx: number, sy: number,
   // 잔상 링
   ctx.globalAlpha = dim * (1 - p) * 0.3;
   ctx.strokeStyle = evolved ? '#FACC15' : '#0EA5E9';
-  ctx.lineWidth = 2.5;
+  ctx.lineWidth = 5;
   ctx.beginPath(); ctx.arc(sx, sy, r * 0.96, 0, TAU); ctx.stroke();
 
   const baseA = seed * TAU + p * 1.5;
@@ -207,11 +207,11 @@ function drawBlade(ctx: CanvasRenderingContext2D, sx: number, sy: number,
     ctx.globalAlpha = alpha;
     ctx.strokeStyle = body;
     ctx.lineCap = 'round';
-    ctx.lineWidth = (13 - 3 * k) * (1 - 0.35 * p);
+    ctx.lineWidth = (26 - 6 * k) * (1 - 0.35 * p);
     ctx.beginPath(); ctx.arc(sx, sy, rad, a0, a0 + sweep); ctx.stroke();
     ctx.globalAlpha = alpha * 0.9;
     ctx.strokeStyle = core;
-    ctx.lineWidth = 3.2 * (1 - 0.4 * p);
+    ctx.lineWidth = 6.4 * (1 - 0.4 * p);
     ctx.beginPath(); ctx.arc(sx, sy, rad * 0.95, a0 + 0.05, a0 + sweep - 0.05); ctx.stroke();
     // 선단의 밝은 점
     const tipA = a0 + sweep;
@@ -219,7 +219,7 @@ function drawBlade(ctx: CanvasRenderingContext2D, sx: number, sy: number,
     ctx.fillStyle = evolved ? '#FDE68A' : '#E0F2FE';
     ctx.beginPath();
     ctx.arc(sx + Math.cos(tipA) * rad, sy + Math.sin(tipA) * rad,
-      1.6 + 2.6 * (1 - p), 0, TAU);
+      3.2 + 5.2 * (1 - p), 0, TAU);
     ctx.fill();
   }
   ctx.lineCap = 'butt';
@@ -235,7 +235,7 @@ function drawHourglass(ctx: CanvasRenderingContext2D, sx: number, sy: number,
     if (pw <= 0) continue;
     ctx.globalAlpha = dim * (1 - pw) * (w === 0 ? 0.9 : 0.45);
     ctx.strokeStyle = w === 0 ? '#F59E0B' : '#FCD34D';
-    ctx.lineWidth = (w === 0 ? 4.5 : 2.2) * (1 - pw) + 1.2;
+    ctx.lineWidth = (w === 0 ? 9 : 4.4) * (1 - pw) + 2.4;
     ctx.beginPath(); ctx.arc(sx, sy, r * (0.22 + 0.78 * Math.sqrt(pw)), 0, TAU); ctx.stroke();
   }
 
@@ -244,13 +244,13 @@ function drawHourglass(ctx: CanvasRenderingContext2D, sx: number, sy: number,
   const R = r * 0.52;
   ctx.strokeStyle = evolved ? '#FBBF24' : '#D97706';
   ctx.globalAlpha = dim * a * 0.85;
-  ctx.lineWidth = 2.2;
+  ctx.lineWidth = 4.4;
   ctx.beginPath(); ctx.arc(sx, sy, R, 0, TAU); ctx.stroke();
   for (let t = 0; t < 12; t++) {
     const ta = -Math.PI / 2 + t * TAU / 12;
     const major = t % 3 === 0;
     ctx.globalAlpha = dim * a * (major ? 0.95 : 0.5);
-    ctx.lineWidth = major ? 2.4 : 1.4;
+    ctx.lineWidth = major ? 4.8 : 2.8;
     ctx.beginPath();
     ctx.moveTo(sx + Math.cos(ta) * R * (major ? 0.7 : 0.84), sy + Math.sin(ta) * R * (major ? 0.7 : 0.84));
     ctx.lineTo(sx + Math.cos(ta) * R * 0.97, sy + Math.sin(ta) * R * 0.97);
@@ -261,7 +261,7 @@ function drawHourglass(ctx: CanvasRenderingContext2D, sx: number, sy: number,
   const minA = -Math.PI / 2 + p * 3.4;
   ctx.globalAlpha = dim * a * 0.95;
   ctx.strokeStyle = evolved ? '#FDE68A' : '#B45309';
-  ctx.lineWidth = 3;
+  ctx.lineWidth = 6;
   ctx.lineCap = 'round';
   ctx.beginPath();
   ctx.moveTo(sx, sy);
@@ -272,12 +272,12 @@ function drawHourglass(ctx: CanvasRenderingContext2D, sx: number, sy: number,
   ctx.lineCap = 'butt';
   ctx.globalAlpha = dim * a * 0.9;
   ctx.fillStyle = '#FCD34D';
-  ctx.beginPath(); ctx.arc(sx, sy, 3, 0, TAU); ctx.fill();
+  ctx.beginPath(); ctx.arc(sx, sy, 6, 0, TAU); ctx.fill();
   // 진화(정시 도착 구역): 선명한 황금 시계 오라
   if (evolved) {
     ctx.globalAlpha = dim * a * 0.45;
     ctx.strokeStyle = '#F59E0B';
-    ctx.lineWidth = 6;
+    ctx.lineWidth = 12;
     ctx.beginPath(); ctx.arc(sx, sy, R * 1.16, 0, TAU); ctx.stroke();
   }
 }
@@ -291,18 +291,18 @@ function drawSteam(ctx: CanvasRenderingContext2D, sx: number, sy: number,
   if (evolved) {
     ctx.globalAlpha = dim * (1 - p) * 0.55;
     ctx.strokeStyle = '#B45309';
-    ctx.lineWidth = 8 * (1 - p) + 2;
+    ctx.lineWidth = 16 * (1 - p) + 4;
     ctx.beginPath(); ctx.arc(sx, sy, r * (0.24 + 0.76 * Math.sqrt(p)), 0, TAU); ctx.stroke();
   }
   for (let w = 0; w < 2; w++) {
     const pw = (p - w * 0.2) / (1 - w * 0.2);
     if (pw <= 0) continue;
     const ringR = r * (0.3 + 0.7 * Math.sqrt(pw));
-    const lw = (w === 0 ? 6 : 3) * (1 - pw) + 1.5;
+    const lw = (w === 0 ? 12 : 6) * (1 - pw) + 3;
     // 밝은 바닥에서도 보이도록 흰 링 아래에 옅은 회청색 테를 깐다
     ctx.globalAlpha = dim * (1 - pw) * (w === 0 ? 0.32 : 0.18);
     ctx.strokeStyle = '#94A3B8';
-    ctx.lineWidth = lw + 3;
+    ctx.lineWidth = lw + 6;
     ctx.beginPath(); ctx.arc(sx, sy, ringR, 0, TAU); ctx.stroke();
     ctx.globalAlpha = dim * (1 - pw) * (w === 0 ? 0.8 : 0.45);
     ctx.strokeStyle = '#FFFFFF';
@@ -313,13 +313,13 @@ function drawSteam(ctx: CanvasRenderingContext2D, sx: number, sy: number,
   for (let k = 0; k < 12; k++) {
     const a = seed * TAU + (k / 12) * TAU + hash01(seed, k) * 0.4;
     const d = r * (0.55 + 0.45 * Math.sqrt(p)) * (0.9 + 0.25 * hash01(seed, k + 5));
-    const size = (4 + 5 * hash01(seed, k + 13)) * (0.5 + 0.8 * p) * (1 - p * 0.4);
+    const size = (8 + 10 * hash01(seed, k + 13)) * (0.5 + 0.8 * p) * (1 - p * 0.4);
     ctx.globalAlpha = dim * (1 - p) * 0.55;
     ctx.fillStyle = evolved && k % 3 === 0 ? '#FDBA74' : '#F8FAFC';
     ctx.strokeStyle = '#94A3B8';
-    ctx.lineWidth = 1;
+    ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.arc(sx + Math.cos(a) * d, sy + Math.sin(a) * d - p * 8, size, 0, TAU);
+    ctx.arc(sx + Math.cos(a) * d, sy + Math.sin(a) * d - p * 16, size, 0, TAU);
     ctx.fill(); ctx.stroke();
   }
 }
@@ -335,7 +335,7 @@ function drawBell(ctx: CanvasRenderingContext2D, sx: number, sy: number,
     const ringR = r * (0.3 + 0.7 * Math.sqrt(pw));
     ctx.globalAlpha = dim * (1 - pw) * (w === 0 ? 0.9 : 0.45);
     ctx.strokeStyle = evolved ? '#FDE68A' : '#d9b25a';
-    ctx.lineWidth = (w === 0 ? 5 : 2.5) * (1 - pw) + 1.4;
+    ctx.lineWidth = (w === 0 ? 10 : 5) * (1 - pw) + 2.8;
     ctx.beginPath(); ctx.arc(sx, sy, ringR, 0, TAU); ctx.stroke();
   }
   // 종이 울리는 방향 표시 — 4방향 짧은 호
@@ -343,7 +343,7 @@ function drawBell(ctx: CanvasRenderingContext2D, sx: number, sy: number,
   if (a <= 0) return;
   ctx.globalAlpha = dim * a;
   ctx.strokeStyle = evolved ? '#b45309' : '#9a7a3a';
-  ctx.lineWidth = 2.4;
+  ctx.lineWidth = 4.8;
   for (let k = 0; k < 4; k++) {
     const ang = seed * TAU + k * TAU / 4;
     ctx.beginPath(); ctx.arc(sx, sy, r * 0.84, ang - 0.17, ang + 0.17); ctx.stroke();
@@ -362,36 +362,36 @@ export function drawLaserBeam(ctx: CanvasRenderingContext2D, x1: number, y1: num
   ctx.lineCap = 'round';
   ctx.strokeStyle = '#DC2626';
   ctx.globalAlpha = alpha * 0.35;
-  ctx.lineWidth = 10 * wMul;
+  ctx.lineWidth = 20 * wMul;
   ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
   ctx.globalAlpha = alpha * 0.9;
   ctx.strokeStyle = evolved ? '#EF4444' : '#DC2626';
-  ctx.lineWidth = 4 * wMul;
+  ctx.lineWidth = 8 * wMul;
   ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
   ctx.globalAlpha = alpha;
   ctx.strokeStyle = '#FFFBEB';
-  ctx.lineWidth = 1.5 * wMul;
+  ctx.lineWidth = 3 * wMul;
   ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
 
   // 끝점 타격: 십자 스파크 + 충격 원
   const d = Math.hypot(x2 - x1, y2 - y1) || 1;
   const ux = (x2 - x1) / d;
   const uy = (y2 - y1) / d;
-  const spark = (evolved ? 13 : 9) * (0.6 + 0.4 * alpha);
+  const spark = (evolved ? 26 : 18) * (0.6 + 0.4 * alpha);
   ctx.globalAlpha = alpha * 0.95;
   ctx.strokeStyle = '#FECACA';
-  ctx.lineWidth = 2.2;
+  ctx.lineWidth = 4.4;
   ctx.beginPath();
   ctx.moveTo(x2 - uy * spark, y2 + ux * spark);
   ctx.lineTo(x2 + uy * spark, y2 - ux * spark);
   ctx.moveTo(x2 - ux * spark * 0.8, y2 - uy * spark * 0.8);
   ctx.lineTo(x2 + ux * spark * 0.8, y2 + uy * spark * 0.8);
   ctx.stroke();
-  ctx.beginPath(); ctx.arc(x2, y2, 4.5 * wMul * (0.7 + 0.3 * alpha), 0, TAU); ctx.stroke();
+  ctx.beginPath(); ctx.arc(x2, y2, 9 * wMul * (0.7 + 0.3 * alpha), 0, TAU); ctx.stroke();
   // 발사 지점 섬광
   ctx.globalAlpha = alpha * 0.7;
   ctx.strokeStyle = '#FCA5A5';
-  ctx.beginPath(); ctx.arc(x1, y1, 6 * wMul, 0, TAU); ctx.stroke();
+  ctx.beginPath(); ctx.arc(x1, y1, 12 * wMul, 0, TAU); ctx.stroke();
   ctx.lineCap = 'butt';
 }
 
@@ -408,7 +408,7 @@ export function drawLightningBeam(ctx: CanvasRenderingContext2D, x1: number, y1:
   const len = Math.hypot(dx, dy) || 1;
   const nx = -dy / len;
   const ny = dx / len;
-  const amp = Math.min(38, len * 0.09 + 9);
+  const amp = Math.min(76, len * 0.09 + 18);
   ctx.lineJoin = 'round';
   ctx.lineCap = 'round';
   ctx.beginPath();
@@ -422,15 +422,15 @@ export function drawLightningBeam(ctx: CanvasRenderingContext2D, x1: number, y1:
   // 3겹 글로우: 넓고 옅은 하늘색 → 진한 하늘색 → 흰 코어
   ctx.globalAlpha = alpha * 0.3;
   ctx.strokeStyle = '#0284C7';
-  ctx.lineWidth = evolved ? 16 : 12;
+  ctx.lineWidth = evolved ? 32 : 24;
   ctx.stroke();
   ctx.globalAlpha = alpha * 0.6;
   ctx.strokeStyle = '#38BDF8';
-  ctx.lineWidth = evolved ? 9 : 6.5;
+  ctx.lineWidth = evolved ? 18 : 13;
   ctx.stroke();
   ctx.globalAlpha = alpha;
   ctx.strokeStyle = '#F0F9FF';
-  ctx.lineWidth = 2.2;
+  ctx.lineWidth = 4.4;
   ctx.stroke();
 
   // 진화(무선 전신): 꼭짓점마다 보라·금빛 스파크
@@ -441,15 +441,15 @@ export function drawLightningBeam(ctx: CanvasRenderingContext2D, x1: number, y1:
       ctx.globalAlpha = alpha * 0.8;
       ctx.fillStyle = s % 2 === 0 ? '#C4B5FD' : '#FDE68A';
       ctx.beginPath();
-      ctx.arc(x1 + dx * t + nx * off, y1 + dy * t + ny * off, 2.6, 0, TAU);
+      ctx.arc(x1 + dx * t + nx * off, y1 + dy * t + ny * off, 5.2, 0, TAU);
       ctx.fill();
     }
   }
   // 도착점 스파크
   ctx.globalAlpha = alpha * 0.8;
   ctx.strokeStyle = '#E0F2FE';
-  ctx.lineWidth = 2;
-  ctx.beginPath(); ctx.arc(x2, y2, 5 * (0.6 + 0.4 * alpha), 0, TAU); ctx.stroke();
+  ctx.lineWidth = 4;
+  ctx.beginPath(); ctx.arc(x2, y2, 10 * (0.6 + 0.4 * alpha), 0, TAU); ctx.stroke();
   ctx.lineJoin = 'miter';
   ctx.lineCap = 'butt';
 }
@@ -469,7 +469,7 @@ export function drawInkWhipBeam(ctx: CanvasRenderingContext2D, x1: number, y1: n
   const len = Math.hypot(dx, dy) || 1;
   const nx = -dy / len;
   const ny = dx / len;
-  const amp = Math.min(30, len * 0.08 + 8);
+  const amp = Math.min(60, len * 0.08 + 16);
   ctx.lineJoin = 'round';
   ctx.lineCap = 'round';
   ctx.beginPath();
@@ -483,24 +483,24 @@ export function drawInkWhipBeam(ctx: CanvasRenderingContext2D, x1: number, y1: n
   // 3겹: 짙은 외곽 → 보라 몸통 → 연한 잉크 코어 (진화: 금빛 먹물)
   ctx.globalAlpha = alpha * 0.32;
   ctx.strokeStyle = evolved ? '#b45309' : '#312e81';
-  ctx.lineWidth = evolved ? 17 : 13;
+  ctx.lineWidth = evolved ? 34 : 26;
   ctx.stroke();
   ctx.globalAlpha = alpha * 0.72;
   ctx.strokeStyle = evolved ? '#f59e0b' : '#4c1d95';
-  ctx.lineWidth = evolved ? 9.5 : 7;
+  ctx.lineWidth = evolved ? 19 : 14;
   ctx.stroke();
   ctx.globalAlpha = alpha;
   ctx.strokeStyle = evolved ? '#fde68a' : '#c4b5fd';
-  ctx.lineWidth = 2.4;
+  ctx.lineWidth = 4.8;
   ctx.stroke();
   // 채찍 끝의 잉크 방울
   ctx.globalAlpha = alpha * 0.9;
   ctx.fillStyle = evolved ? '#fde68a' : '#a78bfa';
   for (let k = 0; k < 3; k++) {
     const a = hash01(offset + k, 3) * TAU;
-    const d = 4 + hash01(offset + k, 7) * 7;
+    const d = 8 + hash01(offset + k, 7) * 14;
     ctx.beginPath();
-    ctx.arc(x2 + Math.cos(a) * d, y2 + Math.sin(a) * d, 1.8 + hash01(offset + k, 11) * 1.6, 0, TAU);
+    ctx.arc(x2 + Math.cos(a) * d, y2 + Math.sin(a) * d, 3.6 + hash01(offset + k, 11) * 3.2, 0, TAU);
     ctx.fill();
   }
   ctx.lineJoin = 'miter';
@@ -522,11 +522,11 @@ export function drawTapeZone(ctx: CanvasRenderingContext2D, sx: number, sy: numb
   ctx.beginPath(); ctx.ellipse(sx, sy, r * 0.62, r * 0.58, 0, 0, TAU); ctx.fill();
   ctx.globalAlpha = a * 0.78;
   ctx.strokeStyle = evolved ? '#b45309' : '#b02f1e';
-  ctx.lineWidth = 3;
+  ctx.lineWidth = 6;
   ctx.beginPath(); ctx.ellipse(sx, sy, r * 0.94, r * 0.88, 0, 0, TAU); ctx.stroke();
   // 테이프 결 줄무늬 (가로)
   ctx.globalAlpha = a * 0.5;
-  ctx.lineWidth = 2;
+  ctx.lineWidth = 4;
   for (let k = -2; k <= 2; k++) {
     const oy = k * r * 0.28;
     const half = Math.sqrt(Math.max(0, 1 - (oy / (r * 0.85)) * (oy / (r * 0.85)))) * r * 0.84;
@@ -536,7 +536,7 @@ export function drawTapeZone(ctx: CanvasRenderingContext2D, sx: number, sy: numb
   if (evolved) {
     ctx.globalAlpha = a * 0.6;
     ctx.strokeStyle = '#f59e0b';
-    ctx.lineWidth = 2;
+    ctx.lineWidth = 4;
     ctx.beginPath(); ctx.ellipse(sx, sy, r * 0.8, r * 0.74, 0, 0, TAU); ctx.stroke();
   }
 }
@@ -554,11 +554,11 @@ export function drawWaxZone(ctx: CanvasRenderingContext2D, sx: number, sy: numbe
   ctx.beginPath(); ctx.ellipse(sx, sy, r * 0.68, r * 0.62, 0, 0, TAU); ctx.fill();
   ctx.globalAlpha = a * 0.85;
   ctx.strokeStyle = evolved ? '#f59e0b' : '#fca5a5';
-  ctx.lineWidth = 2.6;
+  ctx.lineWidth = 5.2;
   ctx.beginPath(); ctx.ellipse(sx, sy, r * 0.9, r * 0.84, 0, 0, TAU); ctx.stroke();
   // 봉인 소인 문양
   ctx.beginPath(); ctx.arc(sx, sy, r * 0.34, 0, TAU); ctx.stroke();
-  ctx.lineWidth = 1.8;
+  ctx.lineWidth = 3.6;
   ctx.beginPath();
   ctx.moveTo(sx - r * 0.24, sy - r * 0.08); ctx.lineTo(sx + r * 0.24, sy - r * 0.08);
   ctx.moveTo(sx - r * 0.24, sy + r * 0.08); ctx.lineTo(sx + r * 0.24, sy + r * 0.08);
@@ -566,7 +566,7 @@ export function drawWaxZone(ctx: CanvasRenderingContext2D, sx: number, sy: numbe
   if (evolved) {
     ctx.globalAlpha = a * 0.6;
     ctx.strokeStyle = '#fde68a';
-    ctx.lineWidth = 2;
+    ctx.lineWidth = 4;
     ctx.beginPath(); ctx.ellipse(sx, sy, r * 0.76, r * 0.7, 0, 0, TAU); ctx.stroke();
   }
 }
@@ -581,13 +581,13 @@ export function drawTimeTrain(ctx: CanvasRenderingContext2D, sx: number, sy: num
   if (dirX < 0) ctx.scale(-1, 1);
   ctx.fillStyle = evolved ? '#f59e0b' : '#2c5a60';
   ctx.strokeStyle = '#211a14';
-  ctx.lineWidth = 2.5;
+  ctx.lineWidth = 5;
   ctx.beginPath();
-  ctx.moveTo(-L * 0.5, -H * 0.5 + 4);
-  ctx.lineTo(L * 0.28, -H * 0.5 + 4);
-  ctx.quadraticCurveTo(L * 0.5, -H * 0.5 + 4, L * 0.5, 0);
-  ctx.quadraticCurveTo(L * 0.5, H * 0.5 - 4, L * 0.28, H * 0.5 - 4);
-  ctx.lineTo(-L * 0.5, H * 0.5 - 4);
+  ctx.moveTo(-L * 0.5, -H * 0.5 + 8);
+  ctx.lineTo(L * 0.28, -H * 0.5 + 8);
+  ctx.quadraticCurveTo(L * 0.5, -H * 0.5 + 8, L * 0.5, 0);
+  ctx.quadraticCurveTo(L * 0.5, H * 0.5 - 8, L * 0.28, H * 0.5 - 8);
+  ctx.lineTo(-L * 0.5, H * 0.5 - 8);
   ctx.closePath(); ctx.fill(); ctx.stroke();
   // 창문 3개
   ctx.fillStyle = evolved ? '#1e1b4b' : '#f2e8d5';
@@ -597,10 +597,10 @@ export function drawTimeTrain(ctx: CanvasRenderingContext2D, sx: number, sy: num
   // 시계판 — 시간 우편 열차 표식
   ctx.fillStyle = '#fde68a';
   ctx.strokeStyle = '#211a14';
-  ctx.lineWidth = 1.6;
+  ctx.lineWidth = 3.2;
   ctx.beginPath(); ctx.arc(L * 0.36, 0, H * 0.2, 0, TAU); ctx.fill(); ctx.stroke();
   ctx.fillStyle = '#b02f1e';
-  ctx.fillRect(-L * 0.5, H * 0.5 - 10, L, 4);
+  ctx.fillRect(-L * 0.5, H * 0.5 - 20, L, 8);
   ctx.restore();
 }
 
@@ -615,10 +615,10 @@ export function drawWave2Projectile(ctx: CanvasRenderingContext2D, sx: number, s
     ctx.save(); ctx.translate(sx, sy); ctx.rotate(a);
     ctx.fillStyle = evolved ? '#fde68a' : '#f2e8d5';
     ctx.strokeStyle = evolved ? '#b45309' : '#211a14';
-    ctx.lineWidth = 1.4;
-    ctx.fillRect(-9, -4, 18, 8); ctx.strokeRect(-9, -4, 18, 8);
+    ctx.lineWidth = 2.8;
+    ctx.fillRect(-18, -8, 36, 16); ctx.strokeRect(-18, -8, 36, 16);
     ctx.fillStyle = evolved ? '#b45309' : '#2c5a60';
-    ctx.fillRect(-5, -1.8, 8, 1.5); ctx.fillRect(-5, 0.9, 6, 1.5);
+    ctx.fillRect(-10, -3.6, 16, 3); ctx.fillRect(-10, 1.8, 12, 3);
     ctx.restore();
     return;
   }
@@ -626,7 +626,7 @@ export function drawWave2Projectile(ctx: CanvasRenderingContext2D, sx: number, s
     const a = Math.atan2(vy, vx);
     ctx.save(); ctx.translate(sx, sy); ctx.rotate(a);
     ctx.fillStyle = evolved ? '#f59e0b' : '#b02f1e';
-    ctx.strokeStyle = '#211a14'; ctx.lineWidth = 1.8;
+    ctx.strokeStyle = '#211a14'; ctx.lineWidth = 3.6;
     ctx.beginPath();
     ctx.moveTo(radius * 1.5, 0);
     ctx.lineTo(radius * 0.4, -radius * 0.72);
@@ -650,8 +650,8 @@ export function drawWave2Projectile(ctx: CanvasRenderingContext2D, sx: number, s
   // kind === 3: 봉인 왁스 도장 — 인주빛 원반 + 밀랍 테두리
   ctx.save(); ctx.translate(sx, sy);
   ctx.fillStyle = evolved ? '#f59e0b' : '#b02f1e';
-  ctx.strokeStyle = '#211a14'; ctx.lineWidth = 1.8;
-  ctx.beginPath(); ctx.arc(0, 0, radius + 2.5, 0, TAU); ctx.fill(); ctx.stroke();
+  ctx.strokeStyle = '#211a14'; ctx.lineWidth = 3.6;
+  ctx.beginPath(); ctx.arc(0, 0, radius + 5, 0, TAU); ctx.fill(); ctx.stroke();
   ctx.fillStyle = '#f2e8d5';
   ctx.beginPath(); ctx.arc(0, 0, radius * 0.62, 0, TAU); ctx.fill();
   ctx.fillStyle = evolved ? '#b45309' : '#b02f1e';
@@ -685,10 +685,10 @@ export function drawInkZone(ctx: CanvasRenderingContext2D, sx: number, sy: numbe
   // 2겹 테두리 — 가장 바깥 테가 실제 판정 반경(r)
   ctx.globalAlpha = a * 0.6;
   ctx.strokeStyle = '#818CF8';
-  ctx.lineWidth = 2.2;
+  ctx.lineWidth = 4.4;
   ctx.beginPath(); ctx.ellipse(sx, sy, r, r * 0.94, 0, 0, TAU); ctx.stroke();
   ctx.globalAlpha = a * 0.28;
-  ctx.lineWidth = 5;
+  ctx.lineWidth = 10;
   ctx.beginPath(); ctx.ellipse(sx, sy, r * 1.06, r * 1, 0, 0, TAU); ctx.stroke();
   // 잉크 방울 (좌표 해시라 매 프레임 흔들리지 않는다)
   ctx.fillStyle = '#312E81';
@@ -704,13 +704,13 @@ export function drawInkZone(ctx: CanvasRenderingContext2D, sx: number, sy: numbe
   // 물결 하이라이트
   ctx.globalAlpha = a * 0.35;
   ctx.strokeStyle = '#A5B4FC';
-  ctx.lineWidth = 1.6;
+  ctx.lineWidth = 3.2;
   ctx.beginPath(); ctx.ellipse(sx, sy, r * 0.52, r * 0.46, 0, Math.PI * 1.1, Math.PI * 1.9); ctx.stroke();
   // 진화(만년필의 바다): 금테 + 펜촉 하이라이트
   if (evolved) {
     ctx.globalAlpha = a * 0.55;
     ctx.strokeStyle = '#F59E0B';
-    ctx.lineWidth = 2;
+    ctx.lineWidth = 4;
     ctx.beginPath(); ctx.ellipse(sx, sy, r * 0.9, r * 0.84, 0, 0, TAU); ctx.stroke();
     ctx.globalAlpha = a * 0.5;
     ctx.fillStyle = '#FDE68A';

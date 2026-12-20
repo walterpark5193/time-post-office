@@ -2,7 +2,7 @@
  * [MODULE: src/ui/MenuController.ts]
  * 본게임 메인 화면 메뉴 상태 머신 및 설정 모달 제어.
  * - 흐름: title → character(배달원 선택) → stage(난이도·근무지 선택) → 배달 출발!
- * - 분리 메뉴: upgrades(스킬 레벨업), settings(게임 설정 — 타이틀·일시정지 공용)
+ * - 분리 메뉴: upgrades(영구 강화), settings(설정 — 타이틀·일시정지 공용)
  * - GameScene.ts의 기존 DOM ID(#character-select, #stage-select, #meta-upgrades,
  *   #btn-bgm-toggle, #btn-sfx-toggle, #btn-start-bench)와 100% 호환되며 핫패스 할당이 없다.
  * - 선택 요약은 DOM 글자를 읽지 않는다: GameScene 이 보내는
@@ -34,9 +34,9 @@ const SCREEN_TITLES: Readonly<Record<MenuScreen, string>> = {
   title: '',
   character: '배달원 선택',
   stage: '난이도 · 근무지 선택',
-  upgrades: '스킬 레벨업',
-  codex: '도감',
-  journal: '배달 일지',
+  upgrades: '영구 강화',
+  codex: '우체국 도감',
+  journal: '기록 · 업적',
 };
 
 /** 화면 제목 옆 작은 영문 부제 — 우체국 인쇄물의 이중 괘선 헤더에 찍히는 라벨. */
@@ -84,13 +84,12 @@ export function initMainMenu(
   };
 
   if (controlsGuide) {
+    // 조작 안내는 화면에 2줄 이내로만 보인다 — 이동·긴급 회피·일시정지에 꼭 필요한 키만 남긴다(PR #96)
     controlsGuide.innerHTML = isCoarsePointer
-      ? '<div>• <b>이동:</b> 화면 아무 곳이나 누른 채 드래그하세요.</div>' +
-        '<div>• <b>긴급 회피:</b> 오른쪽 아래 [대시] 버튼 — 잠깐 피해를 받지 않고 튀어나갑니다.</div>' +
-        '<div>• <b>일시정지:</b> 화면 상단 [일시정지] 버튼을 누르세요.</div>'
-      : '<div>• <b>이동:</b> WASD 또는 방향키</div>' +
-        '<div>• <b>긴급 회피:</b> Space 또는 Shift — 잠깐 피해를 받지 않고 튀어나갑니다.</div>' +
-        '<div>• <b>일시정지:</b> ESC 또는 P 키</div>';
+      ? '<div>• <b>이동:</b> 화면 아무 곳이나 누른 채 드래그 · <b>긴급 회피:</b> 오른쪽 아래 [대시] (잠깐 피해 무적)</div>' +
+        '<div>• <b>일시정지:</b> 화면 상단 [일시정지] 버튼 · 소포 <b>열어보기:</b> 운반 중 [열어보기] 버튼</div>'
+      : '<div>• <b>이동:</b> WASD/방향키 · <b>긴급 회피:</b> Space/Shift (잠깐 피해 무적) · <b>일시정지:</b> ESC/P</div>' +
+        '<div>• 소포 <b>열어보기:</b> 운반 중 F/E</div>';
   }
 
   function setSelection(next: Partial<MenuSelectionDetail>): void {

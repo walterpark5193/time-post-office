@@ -11,7 +11,7 @@
    ========================================================================= */
 
 const TAU = Math.PI * 2;
-const ZONE_DASH: number[] = [7, 6];
+const ZONE_DASH: number[] = [14, 12];
 const NO_DASH: number[] = [];
 
 /** 4각 반짝임(별) — 반지름 s의 십자 별을 (x, y)에 그린다 */
@@ -51,7 +51,7 @@ export function drawAddresseeParcel(
   ctx.strokeStyle = '#7fb6b8';
   ctx.lineWidth = 2 * u;
   ctx.setLineDash(ZONE_DASH);
-  ctx.lineDashOffset = -time * 14;
+  ctx.lineDashOffset = -time * 28;
   ctx.beginPath();
   ctx.ellipse(sx, sy + r * 0.86, r * 1.35, r * 0.82, 0, 0, TAU);
   ctx.stroke();
@@ -175,7 +175,7 @@ export function drawAddresseeZone(
   ctx.strokeStyle = '#b7d9d7';
   ctx.lineWidth = 2.2 * u;
   ctx.setLineDash(ZONE_DASH);
-  ctx.lineDashOffset = -time * 26;
+  ctx.lineDashOffset = -time * 52;
   ctx.beginPath();
   ctx.ellipse(sx, sy, r - 2.5 * u, (r - 2.5 * u) * 0.62, 0, 0, TAU);
   ctx.stroke();

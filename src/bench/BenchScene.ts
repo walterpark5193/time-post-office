@@ -321,13 +321,13 @@ export class BenchScene {
     this.metrics.reset();
   }
 
-  // Minor 벤치 스폰: 화면 밖 링에서 스폰 (논리 화면 모서리 + 40px 기준)
-  // 뷰포트가 넓어져도(짧은 변 720) 적이 화면 안에서 튀어나오지 않게 링을 화면 크기에 맞춘다.
+  // Minor 벤치 스폰: 화면 밖 링에서 스폰 (논리 화면 모서리 + 80px 기준)
+  // 뷰포트가 넓어져도(짧은 변 1440) 적이 화면 안에서 튀어나오지 않게 링을 화면 크기에 맞춘다.
   private spawnBenchEnemy(): void {
     const eCfg = this.cfg.enemy;
     const angle = this.nextRand() * Math.PI * 2;
     const ring = Math.max(eCfg.spawnMinDist,
-      Math.hypot(this.vp.logicalW, this.vp.logicalH) * 0.5 + 40);
+      Math.hypot(this.vp.logicalW, this.vp.logicalH) * 0.5 + 80);
     const dist = ring + this.nextRand() * (eCfg.spawnMaxDist - eCfg.spawnMinDist);
     const x = this.px + Math.cos(angle) * dist;
     const y = this.py + Math.sin(angle) * dist;
@@ -416,7 +416,7 @@ export class BenchScene {
       this.save.data.settings.showSpatialGrid = this.showSpatialGrid;
       this.save.save();
       this.updateHudDom();
-      showToast('64px 공간 해시 그리드 표시: ' + (this.showSpatialGrid ? 'ON' : 'OFF'));
+      showToast('128px 공간 해시 그리드 표시: ' + (this.showSpatialGrid ? 'ON' : 'OFF'));
     });
 
     document.getElementById('btn-bench-reset')!.addEventListener('click', async () => {
@@ -656,7 +656,7 @@ export class BenchScene {
       z.y[i] = this.py + Math.sin(z.angle[i]) * zOrbit;
     }
 
-    // 3) 적 추적 이동 및 64px 공간 해시 등록
+    // 3) 적 추적 이동 및 128px 공간 해시 등록
     const en = this.enemies;
     const eGrid = this.enemyGrid;
     eGrid.clear();
@@ -683,7 +683,7 @@ export class BenchScene {
       eGrid.insert(i, en.x[i], en.y[i]);
     }
 
-    // 4) 적끼리 겹침 분리 — 64px 공간 해시 주변 9칸
+    // 4) 적끼리 겹침 분리 — 128px 공간 해시 주변 9칸
     const sepForce = this.cfg.enemy.separationStrength * dt;
     const zeroPush = this.cfg.enemy.zeroOverlapPush;
     const shift = eGrid.cellShift;
@@ -834,7 +834,7 @@ export class BenchScene {
       }
     }
 
-    // 7) 우표 64px 공간 해시 등록 및 동적 반경 자석·수집 (Minor: ceil(magnetRadius / 64))
+    // 7) 우표 128px 공간 해시 등록 및 동적 반경 자석·수집 (Minor: ceil(magnetRadius / 128))
     const st = this.stamps;
     const sGrid = this.stampGrid;
     sGrid.clear();
@@ -940,7 +940,7 @@ export class BenchScene {
     const camX = Math.round(this.px - lw * 0.5);
     const camY = Math.round(this.py - lh * 0.5);
 
-    // 2) 64px 타일 선
+    // 2) 128px 타일 선
     const cellSize = this.cfg.grid.cellSize;
     const startX = -(camX & (cellSize - 1));
     const startY = -(camY & (cellSize - 1));
