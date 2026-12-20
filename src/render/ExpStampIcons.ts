@@ -9,7 +9,9 @@ import atlasData from '../assets/exp-stamps.json';
    - kind 인덱스(0..7) ↔ 프레임 이름은 아래 EXP_STAMP_IDS 순서와 1:1.
        일반 1점 letter · 2점 photo(찢어진 사진) · 2점 flyer(스팸 전단지) · 3점 ink
        엘리트 15점 registered · 20점 express
-       보스 60점 returnking · 80점 librarian
+       보스 40점 ~ 80점 (returnking · librarian 도안을 enemyId 별로 매핑)
+       신규 적 4종(반송 소포 express · 녹슨 우체통/봉인 왁스 registered · 만료 우표 letter)
+       신규 보스 2종(분류기 골렘 registered · 보관소 감시자 librarian)
    - 이미지가 아직 로드되지 않았거나 kind 가 EXP_STAMP_NONE 이면 false 를 돌려
      호출측이 기존 절차 사각형 스프라이트(SPRITE_ID.STAMP_BASE + tier)로 그린다.
    - 핫패스에서 객체 생성·문자열 조합 없음: 표 조회 + drawImage 1회.
@@ -59,11 +61,20 @@ export function expStampKindForExp(expValue: number): number {
 /**
  * 적 종류 기반 아이콘 kind 인덱스 (표시 전용).
  * 일반 적 스팸 전단지(exp 2)는 찢어진 사진(exp 2)과 값이 같지만 전용 도안 flyer(7)로 구분한다.
- * 그 밖의 적은 기존 경험치 값 매핑 그대로. 엘리트·보스 호출측은 expStampKindForExp 를 쓴다.
+ * 새 적·보스 중 경험치 값만으로는 구분되지 않는 종류는 enemyId 로 도안을 고정한다.
+ * 그 밖의 적·엘리트는 기존 경험치 값 매핑 그대로.
  */
 export function expStampKindForEnemy(enemyId: string, expValue: number): number {
-  if (enemyId === 'spam_flyer') return 7;   // flyer
-  return expStampKindForExp(expValue);
+  switch (enemyId) {
+    case 'spam_flyer': return 7;      // flyer
+    case 'returned_parcel': return 4; // express — 배달 소포
+    case 'rusty_mailbox': return 3;   // registered — 등기 우편
+    case 'sealed_wax': return 3;      // registered — 붉은 봉인 씰
+    case 'expired_stamp': return 0;   // letter — 우표가 붙은 편지
+    case 'sorting_golem': return 3;   // registered — 분류 도장
+    case 'archive_warden': return 6;  // librarian — 보관서·모래시계
+    default: return expStampKindForExp(expValue);
+  }
 }
 
 /** 아틀라스 프레임 이름 목록 (검증·디버그용) */

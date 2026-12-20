@@ -172,9 +172,9 @@ export interface EngineColors {
   player: string;
   playerBag: string;
   playerAccent: string;
-  /** 적 4종 기본 채색 */
+  /** 적 8종 기본 채색 (engine.json game.enemies 순서) */
   enemies: string[];
-  /** 적 4종 포인트 채색 */
+  /** 적 8종 포인트 채색 */
   enemyAccents: string[];
   enemyFlashFill: string;
   enemyFlashAccent: string;
@@ -433,8 +433,10 @@ export interface BossDef {
   aoeRadius: number; aoeDamage: number;
   /** 소인 찍기 전용 예고 시간(초). 돌진 telegraphSec과 분리 (0이면 미사용) */
   postmarkTelegraphSec: number;
-  /** 사서 소환 */
+  /** 소환 (사서·감시자) */
   summonCount: number;
+  /** 소환 패턴 토스트에 붙는 문구 (없으면 '부하들을 불러냅니다!') */
+  summonToast?: string;
   /** 패턴 순환 순서 (engine.json 데이터 — 코드에 보스별 분기 하드코딩 금지) */
   pattern: BossPattern[];
 }
