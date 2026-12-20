@@ -3,8 +3,8 @@ import atlasUrl from '../assets/meta-icons.png';
 
 /**
  * [MODULE: src/ui/MetaIcons.ts]
- * 영구 강화(메타 업그레이드) 아이콘 아틀라스(meta-icons.png 512×256, 128px 셀 4열×2행) 조회·생성.
- * - 키는 `game.meta.upgrades[].id` 와 1:1 (`attack`, `vitality`, `speed`, `magnet`, `haste`, `crit`, `armor`, `regen`)
+ * 영구 강화(메타 업그레이드) 아이콘 아틀라스(meta-icons.png 512×384, 128px 셀 4열×3행) 조회·생성.
+ * - 키는 `game.meta.upgrades[].id` 와 1:1 (`attack`, `vitality`, `speed`, `magnet`, `haste`, `crit`, `armor`, `regen`, `area`, `exp`, `knockback`, `crit_damage`)
  * - 표시 크기는 CSS 변수 --icon-size 하나로 결정한다 (카드 48px, 모바일 40px).
  * - 아틀라스 전체를 <img> 로 얹고 래퍼(.meta-icon)가 해당 셀만 잘라 보여준다.
  *   → 아이콘이 실제로 로드됐는지 img.naturalWidth 로 확인할 수 있다.

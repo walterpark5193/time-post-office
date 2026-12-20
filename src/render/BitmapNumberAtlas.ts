@@ -70,12 +70,12 @@ export class BitmapNumberAtlas {
     for (let row = 0; row < 2; row++) {
       const isCrit = row === 1;
       g.font = isCrit
-        ? '800 13px TpoPretendard, -apple-system, sans-serif'
-        : '700 12px TpoPretendard, -apple-system, sans-serif';
+        ? '800 26px TpoPretendard, -apple-system, sans-serif'
+        : '700 24px TpoPretendard, -apple-system, sans-serif';
       for (let i = 0; i < chars.length; i++) {
         const cx = i * this.glyphW + (this.glyphW >> 1);
-        const cy = row * this.glyphH + (this.glyphH >> 1) + 1;
-        g.lineWidth = 3;
+        const cy = row * this.glyphH + (this.glyphH >> 1) + 2;
+        g.lineWidth = 6;
         g.strokeStyle = this.outlineColor;
         g.strokeText(chars[i], cx, cy);
         g.fillStyle = isCrit ? '#FACC15' : '#FFFBEB';

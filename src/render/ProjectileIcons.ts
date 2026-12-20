@@ -43,7 +43,7 @@ const ROT = {
   FLIP_FACE_RIGHT: 6
 } as const;
 
-/** 무기별 표시 크기(논리 px)·회전 방식 (일반 / 진화). 진화는 조금 더 크게. */
+/** 무기별 표시 크기(논리 px · 시야 2배 월드 기준)·회전 방식 (일반 / 진화). 진화는 조금 더 크게. */
 interface ProjectileVisual {
   size: number;
   sizeEvo: number;
@@ -52,17 +52,17 @@ interface ProjectileVisual {
 }
 
 const DEFAULT_VISUAL: ProjectileVisual = {
-  size: 26, sizeEvo: 30, rot: ROT.VELOCITY, rotEvo: ROT.VELOCITY
+  size: 52, sizeEvo: 60, rot: ROT.VELOCITY, rotEvo: ROT.VELOCITY
 };
 
 const VISUALS: Record<string, ProjectileVisual> = {
-  parcel_box: { size: 28, sizeEvo: 32, rot: ROT.NONE, rotEvo: ROT.VELOCITY_ROCKET },
-  stamp_bomb: { size: 28, sizeEvo: 32, rot: ROT.NONE, rotEvo: ROT.NONE },
-  letter_plane: { size: 28, sizeEvo: 32, rot: ROT.VELOCITY, rotEvo: ROT.VELOCITY },
-  compass_needle: { size: 24, sizeEvo: 26, rot: ROT.VELOCITY_UP, rotEvo: ROT.VELOCITY },
-  brush: { size: 24, sizeEvo: 26, rot: ROT.VELOCITY_BRUSH, rotEvo: ROT.VELOCITY_BRUSH },
-  mail_cart: { size: 48, sizeEvo: 52, rot: ROT.FLIP_FACE_LEFT, rotEvo: ROT.FLIP_FACE_RIGHT },
-  hologram_drone: { size: 28, sizeEvo: 32, rot: ROT.NONE, rotEvo: ROT.NONE }
+  parcel_box: { size: 56, sizeEvo: 64, rot: ROT.NONE, rotEvo: ROT.VELOCITY_ROCKET },
+  stamp_bomb: { size: 56, sizeEvo: 64, rot: ROT.NONE, rotEvo: ROT.NONE },
+  letter_plane: { size: 56, sizeEvo: 64, rot: ROT.VELOCITY, rotEvo: ROT.VELOCITY },
+  compass_needle: { size: 48, sizeEvo: 52, rot: ROT.VELOCITY_UP, rotEvo: ROT.VELOCITY },
+  brush: { size: 48, sizeEvo: 52, rot: ROT.VELOCITY_BRUSH, rotEvo: ROT.VELOCITY_BRUSH },
+  mail_cart: { size: 96, sizeEvo: 104, rot: ROT.FLIP_FACE_LEFT, rotEvo: ROT.FLIP_FACE_RIGHT },
+  hologram_drone: { size: 56, sizeEvo: 64, rot: ROT.NONE, rotEvo: ROT.NONE }
 };
 
 const ATLAS = atlasData as IconAtlas;

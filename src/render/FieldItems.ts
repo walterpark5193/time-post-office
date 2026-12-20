@@ -13,7 +13,7 @@ export const FIELD_ITEM_HOURGLASS = 2;
 export const FIELD_ITEM_BOMB = 3;
 
 const TAU = Math.PI * 2;
-const DASH_RING: number[] = [2.6, 2.8];
+const DASH_RING: number[] = [5.2, 5.6];
 const NO_DASH: number[] = [];
 
 /** 부유하는 배지 + 심볼을 (sx, sy + bob) 중심에 그린다. sy는 그림자 기준 지면 좌표. */
@@ -37,17 +37,17 @@ export function drawFieldItem(
   // 은은한 외곽 글로우
   ctx.globalAlpha = 0.3;
   ctx.fillStyle = ring;
-  ctx.beginPath(); ctx.arc(sx, cy, r + 4.5, 0, TAU); ctx.fill();
+  ctx.beginPath(); ctx.arc(sx, cy, r + 9, 0, TAU); ctx.fill();
   // 배지 원: 밝은 바탕 + 어두운 외곽선 + 색 테두리
   ctx.globalAlpha = 1;
   ctx.fillStyle = bg;
   ctx.beginPath(); ctx.arc(sx, cy, r, 0, TAU); ctx.fill();
-  ctx.lineWidth = 1.8;
+  ctx.lineWidth = 3.6;
   ctx.strokeStyle = '#2A1F1D';
   ctx.stroke();
-  ctx.lineWidth = 2;
+  ctx.lineWidth = 4;
   ctx.strokeStyle = ring;
-  ctx.beginPath(); ctx.arc(sx, cy, r - 2.4, 0, TAU); ctx.stroke();
+  ctx.beginPath(); ctx.arc(sx, cy, r - 4.8, 0, TAU); ctx.stroke();
 
   if (kind === FIELD_ITEM_MAGNET) drawMagnet(ctx, sx, cy, r);
   else if (kind === FIELD_ITEM_HEAL) drawHeal(ctx, sx, cy, r);
@@ -82,7 +82,7 @@ function drawMagnet(ctx: CanvasRenderingContext2D, sx: number, cy: number, r: nu
   ctx.stroke();
   // 극 경계선
   ctx.strokeStyle = '#2A1F1D';
-  ctx.lineWidth = 1.2;
+  ctx.lineWidth = 2.4;
   ctx.beginPath();
   ctx.moveTo(sx - R - r * 0.17, legBottom - r * 0.2); ctx.lineTo(sx - R + r * 0.17, legBottom - r * 0.2);
   ctx.moveTo(sx + R - r * 0.17, legBottom - r * 0.2); ctx.lineTo(sx + R + r * 0.17, legBottom - r * 0.2);
@@ -95,7 +95,7 @@ function drawHeal(ctx: CanvasRenderingContext2D, sx: number, cy: number, r: numb
   const hy = cy - hs * 0.02;
   ctx.fillStyle = '#16A34A';
   ctx.strokeStyle = '#14532D';
-  ctx.lineWidth = 1.5;
+  ctx.lineWidth = 3;
   ctx.beginPath();
   ctx.moveTo(sx, hy + hs * 0.92);
   ctx.bezierCurveTo(sx - hs * 1.45, hy + hs * 0.02, sx - hs * 0.95, hy - hs * 1.02, sx, hy - hs * 0.3);
@@ -118,7 +118,7 @@ function drawHourglass(ctx: CanvasRenderingContext2D, sx: number, cy: number, r:
   const h = r * 0.52;
   ctx.fillStyle = '#FEF9C3';
   ctx.strokeStyle = '#B45309';
-  ctx.lineWidth = 1.4;
+  ctx.lineWidth = 2.8;
   ctx.beginPath();
   ctx.moveTo(sx - w, cy - h); ctx.lineTo(sx + w, cy - h); ctx.lineTo(sx, cy - r * 0.04);
   ctx.lineTo(sx + w, cy + h); ctx.lineTo(sx - w, cy + h); ctx.lineTo(sx, cy + r * 0.04);
@@ -142,7 +142,7 @@ function drawHourglass(ctx: CanvasRenderingContext2D, sx: number, cy: number, r:
 function drawBomb(ctx: CanvasRenderingContext2D, sx: number, cy: number, r: number): void {
   // 우편 소인 느낌의 점선 취소선 링
   ctx.strokeStyle = 'rgba(159, 18, 57, 0.8)';
-  ctx.lineWidth = 1.5;
+  ctx.lineWidth = 3;
   ctx.setLineDash(DASH_RING);
   ctx.beginPath(); ctx.arc(sx, cy, r * 0.78, 0, TAU); ctx.stroke();
   ctx.setLineDash(NO_DASH);
@@ -151,15 +151,15 @@ function drawBomb(ctx: CanvasRenderingContext2D, sx: number, cy: number, r: numb
   const by = cy + r * 0.08;
   ctx.fillStyle = '#B91C1C';
   ctx.strokeStyle = '#450A0A';
-  ctx.lineWidth = 1.5;
+  ctx.lineWidth = 3;
   ctx.beginPath(); ctx.arc(sx, by, br, 0, TAU); ctx.fill(); ctx.stroke();
   // 하이라이트
   ctx.strokeStyle = 'rgba(255, 255, 255, 0.65)';
-  ctx.lineWidth = 1.6;
+  ctx.lineWidth = 3.2;
   ctx.beginPath(); ctx.arc(sx, by, br * 0.62, Math.PI * 1.12, Math.PI * 1.55); ctx.stroke();
   // 심지
   ctx.strokeStyle = '#78350F';
-  ctx.lineWidth = 2;
+  ctx.lineWidth = 4;
   ctx.lineCap = 'round';
   ctx.beginPath();
   ctx.moveTo(sx + br * 0.55, by - br * 0.72);
@@ -171,7 +171,7 @@ function drawBomb(ctx: CanvasRenderingContext2D, sx: number, cy: number, r: numb
   const spy = by - br * 1.52;
   ctx.fillStyle = '#FBBF24';
   ctx.strokeStyle = '#F59E0B';
-  ctx.lineWidth = 1.4;
+  ctx.lineWidth = 2.8;
   ctx.beginPath(); ctx.arc(spx, spy, r * 0.11, 0, TAU); ctx.fill();
   ctx.beginPath();
   for (let k = 0; k < 4; k++) {

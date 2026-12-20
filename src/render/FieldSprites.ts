@@ -24,16 +24,16 @@ const ATLAS = atlasData as FieldAtlas;
 
 export type FieldSpriteId = 'mailbox_key' | 'registered_mine' | 'apprentice_postman';
 
-/** 표시 크기(논리 px, 128px 셀 한 변) — 셀 안 내용은 116px로 맞춰 두었다. */
+/** 표시 크기(논리 px, 128px 셀 한 변 · 시야 2배 월드 기준) — 셀 안 내용은 116px로 맞춰 두었다. */
 const SIZE: Record<FieldSpriteId, number> = {
-  mailbox_key: 26,
-  registered_mine: 30,
-  apprentice_postman: 38,
+  mailbox_key: 52,
+  registered_mine: 60,
+  apprentice_postman: 76,
 };
-/** 진화·합체 글로우(#f59e0b, shadowBlur 7) 프리렌더 설정 — 사방 여유 패딩과 오버샘플 */
+/** 진화·합체 글로우(#f59e0b, shadowBlur 14) 프리렌더 설정 — 사방 여유 패딩과 오버샘플 */
 const GLOW_COLOR = '#f59e0b';
-const GLOW_BLUR = 7;
-const GLOW_PAD = 12;
+const GLOW_BLUR = 14;
+const GLOW_PAD = 24;
 const GLOW_SS = 4;
 
 export class FieldSpriteSheet {
@@ -98,7 +98,7 @@ export class FieldSpriteSheet {
     g.imageSmoothingEnabled = true;
     g.shadowColor = GLOW_COLOR;
     // Canvas 2D shadowBlur 는 현재 변환(scale)에 영향받지 않는 장치 px 단위 — 오버샘플 배율을 곱해
-    // 아래로 4배 축소했을 때 논리 px 기준 blur 7 이 되게 한다 (기존 직접 그리기와 같은 번짐).
+    // 아래로 4배 축소했을 때 논리 px 기준 blur 14 가 되게 한다 (기존 직접 그리기와 같은 번짐).
     g.shadowBlur = GLOW_BLUR * GLOW_SS;
     g.drawImage(this.img, sx, this.sy[id], ATLAS.cell, ATLAS.cell, GLOW_PAD, GLOW_PAD, size, size);
     return canvas;

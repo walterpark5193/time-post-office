@@ -60,7 +60,9 @@ import {
 
 /**
  * [MODULE: src/game/GameScene.ts] 2단계 진화·보스·메타 (1단계 플레이 코어 위에 확장)
- * - 60Hz 고정 스텝, TypedArray SoA 풀, 64px 공간 해시 (Phase 0 엔진 재사용)
+ * - 60Hz 고정 스텝, TypedArray SoA 풀, 128px 공간 해시 (Phase 0 엔진 재사용)
+ * - PR #96: 시야 2배(viewport.logicalShortSide 1440)를 유지하면서 캐릭터·무기 사거리·자석 등
+ *   월드 공간 수치를 720 시야 시절의 2배로 맞췄다 — 캔버스 논리 px 상수도 함께 2배다.
  * - 핫패스(고정 스텝/렌더)에서 객체·배열·클로저 생성 없음.
  *   레벨업 카드 후보 구성 같은 비핫패스에서만 할당한다.
  * - 무기/패시브/적 수치는 전부 engine.json game 섹션 데이터 테이블.
@@ -94,8 +96,8 @@ const DESTRUCT_TARGET_OFFSET = 2;
 /** 대시 버튼 원형 게이지 둘레 — index.html의 r=20 원(SVG) 기준 */
 const DASH_RING_LENGTH = 2 * Math.PI * 20;
 /** 보스 방향 표시기: 화면 밖 판정 여유(논리 px) · 거리 환산(논리 32px = 1m) */
-const BOSS_INDICATOR_VIEW_MARGIN = 48;
-const BOSS_INDICATOR_PX_PER_M = 32;
+const BOSS_INDICATOR_VIEW_MARGIN = 96;
+const BOSS_INDICATOR_PX_PER_M = 64;
 /* ---- 「이어서 배달」 체크포인트 저장 정책 (게임 수치가 아닌 저장 상수) ---- */
 /** 15초 주기 자동 저장 간격(초) */
 const CHECKPOINT_PERIOD_SEC = 15;
@@ -106,7 +108,7 @@ const CHECKPOINT_RESUME_INVULN_SEC = 3;
 /** 체크포인트가 허용하는 최대 경과 시간(초) — 연장 근무를 넉넉히 포함한다 */
 const CHECKPOINT_MAX_ELAPSED_SEC = 6 * 3600;
 /* ---- 무기 확장 1차 8종 (orbit·boomerang·mine·summon·knockback·intercept·artillery·route-link) ---- */
-/** 궤도체 회전 각속도(rad/s) — 반경은 화면 규칙대로 70px 고정(w.radius) */
+/** 궤도체 회전 각속도(rad/s) — 반경은 화면 규칙대로 140px 고정(w.radius; 시야 2배 월드 기준) */
 const ORBIT_ANGULAR_SPEED = 2.2;
 /** 궤도체가 같은 적을 다시 때리기까지의 간격(초) */
 const ORBIT_HIT_INTERVAL_SEC = 0.45;
@@ -114,23 +116,23 @@ const ORBIT_HIT_INTERVAL_SEC = 0.45;
 const MAX_BOOMERANGS = 24;
 const BOOMERANG_HIT_MAX = 16;
 /** 왕복 투사체가 플레이어에게 귀환 판정되는 거리(px) */
-const BOOMERANG_RETURN_RADIUS_PX = 18;
+const BOOMERANG_RETURN_RADIUS_PX = 36;
 /** 설치 지뢰 풀 크기 · 무장까지 걸리는 시간(초) · 접촉 판정 여유(px) */
 const MAX_MINES = 16;
 const MINE_ARM_SEC = 0.6;
-const MINE_TRIGGER_PAD_PX = 8;
+const MINE_TRIGGER_PAD_PX = 16;
 /** 항공 낙하 소포 동시 예약 상한 · 낙하 지연(초) · 화면 안 무작위 범위 비율 */
 const MAX_ARTILLERY = 24;
 const ARTILLERY_FALL_SEC = 0.55;
 const ARTILLERY_VIEW_SPREAD = 0.8;
 /** 소환 유닛이 플레이어를 도는 반경(px) */
-const SUMMON_ORBIT_RADIUS_PX = 44;
+const SUMMON_ORBIT_RADIUS_PX = 88;
 /** 노선 고리 지속 피해 — 면적 비례 기준 면적(px²): 이 면적에서 피해 1배, 최대 1.5배 */
-const ROUTE_LINK_AREA_UNIT_PX2 = 4000;
+const ROUTE_LINK_AREA_UNIT_PX2 = 16000;
 const ROUTE_LINK_MAX_AREA_FACTOR = 1.5;
 /** 반송 도장 방패(intercept) — 이 반경(px) 안의 적 투사체만 지운다 */
-const INTERCEPT_RANGE_PX = 320;
-/** 견습 집배원(summon) — 레벨 보너스(4·7레벨) 1당 공격 사거리 배율 (+25%: 320 → 400 → 480) */
+const INTERCEPT_RANGE_PX = 640;
+/** 견습 집배원(summon) — 레벨 보너스(4·7레벨) 1당 공격 사거리 배율 (+25%: 640 → 800 → 960) */
 const SUMMON_BONUS_RANGE_PER_LEVEL = 0.25;
 /* ---- 무기 확장 2차 7종 (기존 행동 변형: chain·radial·trail·spread·homing·bomb·cart) ---- */
 /** 2차 무기 분기 태그 — 무기 인덱스별 1회 계산해 핫패스 문자열 비교를 피한다 */
@@ -145,30 +147,30 @@ const WEAPON_TAG_TIME_TRAIN = 7;
 const WEAPON_TAG_INK_SEAL_ROUTE = 8;
 /* ---- 합체 진화 4종 (무기+무기) ---- */
 /** 「반송 우편함 요새」 궤도 열쇠 요격 판정 여유(px) — 열쇠 판정 반경(16) + 투사체 반지름 + 이 값 */
-const ORBIT_INTERCEPT_PAD_PX = 8;
+const ORBIT_INTERCEPT_PAD_PX = 16;
 /** 「전국 집배망」 소환체가 배달 노선을 따라 순찰하는 속도(px/s) */
-const MAIL_NET_PATROL_SPEED_PX = 140;
+const MAIL_NET_PATROL_SPEED_PX = 280;
 /** 「전국 집배망」 노선 위 판정 반폭(px) — 배달 노선 선에서 이 거리 안이면 노선 위 적 */
-const MAIL_NET_ROUTE_HALF_WIDTH_PX = 26;
+const MAIL_NET_ROUTE_HALF_WIDTH_PX = 52;
 /** 우편 자전거 벨 3연타 등 예약 연속 타격 풀 크기 */
 const MAX_VOLLEYS = 24;
 /* ---- 무기 확장 3차(Wave 3) 8종 풀 크기·상수 (고정 TypedArray, 핫패스 무할당) ---- */
 const MAX_BOUNCE = 24;
 const MAX_VORTEX = 12;
 const VORTEX_TICK_SEC = 0.35;
-const VORTEX_PULL_SPEED_PX = 95;
+const VORTEX_PULL_SPEED_PX = 190;
 const MAX_TURRETS = 12;
 const TURRET_FIRE_INTERVAL_SEC = 0.72;
 const MAX_SLASHES = 16;
 const MAX_ARCS = 24;
-const ARC_GRAVITY_PX = 680;
+const ARC_GRAVITY_PX = 1360;
 const MAX_SPIRALS = 32;
 const SPIRAL_ANGULAR_SPEED = 4.6;
 const MAX_RICOCHETS = 24;
 /* ---- 무기 확장 4차(Wave 4) 8종 풀 크기·상수 (고정 TypedArray, 핫패스 무할당) ---- */
 const MAX_POLES = 10;
 const POLE_TICK_SEC = 0.32;
-const POLE_LINK_MAX_PX = 310;
+const POLE_LINK_MAX_PX = 620;
 const MAX_SWEEPS = 6;
 const SWEEP_TICK_SEC = 0.14;
 const SWEEP_HIT_INTERVAL_SEC = 0.42;
@@ -177,7 +179,7 @@ const MAX_PENDULUMS = 6;
 const PENDULUM_TICK_SEC = 0.14;
 const PENDULUM_HIT_INTERVAL_SEC = 0.42;
 const MAX_DECOYS = 6;
-const DECOY_PULL_SPEED_PX = 82;
+const DECOY_PULL_SPEED_PX = 164;
 /** 야간 할증 모드 저장 키 및 배율 (일반·정예 적 체력 +40% · 이속 +15% · 스폰 +25% / 클리어·연장 근무 보상 우표 +60%) */
 const NIGHT_SURCHARGE_KEY = 'time_post_office_night_surcharge_v1';
 /** 체크포인트를 저장한 시점의 야간 할증 모드 고정값 — 체크포인트 v2 스키마(JSON)는 건드리지 않는 별도 키 */
@@ -2819,14 +2821,14 @@ export class GameScene {
     // 실제 수명(빔 0.16~0.22초, 충격파 0.34~0.62초)은 눈으로 확인하기에 짧아
     // 미리보기에서만 6초로 늘린다 — 모양·색·퍼짐은 실제와 같은 함수가 그린다.
     const PREVIEW_SEC = 6;
-    this.effects.spawn(EFFECT_STAMP, px - 130, py - 60, 82, PREVIEW_SEC, evolved, Math.random());
-    this.effects.spawn(EFFECT_BLADE, px - 40, py + 80, 74, PREVIEW_SEC, evolved, Math.random());
-    this.effects.spawn(EFFECT_HOURGLASS, px + 120, py - 70, 100, PREVIEW_SEC, evolved, Math.random());
-    this.effects.spawn(EFFECT_STEAM, px + 140, py + 60, 100, PREVIEW_SEC, evolved, Math.random());
-    this.effects.spawn(EFFECT_INK, px - 160, py + 10, 46, PREVIEW_SEC, evolved, Math.random());
+    this.effects.spawn(EFFECT_STAMP, px - 260, py - 120, 164, PREVIEW_SEC, evolved, Math.random());
+    this.effects.spawn(EFFECT_BLADE, px - 80, py + 160, 148, PREVIEW_SEC, evolved, Math.random());
+    this.effects.spawn(EFFECT_HOURGLASS, px + 240, py - 140, 200, PREVIEW_SEC, evolved, Math.random());
+    this.effects.spawn(EFFECT_STEAM, px + 280, py + 120, 200, PREVIEW_SEC, evolved, Math.random());
+    this.effects.spawn(EFFECT_INK, px - 320, py + 20, 92, PREVIEW_SEC, evolved, Math.random());
     const first = this.beamCursor;
-    this.addBeam(px - 230, py - 150, px + 230, py - 130, 0, evolved); // 빨간 펜 레이저
-    this.addBeam(px - 210, py + 160, px + 70, py + 130, 1, evolved); // 전보 번개
+    this.addBeam(px - 460, py - 300, px + 460, py - 260, 0, evolved); // 빨간 펜 레이저
+    this.addBeam(px - 420, py + 320, px + 140, py + 260, 1, evolved); // 전보 번개
     for (let k = 0; k < 2; k++) this.beamTtl[(first + k) % MAX_BEAMS] = PREVIEW_SEC;
     showToast('디버그: 무기 이펙트' + (evolved ? ' (진화)' : '') + ' 6종 미리보기');
   }
@@ -4064,7 +4066,7 @@ export class GameScene {
     for (let i = 0; i < this.evolved.length; i++) if (this.evolved[i] === 1) evolvedCount++;
     this.journalRun.evolvedWeapons = evolvedCount;
     this.grantAchievements();
-    this.startShake(4.5, 0.28);
+    this.startShake(9, 0.28);
     this.showEvolutionStamp(evo);
     showToast('진화! ' + this.cfg.game.weapons[weaponIdx].name + ' → ' + evo.name);
     this.audio.playTone(this.cfg.game.tuning.endRunClearToneHz,
@@ -4765,7 +4767,7 @@ export class GameScene {
     this.orbitInterceptTimer[fusionIdx] = 0;
     // 무기 수 변화(제시 경량 무장 등)·장비 스탯 즉시 반영
     this.recomputeStats();
-    this.startShake(4.5, 0.28);
+    this.startShake(9, 0.28);
     this.showEvolutionStamp(f);
     showToast('합체! ' + g.weapons[a].name + ' + ' + g.weapons[b].name + ' → ' + f.name);
     this.audio.playTone(g.tuning.endRunClearToneHz, g.tuning.endRunToneSec, g.tuning.endRunToneGain, 'triangle');
@@ -4806,7 +4808,7 @@ export class GameScene {
       }
     }
     const def = g.enemies[kind];
-    // 스폰 링은 현재 논리 화면(짧은 변 720)의 모서리보다 항상 밖에 둔다 —
+    // 스폰 링은 현재 논리 화면(짧은 변 1440)의 모서리보다 항상 밖에 둔다 —
     // 화면 안에서 적이 갑자기 나타나는 팝인 방지. 논리 화면이 작아지는
     // 창 크기에서도 최소 engine.json enemy.spawnMinDist 만큼은 띄운다.
     const diag = Math.max(this.cfg.enemy.spawnMinDist,
@@ -4968,9 +4970,9 @@ export class GameScene {
     // 보스 격파 슬로우모션 피니시 + 대형 「배달 완료」 소인 연출
     if (!this.prefersReducedMotion) {
       this.bossSlowMoSec = BOSS_SLOWMO_SEC;
-      this.startShake(5.5, 0.32);
+      this.startShake(11, 0.32);
     }
-    this.effects.spawn(EFFECT_STAMP, x, y, 160, 0.65, true, Math.random());
+    this.effects.spawn(EFFECT_STAMP, x, y, 320, 0.65, true, Math.random());
     this.showEvolutionStamp({ stampText: '배달 완료 — ' + def.name + ' 격파!' });
     this.audio.playTone(784, 0.22, 0.08);
     showToast(def.name + ' 처치! 소포 상자 ' + this.cfg.game.meta.bossChestCount + '개');
@@ -4985,7 +4987,7 @@ export class GameScene {
       else this.pumpPopups();
     } else {
       for (let i = 0; i < this.cfg.game.meta.bossChestCount; i++) {
-        this.dropChest(x + (i - 1) * 44, y + (i % 2) * 36 - 18);
+        this.dropChest(x + (i - 1) * 88, y + (i % 2) * 72 - 36);
       }
     }
   }
@@ -5003,7 +5005,7 @@ export class GameScene {
       : ratio <= tun0.bossPhase1HpRatio ? 1 : 0;
     if (phase > this.bossPhase) {
       this.bossPhase = phase;
-      this.startShake(4, 0.3);
+      this.startShake(8, 0.3);
       showToast(def.name + '의 기세가 거세집니다!', 1);
       this.hudCache = '';
     }
@@ -5021,7 +5023,7 @@ export class GameScene {
         this.bossDashVy = dy / d * def.dashSpeed;
         this.bossState = 2;
         this.bossStateTimer = def.dashSec;
-        this.startShake(3, 0.2);
+        this.startShake(6, 0.2);
       }
       return;
     }
@@ -5042,7 +5044,7 @@ export class GameScene {
       this.bossStateTimer -= dt;
       if (this.bossStateTimer <= 0) {
         this.bossState = 0;
-        this.startShake(3.5, 0.26);
+        this.startShake(7, 0.26);
         this.addBeam(this.bossAoeX - def.aoeRadius, this.bossAoeY,
           this.bossAoeX + def.aoeRadius, this.bossAoeY, 0);
         const dx = this.px - this.bossAoeX; const dy = this.py - this.bossAoeY;
@@ -5167,7 +5169,7 @@ export class GameScene {
     const isCrit = !flat && (forceCrit || this.nextRand() < this.critChance);
     if (isCrit && this.critShakeCooldown <= 0) {
       // 잦은 연타로 화면이 계속 떨리지 않도록 짧은 쿨다운을 둔 약한 흔들림
-      this.startShake(2, 0.15);
+      this.startShake(4, 0.15);
       this.critShakeCooldown = 0.28;
     }
     const dmg = flat ? rawDamage
@@ -5278,7 +5280,7 @@ export class GameScene {
         if (dSq <= bestSq) { bestSq = dSq; target = i; }
       }
     }
-    this.effects.spawn(EFFECT_STEAM, this.px, this.py, 58, 0.35, false, Math.random());
+    this.effects.spawn(EFFECT_STEAM, this.px, this.py, 116, 0.35, false, Math.random());
     if (target < 0) return;
     // 번개(kind 1)가 아닌 직선 빔(kind 0) — 증기 반격 연출
     this.addBeam(this.px, this.py, en.x[target], en.y[target], 0, false);
@@ -5286,7 +5288,7 @@ export class GameScene {
     const d = Math.hypot(dx, dy) || 1;
     const kf = this.cfg.game.tuning.knockbackDistanceFactor;
     const dealt = this.damageEnemy(target, reflectDmg,
-      dx / d * 90 * kf, dy / d * 90 * kf, false, -1, true);
+      dx / d * 180 * kf, dy / d * 180 * kf, false, -1, true);
     this.ruleElizabethReflectCount++;
     this.ruleElizabethReflectDamage += dealt;
   }
@@ -5298,7 +5300,7 @@ export class GameScene {
     this.hp -= dmg;
     // 숙련 의뢰: 실제로 피해가 들어간 횟수 (제시 — 한 발의 정밀)
     this.masteryRun.hitsTaken++;
-    this.startShake(3.5, 0.22);
+    this.startShake(7, 0.22);
     this.iframe = this.cfg.game.playerIframeSec;
     this.poses.noteHit(); // 렌더 전용: 피격 포즈(Pose4)
     const ht = this.cfg.game.tuning;
@@ -6506,7 +6508,7 @@ export class GameScene {
     const rewardText = (stamps > 0 ? ' · 기념 우표 +' + stamps : '') +
       (healed > 0 ? ' · 체력 +' + healed : ' · 체력 최대');
     if (res.completedLetter) {
-      showToast('미배달 편지 「' + res.completedLetter.title + '」 완성! 도감에서 읽어 보세요'
+      showToast('미배달 편지 「' + res.completedLetter.title + '」 완성! 우체국 도감에서 읽어 보세요'
         + rewardText, 2);
     } else if (!res.added) {
       showToast('배달 완료! ' + name + '님께 전달 — 모든 미배달 편지를 전달했습니다' + rewardText, 1);
@@ -6749,8 +6751,8 @@ export class GameScene {
     let tx = Math.round(cx - hw);
     if (tx < 4) tx = 4;
     else if (tx > this.vp.cssW - hw * 2 - 4) tx = Math.round(this.vp.cssW - hw * 2 - 4);
-    let ty = Math.round(cy - hh - 58 * scaleY);
-    if (ty < this.parcelTagMinY) ty = Math.round(cy + 28 * scaleY);
+    let ty = Math.round(cy - hh - 116 * scaleY);
+    if (ty < this.parcelTagMinY) ty = Math.round(cy + 56 * scaleY);
     if (ty < this.parcelTagMinY) ty = this.parcelTagMinY;
     if (ty > this.vp.cssH - hh * 2 - 4) ty = Math.round(this.vp.cssH - hh * 2 - 4);
     if (tx !== this.parcelTagTx || ty !== this.parcelTagTy) {
@@ -7047,7 +7049,7 @@ export class GameScene {
     }
     if (this.activeRuleKind === RULE_ROUTE_MASTER) this.ruleHighlightTimer = 1.5;
     // 3) 연출: 인주 소인 도장(고리 면적에 맞춘 크기) + 파티클 + 흔들림 + 효과음
-    const eqR = Math.max(56, Math.sqrt(loopArea / Math.PI));
+    const eqR = Math.max(112, Math.sqrt(loopArea / Math.PI));
     this.effects.spawn(EFFECT_STAMP, cx, cy, eqR, rt.burstEffectSec, true, Math.random());
     const pc = this.cfg.particle;
     for (let k = 0; k < rt.burstParticleCount; k++) {
@@ -7081,7 +7083,7 @@ export class GameScene {
    * 실제 고리 판정 경로를 그대로 돌린다 — 판정·피해·연출이 본게임과 같은 코드로 돈다.
    */
   private debugRouteBurst(): void {
-    const radius = Math.max(this.effectiveRouteMinLoopLength() / (Math.PI * 2), 40);
+    const radius = Math.max(this.effectiveRouteMinLoopLength() / (Math.PI * 2), 80);
     const seg = 16;
     this.routeCount = 0;
     this.routeCd = 0;
@@ -7530,7 +7532,7 @@ export class GameScene {
         const radius = w.radius * areaMul;
         this.effects.spawn(EFFECT_STEAM, this.px, this.py, radius, 0.42, this.evolved[idx] === 1, Math.random());
         this.aoeDamage(this.px, this.py, radius, dmg, w.knockback, 0, 0, idx);
-        this.startShake(2.2, 0.16);
+        this.startShake(4.4, 0.16);
         break;
       }
       case 'intercept': {
@@ -7549,7 +7551,7 @@ export class GameScene {
             if (dSq < bestSq) { bestSq = dSq; best = p; }
           }
           if (best < 0) break;
-          this.effects.spawn(EFFECT_STAMP, pr.x[best], pr.y[best], 30, 0.3, evolved, Math.random());
+          this.effects.spawn(EFFECT_STAMP, pr.x[best], pr.y[best], 60, 0.3, evolved, Math.random());
           const pc = this.cfg.particle;
           for (let k = 0; k < 6; k++) {
             const a = this.nextRand() * Math.PI * 2;
@@ -7626,8 +7628,8 @@ export class GameScene {
       case 'vortex': {
         const count = w.count + countBonus;
         const target = this.nearestEnemy(this.px, this.py, w.range);
-        let tx = this.px + this.faceX * 110;
-        let ty = this.py + this.faceY * 110;
+        let tx = this.px + this.faceX * 220;
+        let ty = this.py + this.faceY * 220;
         if (target !== -1) {
           tx = target >= 0 ? this.enemies.x[target]
             : this.destructibles.x[-target - DESTRUCT_TARGET_OFFSET];
@@ -7637,8 +7639,8 @@ export class GameScene {
         for (let n = 0; n < count; n++) {
           const slot = this.vortexCursor;
           this.vortexCursor = (this.vortexCursor + 1) % MAX_VORTEX;
-          const ox = n === 0 ? 0 : (this.nextRand() * 2 - 1) * 90;
-          const oy = n === 0 ? 0 : (this.nextRand() * 2 - 1) * 90;
+          const ox = n === 0 ? 0 : (this.nextRand() * 2 - 1) * 180;
+          const oy = n === 0 ? 0 : (this.nextRand() * 2 - 1) * 180;
           this.vortexActive[slot] = 1;
           this.vortexX[slot] = tx + ox; this.vortexY[slot] = ty + oy;
           this.vortexR[slot] = w.radius * areaMul;
@@ -7741,7 +7743,7 @@ export class GameScene {
           this.spiralActive[slot] = 1;
           this.spiralOx[slot] = this.px; this.spiralOy[slot] = this.py;
           this.spiralAngle[slot] = baseA + (n / count) * Math.PI * 2;
-          this.spiralDist[slot] = 16;
+          this.spiralDist[slot] = 32;
           this.spiralAngSpd[slot] = SPIRAL_ANGULAR_SPEED * (enhanced ? 1.2 : 1);
           this.spiralRadSpd[slot] = w.projectileSpeed;
           this.spiralR[slot] = w.radius * areaMul;
@@ -7901,7 +7903,7 @@ export class GameScene {
         const r = w.radius * areaMul;
         this.effects.spawn(EFFECT_STAMP, this.px, this.py, r, 0.52, enhanced, Math.random());
         this.aoeDamage(this.px, this.py, r, dmg, w.knockback, w.slowFactor, w.slowSec, idx);
-        this.startShake(3.2, 0.22);
+        this.startShake(6.4, 0.22);
         break;
       }
       case 'pendulum': {
@@ -7929,8 +7931,8 @@ export class GameScene {
         for (let n = 0; n < count; n++) {
           const slot = this.decoyCursor;
           this.decoyCursor = (this.decoyCursor + 1) % MAX_DECOYS;
-          const ox = n === 0 ? 0 : (this.nextRand() * 2 - 1) * 70;
-          const oy = n === 0 ? 0 : (this.nextRand() * 2 - 1) * 70;
+          const ox = n === 0 ? 0 : (this.nextRand() * 2 - 1) * 140;
+          const oy = n === 0 ? 0 : (this.nextRand() * 2 - 1) * 140;
           this.decoyActive[slot] = 1;
           this.decoyX[slot] = this.px + ox; this.decoyY[slot] = this.py + oy;
           this.decoyTtl[slot] = w.ttlSec; this.decoyTotal[slot] = w.ttlSec;
@@ -7972,7 +7974,7 @@ export class GameScene {
     const shift = grid.cellShift;
     const cellSize = this.cfg.grid.cellSize;
     const kf = this.cfg.game.tuning.knockbackDistanceFactor;
-    const bodyR = 16; // 궤도체 판정 반경(px)
+    const bodyR = 32; // 궤도체 판정 반경(px)
     // 합체 「반송 우편함 요새」: 궤도 열쇠가 적 투사체를 요격한다 (fusions[].orbitInterceptCooldownSec 주기)
     const fusion = this.fusionByWeapon[idx];
     const interceptCd = fusion ? fusion.orbitInterceptCooldownSec : undefined;
@@ -7992,7 +7994,7 @@ export class GameScene {
           if (dSq <= rr * rr && dSq < bestSq) { bestSq = dSq; best = p; }
         }
         if (best >= 0) {
-          this.effects.spawn(EFFECT_STAMP, pr.x[best], pr.y[best], 30, 0.3, true, Math.random());
+          this.effects.spawn(EFFECT_STAMP, pr.x[best], pr.y[best], 60, 0.3, true, Math.random());
           const pc = this.cfg.particle;
           for (let q = 0; q < 6; q++) {
             const pa = this.nextRand() * Math.PI * 2;
@@ -8156,7 +8158,7 @@ export class GameScene {
       const mw = this.mineWeaponIdx[i] >= 0 ? this.cfg.game.weapons[this.mineWeaponIdx[i]] : null;
       this.aoeDamage(x, y, radius, this.mineDamage[i], this.mineKnockback[i],
         mw ? mw.slowFactor : 0, mw ? mw.slowSec : 0, this.mineWeaponIdx[i]);
-      this.startShake(2.5, 0.16);
+      this.startShake(5, 0.16);
     }
   }
 
@@ -8179,7 +8181,7 @@ export class GameScene {
           pc.lifeMinSec + this.nextRand() * (pc.lifeMaxSec - pc.lifeMinSec),
           (this.nextRand() * this.cfg.colors.particles.length) | 0);
       }
-      this.startShake(2.5, 0.16);
+      this.startShake(5, 0.16);
     }
   }
 
@@ -8254,7 +8256,7 @@ export class GameScene {
             if (dSq <= rSq) {
               const d = Math.sqrt(dSq) || 1;
               const dot = (dx * dirX + dy * dirY) / d;
-              if (dot >= cosHalf || d < 24) {
+              if (dot >= cosHalf || d < 48) {
                 this.damageEnemy(j, damage, dx / d * knockback * kf, dy / d * knockback * kf, false, weaponIdx);
               }
             }
@@ -8271,7 +8273,7 @@ export class GameScene {
         const dSq = dx * dx + dy * dy;
         if (dSq <= rSq) {
           const dist = Math.sqrt(dSq) || 1;
-          if ((dx * dirX + dy * dirY) / dist >= cosHalf || dist < 24) {
+          if ((dx * dirX + dy * dirY) / dist >= cosHalf || dist < 48) {
             this.damageDestructible(d, damage, weaponIdx);
           }
         }
@@ -8367,10 +8369,10 @@ export class GameScene {
             if (en.active[j] === 1 && grid.entityCellX[j] === cx0 + ox && grid.entityCellY[j] === cy0 + oy) {
               const dx = vx - en.x[j]; const dy = vy - en.y[j];
               const dSq = dx * dx + dy * dy;
-              if (dSq > 16 && dSq <= rSq) {
+              if (dSq > 64 && dSq <= rSq) {
                 const d = Math.sqrt(dSq);
                 const mul = en.boss[j] >= 0 ? 0.2 : (en.elite[j] === 1 ? 0.45 : 1);
-                const step = Math.min(d - 4, pull * mul);
+                const step = Math.min(d - 8, pull * mul);
                 en.x[j] += dx / d * step;
                 en.y[j] += dy / d * step;
               }
@@ -8402,7 +8404,7 @@ export class GameScene {
           const ey = target >= 0 ? en.y[target] : this.destructibles.y[-target - DESTRUCT_TARGET_OFFSET];
           const a = Math.atan2(ey - ty, ex - tx);
           const spd = this.turretSpeed[i];
-          const pid = pr.spawn(tx, ty, Math.cos(a) * spd, Math.sin(a) * spd, 6, 1.1);
+          const pid = pr.spawn(tx, ty, Math.cos(a) * spd, Math.sin(a) * spd, 12, 1.1);
           if (pid >= 0) {
             pr.weaponIdx[pid] = this.turretWeaponIdx[i];
             pr.evolved[pid] = this.turretEvolved[i];
@@ -8664,9 +8666,9 @@ export class GameScene {
       ctx.beginPath(); ctx.arc(sx, sy, r, 0, Math.PI * 2); ctx.fill();
       ctx.globalAlpha = 0.55 * fxDim;
       ctx.strokeStyle = enhanced ? '#f59e0b' : '#64748b';
-      ctx.lineWidth = enhanced ? 2.5 : 1.8;
-      ctx.setLineDash([8, 6]);
-      ctx.lineDashOffset = -this.gameTime * 28;
+      ctx.lineWidth = enhanced ? 5 : 3.6;
+      ctx.setLineDash([16, 12]);
+      ctx.lineDashOffset = -this.gameTime * 56;
       ctx.beginPath(); ctx.arc(sx, sy, r, 0, Math.PI * 2); ctx.stroke();
       ctx.restore();
     }
@@ -8685,7 +8687,7 @@ export class GameScene {
       ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI * 2); ctx.fill();
       ctx.globalAlpha = 0.7 * fade * fxDim;
       ctx.strokeStyle = evo ? '#fde68a' : '#38bdf8';
-      ctx.lineWidth = 2;
+      ctx.lineWidth = 4;
       const rot = this.gameTime * 5.2 + i;
       for (let k = 0; k < 3; k++) {
         const a0 = rot + k * (Math.PI * 2 / 3);
@@ -8697,20 +8699,20 @@ export class GameScene {
     for (let i = 0; i < MAX_TURRETS; i++) {
       if (this.turretActive[i] === 0) continue;
       const sx = this.turretX[i] - camX; const sy = this.turretY[i] - camY;
-      if (sx < -32 || sx > lw + 32 || sy < -32 || sy > lh + 32) continue;
+      if (sx < -64 || sx > lw + 64 || sy < -64 || sy > lh + 64) continue;
       const evo = this.turretEvolved[i] === 1;
       const ratio = Math.max(0, this.turretTtl[i] / Math.max(0.1, this.turretTotal[i]));
       ctx.save();
       ctx.translate(sx, sy);
       ctx.fillStyle = evo ? '#b45309' : '#475569';
       ctx.strokeStyle = evo ? '#fde68a' : '#e2e8f0';
-      ctx.lineWidth = 2;
-      ctx.beginPath(); ctx.rect(-10, -10, 20, 20); ctx.fill(); ctx.stroke();
+      ctx.lineWidth = 4;
+      ctx.beginPath(); ctx.rect(-20, -20, 40, 40); ctx.fill(); ctx.stroke();
       ctx.fillStyle = evo ? '#fef08a' : '#38bdf8';
-      ctx.beginPath(); ctx.arc(0, 0, 4.5, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(0, 0, 9, 0, Math.PI * 2); ctx.fill();
       ctx.strokeStyle = evo ? '#f59e0b' : '#94a3b8';
-      ctx.lineWidth = 2;
-      ctx.beginPath(); ctx.arc(0, 0, 15, -Math.PI * 0.5, -Math.PI * 0.5 + ratio * Math.PI * 2); ctx.stroke();
+      ctx.lineWidth = 4;
+      ctx.beginPath(); ctx.arc(0, 0, 30, -Math.PI * 0.5, -Math.PI * 0.5 + ratio * Math.PI * 2); ctx.stroke();
       ctx.restore();
     }
   }
@@ -8723,11 +8725,11 @@ export class GameScene {
       if (this.bounceActive[i] === 0) continue;
       const sx = this.bounceX[i] - camX; const sy = this.bounceY[i] - camY;
       const r = this.bounceR[i];
-      if (sx < -r - 8 || sx > lw + r + 8 || sy < -r - 8 || sy > lh + r + 8) continue;
+      if (sx < -r - 16 || sx > lw + r + 16 || sy < -r - 16 || sy > lh + r + 16) continue;
       const evo = this.bounceEvolved[i] === 1;
       ctx.fillStyle = evo ? '#f59e0b' : '#ef4444';
       ctx.strokeStyle = evo ? '#fef3c7' : '#211a14';
-      ctx.lineWidth = 2;
+      ctx.lineWidth = 4;
       ctx.beginPath(); ctx.arc(sx, sy, r, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
     }
     // 황동 추(arc)
@@ -8735,14 +8737,14 @@ export class GameScene {
       if (this.arcActive[i] === 0) continue;
       const sx = this.arcX[i] - camX; const sy = this.arcY[i] - camY;
       const r = this.arcR[i];
-      if (sx < -r - 8 || sx > lw + r + 8 || sy < -r - 8 || sy > lh + r + 8) continue;
+      if (sx < -r - 16 || sx > lw + r + 16 || sy < -r - 16 || sy > lh + r + 16) continue;
       const evo = this.arcEvolved[i] === 1;
       ctx.save();
       ctx.translate(sx, sy);
       ctx.rotate(this.gameTime * 8 + i);
       ctx.fillStyle = evo ? '#fbbf24' : '#b45309';
       ctx.strokeStyle = '#211a14';
-      ctx.lineWidth = 2;
+      ctx.lineWidth = 4;
       ctx.beginPath();
       ctx.moveTo(-r * 0.7, -r); ctx.lineTo(r * 0.7, -r);
       ctx.lineTo(r, r); ctx.lineTo(-r, r); ctx.closePath();
@@ -8755,10 +8757,10 @@ export class GameScene {
       const sx = this.spiralOx[i] + Math.cos(this.spiralAngle[i]) * this.spiralDist[i] - camX;
       const sy = this.spiralOy[i] + Math.sin(this.spiralAngle[i]) * this.spiralDist[i] - camY;
       const r = this.spiralR[i];
-      if (sx < -r - 8 || sx > lw + r + 8 || sy < -r - 8 || sy > lh + r + 8) continue;
+      if (sx < -r - 16 || sx > lw + r + 16 || sy < -r - 16 || sy > lh + r + 16) continue;
       const evo = this.spiralEvolved[i] === 1;
       ctx.strokeStyle = evo ? '#f59e0b' : '#cbd5e1';
-      ctx.lineWidth = 2.5;
+      ctx.lineWidth = 5;
       ctx.beginPath(); ctx.arc(sx, sy, r, 0, Math.PI * 1.65); ctx.stroke();
     }
     // 우표 동전(ricochet)
@@ -8766,11 +8768,11 @@ export class GameScene {
       if (this.ricoActive[i] === 0) continue;
       const sx = this.ricoX[i] - camX; const sy = this.ricoY[i] - camY;
       const r = this.ricoR[i];
-      if (sx < -r - 8 || sx > lw + r + 8 || sy < -r - 8 || sy > lh + r + 8) continue;
+      if (sx < -r - 16 || sx > lw + r + 16 || sy < -r - 16 || sy > lh + r + 16) continue;
       const evo = this.ricoEvolved[i] === 1;
       ctx.fillStyle = evo ? '#fde047' : '#eab308';
       ctx.strokeStyle = '#854d0e';
-      ctx.lineWidth = 2;
+      ctx.lineWidth = 4;
       ctx.beginPath(); ctx.arc(sx, sy, r, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
     }
     // 재단기 칼날(slash) 호 이펙트
@@ -8778,7 +8780,7 @@ export class GameScene {
       if (this.slashActive[i] === 0) continue;
       const sx = this.slashX[i] - camX; const sy = this.slashY[i] - camY;
       const r = this.slashR[i];
-      if (sx < -r - 12 || sx > lw + r + 12 || sy < -r - 12 || sy > lh + r + 12) continue;
+      if (sx < -r - 24 || sx > lw + r + 24 || sy < -r - 24 || sy > lh + r + 24) continue;
       const alpha = Math.max(0, this.slashTtl[i] / Math.max(0.01, this.slashTotal[i])) * fxDim;
       const evo = this.slashEvolved[i] === 1;
       const a0 = this.slashAngle[i] - this.slashHalf[i];
@@ -8789,7 +8791,7 @@ export class GameScene {
       ctx.beginPath(); ctx.moveTo(sx, sy); ctx.arc(sx, sy, r, a0, a1); ctx.closePath(); ctx.fill();
       ctx.globalAlpha = 0.9 * alpha;
       ctx.strokeStyle = evo ? '#f59e0b' : '#f8fafc';
-      ctx.lineWidth = evo ? 5 : 3.5;
+      ctx.lineWidth = evo ? 10 : 7;
       ctx.beginPath(); ctx.arc(sx, sy, r, a0, a1); ctx.stroke();
       ctx.restore();
     }
@@ -8910,8 +8912,8 @@ export class GameScene {
         const dx = this.poleX[i] - this.px; const dy = this.poleY[i] - this.py;
         if (dx * dx + dy * dy <= maxLinkSq) {
           const pw = this.poleWeaponIdx[i] >= 0 ? this.cfg.game.weapons[this.poleWeaponIdx[i]] : null;
-          this.damageSegment(this.px, this.py, this.poleX[i], this.poleY[i], 14,
-            this.poleDmg[i], 6, pw ? pw.slowFactor : 0, pw ? pw.slowSec : 0, this.poleWeaponIdx[i]);
+          this.damageSegment(this.px, this.py, this.poleX[i], this.poleY[i], 28,
+            this.poleDmg[i], 12, pw ? pw.slowFactor : 0, pw ? pw.slowSec : 0, this.poleWeaponIdx[i]);
         }
       }
     }
@@ -8927,7 +8929,7 @@ export class GameScene {
         this.sweepTickCd[i] = SWEEP_TICK_SEC;
         const x2 = this.px + Math.cos(this.sweepAngle[i]) * this.sweepLen[i];
         const y2 = this.py + Math.sin(this.sweepAngle[i]) * this.sweepLen[i];
-        this.damageSegment(this.px, this.py, x2, y2, 12,
+        this.damageSegment(this.px, this.py, x2, y2, 24,
           this.sweepDmg[i], this.sweepKb[i], 0, 0, this.sweepWeaponIdx[i],
           this.sweepHitCd, SWEEP_HIT_INTERVAL_SEC);
       }
@@ -8979,7 +8981,7 @@ export class GameScene {
         this.blastOnImpact(nx, ny, blast, dmg, kb, wIdx, evo);
         for (let s = 0; s < sub; s++) {
           const a = (s / sub) * Math.PI * 2 + this.nextRand() * 0.35;
-          const pid = pr.spawn(nx, ny, Math.cos(a) * 210, Math.sin(a) * 210, 6, 0.45);
+          const pid = pr.spawn(nx, ny, Math.cos(a) * 420, Math.sin(a) * 420, 12, 0.45);
           if (pid < 0) break;
           pr.weaponIdx[pid] = wIdx; pr.evolved[pid] = evo;
           pr.damage[pid] = dmg * 0.55; pr.blastRadius[pid] = blast * 0.65;
@@ -9015,7 +9017,7 @@ export class GameScene {
         const dw = this.decoyWeaponIdx[i] >= 0 ? this.cfg.game.weapons[this.decoyWeaponIdx[i]] : null;
         this.aoeDamage(dx0, dy0, this.decoyBlastR[i], this.decoyDmg[i], this.decoyKb[i],
           dw ? dw.slowFactor : 0, dw ? dw.slowSec : 0, this.decoyWeaponIdx[i]);
-        this.startShake(2.4, 0.16);
+        this.startShake(4.8, 0.16);
         continue;
       }
       const pullR = this.decoyPullR[i];
@@ -9031,7 +9033,7 @@ export class GameScene {
             if (en.active[j] === 1 && grid.entityCellX[j] === cx0 + ox && grid.entityCellY[j] === cy0 + oy) {
               const ex = dx0 - en.x[j]; const ey = dy0 - en.y[j];
               const dSq = ex * ex + ey * ey;
-              if (dSq > 100 && dSq <= pullRSq) {
+              if (dSq > 400 && dSq <= pullRSq) {
                 const d = Math.sqrt(dSq);
                 const mul = en.boss[j] >= 0 ? 0.15 : (en.elite[j] === 1 ? 0.45 : 1);
                 en.x[j] += ex / d * stepBase * mul;
@@ -9059,15 +9061,15 @@ export class GameScene {
         ctx.save();
         ctx.globalAlpha = 0.72 * fxDim;
         ctx.strokeStyle = evo ? '#fbbf24' : '#38bdf8';
-        ctx.lineWidth = evo ? 3.5 : 2.2;
+        ctx.lineWidth = evo ? 7 : 4.4;
         ctx.beginPath(); ctx.moveTo(psx, psy); ctx.lineTo(sx, sy); ctx.stroke();
         ctx.restore();
       }
-      if (sx < -24 || sx > lw + 24 || sy < -24 || sy > lh + 24) continue;
+      if (sx < -48 || sx > lw + 48 || sy < -48 || sy > lh + 48) continue;
       ctx.fillStyle = evo ? '#d97706' : '#0284c7';
       ctx.strokeStyle = '#f8fafc';
-      ctx.lineWidth = 1.8;
-      ctx.beginPath(); ctx.arc(sx, sy, 7, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.lineWidth = 3.6;
+      ctx.beginPath(); ctx.arc(sx, sy, 14, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
     }
     for (let i = 0; i < MAX_DECOYS; i++) {
       if (this.decoyActive[i] === 0) continue;
@@ -9083,11 +9085,11 @@ export class GameScene {
       ctx.globalAlpha = 0.9;
       ctx.fillStyle = evo ? '#d97706' : '#dc2626';
       ctx.strokeStyle = '#fef2f2';
-      ctx.lineWidth = 2;
-      ctx.fillRect(sx - 9, sy - 12, 18, 22);
-      ctx.strokeRect(sx - 9, sy - 12, 18, 22);
+      ctx.lineWidth = 4;
+      ctx.fillRect(sx - 18, sy - 24, 36, 44);
+      ctx.strokeRect(sx - 18, sy - 24, 36, 44);
       ctx.strokeStyle = '#fde047';
-      ctx.beginPath(); ctx.arc(sx, sy, 16, -Math.PI * 0.5, -Math.PI * 0.5 + ratio * Math.PI * 2); ctx.stroke();
+      ctx.beginPath(); ctx.arc(sx, sy, 32, -Math.PI * 0.5, -Math.PI * 0.5 + ratio * Math.PI * 2); ctx.stroke();
       ctx.restore();
     }
   }
@@ -9105,7 +9107,7 @@ export class GameScene {
       ctx.save();
       ctx.globalAlpha = 0.85 * fxDim;
       ctx.strokeStyle = evo ? '#f59e0b' : '#f43f5e';
-      ctx.lineWidth = evo ? 5 : 3.2;
+      ctx.lineWidth = evo ? 10 : 6.4;
       ctx.beginPath(); ctx.moveTo(psx, psy); ctx.lineTo(x2, y2); ctx.stroke();
       ctx.restore();
     }
@@ -9114,11 +9116,11 @@ export class GameScene {
       if (this.clusterActive[i] === 0) continue;
       const sx = this.clusterX[i] - camX; const sy = this.clusterY[i] - camY;
       const r = this.clusterR[i];
-      if (sx < -r - 8 || sx > lw + r + 8 || sy < -r - 8 || sy > lh + r + 8) continue;
+      if (sx < -r - 16 || sx > lw + r + 16 || sy < -r - 16 || sy > lh + r + 16) continue;
       const evo = this.clusterEvolved[i] === 1;
       ctx.fillStyle = evo ? '#f59e0b' : '#b45309';
       ctx.strokeStyle = '#fef3c7';
-      ctx.lineWidth = 2;
+      ctx.lineWidth = 4;
       ctx.fillRect(sx - r, sy - r, r * 2, r * 2);
       ctx.strokeRect(sx - r, sy - r, r * 2, r * 2);
     }
@@ -9133,23 +9135,23 @@ export class GameScene {
       ctx.save();
       ctx.globalAlpha = 0.9 * fxDim;
       ctx.strokeStyle = evo ? '#fde68a' : '#cbd5e1';
-      ctx.lineWidth = 2.5;
+      ctx.lineWidth = 5;
       ctx.beginPath(); ctx.moveTo(psx, psy); ctx.lineTo(hx, hy); ctx.stroke();
       ctx.fillStyle = evo ? '#f59e0b' : '#d97706';
       ctx.strokeStyle = '#211a14';
-      ctx.lineWidth = 2;
+      ctx.lineWidth = 4;
       ctx.beginPath(); ctx.arc(hx, hy, hr * 0.55, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
       ctx.restore();
     }
     // 바코드 표식(mark)
     const en = this.enemies;
     ctx.strokeStyle = '#ef4444';
-    ctx.lineWidth = 2;
+    ctx.lineWidth = 4;
     for (let i = 0; i < en.cap; i++) {
       if (en.active[i] === 0 || this.enemyMarkTimer[i] <= 0) continue;
-      const sx = en.x[i] - camX; const sy = en.y[i] - camY - en.radius[i] - 8;
-      if (sx < -16 || sx > lw + 16 || sy < -16 || sy > lh + 16) continue;
-      ctx.beginPath(); ctx.arc(sx, sy, 5, 0, Math.PI * 2); ctx.stroke();
+      const sx = en.x[i] - camX; const sy = en.y[i] - camY - en.radius[i] - 16;
+      if (sx < -32 || sx > lw + 32 || sy < -32 || sy > lh + 32) continue;
+      ctx.beginPath(); ctx.arc(sx, sy, 10, 0, Math.PI * 2); ctx.stroke();
     }
   }
 
@@ -10075,40 +10077,40 @@ export class GameScene {
 
   /* ---------------- 렌더 ---------------- */
 
-  /** 스테이지 바닥 패턴 128px 타일을 오프스크린 캔버스에 1회 그려 패턴으로 반환 */
+  /** 스테이지 바닥 패턴 256px 타일을 오프스크린 캔버스에 1회 그려 패턴으로 반환 */
   private bakeFloorPattern(stage: StageDef): CanvasPattern | null {
-    const tile = 128;
+    const tile = 256;
     const c = document.createElement('canvas');
     c.width = tile; c.height = tile;
     const g = c.getContext('2d');
     if (g === null) return null;
     g.strokeStyle = stage.accent;
-    g.lineWidth = 2;
+    g.lineWidth = 4;
     g.beginPath();
     if (stage.pattern === 'post') {
       // 봉투 윤곽 + 플랩 대각선
-      g.rect(34, 44, 60, 40);
-      g.moveTo(34, 44); g.lineTo(64, 68);
-      g.lineTo(94, 44);
+      g.rect(68, 88, 120, 80);
+      g.moveTo(68, 88); g.lineTo(128, 136);
+      g.lineTo(188, 88);
     } else if (stage.pattern === 'hanok') {
       // 기와 곡선 2줄
       for (let row = 0; row < 2; row++) {
-        const baseY = 48 + row * 36;
+        const baseY = 96 + row * 72;
         for (let i = 0; i < 4; i++) {
-          g.moveTo(16 + i * 28, baseY);
-          g.arc(30 + i * 28, baseY, 14, Math.PI, 0);
+          g.moveTo(32 + i * 56, baseY);
+          g.arc(60 + i * 56, baseY, 28, Math.PI, 0);
         }
       }
     } else {
       // 모래 물결 + 선인장 실루엣 획
-      g.moveTo(12, 88);
-      g.quadraticCurveTo(44, 72, 76, 88);
-      g.quadraticCurveTo(100, 100, 120, 88);
-      g.moveTo(96, 58); g.lineTo(96, 30);
-      g.moveTo(96, 42); g.lineTo(84, 42);
-      g.lineTo(84, 32);
-      g.moveTo(96, 48); g.lineTo(108, 48);
-      g.lineTo(108, 38);
+      g.moveTo(24, 176);
+      g.quadraticCurveTo(88, 144, 152, 176);
+      g.quadraticCurveTo(200, 200, 240, 176);
+      g.moveTo(192, 116); g.lineTo(192, 60);
+      g.moveTo(192, 84); g.lineTo(168, 84);
+      g.lineTo(168, 64);
+      g.moveTo(192, 96); g.lineTo(216, 96);
+      g.lineTo(216, 76);
     }
     g.stroke();
     return this.ctx.createPattern(c, 'repeat');
@@ -10236,7 +10238,7 @@ export class GameScene {
     this.updateStageEnvBanner();
     const cell = this.cfg.grid.cellSize;
     ctx.strokeStyle = stage.tileLine;
-    ctx.lineWidth = 1;
+    ctx.lineWidth = 2;
     ctx.beginPath();
     for (let x = -(camX & (cell - 1)); x <= lw; x += cell) {
       ctx.moveTo(x + 0.5, 0); ctx.lineTo(x + 0.5, lh);
@@ -10246,14 +10248,14 @@ export class GameScene {
     }
     ctx.stroke();
 
-    // 스테이지 바닥 패턴: 128px 타일을 오프스크린 캔버스에 1회 베이킹해
+    // 스테이지 바닥 패턴: 256px 타일을 오프스크린 캔버스에 1회 베이킹해
     // createPattern으로 채운다 (매 프레임 타일별 path 재구성 방지 — PR #6 Major)
     if (this.floorPatternStageIdx !== this.activeStageIdx() || this.floorPattern === null) {
       this.floorPattern = this.bakeFloorPattern(stage);
       this.floorPatternStageIdx = this.activeStageIdx();
     }
     if (this.floorPattern !== null) {
-      const tile = 128;
+      const tile = 256;
       const offX = -(((camX % tile) + tile) % tile);
       const offY = -(((camY % tile) + tile) % tile);
       if (typeof this.floorPattern.setTransform === 'function') {
@@ -10335,15 +10337,15 @@ export class GameScene {
       }
       const bw = maxX - minX; const bh = maxY - minY;
       // 후보 점 수가 ~120 이하가 되게 간격을 정한다 (프레임당 계산 상한)
-      const step = Math.max(20, Math.sqrt(Math.max(1, bw * bh) / 120));
+      const step = Math.max(40, Math.sqrt(Math.max(1, bw * bh) / 120));
       ctx.fillStyle = '#2c5a60';
       ctx.globalAlpha = dimMul * (0.42 + 0.22 * Math.sin(this.gameTime * 4.5));
       for (let gy = minY + step * 0.5; gy < maxY; gy += step) {
         for (let gx = minX + step * 0.5; gx < maxX; gx += step) {
           if (!pointInPolygon(gx, gy, polyX, polyY, m)) continue;
           const sx = gx - camX; const sy = gy - camY;
-          if (sx < -4 || sx > lw + 4 || sy < -4 || sy > lh + 4) continue;
-          ctx.beginPath(); ctx.arc(sx, sy, 2.2, 0, Math.PI * 2); ctx.fill();
+          if (sx < -8 || sx > lw + 8 || sy < -8 || sy > lh + 8) continue;
+          ctx.beginPath(); ctx.arc(sx, sy, 4.4, 0, Math.PI * 2); ctx.fill();
         }
       }
       ctx.globalAlpha = 1;
@@ -10357,7 +10359,7 @@ export class GameScene {
     for (let i = 0; i < MAX_MINES; i++) {
       if (this.mineActive[i] === 0) continue;
       const sx = this.mineX[i] - camX; const sy = this.mineY[i] - camY;
-      if (sx < -30 || sx > lw + 30 || sy < -30 || sy > lh + 30) continue;
+      if (sx < -60 || sx > lw + 60 || sy < -60 || sy > lh + 60) continue;
       const armed = this.mineArm[i] <= 0;
       const evo = this.mineEvolved[i] === 1;
       ctx.save();
@@ -10373,11 +10375,11 @@ export class GameScene {
       ctx.fillStyle = '#f2e8d5';
       ctx.strokeStyle = evo ? '#9a7a3a' : '#b02f1e';
       ctx.lineWidth = 2;
-      ctx.beginPath(); ctx.rect(-9, -6, 18, 12); ctx.fill(); ctx.stroke();
-      ctx.beginPath(); ctx.moveTo(-9, -6); ctx.lineTo(0, 1); ctx.lineTo(9, -6); ctx.stroke();
+      ctx.beginPath(); ctx.rect(-18, -12, 36, 24); ctx.fill(); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(-18, -12); ctx.lineTo(0, 2); ctx.lineTo(18, -12); ctx.stroke();
       ctx.globalAlpha = armed ? (0.55 + 0.45 * Math.sin(this.gameTime * 8 + i)) : 0.35;
       ctx.fillStyle = armed ? '#b02f1e' : '#9a7a3a';
-      ctx.beginPath(); ctx.arc(0, -12, 2.6, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(0, -24, 5.2, 0, Math.PI * 2); ctx.fill();
       ctx.restore();
     }
     // 항공 낙하 소포(artillery) 예고: 낙하 지점으로 좁혀드는 원 + 내리꽂는 소포 표식
@@ -10392,35 +10394,35 @@ export class GameScene {
       ctx.globalAlpha = 0.35 + 0.5 * t;
       ctx.beginPath(); ctx.arc(sx, sy, r, 0, Math.PI * 2); ctx.stroke();
       ctx.beginPath(); ctx.arc(sx, sy, r * (1.15 - 0.4 * t), 0, Math.PI * 2); ctx.stroke();
-      const fallY = sy - (1 - t) * 160;
+      const fallY = sy - (1 - t) * 320;
       ctx.globalAlpha = 0.85;
       ctx.fillStyle = '#9a7a3a';
-      ctx.fillRect(sx - 6, fallY - 6, 12, 12);
+      ctx.fillRect(sx - 12, fallY - 12, 24, 24);
       ctx.strokeStyle = '#211a14'; ctx.lineWidth = 1.5;
-      ctx.strokeRect(sx - 6, fallY - 6, 12, 12);
+      ctx.strokeRect(sx - 12, fallY - 12, 24, 24);
       ctx.globalAlpha = 1;
     }
     // 소포 상자
     for (let i = 0; i < this.chestActive.length; i++) {
       if (this.chestActive[i] === 0) continue;
       const sx = this.chestX[i] - camX; const sy = this.chestY[i] - camY;
-      if (sx < -30 || sx > lw + 30 || sy < -30 || sy > lh + 30) continue;
+      if (sx < -60 || sx > lw + 60 || sy < -60 || sy > lh + 60) continue;
       ctx.fillStyle = '#B45309';
       ctx.strokeStyle = this.cfg.colors.outline;
-      ctx.lineWidth = 2;
-      ctx.fillRect(sx - 14, sy - 11, 28, 22);
-      ctx.strokeRect(sx - 14, sy - 11, 28, 22);
+      ctx.lineWidth = 4;
+      ctx.fillRect(sx - 28, sy - 22, 56, 44);
+      ctx.strokeRect(sx - 28, sy - 22, 56, 44);
       ctx.strokeStyle = '#FDE68A';
       ctx.beginPath();
-      ctx.moveTo(sx - 14, sy); ctx.lineTo(sx + 14, sy);
-      ctx.moveTo(sx, sy - 11); ctx.lineTo(sx, sy + 11);
+      ctx.moveTo(sx - 28, sy); ctx.lineTo(sx + 28, sy);
+      ctx.moveTo(sx, sy - 22); ctx.lineTo(sx, sy + 22);
       ctx.stroke();
     }
     // 긴급 배달 미션 배달 구역 (지면 층 — 적 아래): 반짝이는 원형 배달 구역
     if (this.deliveryActive) {
       const gx = this.deliveryX - camX; const gy = this.deliveryY - camY;
       const dm = this.cfg.game.deliveryMission;
-      const cull = dm.pickupRadius + 16;
+      const cull = dm.pickupRadius + 32;
       if (gx > -cull && gx < lw + cull && gy > -cull && gy < lh + cull) {
         drawDeliveryZone(ctx, gx, gy, dm.pickupRadius, this.gameTime);
       }
@@ -10429,7 +10431,7 @@ export class GameScene {
     if (this.parcelCarried) {
       const gx = this.parcelRecipientX - camX; const gy = this.parcelRecipientY - camY;
       const ap = this.cfg.game.addresseeParcel;
-      const cull = ap.recipientRadius + 16;
+      const cull = ap.recipientRadius + 32;
       if (gx > -cull && gx < lw + cull && gy > -cull && gy < lh + cull) {
         drawAddresseeZone(ctx, gx, gy, ap.recipientRadius, this.gameTime);
       }
@@ -10459,7 +10461,7 @@ export class GameScene {
     // 필드 드롭 아이템 4종: 부유 애니메이션과 함께 스탬프 위·적 아래에 그린다
     const fit = this.fieldItems;
     const fiCfg = this.cfg.game.fieldItems;
-    const itemCull = fiCfg.drawRadius + 12 + fiCfg.floatAmpPx;
+    const itemCull = fiCfg.drawRadius + 24 + fiCfg.floatAmpPx;
     for (let i = 0; i < fit.cap; i++) {
       if (fit.active[i] === 0) continue;
       const sx = fit.x[i] - camX;
@@ -10507,11 +10509,11 @@ export class GameScene {
         // 이동 중이면 기본/이동 포즈 교대 (인덱스 위상 분산), 정지 시 기본 포즈.
         // 반전·이동 판정은 같은 히스테리시스를 쓴다: |vx| 8px/s를 넘을 때만 방향 전환,
         // 속력 8px/s 초과에서 이동 시작·2px/s 미만에서 정지 — 정지 근처 흔들림 방지.
-        if (en.vx[i] < -8) this.enemyFaceLeft[i] = 1;
-        else if (en.vx[i] > 8) this.enemyFaceLeft[i] = 0;
+        if (en.vx[i] < -16) this.enemyFaceLeft[i] = 1;
+        else if (en.vx[i] > 16) this.enemyFaceLeft[i] = 0;
         const speedSq = en.vx[i] * en.vx[i] + en.vy[i] * en.vy[i];
-        if (speedSq > 64) this.enemyMoving[i] = 1;
-        else if (speedSq < 4) this.enemyMoving[i] = 0;
+        if (speedSq > 256) this.enemyMoving[i] = 1;
+        else if (speedSq < 16) this.enemyMoving[i] = 0;
         this.artAtlas.draw(ctx, en.art[i], this.poses.enemy(i, this.enemyMoving[i] === 1), cx, cy, height,
           this.enemyFaceLeft[i] === 1, en.hitFlash[i] > 0, lw, lh);
       }
@@ -10557,7 +10559,7 @@ export class GameScene {
       ctx.globalAlpha = 0.35 + 0.45 * ratio;
       ctx.strokeStyle = '#cbd5e1';
       ctx.lineWidth = 2.4;
-      ctx.beginPath(); ctx.arc(ax, ay, 24 + (1 - ratio) * 4, 0, Math.PI * 2); ctx.stroke();
+      ctx.beginPath(); ctx.arc(ax, ay, 48 + (1 - ratio) * 8, 0, Math.PI * 2); ctx.stroke();
       ctx.restore();
     }
     // 긴급 회피(대시) 잔상 트레일 — 플레이어 뒤에 옅은 고스트로 겹쳐 그린다 (렌더 전용)
@@ -10590,7 +10592,7 @@ export class GameScene {
         this.drawSprite(ctx, camX, camY, lw, lh, SPRITE_ID.PLAYER, this.px, this.py);
         ctx.fillStyle = this.cfg.colors.playerAccent;
         ctx.beginPath();
-        ctx.arc(this.px - camX + this.faceX * 16, this.py - camY + this.faceY * 16, 3, 0, Math.PI * 2);
+        ctx.arc(this.px - camX + this.faceX * 32, this.py - camY + this.faceY * 32, 6, 0, Math.PI * 2);
         ctx.fill();
       }
     }
@@ -10618,7 +10620,7 @@ export class GameScene {
       ctx.strokeStyle = 'rgba(250, 204, 21, 0.8)';
       ctx.lineWidth = 2;
       ctx.beginPath();
-      ctx.arc(this.px - camX, this.py - camY, 20, 0, Math.PI * 2);
+      ctx.arc(this.px - camX, this.py - camY, 40, 0, Math.PI * 2);
       ctx.stroke();
     }
     // 근무지 환경 기믹 캔버스 연출 (플레이어 위 층)
@@ -10663,14 +10665,14 @@ export class GameScene {
           // 견습 집배원 스프라이트(뮤즈 작화) — 로드 전에는 기존 도형 폴백
           if (this.fieldSprites.draw(ctx, 'apprentice_postman', ux, uy, evolved)) continue;
           ctx.fillStyle = '#2c5a60';
-          ctx.beginPath(); ctx.arc(ux, uy, 9, 0, Math.PI * 2); ctx.fill();
+          ctx.beginPath(); ctx.arc(ux, uy, 18, 0, Math.PI * 2); ctx.fill();
           ctx.strokeStyle = evolved ? '#f59e0b' : '#211a14'; ctx.lineWidth = 2; ctx.stroke();
           ctx.fillStyle = '#f2e8d5';
-          ctx.beginPath(); ctx.arc(ux, uy - 1, 4.5, 0, Math.PI * 2); ctx.fill();
+          ctx.beginPath(); ctx.arc(ux, uy - 2, 9, 0, Math.PI * 2); ctx.fill();
           ctx.fillStyle = '#b02f1e';
-          ctx.fillRect(ux - 7, uy - 9, 14, 4);
+          ctx.fillRect(ux - 14, uy - 18, 28, 8);
           ctx.fillStyle = '#9a7a3a';
-          ctx.fillRect(ux + 6, uy - 2, 5, 7);
+          ctx.fillRect(ux + 12, uy - 4, 10, 14);
         }
       } else {
         // 궤도 반경은 70px 고정 (w.radius) — 분류함·레벨·진화·합체로 늘리지 않는다
@@ -10678,8 +10680,8 @@ export class GameScene {
         const cx = this.px - camX; const cy = this.py - camY;
         // 반투명 궤도선 (화면 규칙: 반경 고정 + 궤도선)
         ctx.strokeStyle = 'rgba(44, 90, 96, 0.32)';
-        ctx.lineWidth = 1.5;
-        ctx.setLineDash([5, 6]);
+        ctx.lineWidth = 3;
+        ctx.setLineDash([10, 12]);
         ctx.beginPath(); ctx.arc(cx, cy, orbitR, 0, Math.PI * 2); ctx.stroke();
         ctx.setLineDash([]);
         for (let k = 0; k < count; k++) {
@@ -10694,9 +10696,9 @@ export class GameScene {
             ctx.fillStyle = '#d9b25a';
             ctx.strokeStyle = evolved ? '#f59e0b' : '#211a14';
             ctx.lineWidth = 2;
-            ctx.beginPath(); ctx.arc(0, -8, 5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-            ctx.fillRect(-2.5, -3, 5, 13); ctx.strokeRect(-2.5, -3, 5, 13);
-            ctx.fillRect(2.5, 5, 5, 3); ctx.strokeRect(2.5, 5, 5, 3);
+            ctx.beginPath(); ctx.arc(0, -16, 10, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+            ctx.fillRect(-5, -6, 10, 26); ctx.strokeRect(-5, -6, 10, 26);
+            ctx.fillRect(5, 10, 10, 6); ctx.strokeRect(5, 10, 10, 6);
           }
           ctx.restore();
         }
@@ -10704,7 +10706,7 @@ export class GameScene {
     }
 
     const pr = this.projectiles;
-    // 스킬 아이콘은 64px 셀을 22~50px로 축소해 그리므로 이 구간만 스무딩을 켠다.
+    // 스킬 아이콘은 64px 셀을 48~104px(논리 px · 시야 2배 월드 기준)로 그리므로 이 구간만 스무딩을 켠다.
     const smoothingWas = ctx.imageSmoothingEnabled;
     ctx.imageSmoothingEnabled = true;
     for (let i = 0; i < pr.cap; i++) {
@@ -10716,7 +10718,7 @@ export class GameScene {
       const pTag = pr.weaponIdx[i] >= 0 ? this.weaponTag[pr.weaponIdx[i]] : WEAPON_TAG_NONE;
       if (pTag === WEAPON_TAG_TIME_TRAIN) {
         const sx = pr.x[i] - camX; const sy = pr.y[i] - camY;
-        if (sx > -80 && sx < lw + 80 && sy > -60 && sy < lh + 60) {
+        if (sx > -160 && sx < lw + 160 && sy > -120 && sy < lh + 120) {
           drawTimeTrain(ctx, sx, sy, pr.radius[i], pr.vx[i], pr.evolved[i] === 1);
         }
         continue;
@@ -10728,16 +10730,16 @@ export class GameScene {
           pr.vx[i], pr.vy[i], pr.evolved[i] === 1, pr.radius[i]);
         continue;
       }
-      if (pr.radius[i] > 12) {
+      if (pr.radius[i] > 24) {
         // 아이콘 로드 전 폴백: 우편 마차를 큰 사각형으로 표시
         const sx = pr.x[i] - camX; const sy = pr.y[i] - camY;
         ctx.fillStyle = '#92400E';
         ctx.strokeStyle = this.cfg.colors.outline;
         ctx.lineWidth = 2;
-        ctx.fillRect(sx - 26, sy - 16, 52, 32);
-        ctx.strokeRect(sx - 26, sy - 16, 52, 32);
+        ctx.fillRect(sx - 52, sy - 32, 104, 64);
+        ctx.strokeRect(sx - 52, sy - 32, 104, 64);
         ctx.fillStyle = '#FDE68A';
-        ctx.fillRect(sx - 18, sy - 10, 36, 12);
+        ctx.fillRect(sx - 36, sy - 20, 72, 24);
       } else {
         this.drawSprite(ctx, camX, camY, lw, lh, SPRITE_ID.PROJECTILE, pr.x[i], pr.y[i]);
       }
@@ -10748,12 +10750,12 @@ export class GameScene {
     for (let i = 0; i < MAX_BOOMERANGS; i++) {
       if (this.boomActive[i] === 0) continue;
       const sx = this.boomX[i] - camX; const sy = this.boomY[i] - camY;
-      if (sx < -30 || sx > lw + 30 || sy < -30 || sy > lh + 30) continue;
+      if (sx < -60 || sx > lw + 60 || sy < -60 || sy > lh + 60) continue;
       const a = Math.atan2(this.boomVy[i], this.boomVx[i]);
       ctx.save();
       ctx.translate(sx, sy);
       ctx.rotate(a);
-      const r = this.boomRadius[i] + 6;
+      const r = this.boomRadius[i] + 12;
       const evo = this.boomEvolved[i] === 1;
       ctx.fillStyle = evo ? '#fde68a' : '#f2e8d5';
       ctx.strokeStyle = evo ? '#b45309' : '#b02f1e';
@@ -10802,7 +10804,7 @@ export class GameScene {
       for (let i = 0; i < dn.cap; i++) {
         if (dn.active[i] === 0) continue;
         const sx = dn.x[i] - camX; const sy = dn.y[i] - camY;
-        if (sx > -30 && sx < lw + 30 && sy > -20 && sy < lh + 20) {
+        if (sx > -60 && sx < lw + 60 && sy > -40 && sy < lh + 40) {
           this.numAtlas.drawInt(ctx, dn.value[i], sx, sy, dn.isCrit[i] === 1);
         }
       }
@@ -11496,7 +11498,7 @@ export class GameScene {
     head.className = 'pb-section-head';
     const title = document.createElement('span');
     title.className = 'pb-section-title';
-    title.textContent = '배달 일지';
+    title.textContent = '기록 · 업적';
     const right = document.createElement('span');
     right.className = 'pb-sub';
     right.textContent = '이번 판 새 기록';
@@ -11523,7 +11525,7 @@ export class GameScene {
       addRow('신기록', label, 'is-record');
     }
     for (const letter of this.runNewLetters) {
-      addRow('편지 완성', '「' + letter.title + '」 — 도감 > 편지에서 읽어 보세요', 'is-letter');
+      addRow('편지 완성', '「' + letter.title + '」 — 우체국 도감 > 편지에서 읽어 보세요', 'is-letter');
     }
     // 숙련 의뢰 달성 — 보상은 칭호뿐이라 문구에 함께 적는다
     for (const def of this.runNewMastery) {

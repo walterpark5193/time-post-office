@@ -25,8 +25,8 @@ export const EXP_STAMP_IDS = [
 /** 아이콘 없음(폴백) 표식 — StampPool.kind 초기값 */
 export const EXP_STAMP_NONE = 255;
 
-/** kind 인덱스별 표시 크기(논리 px). 일반 24 / 엘리트 28 / 보스 32 (판정·픽업 반경은 불변) */
-const SIZES = [24, 24, 24, 28, 28, 32, 32, 24];
+/** kind 인덱스별 표시 크기(논리 px · 시야 2배 월드 기준). 일반 48 / 엘리트 56 / 보스 64 (판정·픽업 반경은 불변) */
+const SIZES = [48, 48, 48, 56, 56, 64, 64, 48];
 
 interface StampFrame { col: number; row: number }
 interface StampAtlas {

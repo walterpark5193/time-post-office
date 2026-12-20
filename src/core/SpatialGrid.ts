@@ -1,6 +1,6 @@
 /* =========================================================================
    [MODULE: src/core/SpatialGrid.ts]
-   64px 셀 균일 공간 해시 그리드 (Zero-Allocation Intrusive Linked List)
+   128px 셀 균일 공간 해시 그리드 (Zero-Allocation Intrusive Linked List — engine.json grid.cellSize)
    ========================================================================= */
 export class SpatialGrid {
   readonly cellShift: number;

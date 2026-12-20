@@ -3,7 +3,7 @@ import skillIconsUrl from '../assets/skill-icons.png?url';
 
 /**
  * [MODULE: src/ui/SkillIcons.ts]
- * 스킬 아이콘 아틀라스(skill-icons.png 512×512, 64px 셀 8열×8행) 조회·적용.
+ * 스킬 아이콘 아틀라스(skill-icons.png 512×704, 64px 셀 8열×11행) 조회·적용.
  * - 아이콘 id: 무기 id / 패시브 id / 'evo:<무기 id>' / 'heal' / 'rule_<배달원 id>'
  *   / 'fuse:<첫 무기 id>+<둘째 무기 id>' (합체 진화 아이콘)
  * - 'evo:<무기 id>' 프레임이 없는 신규 무기는 같은 id의 기본 프레임 + .evo 금테·소인 오버레이로 대체한다.
