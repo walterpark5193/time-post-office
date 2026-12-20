@@ -25,6 +25,25 @@ interface SkillIconAtlas {
 
 const DATA = atlasData as SkillIconAtlas;
 
+/** 아틀라스 전용 프레임이 아직 없는 확장 무기 id의 대체 아이콘 매핑 (아틀라스 미수정 유지) */
+const FALLBACK_ICON_MAP: Record<string, string> = {
+  return_ball: 'return_postcard',
+  pneumatic_tube: 'hourglass',
+  ink_censer: 'ink_puddle',
+  auto_sorter: 'hologram_drone',
+  paper_cutter: 'afterimage_blade',
+  brass_weight: 'parcel_box',
+  clock_spring: 'mailbox_key',
+  postal_coin: 'stamp_bomb',
+};
+
+function resolveBaseFrame(id: string): SkillIconFrame | undefined {
+  if (Object.prototype.hasOwnProperty.call(DATA.frames, id)) return DATA.frames[id];
+  const fb = FALLBACK_ICON_MAP[id];
+  if (fb && Object.prototype.hasOwnProperty.call(DATA.frames, fb)) return DATA.frames[fb];
+  return undefined;
+}
+
 /** CSS(.skill-icon)가 아틀라스 배치를 알 수 있게 루트에 한 번만 심는다. */
 document.documentElement.style.setProperty('--skill-atlas-cols', String(DATA.cols));
 document.documentElement.style.setProperty('--skill-atlas-rows', String(DATA.rows));
@@ -49,18 +68,19 @@ export function fusionIconParts(iconId: string | null | undefined): [string, str
 
 export function hasSkillIcon(iconId: string | null | undefined): iconId is string {
   if (!iconId) return false;
-  if (Object.prototype.hasOwnProperty.call(DATA.frames, iconId)) return true;
+  if (resolveBaseFrame(iconId)) return true;
+  if (isEvoIconFallback(iconId)) return true;
   return fusionIconParts(iconId) !== null;
 }
 
 /**
  * 'evo:<id>' 전용 프레임이 없어 기본 무기 프레임 + .evo 오버레이로 대체되는지.
- * (신규 무기 15종은 진화 아이콘을 새로 그리지 않고 금테·소인 오버레이를 쓴다)
+ * (신규 무기들은 진화 아이콘을 새로 그리지 않고 금테·소인 오버레이를 쓴다)
  */
 export function isEvoIconFallback(iconId: string | null | undefined): boolean {
   return !!iconId && iconId.startsWith('evo:')
     && !Object.prototype.hasOwnProperty.call(DATA.frames, iconId)
-    && Object.prototype.hasOwnProperty.call(DATA.frames, iconId.slice(4));
+    && resolveBaseFrame(iconId.slice(4)) !== undefined;
 }
 
 /** 합체 아이콘('fuse:a+b')인지 — 기본 프레임 a + 금테·소인 + 작은 b 겹침으로 그린다 */
@@ -74,12 +94,11 @@ export function isFusionIcon(iconId: string | null | undefined): boolean {
  */
 export function applySkillIcon(el: HTMLElement, iconId: string | null | undefined): boolean {
   el.classList.add('skill-icon');
-  let frame = hasSkillIcon(iconId) && Object.prototype.hasOwnProperty.call(DATA.frames, iconId)
-    ? DATA.frames[iconId] : undefined;
+  let frame = iconId ? resolveBaseFrame(iconId) : undefined;
   let evoOverlay = false;
   let fusionParts: [string, string] | null = null;
   if (!frame && isEvoIconFallback(iconId)) {
-    frame = DATA.frames[(iconId as string).slice(4)];
+    frame = resolveBaseFrame((iconId as string).slice(4));
     evoOverlay = true;
   }
   if (!frame) {
@@ -135,8 +154,8 @@ export interface SkillIconFrameInfo {
 /** 아이콘 id의 아틀라스 셀 좌표·격자 — 프레임이 없으면 null (evo:<id> 대체 프레임 포함) */
 export function getSkillIconFrame(iconId: string | null | undefined): SkillIconFrameInfo | null {
   if (!iconId) return null;
-  let frame = DATA.frames[iconId];
-  if (!frame && isEvoIconFallback(iconId)) frame = DATA.frames[iconId.slice(4)];
+  let frame = resolveBaseFrame(iconId);
+  if (!frame && isEvoIconFallback(iconId)) frame = resolveBaseFrame(iconId.slice(4));
   if (!frame) {
     const parts = fusionIconParts(iconId);
     if (parts) frame = DATA.frames[parts[0]];

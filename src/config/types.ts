@@ -330,7 +330,10 @@ export type WeaponBehavior =
   | 'spread' | 'cart' | 'slowPulse' | 'beam'
   // 무기 확장 1차 8종 — 새 행동 축 (engine.json game.weapons[].behavior)
   | 'orbit' | 'boomerang' | 'mine' | 'summon'
-  | 'knockback' | 'intercept' | 'artillery' | 'route-link';
+  | 'knockback' | 'intercept' | 'artillery' | 'route-link'
+  // 무기 확장 3차(Wave 3) 8종 — 신규 행동 축
+  | 'bounce' | 'vortex' | 'aura' | 'turret'
+  | 'slash' | 'arc' | 'spiral' | 'ricochet';
 
 export interface GameEnemyDef {
   id: string; name: string;
