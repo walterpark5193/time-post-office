@@ -7219,7 +7219,7 @@ export class GameScene {
         break;
       }
       case 'vortex': {
-        const count = w.count + (evo ? evo.countBonus : 0);
+        const count = w.count + countBonus;
         const target = this.nearestEnemy(this.px, this.py, w.range);
         let tx = this.px + this.faceX * 110;
         let ty = this.py + this.faceY * 110;
@@ -7268,7 +7268,7 @@ export class GameScene {
           this.turretDmg[slot] = dmg;
           this.turretSpeed[slot] = w.projectileSpeed;
           this.turretKb[slot] = w.knockback;
-          this.turretPierce[slot] = w.pierce + (evo ? evo.pierceBonus : 0);
+          this.turretPierce[slot] = w.pierce + pierceBonus;
           this.turretOrder[slot] = ++this.turretSerial;
           this.turretWeaponIdx[slot] = idx;
           this.turretEvolved[slot] = enhanced ? 1 : 0;
@@ -7356,7 +7356,7 @@ export class GameScene {
         const ty = target >= 0 ? this.enemies.y[target]
           : this.destructibles.y[-target - DESTRUCT_TARGET_OFFSET];
         const baseA = Math.atan2(ty - this.py, tx - this.px);
-        const count = w.count + (evo ? evo.countBonus : 0) + (levelBonus >= 2 ? 1 : 0);
+        const count = w.count + countBonus + (levelBonus >= 2 ? 1 : 0);
         const bounces = w.chain + levelBonus + chainBonus;
         const spd = w.projectileSpeed * (enhanced ? 1.15 : 1);
         for (let n = 0; n < count; n++) {
@@ -7398,7 +7398,7 @@ export class GameScene {
         break;
       }
       case 'sweep': {
-        const count = Math.min(4, w.count + (evo ? evo.countBonus : 0) + (levelBonus >= 2 ? 1 : 0));
+        const count = Math.min(4, w.count + countBonus + (levelBonus >= 2 ? 1 : 0));
         const baseA = this.gameTime * 1.3;
         const len = w.radius * areaMul;
         const angSpd = (Math.PI * 2 / Math.max(0.5, w.ttlSec)) * (enhanced ? 1.25 : 1);
@@ -7458,14 +7458,14 @@ export class GameScene {
         this.clusterVy[slot] = Math.sin(a) * w.projectileSpeed;
         this.clusterR[slot] = w.radius * areaMul;
         this.clusterBlast[slot] = w.blastRadius * areaMul;
-        this.clusterSubCount[slot] = Math.min(10, w.count + levelBonus + (evo ? evo.countBonus : 0));
+        this.clusterSubCount[slot] = Math.min(10, w.count + levelBonus + countBonus);
         this.clusterTtl[slot] = w.ttlSec;
         this.clusterDmg[slot] = dmg; this.clusterKb[slot] = w.knockback;
         this.clusterWeaponIdx[slot] = idx; this.clusterEvolved[slot] = enhanced ? 1 : 0;
         break;
       }
       case 'mark': {
-        const maxTargets = Math.min(this.chainVisited.length, w.count + levelBonus + (evo ? evo.countBonus : 0));
+        const maxTargets = Math.min(this.chainVisited.length, w.count + levelBonus + countBonus);
         const r = w.range * areaMul;
         let visited = 0;
         for (let k = 0; k < maxTargets; k++) {
@@ -7500,7 +7500,7 @@ export class GameScene {
         break;
       }
       case 'pendulum': {
-        const count = Math.min(2, w.count + (evo ? evo.countBonus : 0));
+        const count = Math.min(2, w.count + countBonus);
         const baseA = Math.atan2(this.faceY, this.faceX);
         const len = w.radius * areaMul;
         const headR = w.blastRadius * areaMul;
@@ -7520,7 +7520,7 @@ export class GameScene {
         break;
       }
       case 'decoy': {
-        const count = Math.min(MAX_DECOYS, w.count + (evo ? evo.countBonus : 0));
+        const count = Math.min(MAX_DECOYS, w.count + countBonus);
         for (let n = 0; n < count; n++) {
           const slot = this.decoyCursor;
           this.decoyCursor = (this.decoyCursor + 1) % MAX_DECOYS;
