@@ -98,6 +98,7 @@
     <span id="char-rule-icon" class="skill-icon char-rule-ico" aria-hidden="true"></span>
     <span id="char-rule-text" class="mono"></span>
   </div>
+  <div id="night-surcharge-chip" class="night-surcharge-chip hidden mono" aria-hidden="true">야간 할증 (+60%)</div>
   <div id="game-build" class="mono"></div>
   <!-- 수취인 지정 소포 운반 중 칩 (GameScene이 운반 중에만 표시) -->
   <div id="parcel-carry-chip" class="hidden" aria-hidden="true">
@@ -324,6 +325,14 @@
         배달할 근무지와 난이도를 고르세요. 이전 근무지에서 10분 생존하면 다음 구역이 열립니다.
       </p>
       <div id="stage-select"></div>
+      <div class="night-surcharge-box menu-only">
+        <button id="btn-night-surcharge" type="button" class="btn night-surcharge-btn" aria-pressed="false">
+          야간 할증: 꺼짐
+        </button>
+        <p id="night-surcharge-desc" class="night-surcharge-desc">
+          일반·정예 적 체력 +40% · 이동속도 +15% · 스폰 +25% / 클리어·연장 근무 보상 기념 우표 +60%
+        </p>
+      </div>
       <div class="menu-footer-bar">
         <div id="menu-run-summary" class="menu-summary-text menu-only">출격 준비: —</div>
         <button id="btn-start-bench" type="button" class="btn btn-primary" disabled>

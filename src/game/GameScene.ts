@@ -174,6 +174,14 @@ const PENDULUM_TICK_SEC = 0.14;
 const PENDULUM_HIT_INTERVAL_SEC = 0.42;
 const MAX_DECOYS = 6;
 const DECOY_PULL_SPEED_PX = 82;
+/** 야간 할증 모드 저장 키 및 배율 (일반·정예 적 체력 +40% · 이속 +15% · 스폰 +25% / 클리어·연장 근무 보상 우표 +60%) */
+const NIGHT_SURCHARGE_KEY = 'time_post_office_night_surcharge_v1';
+/** 체크포인트를 저장한 시점의 야간 할증 모드 고정값 — 체크포인트 v2 스키마(JSON)는 건드리지 않는 별도 키 */
+const NIGHT_CHECKPOINT_KEY = 'time_post_office_checkpoint_night_v1';
+const NIGHT_HP_MUL = 1.4;
+const NIGHT_SPEED_MUL = 1.15;
+const NIGHT_SPAWN_INTERVAL_MUL = 0.8;
+const NIGHT_STAMP_MUL = 1.6;
 /** 봉인 왁스 도장 장판 — 초당 피해 = 착탄 피해 × 이 배율 (0.5초 틱마다 절반씩) */
 const WAX_SEAL_ZONE_DPS_MUL = 0.35;
 /** 시간 우편 열차(cart 변형) — 화면을 끝까지 건넌 뒤 반대편에서 다시 건너는 횟수 기본값 */
@@ -289,6 +297,8 @@ export class GameScene {
   private spawnTimer = 0; private eliteTimer = 0; private eliteCount = 0;
   private rngState = 0x9e3779b9;
   private stageIdx = 0;
+  /** 야간 할증 모드 활성 여부 (체크포인트 v2 무변경, localStorage 별도 키) */
+  private nightSurcharge = false;
   private readonly unlockedStageIds = new Set<string>([STAGES[0].id]);
   /** 이번 런에서 해금한 스테이지 이름 — 종료 화면 표시에 쓴다 (런 시작 시 비운다) */
   private readonly runUnlockedStageNames: string[] = [];
@@ -1106,6 +1116,16 @@ export class GameScene {
     this.cardPopup = new PopupCardModal(cfg.ui.popupInputLockMs, (cardId) => this.applyChoice(cardId));
     this.bindLifecycle();
     this.bindUi();
+    try { this.nightSurcharge = localStorage.getItem(NIGHT_SURCHARGE_KEY) === '1'; } catch { this.nightSurcharge = false; }
+    this.syncNightSurchargeUi();
+    document.getElementById('btn-night-surcharge')?.addEventListener('click', () => {
+      this.nightSurcharge = !this.nightSurcharge;
+      try { localStorage.setItem(NIGHT_SURCHARGE_KEY, this.nightSurcharge ? '1' : '0'); } catch { /* ignore */ }
+      this.syncNightSurchargeUi();
+      showToast(this.nightSurcharge
+        ? '야간 할증 켜짐 — 일반·정예 적 강화 · 클리어·연장 근무 보상 기념 우표 +60%'
+        : '야간 할증 꺼짐 — 기본 난이도', 1);
+    });
     this.resize();
     this.resetRun();
   }
@@ -2860,7 +2880,20 @@ export class GameScene {
     this.hudCache = '';
     this.updateHud(true);
     this.updateRuleChipHud(true);
+    this.syncNightSurchargeUi();
     this.render();
+  }
+
+  /** 야간 할증 모드 저장값 복원 및 버튼·인게임 HUD 칩 동기화 */
+  private syncNightSurchargeUi(): void {
+    const btn = document.getElementById('btn-night-surcharge');
+    if (btn) {
+      btn.textContent = this.nightSurcharge ? '야간 할증: 켜짐 (클리어·연장 보상 +60%)' : '야간 할증: 꺼짐';
+      btn.classList.toggle('is-on', this.nightSurcharge);
+      btn.setAttribute('aria-pressed', this.nightSurcharge ? 'true' : 'false');
+    }
+    const chip = document.getElementById('night-surcharge-chip');
+    if (chip) chip.classList.toggle('hidden', !this.nightSurcharge);
   }
 
   private metaBonus(id: string): number {
@@ -3080,6 +3113,7 @@ export class GameScene {
       award = clearedFinal
         ? meta.clearStamps + (librarianBonus ? meta.librarianBonusStamps : 0)
         : Math.floor(this.gameTime / 60) * meta.deathStampsPerMinute;
+      if (this.nightSurcharge && award > 0) award = Math.round(award * NIGHT_STAMP_MUL);
       const d = this.save.data;
       d.totalRuns++;
       if (clearedFinal) d.totalClears++;
@@ -3220,10 +3254,21 @@ export class GameScene {
       || this.overtimeOfferOpen || this.parcelOpenOfferOpen) return false;
     const ok = this.checkpoint.write(this.buildCheckpoint());
     if (ok) {
+      this.writeCheckpointNightFlag();
       this.checkpointAtSec = this.gameTime;
       this.checkpointMinute = Math.floor(this.gameTime / 60);
     }
     return ok;
+  }
+
+  /**
+   * 체크포인트와 함께 그 런의 야간 할증 모드를 별도 키에 고정한다 — 이어하기 때
+   * 저장 시점의 모드로 되돌리기 위함(체크포인트 v2 JSON 스키마는 그대로 둔다).
+   */
+  private writeCheckpointNightFlag(): void {
+    try {
+      window.localStorage.setItem(NIGHT_CHECKPOINT_KEY, this.nightSurcharge ? '1' : '0');
+    } catch (_) { /* 저장 불가 환경 무시 */ }
   }
 
   /**
@@ -3244,6 +3289,7 @@ export class GameScene {
   /** 런 종료·새 런 시작 시 즉시 폐기한다 (타이틀의 「이어서 배달」도 함께 숨긴다). */
   private clearCheckpoint(): void {
     this.checkpoint.clear();
+    try { window.localStorage.removeItem(NIGHT_CHECKPOINT_KEY); } catch (_) { /* 저장 불가 환경 무시 */ }
     this.checkpointAtSec = 0;
     this.checkpointMinute = 0;
     this.refreshResumeButton();
@@ -3303,8 +3349,14 @@ export class GameScene {
         window.localStorage.setItem(STAGE_STORAGE_KEY, cp.stageId);
       } catch (_) { /* 저장 불가 환경 무시 */ }
     }
+    // 이 런의 야간 할증 모드는 저장 시점 값으로 고정한다 — 메뉴 토글을 바꿔도 이어하기 런의
+    // 배율·보상이 달라지지 않게(체크포인트 v2 스키마 무변경 · 별도 키). 키가 없는 옛 기록은 현재 토글 값을 쓴다.
+    let lockedNight: string | null = null;
+    try { lockedNight = window.localStorage.getItem(NIGHT_CHECKPOINT_KEY); } catch (_) { /* 저장 불가 환경 무시 */ }
+    if (lockedNight === '1' || lockedNight === '0') this.nightSurcharge = lockedNight === '1';
     this.resetRun();
     this.applyCheckpoint(cp);
+    this.syncNightSurchargeUi();
     document.getElementById('start-overlay')!.classList.add('hidden');
     document.getElementById('game-hud')!.classList.remove('hidden');
     this.started = true; this.paused = false; this.lastRafMs = 0; this.accumulator = 0;
@@ -3320,6 +3372,7 @@ export class GameScene {
       // 레벨업 대기·팝업 열림 같은 가드로 거부되면 resumeCount 가 오른 기록이 남지 않아
       // 같은 기록으로 3회째 복구할 수 있다 — 이때만 가드 없이 직접 기록한다 (PR #68 사후 리뷰 Minor)
       if (this.checkpoint.write(this.buildCheckpoint())) {
+        this.writeCheckpointNightFlag();
         this.checkpointAtSec = this.gameTime;
         this.checkpointMinute = Math.floor(this.gameTime / 60);
       }
@@ -3566,7 +3619,10 @@ export class GameScene {
     const meta = this.cfg.game.meta;
     const d = this.save.data;
     this.metaAwarded = true;
-    const award = meta.clearStamps + (librarianBonus ? meta.librarianBonusStamps : 0);
+    const award = Math.round(
+      (meta.clearStamps + (librarianBonus ? meta.librarianBonusStamps : 0))
+      * (this.nightSurcharge ? NIGHT_STAMP_MUL : 1)
+    );
     this.overtimeAwardStamps = award;
     d.totalRuns++;
     d.totalClears++;
@@ -4565,13 +4621,15 @@ export class GameScene {
     // 황야 엘리트가 본관 엘리트보다 단단해진다(황야 엘리트 실효 ×1.15) — 스테이지
     // 차등이 보스에서만 사라지고 잡몹·엘리트에서 남는 의도된 동작이며 수치는 현행 유지.
     const hpMul = (1 + minutes * g.spawn.hpScalePerMinute)
-      * (elite ? g.spawn.eliteHpMultiplier : 1) * stage.enemyHpMul * this.overtimeHpMul;
+      * (elite ? g.spawn.eliteHpMultiplier : 1) * stage.enemyHpMul * this.overtimeHpMul
+      * (this.nightSurcharge ? NIGHT_HP_MUL : 1);
     // 테스트 모드(?debug=1) 적 HP 1 — 일반 플레이는 debugEnemyHp1=false 라 기존 값 그대로
     const enemyHp = this.debugEnemyHp1 ? 1 : def.hp * hpMul;
     const id = this.enemies.spawn(
       x, y,
       def.radius * (elite ? g.spawn.eliteRadiusMultiplier : 1),
-      def.speed * (1 + minutes * g.spawn.speedScalePerMinute) * stage.enemySpeedMul,
+      def.speed * (1 + minutes * g.spawn.speedScalePerMinute) * stage.enemySpeedMul
+        * (this.nightSurcharge ? NIGHT_SPEED_MUL : 1),
       enemyHp, kind
     );
     if (id < 0) return -1;
@@ -9243,7 +9301,8 @@ export class GameScene {
         let interval = (g.spawn.intervalStartSec +
           (g.spawn.intervalEndSec - g.spawn.intervalStartSec) * tRatio)
           * this.stage().spawnIntervalMul * this.envSpawnIntervalActive
-          * this.overtimeSpawnIntervalMul;
+          * this.overtimeSpawnIntervalMul
+          * (this.nightSurcharge ? NIGHT_SPAWN_INTERVAL_MUL : 1);
         // 연장 근무: 단계가 올라가도 스폰 간격이 하한 아래로 내려가지 않게 막는다
         if (this.overtimeActive) interval = Math.max(g.overtime.minSpawnIntervalSec, interval);
         this.spawnTimer += interval;
