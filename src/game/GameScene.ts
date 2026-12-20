@@ -6813,7 +6813,10 @@ export class GameScene {
     const dmg = w.damage * g.growthDamage[lv - 1]
       * (evo ? evo.damageMul : fusion ? fusion.damageMul : 1);
     const levelBonus = (lv >= g.tuning.bonusLevelA ? 1 : 0) + (lv >= g.tuning.bonusLevelB ? 1 : 0);
-    const bonus = levelBonus + (evo ? evo.countBonus : fusion ? fusion.countBonus : 0);
+    const countBonus = evo ? evo.countBonus : fusion ? fusion.countBonus : 0;
+    const pierceBonus = evo ? evo.pierceBonus : fusion ? fusion.pierceBonus : 0;
+    const chainBonus = evo ? evo.chainBonus : fusion ? fusion.chainBonus : 0;
+    const bonus = levelBonus + countBonus;
     const areaMul = (1 + levelBonus * g.tuning.areaBonusPerBonusLevel)
       * (evo ? evo.areaMul : fusion ? fusion.areaMul : 1) * this.areaPassiveMul;
     const pr = this.projectiles;
@@ -6832,7 +6835,7 @@ export class GameScene {
         // 2차 폭발형 2종(우체통 미사일·봉인 왁스 도장)은 레벨 보너스(4·7레벨)를 개수가 아니라
         // 범위(areaMul)로 반영한다 — 개수는 기본 + 진화 countBonus 만 (기존 폭발·유도형은 그대로 bonus).
         const count = w.count + ((targetTag === WEAPON_TAG_POSTBOX_MISSILE || targetTag === WEAPON_TAG_WAX_SEAL)
-          ? (evo ? evo.countBonus : 0) : bonus);
+          ? countBonus : bonus);
         for (let n = 0; n < count; n++) {
           const spread = (n - (count - 1) / 2) * g.tuning.projectileSpreadRad;
           const baseA = Math.atan2(targetY - this.py, targetX - this.px);
@@ -6841,9 +6844,9 @@ export class GameScene {
             Math.cos(a) * w.projectileSpeed, Math.sin(a) * w.projectileSpeed,
             w.radius, w.ttlSec);
           if (id < 0) break;
-          pr.weaponIdx[id] = idx; pr.evolved[id] = this.evolved[idx];
+          pr.weaponIdx[id] = idx; pr.evolved[id] = enhanced ? 1 : 0;
           pr.damage[id] = dmg;
-          pr.pierce[id] = w.pierce + (evo ? evo.pierceBonus : 0);
+          pr.pierce[id] = w.pierce + pierceBonus;
           pr.blastRadius[id] = w.blastRadius * areaMul;
           pr.knockback[id] = w.knockback;
           if (w.behavior === 'homing') {
@@ -6860,7 +6863,7 @@ export class GameScene {
         break;
       }
       case 'spread': {
-        const count = w.count + levelBonus * g.tuning.spreadBonusPerBonusLevel + (evo ? evo.countBonus : 0);
+        const count = w.count + levelBonus * g.tuning.spreadBonusPerBonusLevel + countBonus;
         if (this.weaponTag[idx] === WEAPON_TAG_TYPEWRITER) {
           // 2차 변형(전신 타자기): 전방위가 아니라 가장 가까운 적(없으면 바라보는 방향) 쪽 부채꼴로 연사
           const target = this.nearestEnemy(this.px, this.py, w.range);
@@ -7198,7 +7201,7 @@ export class GameScene {
           baseA = this.nextRand() * Math.PI * 2;
         }
         const spd = w.projectileSpeed * (enhanced ? 1.15 : 1);
-        const bounces = w.pierce + (evo ? evo.pierceBonus : 0);
+        const bounces = w.pierce + pierceBonus;
         for (let n = 0; n < count; n++) {
           const slot = this.bounceCursor;
           this.bounceCursor = (this.bounceCursor + 1) % MAX_BOUNCE;
@@ -7286,7 +7289,7 @@ export class GameScene {
         }
         const r = w.radius * areaMul;
         const half = w.fanHalfAngleRad ?? 0.95;
-        const swings = Math.min(4, w.count + (evo ? evo.countBonus : 0) + (levelBonus >= 2 ? 1 : 0));
+        const swings = Math.min(4, w.count + countBonus + (levelBonus >= 2 ? 1 : 0));
         for (let s = 0; s < swings; s++) {
           const a = baseA + (s / swings) * Math.PI * 2;
           this.executeSlashArc(this.px, this.py, a, r, half, dmg, w.knockback, idx, enhanced);
@@ -7354,7 +7357,7 @@ export class GameScene {
           : this.destructibles.y[-target - DESTRUCT_TARGET_OFFSET];
         const baseA = Math.atan2(ty - this.py, tx - this.px);
         const count = w.count + (evo ? evo.countBonus : 0) + (levelBonus >= 2 ? 1 : 0);
-        const bounces = w.chain + levelBonus + (evo ? evo.chainBonus : 0);
+        const bounces = w.chain + levelBonus + chainBonus;
         const spd = w.projectileSpeed * (enhanced ? 1.15 : 1);
         for (let n = 0; n < count; n++) {
           const slot = this.ricoCursor;
