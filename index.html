@@ -10,7 +10,7 @@
 <!-- JS 미실행 환경 안내 (번들 자체가 실행되지 않을 때의 최후 안내선) -->
 <noscript>
   <div style="position:fixed; inset:0; z-index:70; display:flex; align-items:center; justify-content:center; padding:16px; background:#100c0a;">
-    <div style="max-width:460px; padding:22px; border-radius:16px; background:#211913; border:1px solid #4a3a29; color:#f5e9d6; font-family:system-ui,-apple-system,'Apple SD Gothic Neo',sans-serif; font-size:13px; line-height:1.65;">
+    <div style="max-width:460px; padding:22px; border-radius:16px; background:#211913; border:1px solid #4a3a29; color:#f5e9d6; font-family:'TpoPretendard',-apple-system,'Apple SD Gothic Neo',sans-serif; font-size:13px; line-height:1.65;">
       <h2 style="margin:0 0 8px; font-size:16px; color:#fde68a;">자바스크립트가 꺼져 있습니다</h2>
       <p style="margin:0;">
         시간 우체국을 실행하려면 자바스크립트가 필요합니다. 브라우저 설정에서 자바스크립트를 켠 뒤
@@ -237,7 +237,7 @@
             <line x1="23" y1="41" x2="77" y2="41" stroke-width="0.9" opacity=".8" />
             <line x1="23" y1="60" x2="77" y2="60" stroke-width="0.9" opacity=".8" />
             <text x="50" y="37" text-anchor="middle" font-size="9.6" letter-spacing="0.6"
-              fill="currentColor" stroke="none" font-family="'TpoDisplay',serif">시간우체국</text>
+              fill="currentColor" stroke="none" font-weight="800" font-family="'TpoPretendard',sans-serif">시간우체국</text>
             <text x="50" y="54" text-anchor="middle" font-size="8.4" letter-spacing="2.2"
               fill="currentColor" stroke="none" font-family="'TpoPretendard',sans-serif">SEOUL</text>
             <text x="50" y="71" text-anchor="middle" font-size="7.2" letter-spacing="1.4"
@@ -369,7 +369,7 @@
     <!-- 화면 5: 우체국 도감(아카이브) — 상단 탭 고정 · 내부 목록만 스크롤 -->
     <section data-screen="codex" class="menu-screen codex-screen">
       <div id="codex-tabs" class="codex-tabs" role="tablist" aria-label="우체국 도감">
-        <button type="button" class="codex-tab active" role="tab" aria-selected="true" data-codex-tab="weapons">무기 · 진화 · 합체</button>
+        <button type="button" class="codex-tab active" role="tab" aria-selected="true" data-codex-tab="weapons"><span class="codex-tab-label"><span class="codex-tab-main">무기 · 진화</span><span class="codex-tab-sub">합체</span></span></button>
         <button type="button" class="codex-tab" role="tab" aria-selected="false" data-codex-tab="passives">보조 장비</button>
         <button type="button" class="codex-tab" role="tab" aria-selected="false" data-codex-tab="enemies">적 · 보스</button>
         <button type="button" class="codex-tab" role="tab" aria-selected="false" data-codex-tab="characters">배달원</button>
@@ -402,7 +402,7 @@
 <div id="settings-modal" class="overlay z45 hidden">
   <div class="modal-box modal-scroll">
     <div class="modal-head-row">
-      <h2 class="modal-title" style="margin:0; font-size:17px;">설정</h2>
+      <h2 class="modal-title" style="margin:0;">설정</h2>
       <button id="btn-close-settings" type="button" class="btn">닫기</button>
     </div>
 
@@ -612,7 +612,7 @@
 <div id="save-modal" class="overlay hidden">
   <div class="modal-box lg">
     <div class="modal-head-row">
-      <h2 class="modal-title" style="margin:0; font-size:17px;">저장 기록 관리</h2>
+      <h2 class="modal-title" style="margin:0;">저장 기록 관리</h2>
       <button id="btn-close-save" type="button" class="btn">닫기</button>
     </div>
     <div id="save-summary" class="info-box mono" style="margin-bottom:10px;"></div>
@@ -636,7 +636,7 @@
 <div id="vite-modal" class="overlay hidden">
   <div class="modal-box xl">
     <div class="modal-head-row">
-      <h2 class="modal-title" style="margin:0; font-size:17px;">Vite + TypeScript 멀티 파일 저장소 구성</h2>
+      <h2 class="modal-title" style="margin:0;">Vite + TypeScript 멀티 파일 저장소 구성</h2>
       <button id="btn-close-vite" type="button" class="btn">닫기</button>
     </div>
     <div class="tab-row">
@@ -658,7 +658,7 @@
 <!-- 번들 로드 지연 대비 안내 (10초 후 노출, main.ts 정상 부팅 시 즉시 해제) -->
 <div id="boot-fallback" role="alert" aria-live="assertive"
   style="display:none; position:fixed; inset:0; z-index:70; align-items:center; justify-content:center; padding:16px; background:#100c0a;">
-  <div style="max-width:460px; padding:22px; border-radius:16px; background:#211913; border:1px solid #4a3a29; color:#f5e9d6; font-family:system-ui,-apple-system,'Apple SD Gothic Neo',sans-serif; font-size:13px; line-height:1.65;">
+  <div style="max-width:460px; padding:22px; border-radius:16px; background:#211913; border:1px solid #4a3a29; color:#f5e9d6; font-family:'TpoPretendard',-apple-system,'Apple SD Gothic Neo',sans-serif; font-size:13px; line-height:1.65;">
     <h2 style="margin:0 0 8px; font-size:16px; color:#fde68a;">불러오는 중이 오래 걸립니다</h2>
     <p style="margin:0 0 14px;">
       네트워크 상태를 확인해 주세요.
