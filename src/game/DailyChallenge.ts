@@ -27,7 +27,8 @@ export const DAILY_MODIFIERS: readonly DailyModifierDef[] = [
   {
     id: 'express_rush',
     name: '초고속 특급',
-    desc: '이동속도 +20% · 대시 쿨 -25% · 적 이동속도 +20%',
+    // 체력·이동속도 배율은 잡몹·엘리트(spawnEnemy)에만 걸리고 보스(spawnBoss)에는 안 걸린다
+    desc: '이동속도 +20% · 대시 쿨 -25% · 일반·정예 적 이동속도 +20%',
     playerSpeedBonus: 0.2, enemySpeedMul: 1.2, dashCdMul: 0.75,
     enemyHpMul: 1, playerDmgBonus: 0, expBonus: 0,
     playerCdMul: 1, spawnIntervalMul: 1, critBonus: 0, maxHpMul: 1,
@@ -35,7 +36,7 @@ export const DAILY_MODIFIERS: readonly DailyModifierDef[] = [
   {
     id: 'heavy_mail',
     name: '과적 특급',
-    desc: '공격력 +20% · 경험치 +15% · 적 체력 +25%',
+    desc: '공격력 +20% · 경험치 +15% · 일반·정예 적 체력 +25%',
     playerSpeedBonus: 0, enemySpeedMul: 1, dashCdMul: 1,
     enemyHpMul: 1.25, playerDmgBonus: 0.2, expBonus: 0.15,
     playerCdMul: 1, spawnIntervalMul: 1, critBonus: 0, maxHpMul: 1,
@@ -43,7 +44,7 @@ export const DAILY_MODIFIERS: readonly DailyModifierDef[] = [
   {
     id: 'rapid_dispatch',
     name: '긴급 발송',
-    desc: '공격 쿨타임 -18% · 적 스폰 밀도 +20%',
+    desc: '공격 쿨타임 -18% · 일반 적 스폰 밀도 +20%',
     playerSpeedBonus: 0, enemySpeedMul: 1, dashCdMul: 1,
     enemyHpMul: 1, playerDmgBonus: 0, expBonus: 0,
     playerCdMul: 0.82, spawnIntervalMul: 0.83, critBonus: 0, maxHpMul: 1,
@@ -75,8 +76,17 @@ export interface DailyRecord {
   bestSec: number;
 }
 
-/** 로컬 날짜 YYYY-MM-DD 기준 오늘의 일일 특급 배달 구성을 결정론적으로 생성한다 */
-export function getTodayDailyChallenge(charCount: number, stageCount: number, now = new Date()): DailyChallengeInfo {
+/**
+ * 로컬 날짜 YYYY-MM-DD 기준 오늘의 일일 특급 배달 구성을 결정론적으로 생성한다.
+ * charCandidates·stageCandidates 는 현재 세이브에서 해금된 배달원·근무지 인덱스 목록만
+ * 오름차순으로 넘긴다 — 잠긴 배달원·근무지는 일일 구성으로 나오지 않는다.
+ * 같은 날짜·같은 해금 상태면 항상 같은 결과가 나온다(후보가 모두 차 있으면 기존 매핑과 동일).
+ */
+export function getTodayDailyChallenge(
+  charCandidates: readonly number[],
+  stageCandidates: readonly number[],
+  now = new Date(),
+): DailyChallengeInfo {
   const y = now.getFullYear();
   const m = String(now.getMonth() + 1).padStart(2, '0');
   const d = String(now.getDate()).padStart(2, '0');
@@ -86,8 +96,10 @@ export function getTodayDailyChallenge(charCount: number, stageCount: number, no
   let s = (num ^ 0x9e3779b9) >>> 0;
   s ^= s << 13; s ^= s >>> 17; s ^= s << 5;
   const seed = (s >>> 0) || 1;
-  const charIdx = seed % Math.max(1, charCount);
-  const stageIdx = Math.floor(seed / 7) % Math.max(1, stageCount);
+  const charIdx = charCandidates.length > 0
+    ? charCandidates[seed % charCandidates.length] : 0;
+  const stageIdx = stageCandidates.length > 0
+    ? stageCandidates[Math.floor(seed / 7) % stageCandidates.length] : 0;
   const modIdx = Math.floor(seed / 31) % DAILY_MODIFIERS.length;
   return {
     dateKey,

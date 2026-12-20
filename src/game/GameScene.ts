@@ -307,6 +307,11 @@ export class GameScene {
   private dailyInfo: DailyChallengeInfo;
   private dailyRunActive = false;
   private dailyMod: DailyModifierDef | null = null;
+  /** 일일 런 로컬 오버라이드 — 일반 선택(save.selectedCharacter·stageIdx)을 덮어쓰지 않는다 */
+  private dailyCharIdx = -1;
+  private dailyStageIdx = -1;
+  /** 런 시작 시각에 고정한 일일 날짜 키 — 자정을 넘겨도 종료 정산이 오늘 정보로 덮어쓰지 않게 */
+  private dailyRunDateKey = '';
   private readonly unlockedStageIds = new Set<string>([STAGES[0].id]);
   /** 이번 런에서 해금한 스테이지 이름 — 종료 화면 표시에 쓴다 (런 시작 시 비운다) */
   private readonly runUnlockedStageNames: string[] = [];
@@ -1121,7 +1126,7 @@ export class GameScene {
     this.boundTick = this.tick.bind(this);
     this.input = new InputManager(this.canvas, cfg.input, () => this.vp, () => this.togglePause(),
       () => this.requestDash(), () => this.requestParcelOpen());
-    this.dailyInfo = getTodayDailyChallenge(cfg.game.characters.length, STAGES.length);
+    this.dailyInfo = this.todayDailyInfo();
     this.cardPopup = new PopupCardModal(cfg.ui.popupInputLockMs, (cardId) => this.applyChoice(cardId));
     this.bindLifecycle();
     this.bindUi();
@@ -1207,7 +1212,16 @@ export class GameScene {
   }
 
   private stage(): StageDef {
+    // 일일 런 중에는 런 로컬 오버라이드(해금된 후보 중 뽑은 근무지)를 쓴다 — 일반 선택 stageIdx 는 그대로
+    if (this.dailyRunActive && this.dailyStageIdx >= 0) {
+      return STAGES[this.dailyStageIdx] ?? STAGES[0];
+    }
     return STAGES[this.stageIdx] ?? STAGES[0];
+  }
+
+  /** 현재 런이 실제로 진행 중인 근무지 인덱스 (일일 오버라이드 포함) */
+  private activeStageIdx(): number {
+    return this.dailyRunActive && this.dailyStageIdx >= 0 ? this.dailyStageIdx : this.stageIdx;
   }
 
   private startStageBgm(): void {
@@ -1363,9 +1377,7 @@ export class GameScene {
       }
       document.getElementById('start-overlay')!.classList.add('hidden');
       document.getElementById('game-hud')!.classList.remove('hidden');
-      // 새 배달은 저장된 「이어서 배달」 기록을 지우고 처음부터 시작한다
-      this.dailyRunActive = false;
-      this.dailyMod = null;
+      // 새 배달은 저장된 「이어서 배달」 기록을 지우고 처음부터 시작한다 (resetRun 이 일일 상태도 정리한다)
       this.clearCheckpoint();
       this.resetRun();
       this.started = true; this.paused = false; this.lastRafMs = 0; this.accumulator = 0;
@@ -1381,16 +1393,10 @@ export class GameScene {
       if (!audioOk && !this.audioFullyMuted()) {
         showToast('소리 켜기 실패 · 화면을 한 번 더 눌러 보시고 무음 모드인지 확인해 주세요');
       }
-      this.dailyInfo = getTodayDailyChallenge(this.cfg.game.characters.length, STAGES.length);
-      this.dailyRunActive = true;
-      this.dailyMod = this.dailyInfo.modifier;
-      this.save.data.selectedCharacter = this.cfg.game.characters[this.dailyInfo.charIdx].id;
-      this.stageIdx = this.dailyInfo.stageIdx;
+      // 버튼을 누른 시각 기준 오늘의 구성으로 출격한다 (자정을 넘겼으면 그 날 기준으로 갱신)
+      this.startDailyRun();
       document.getElementById('start-overlay')!.classList.add('hidden');
       document.getElementById('game-hud')!.classList.remove('hidden');
-      this.clearCheckpoint();
-      this.resetRun();
-      this.rngState = this.dailyInfo.seed;
       this.started = true; this.paused = false; this.lastRafMs = 0; this.accumulator = 0;
       this.syncDebugPanel();
       this.startStageBgm();
@@ -1509,8 +1515,13 @@ export class GameScene {
     });
     document.getElementById('btn-restart')!.addEventListener('click', () => {
       document.getElementById('death-overlay')!.classList.add('hidden');
-      this.clearCheckpoint();
-      this.resetRun();
+      if (this.dailyRunActive) {
+        // 다시 배달하기: 오늘(날짜가 바뀌었으면 그 날) 일일 구성으로 고정 시드를 다시 놓고 출격한다
+        this.startDailyRun();
+      } else {
+        this.clearCheckpoint();
+        this.resetRun();
+      }
       this.paused = false; this.lastRafMs = 0; this.accumulator = 0;
       this.syncDebugPanel();
       this.startStageBgm();
@@ -1520,6 +1531,8 @@ export class GameScene {
       document.getElementById('game-hud')!.classList.add('hidden');
       document.getElementById('start-overlay')!.classList.remove('hidden');
       this.started = false; this.paused = true;
+      // 일일 런 로컬 상태를 먼저 지워 메뉴 요약·다음 출격이 일반 선택으로 돌아가게 한다
+      this.clearDailyState();
       this.syncDebugPanel();
       this.updateDashHud(true);
       this.audio.stopBgm();
@@ -1565,9 +1578,11 @@ export class GameScene {
     // 메뉴 요약 초기값 — DOM 렌더 뒤 실제 선택 상태에서 한 번 알린다.
     this.syncMenuSelection();
     // 타이틀 화면으로 돌아올 때마다 「이어서 배달」 카드를 현재 체크포인트로 다시 그린다
+    // 근무지 선택 화면에 들어올 때는 일일 카드를 오늘(날짜·해금 상태) 기준으로 다시 그린다
     window.addEventListener(MENU_SCREEN_EVENT, (e: Event) => {
       const detail = (e as CustomEvent<{ screen?: string }>).detail;
       if (detail?.screen === 'title') this.refreshResumeButton();
+      if (detail?.screen === 'stage') this.renderDailyChallengeCard();
     });
     this.refreshResumeButton();
     // 디버그 버튼/패널은 ?debug=1일 때만 생성한다 (일반 플레이에는 DOM 자체가 없음)
@@ -1644,6 +1659,8 @@ export class GameScene {
   }
 
   private selectedCharacterIdx(): number {
+    // 일일 런 중에는 런 로컬 오버라이드(해금된 후보 중 뽑은 배달원)를 쓴다 — 일반 선택은 그대로
+    if (this.dailyRunActive && this.dailyCharIdx >= 0) return this.dailyCharIdx;
     const id = this.save.data.selectedCharacter;
     const idx = this.cfg.game.characters.findIndex((c) => c.id === id);
     return idx >= 0 ? idx : 0;
@@ -2811,7 +2828,12 @@ export class GameScene {
     }
   }
 
-  private resetRun(): void {
+  /**
+   * 런 상태를 초기화한다. preserveDaily=true 는 「다시 배달하기」·일일 출격처럼
+   * 일일 상태(오버라이드·변형)를 유지한 채 런만 다시 시작할 때만 쓴다.
+   */
+  private resetRun(preserveDaily = false): void {
+    if (!preserveDaily) this.clearDailyState();
     this.enemies.clear(); this.projectiles.clear(); this.stamps.clear();
     this.particles.clear(); this.dmgNums.clear(); this.zones.clearZones(); this.inkTtl.fill(0);
     this.beamTtl.fill(0); this.effects.clear(); this.zoneEvolved.fill(0);
@@ -2936,10 +2958,63 @@ export class GameScene {
     if (chip) chip.classList.toggle('hidden', !this.nightSurcharge);
   }
 
-  /** 일일 특급 배달 준비 카드 갱신 */
-  private renderDailyChallengeCard(): void {
-    const info = getTodayDailyChallenge(this.cfg.game.characters.length, STAGES.length);
+  /** 일일 런 로컬 상태를 모두 지운다 — 일반 선택 값(save.selectedCharacter·stageIdx)은 건드리지 않는다 */
+  private clearDailyState(): void {
+    this.dailyRunActive = false;
+    this.dailyMod = null;
+    this.dailyCharIdx = -1;
+    this.dailyStageIdx = -1;
+    this.dailyRunDateKey = '';
+  }
+
+  /** 일일 배달원 후보 — 현재 세이브에서 해금된 배달원 인덱스만 (오름차순) */
+  private dailyCharCandidates(): number[] {
+    const out: number[] = [];
+    const chars = this.cfg.game.characters;
+    for (let i = 0; i < chars.length; i++) {
+      if (this.save.isUnlocked(chars[i].id)) out.push(i);
+    }
+    if (out.length === 0) out.push(0);
+    return out;
+  }
+
+  /** 일일 근무지 후보 — 현재 세이브에서 해금된 근무지 인덱스만 (오름차순) */
+  private dailyStageCandidates(): number[] {
+    const out: number[] = [];
+    for (let i = 0; i < STAGES.length; i++) {
+      if (this.unlockedStageIds.has(STAGES[i].id)) out.push(i);
+    }
+    if (out.length === 0) out.push(0);
+    return out;
+  }
+
+  /** 현재 세이브 해금 상태 기준 오늘의 일일 특급 배달 구성 */
+  private todayDailyInfo(now = new Date()): DailyChallengeInfo {
+    return getTodayDailyChallenge(this.dailyCharCandidates(), this.dailyStageCandidates(), now);
+  }
+
+  /**
+   * 일일 특급 배달 출격(다시 배달하기 포함) — 오늘(날짜가 바뀌었으면 그 날)의 구성으로
+   * 런 로컬 오버라이드를 세우고 고정 시드를 놓은 뒤 런을 초기화한다.
+   */
+  private startDailyRun(): void {
+    const info = this.todayDailyInfo();
     this.dailyInfo = info;
+    this.dailyRunActive = true;
+    this.dailyMod = info.modifier;
+    this.dailyCharIdx = info.charIdx;
+    this.dailyStageIdx = info.stageIdx;
+    this.dailyRunDateKey = info.dateKey;
+    this.clearCheckpoint();
+    this.resetRun(true);
+    this.rngState = info.seed;
+  }
+
+  /** 일일 특급 배달 준비 카드 갱신 — 오늘 날짜와 현재 해금 상태 기준 */
+  private renderDailyChallengeCard(): void {
+    const info = this.todayDailyInfo();
+    // 일일 런 진행 중에는 런 시작 시각의 dailyInfo(날짜·시드)를 오늘 정보로 덮어쓰지 않는다
+    if (!this.dailyRunActive) this.dailyInfo = info;
     const rec = loadDailyRecord(info.dateKey);
     const status = document.getElementById('daily-card-status');
     const meta = document.getElementById('daily-card-meta');
@@ -2953,7 +3028,10 @@ export class GameScene {
       status.classList.toggle('is-cleared', rec.cleared);
     }
     if (meta) {
-      meta.textContent = info.dateKey + ' · ' + ch.name + ' · ' + st.name + ' · [' + info.modifier.name + ']';
+      // 후보는 해금된 것만 뽑으므로 항상 실명이다 — 방어적으로 한 번 더 가린다
+      const charName = this.save.isUnlocked(ch.id) ? ch.name : '???';
+      const stageName = this.isStageUnlocked(info.stageIdx) ? st.name : '???';
+      meta.textContent = info.dateKey + ' · ' + charName + ' · ' + stageName + ' · [' + info.modifier.name + ']';
     }
     if (desc) desc.textContent = info.modifier.desc;
   }
@@ -3191,17 +3269,8 @@ export class GameScene {
         ? meta.clearStamps + (librarianBonus ? meta.librarianBonusStamps : 0)
         : Math.floor(this.gameTime / 60) * meta.deathStampsPerMinute;
       if (this.nightSurcharge && award > 0) award = Math.round(award * NIGHT_STAMP_MUL);
-      if (this.dailyRunActive) {
-        const rec = loadDailyRecord(this.dailyInfo.dateKey);
-        const firstClear = clearedFinal && !rec.cleared;
-        if (firstClear) award += DAILY_CLEAR_BONUS_STAMPS;
-        saveDailyRecord({
-          dateKey: this.dailyInfo.dateKey,
-          cleared: rec.cleared || clearedFinal,
-          bestSec: Math.max(rec.bestSec, Math.floor(this.gameTime)),
-        });
-        this.renderDailyChallengeCard();
-      }
+      // 일일 특급 배달 정산(레코드 저장 + 첫 클리어 +50) — 연장 근무 경로와 함께 정확히 1회
+      award += this.settleDailyClear(clearedFinal);
       const d = this.save.data;
       d.totalRuns++;
       if (clearedFinal) d.totalClears++;
@@ -3258,6 +3327,26 @@ export class GameScene {
     const t = this.cfg.game.tuning;
     this.audio.playTone(clearedFinal ? t.endRunClearToneHz : t.endRunFailToneHz,
       t.endRunToneSec, t.endRunToneGain, 'triangle');
+  }
+
+  /**
+   * 일일 특급 배달 정산 — 레코드 저장과 첫 클리어 +50 보너스를 정확히 1회 반영한다.
+   * endRun 일반 분기와 beginOvertime 클리어 지급 양쪽에서 호출하며,
+   * 날짜 키는 런 시작 시각의 값(dailyRunDateKey)으로 고정해 자정 이후 종료도 섞이지 않게 한다.
+   * 반환값: 이번 정산으로 추가 지급할 우표(첫 클리어 +50 또는 0).
+   */
+  private settleDailyClear(cleared: boolean): number {
+    if (!this.dailyRunActive) return 0;
+    const dateKey = this.dailyRunDateKey || this.dailyInfo.dateKey;
+    const rec = loadDailyRecord(dateKey);
+    const firstClear = cleared && !rec.cleared;
+    saveDailyRecord({
+      dateKey,
+      cleared: rec.cleared || cleared,
+      bestSec: Math.max(rec.bestSec, Math.floor(this.gameTime)),
+    });
+    this.renderDailyChallengeCard();
+    return firstClear ? DAILY_CLEAR_BONUS_STAMPS : 0;
   }
 
   /* ---------------- 「이어서 배달」 체크포인트 ---------------- */
@@ -3337,6 +3426,8 @@ export class GameScene {
    * (팝업은 복구 대상이 아니므로 닫힌 뒤 저장해야 상태가 어긋나지 않는다).
    */
   private writeCheckpoint(): boolean {
+    // 일일 런은 체크포인트를 만들지 않는다 — 복구하면 일일 상태(변형·보상·칩)가 소실되므로 차단
+    if (this.dailyRunActive) return false;
     if (!this.started || this.over || this.hp <= 0) return false;
     if (this.pendingLevels > 0 || this.cardPopup.isOpen || this.chestRevealOpen
       || this.overtimeOfferOpen || this.parcelOpenOfferOpen) return false;
@@ -3364,6 +3455,7 @@ export class GameScene {
    * 0초대의 무의미한 쓰기를 막는다 (engine.json 수치가 아닌 저장 정책).
    */
   private maybeCheckpoint(): void {
+    if (this.dailyRunActive) return;
     if (!this.started || this.over || this.paused || this.hp <= 0) return;
     if (this.cardPopup.isOpen || this.chestRevealOpen || this.overtimeOfferOpen
       || this.parcelOpenOfferOpen) return;
@@ -3707,10 +3799,12 @@ export class GameScene {
     const meta = this.cfg.game.meta;
     const d = this.save.data;
     this.metaAwarded = true;
+    // 일일 특급 배달이면 클리어 정산(레코드 저장 + 첫 클리어 +50)을 연장 진입 시 정확히 1회 반영한다
+    // (야간 할증 ×1.6 은 기존 클리어 보상에만 적용, 일일 첫 클리어 +50 은 고정 가산)
     const award = Math.round(
       (meta.clearStamps + (librarianBonus ? meta.librarianBonusStamps : 0))
       * (this.nightSurcharge ? NIGHT_STAMP_MUL : 1)
-    );
+    ) + this.settleDailyClear(true);
     this.overtimeAwardStamps = award;
     d.totalRuns++;
     d.totalClears++;
@@ -5186,9 +5280,10 @@ export class GameScene {
 
   /* ---------------- 긴급 회피(대시) ---------------- */
 
-  /** 현재 배달원 규칙(한결 -20%)이 반영된 실제 대시 쿨타임(초) */
+  /** 현재 배달원 규칙(한결 -20%)·일일 변형(초고속 특급 -25%)이 반영된 실제 대시 쿨타임(초) */
   private effectiveDashCooldownSec(): number {
-    return this.cfg.game.dash.cooldownSec * this.ruleDashCdMul;
+    return this.cfg.game.dash.cooldownSec * this.ruleDashCdMul
+      * (this.dailyRunActive && this.dailyMod ? this.dailyMod.dashCdMul : 1);
   }
 
   /** 한결 고유 규칙(먹빛 보법): 대시 경로 지점에 일정 시간 유지되는 잉크 자국 1칸 배치 */
@@ -10092,9 +10187,9 @@ export class GameScene {
 
     // 스테이지 바닥 패턴: 128px 타일을 오프스크린 캔버스에 1회 베이킹해
     // createPattern으로 채운다 (매 프레임 타일별 path 재구성 방지 — PR #6 Major)
-    if (this.floorPatternStageIdx !== this.stageIdx || this.floorPattern === null) {
+    if (this.floorPatternStageIdx !== this.activeStageIdx() || this.floorPattern === null) {
       this.floorPattern = this.bakeFloorPattern(stage);
-      this.floorPatternStageIdx = this.stageIdx;
+      this.floorPatternStageIdx = this.activeStageIdx();
     }
     if (this.floorPattern !== null) {
       const tile = 128;
