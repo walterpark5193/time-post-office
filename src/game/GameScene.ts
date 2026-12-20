@@ -186,6 +186,11 @@ const NIGHT_HP_MUL = 1.4;
 const NIGHT_SPEED_MUL = 1.15;
 const NIGHT_SPAWN_INTERVAL_MUL = 0.8;
 const NIGHT_STAMP_MUL = 1.6;
+/** 보스 격파 슬로우모션 피니시 지속(초)·배율 및 연속 처치 콤보 유지 시간(초) */
+const BOSS_SLOWMO_SEC = 0.45;
+const BOSS_SLOWMO_SCALE = 0.22;
+const KILL_STREAK_WINDOW_SEC = 4.0;
+const KILL_STREAK_MILESTONES = [50, 100, 200, 300, 500, 1000];
 /** 봉인 왁스 도장 장판 — 초당 피해 = 착탄 피해 × 이 배율 (0.5초 틱마다 절반씩) */
 const WAX_SEAL_ZONE_DPS_MUL = 0.35;
 /** 시간 우편 열차(cart 변형) — 화면을 끝까지 건넌 뒤 반대편에서 다시 건너는 횟수 기본값 */
@@ -345,6 +350,12 @@ export class GameScene {
   private readonly prefersReducedMotion: boolean;
   private shakeAmp = 0; private shakeDur = 0; private shakeTimeLeft = 0;
   private critShakeCooldown = 0;
+  /** 보스 격파 슬로우모션 피니시 · 골드 플래시 · 연속 처치 콤보 마일스톤 (스칼라, 무할당) */
+  private bossSlowMoSec = 0;
+  private bossFinishFlashSec = 0;
+  private killStreak = 0;
+  private killStreakTimer = 0;
+  private lastStreakMilestone = 0;
   // 소포 상자 개봉 연출 모달 상태
   private chestRevealOpen = false;
   private chestRevealAction: 'none' | 'evolve' | 'choice' | 'fallback' = 'none';
@@ -2913,6 +2924,8 @@ export class GameScene {
     document.getElementById('chest-reveal-modal')?.classList.add('hidden');
     document.getElementById('chest-reveal-modal')?.classList.remove('is-opening');
     this.shakeAmp = 0; this.shakeDur = 0; this.shakeTimeLeft = 0; this.critShakeCooldown = 0;
+    this.bossSlowMoSec = 0; this.bossFinishFlashSec = 0;
+    this.killStreak = 0; this.killStreakTimer = 0; this.lastStreakMilestone = 0;
     this.hideBossIndicator();
     if (this.evolutionStampTimer !== null) {
       clearTimeout(this.evolutionStampTimer);
@@ -4948,6 +4961,15 @@ export class GameScene {
     this.hideBossIndicator();
     document.getElementById('boss-hud')?.classList.add('hidden');
     this.hudCache = '';
+    // 보스 격파 슬로우모션 피니시 + 대형 「배달 완료」 소인 연출
+    if (!this.prefersReducedMotion) {
+      this.bossSlowMoSec = BOSS_SLOWMO_SEC;
+      this.bossFinishFlashSec = 0.35;
+      this.startShake(5.5, 0.32);
+    }
+    this.effects.spawn(EFFECT_STAMP, x, y, 160, 0.65, true, Math.random());
+    this.showEvolutionStamp({ stampText: '배달 완료 — ' + def.name + ' 격파!' });
+    this.audio.playTone(784, 0.22, 0.08);
     showToast(def.name + ' 처치! 소포 상자 ' + this.cfg.game.meta.bossChestCount + '개');
     if (def.id === 'forgetting_librarian' && !this.overtimeActive && this.hp > 0) {
       // 사서: 상자 3개 즉시 개봉 큐 → 전부 처리 후 클리어(연장 근무 선택 모달, +50 보너스)
@@ -5192,6 +5214,21 @@ export class GameScene {
       if (bossIdx >= 0) this.onBossDeath(bossIdx, ex, ey);
       else if (wasElite) this.dropChest(ex, ey);
       this.kills++;
+      // 연속 처치 콤보 마일스톤 (4초 내 연속 처치 유지, 50/100/200/300/500/1000 도달 시 배너)
+      this.killStreak++;
+      this.killStreakTimer = KILL_STREAK_WINDOW_SEC;
+      for (let m = 0; m < KILL_STREAK_MILESTONES.length; m++) {
+        const ms = KILL_STREAK_MILESTONES[m];
+        if (this.killStreak === ms && ms > this.lastStreakMilestone) {
+          this.lastStreakMilestone = ms;
+          this.audio.playTone(660 + m * 55, 0.14, 0.06);
+          const tag = ms >= 500 ? '우체국 전설의 페이스!'
+            : ms >= 200 ? '특급 집배원 폭주!'
+            : '특급 연속 배달!';
+          showToast(ms + ' 연속 처치! — ' + tag, 1);
+          break;
+        }
+      }
       // 배달 일지: 한 판 처치 수 — 500체 업적(백전노장 집배원)만 즉시 확인한다
       this.journalRun.kills = this.kills;
       if (this.kills >= 500 && !this.save.data.achievements.unlocked.veteran_500) {
@@ -9893,6 +9930,17 @@ export class GameScene {
     this.updateWave3(dt);
     this.updateWave4(dt);
     this.updateDashInks(dt);
+    if (this.killStreakTimer > 0) {
+      this.killStreakTimer -= dt;
+      if (this.killStreakTimer <= 0) {
+        this.killStreakTimer = 0;
+        this.killStreak = 0;
+        this.lastStreakMilestone = 0;
+      }
+    }
+    if (this.bossFinishFlashSec > 0) {
+      this.bossFinishFlashSec = Math.max(0, this.bossFinishFlashSec - dt);
+    }
 
     // 우표 자석/수집
     const st = this.stamps;
@@ -11490,8 +11538,13 @@ export class GameScene {
     this.lastRafMs = nowMs;
     if (rawDt < 0) rawDt = 0;
     const clamped = Math.min(rawDt, this.cfg.loop.maxFrameDeltaSec);
+    let slowMul = 1;
+    if (this.bossSlowMoSec > 0) {
+      this.bossSlowMoSec = Math.max(0, this.bossSlowMoSec - clamped);
+      slowMul = BOSS_SLOWMO_SCALE;
+    }
     const speed = this.cfg.game.debug.speeds[this.speedIdx];
-    this.accumulator += clamped * speed;
+    this.accumulator += clamped * speed * slowMul;
     const fixedDt = 1 / this.cfg.loop.fixedHz;
     // 1배속은 maxSubSteps 그대로, 디버그 배속일 때만 배율 적용
     const maxSteps = speed === 1
