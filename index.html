@@ -99,6 +99,7 @@
     <span id="char-rule-text" class="mono"></span>
   </div>
   <div id="night-surcharge-chip" class="night-surcharge-chip hidden mono" aria-hidden="true">야간 할증 (+60%)</div>
+  <div id="daily-run-chip" class="daily-run-chip hidden mono" aria-hidden="true">오늘의 특급</div>
   <div id="game-build" class="mono"></div>
   <!-- 수취인 지정 소포 운반 중 칩 (GameScene이 운반 중에만 표시) -->
   <div id="parcel-carry-chip" class="hidden" aria-hidden="true">
@@ -332,6 +333,17 @@
         <p id="night-surcharge-desc" class="night-surcharge-desc">
           일반·정예 적 체력 +40% · 이동속도 +15% · 스폰 +25% / 클리어·연장 근무 보상 기념 우표 +60%
         </p>
+      </div>
+      <div id="daily-challenge-card" class="daily-card menu-only">
+        <div class="daily-card-head">
+          <span class="daily-card-badge mono">오늘의 특급 배달</span>
+          <span id="daily-card-status" class="daily-card-status mono">미완료</span>
+        </div>
+        <div id="daily-card-meta" class="daily-card-meta">배달원 · 근무지 · 변형 규칙</div>
+        <div id="daily-card-desc" class="daily-card-desc"></div>
+        <button id="btn-start-daily" type="button" class="btn daily-start-btn" disabled>
+          오늘의 특급 출발! (첫 클리어 우표 +50)
+        </button>
       </div>
       <div class="menu-footer-bar">
         <div id="menu-run-summary" class="menu-summary-text menu-only">출격 준비: —</div>

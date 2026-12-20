@@ -3,6 +3,10 @@ import type {
 } from '../config/types';
 import { SaveManager } from '../save/SaveManager';
 import {
+  getTodayDailyChallenge, loadDailyRecord, saveDailyRecord,
+  DAILY_CLEAR_BONUS_STAMPS, type DailyChallengeInfo, type DailyModifierDef,
+} from './DailyChallenge';
+import {
   RunCheckpointStore, formatElapsed, RUN_CHECKPOINT_VERSION, MAX_RUN_RESUMES, type RunCheckpoint,
 } from '../save/RunCheckpoint';
 import { AudioUnlock } from '../audio/AudioUnlock';
@@ -299,6 +303,10 @@ export class GameScene {
   private stageIdx = 0;
   /** 야간 할증 모드 활성 여부 (체크포인트 v2 무변경, localStorage 별도 키) */
   private nightSurcharge = false;
+  /** 일일 특급 배달(Daily Seed Challenge) 상태 — 핫패스 무할당 */
+  private dailyInfo: DailyChallengeInfo;
+  private dailyRunActive = false;
+  private dailyMod: DailyModifierDef | null = null;
   private readonly unlockedStageIds = new Set<string>([STAGES[0].id]);
   /** 이번 런에서 해금한 스테이지 이름 — 종료 화면 표시에 쓴다 (런 시작 시 비운다) */
   private readonly runUnlockedStageNames: string[] = [];
@@ -1113,6 +1121,7 @@ export class GameScene {
     this.boundTick = this.tick.bind(this);
     this.input = new InputManager(this.canvas, cfg.input, () => this.vp, () => this.togglePause(),
       () => this.requestDash(), () => this.requestParcelOpen());
+    this.dailyInfo = getTodayDailyChallenge(cfg.game.characters.length, STAGES.length);
     this.cardPopup = new PopupCardModal(cfg.ui.popupInputLockMs, (cardId) => this.applyChoice(cardId));
     this.bindLifecycle();
     this.bindUi();
@@ -1324,8 +1333,11 @@ export class GameScene {
       if (this.artAtlas.ready) {
         startBtn.disabled = false;
         startBtn.textContent = '배달 출발!';
+        const dailyBtn = document.getElementById('btn-start-daily') as HTMLButtonElement | null;
+        if (dailyBtn) dailyBtn.disabled = false;
         // 아틀라스 로드 전에 그려진 캐릭터 카드에 초상을 채우기 위해 다시 그린다
         this.renderCharacterSelect();
+        this.renderDailyChallengeCard();
       } else if (this.artAtlas.failed) {
         // 실패 시에도 버튼을 살려 두어 눌러 재시도할 수 있게 한다.
         // 문구는 모바일 폭에서 한 줄에 들어가도록 짧게 유지한다.
@@ -1352,12 +1364,39 @@ export class GameScene {
       document.getElementById('start-overlay')!.classList.add('hidden');
       document.getElementById('game-hud')!.classList.remove('hidden');
       // 새 배달은 저장된 「이어서 배달」 기록을 지우고 처음부터 시작한다
+      this.dailyRunActive = false;
+      this.dailyMod = null;
       this.clearCheckpoint();
       this.resetRun();
       this.started = true; this.paused = false; this.lastRafMs = 0; this.accumulator = 0;
       this.syncDebugPanel();
       this.startStageBgm();
       if (audioOk || this.audioFullyMuted()) showToast(this.stage().name + ' 배달 시작!');
+    });
+    // 일일 특급 배달(Daily Seed Challenge) 출격 버튼
+    this.renderDailyChallengeCard();
+    document.getElementById('btn-start-daily')?.addEventListener('pointerup', async () => {
+      if (!this.artAtlas.ready) return;
+      const audioOk = await this.audio.unlock();
+      if (!audioOk && !this.audioFullyMuted()) {
+        showToast('소리 켜기 실패 · 화면을 한 번 더 눌러 보시고 무음 모드인지 확인해 주세요');
+      }
+      this.dailyInfo = getTodayDailyChallenge(this.cfg.game.characters.length, STAGES.length);
+      this.dailyRunActive = true;
+      this.dailyMod = this.dailyInfo.modifier;
+      this.save.data.selectedCharacter = this.cfg.game.characters[this.dailyInfo.charIdx].id;
+      this.stageIdx = this.dailyInfo.stageIdx;
+      document.getElementById('start-overlay')!.classList.add('hidden');
+      document.getElementById('game-hud')!.classList.remove('hidden');
+      this.clearCheckpoint();
+      this.resetRun();
+      this.rngState = this.dailyInfo.seed;
+      this.started = true; this.paused = false; this.lastRafMs = 0; this.accumulator = 0;
+      this.syncDebugPanel();
+      this.startStageBgm();
+      if (audioOk || this.audioFullyMuted()) {
+        showToast('오늘의 특급 배달: ' + this.dailyInfo.modifier.name + '!', 1);
+      }
     });
     document.getElementById('btn-bgm-toggle')?.addEventListener('click', async () => {
       this.audio.setBgmMuted(!this.audio.bgmMuted);
@@ -2881,6 +2920,7 @@ export class GameScene {
     this.updateHud(true);
     this.updateRuleChipHud(true);
     this.syncNightSurchargeUi();
+    this.syncDailyHudChip();
     this.render();
   }
 
@@ -2894,6 +2934,39 @@ export class GameScene {
     }
     const chip = document.getElementById('night-surcharge-chip');
     if (chip) chip.classList.toggle('hidden', !this.nightSurcharge);
+  }
+
+  /** 일일 특급 배달 준비 카드 갱신 */
+  private renderDailyChallengeCard(): void {
+    const info = getTodayDailyChallenge(this.cfg.game.characters.length, STAGES.length);
+    this.dailyInfo = info;
+    const rec = loadDailyRecord(info.dateKey);
+    const status = document.getElementById('daily-card-status');
+    const meta = document.getElementById('daily-card-meta');
+    const desc = document.getElementById('daily-card-desc');
+    const ch = this.cfg.game.characters[info.charIdx];
+    const st = STAGES[info.stageIdx];
+    if (status) {
+      status.textContent = rec.cleared
+        ? '오늘 완료!'
+        : (rec.bestSec > 0 ? '최고 ' + Math.floor(rec.bestSec / 60) + '분 ' + Math.floor(rec.bestSec % 60) + '초' : '미완료');
+      status.classList.toggle('is-cleared', rec.cleared);
+    }
+    if (meta) {
+      meta.textContent = info.dateKey + ' · ' + ch.name + ' · ' + st.name + ' · [' + info.modifier.name + ']';
+    }
+    if (desc) desc.textContent = info.modifier.desc;
+  }
+
+  private syncDailyHudChip(): void {
+    const chip = document.getElementById('daily-run-chip');
+    if (!chip) return;
+    if (this.dailyRunActive && this.dailyMod) {
+      chip.textContent = '오늘의 특급 · ' + this.dailyMod.name;
+      chip.classList.remove('hidden');
+    } else {
+      chip.classList.add('hidden');
+    }
   }
 
   private metaBonus(id: string): number {
@@ -2995,20 +3068,23 @@ export class GameScene {
     }
     // 배달원 고유 특성 보너스 (engine.json characters[].trait) — 메타 강화·패시브·제시 규칙과 합산
     const tr = this.cfg.game.characters[this.selectedCharacterIdx()].trait;
+    const dm = this.dailyRunActive ? this.dailyMod : null;
     this.dmgMul = 1 + p[0].perLevel * lv[0] + this.metaBonus('attack') + (tr.attack ?? 0)
-      + this.ruleJesseActiveBonus;
+      + this.ruleJesseActiveBonus + (dm ? dm.playerDmgBonus : 0);
     // 연속 처치 피버: 발동 중이면 이동 속도 +20% · 무기 쿨타임 ×0.80 (노바는 피버 중 추가 -15%)
     const fever = this.cfg.game.fever;
     const feverOn = this.feverActiveSec > 0;
     const feverCdMul = feverOn
       ? fever.cooldownMul * (this.activeRuleKind === RULE_OVERCLOCK_FEVER ? 1 - this.ruleNovaExtraHaste : 1)
       : 1;
-    this.speedMul = (1 + p[1].perLevel * lv[1] + this.metaBonus('speed') + (tr.speed ?? 0)) *
+    this.speedMul = (1 + p[1].perLevel * lv[1] + this.metaBonus('speed') + (tr.speed ?? 0)
+      + (dm ? dm.playerSpeedBonus : 0)) *
       (feverOn ? 1 + fever.speedBonus : 1);
     this.cdMul = Math.max(this.cfg.game.tuning.minCooldownMultiplier,
       (1 - p[2].perLevel * lv[2] - this.metaBonus('haste') - (tr.haste ?? 0)) *
-      feverCdMul);
-    this.critChance = this.cfg.projectile.critChance + p[3].perLevel * lv[3] + this.metaBonus('crit') + (tr.crit ?? 0);
+      feverCdMul * (dm ? dm.playerCdMul : 1));
+    this.critChance = this.cfg.projectile.critChance + p[3].perLevel * lv[3] + this.metaBonus('crit') + (tr.crit ?? 0)
+      + (dm ? dm.critBonus : 0);
     this.armor = p[4].perLevel * lv[4] + this.metaBonus('armor') + (tr.armor ?? 0);
     this.magnetRadius = this.cfg.game.baseMagnetRadius *
       (1 + p[5].perLevel * lv[5] + this.metaBonus('magnet') + (tr.magnet ?? 0)) *
@@ -3031,10 +3107,11 @@ export class GameScene {
     }
     this.areaPassiveMul = 1 + areaP;
     this.knockbackPassiveMul = 1 + knockP;
-    this.expPassiveMul = 1 + expP;
+    this.expPassiveMul = 1 + expP + (dm ? dm.expBonus : 0);
     this.critMul = this.cfg.projectile.critMultiplier + critP;
     const newMax = Math.round(this.cfg.player.maxHp *
-      (1 + p[6].perLevel * lv[6] + this.metaBonus('vitality') + (tr.vitality ?? 0)));
+      (1 + p[6].perLevel * lv[6] + this.metaBonus('vitality') + (tr.vitality ?? 0))
+      * (dm ? dm.maxHpMul : 1));
     if (newMax > this.maxHp && this.maxHp > 0) this.hp += newMax - this.maxHp;
     this.maxHp = newMax;
     if (this.hp > this.maxHp) this.hp = this.maxHp;
@@ -3114,6 +3191,17 @@ export class GameScene {
         ? meta.clearStamps + (librarianBonus ? meta.librarianBonusStamps : 0)
         : Math.floor(this.gameTime / 60) * meta.deathStampsPerMinute;
       if (this.nightSurcharge && award > 0) award = Math.round(award * NIGHT_STAMP_MUL);
+      if (this.dailyRunActive) {
+        const rec = loadDailyRecord(this.dailyInfo.dateKey);
+        const firstClear = clearedFinal && !rec.cleared;
+        if (firstClear) award += DAILY_CLEAR_BONUS_STAMPS;
+        saveDailyRecord({
+          dateKey: this.dailyInfo.dateKey,
+          cleared: rec.cleared || clearedFinal,
+          bestSec: Math.max(rec.bestSec, Math.floor(this.gameTime)),
+        });
+        this.renderDailyChallengeCard();
+      }
       const d = this.save.data;
       d.totalRuns++;
       if (clearedFinal) d.totalClears++;
@@ -4622,14 +4710,16 @@ export class GameScene {
     // 차등이 보스에서만 사라지고 잡몹·엘리트에서 남는 의도된 동작이며 수치는 현행 유지.
     const hpMul = (1 + minutes * g.spawn.hpScalePerMinute)
       * (elite ? g.spawn.eliteHpMultiplier : 1) * stage.enemyHpMul * this.overtimeHpMul
-      * (this.nightSurcharge ? NIGHT_HP_MUL : 1);
+      * (this.nightSurcharge ? NIGHT_HP_MUL : 1)
+      * (this.dailyRunActive && this.dailyMod ? this.dailyMod.enemyHpMul : 1);
     // 테스트 모드(?debug=1) 적 HP 1 — 일반 플레이는 debugEnemyHp1=false 라 기존 값 그대로
     const enemyHp = this.debugEnemyHp1 ? 1 : def.hp * hpMul;
     const id = this.enemies.spawn(
       x, y,
       def.radius * (elite ? g.spawn.eliteRadiusMultiplier : 1),
       def.speed * (1 + minutes * g.spawn.speedScalePerMinute) * stage.enemySpeedMul
-        * (this.nightSurcharge ? NIGHT_SPEED_MUL : 1),
+        * (this.nightSurcharge ? NIGHT_SPEED_MUL : 1)
+        * (this.dailyRunActive && this.dailyMod ? this.dailyMod.enemySpeedMul : 1),
       enemyHp, kind
     );
     if (id < 0) return -1;
@@ -9302,7 +9392,8 @@ export class GameScene {
           (g.spawn.intervalEndSec - g.spawn.intervalStartSec) * tRatio)
           * this.stage().spawnIntervalMul * this.envSpawnIntervalActive
           * this.overtimeSpawnIntervalMul
-          * (this.nightSurcharge ? NIGHT_SPAWN_INTERVAL_MUL : 1);
+          * (this.nightSurcharge ? NIGHT_SPAWN_INTERVAL_MUL : 1)
+          * (this.dailyRunActive && this.dailyMod ? this.dailyMod.spawnIntervalMul : 1);
         // 연장 근무: 단계가 올라가도 스폰 간격이 하한 아래로 내려가지 않게 막는다
         if (this.overtimeActive) interval = Math.max(g.overtime.minSpawnIntervalSec, interval);
         this.spawnTimer += interval;

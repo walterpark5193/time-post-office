@@ -4276,3 +4276,70 @@ body[data-app-mode="game"] #start-overlay[data-menu-screen="journal"] .menu-back
 @media (max-width: 540px) {
   .night-surcharge-btn { min-height: 40px; }
 }
+/* ── 일일 특급 배달 (Daily Seed Challenge) ─────────────────────────────── */
+.daily-card {
+  margin-top: 8px;
+  padding: 9px 11px;
+  border: 1px solid var(--amber);
+  border-radius: 2px;
+  background-color: rgba(154, 122, 58, 0.1);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.daily-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.daily-card-badge {
+  font-size: 10.5px;
+  font-weight: 800;
+  color: var(--amber);
+  letter-spacing: 0.06em;
+}
+.daily-card-status {
+  font-size: 10px;
+  font-weight: 800;
+  padding: 1px 6px;
+  border-radius: 1px;
+  border: 1px solid var(--rule-strong);
+  color: var(--ink-2);
+}
+.daily-card-status.is-cleared {
+  border-color: var(--teal);
+  color: var(--teal);
+  background-color: rgba(44, 90, 96, 0.12);
+}
+.daily-card-meta {
+  font-size: 11.5px;
+  font-weight: 800;
+  color: var(--ink);
+}
+.daily-card-desc {
+  font-size: 10.5px;
+  color: var(--ink-2);
+  line-height: 1.35;
+}
+.daily-start-btn {
+  margin-top: 2px;
+  width: 100%;
+  font-size: 12px;
+  font-weight: 800;
+  border-color: var(--amber);
+}
+.daily-run-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  margin-top: 3px;
+  border-radius: 2px;
+  background-color: rgba(154, 122, 58, 0.9);
+  border: 1px solid #fde68a;
+  color: #fffbeb;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+}
+.daily-run-chip.hidden { display: none; }
