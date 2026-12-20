@@ -2471,7 +2471,8 @@ body.touch-ui #btn-parcel-open { bottom: calc(92px + env(safe-area-inset-bottom,
 #evolution-stamp {
   position: fixed;
   inset: 0;
-  z-index: 35;
+  /* 모달(.overlay z40) 위에서도 「배달 완료」 소인이 보이게 — 설정 모달(45)·토스트(60) 아래 */
+  z-index: 41;
   display: flex;
   align-items: center;
   justify-content: center;
