@@ -44,6 +44,15 @@ const FALLBACK_ICON_MAP: Record<string, string> = {
   deadline_stamp: 'postmark_stamp',
   clock_pendulum: 'ink_whip',
   decoy_mailbox: 'registered_mine',
+  // Wave 5
+  letter_opener: 'return_postcard',
+  chrono_orb: 'mailbox_key',
+  dry_ice_parcel: 'registered_mine',
+  carrier_pigeon: 'apprentice_postman',
+  zip_laser: 'red_pen',
+  weather_balloon: 'airdrop_parcel',
+  sticky_stamp_trail: 'tape_roll',
+  postcode_beacon: 'delivery_signpost',
 };
 
 function resolveBaseFrame(id: string): SkillIconFrame | undefined {
