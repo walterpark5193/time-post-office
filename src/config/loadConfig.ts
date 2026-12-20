@@ -56,12 +56,12 @@ const TRAIT_KEYS = ['attack', 'speed', 'haste', 'crit', 'armor', 'magnet', 'vita
 const CHARACTER_RULE_KINDS = [
   'specialist', 'dashInk', 'lightLoadout', 'thorns', 'routeMaster', 'overclockFever'
 ];
-// 배달원별 선호 무기 풀(하드 필터 26종 — Wave 5 확장으로 22→26, 공통 기본 무기 48종)
+// 배달원별 선호 무기 풀(하드 필터 26종 — Wave 6 합체 24종 확장, 공통 48종 전원 합체 참여)
 const PREFERRED_POOL_SIZE = 26;        // 캐릭터당 선호 무기 수
 const PREFERRED_MIN_CHARS = 3;         // 비시작 일반 무기당 최소 등장 캐릭터 수
 const PREFERRED_MAX_CHARS = 4;         // 비시작 일반 무기당 최대 등장 캐릭터 수
-const PREFERRED_FUSIONS_PER_CHAR = 2;  // 캐릭터당 합체 쌍이 모두 풀에 포함되는 합체 수
-const PREFERRED_FUSION_CHARS = 3;      // 합체 1종당 둘 다 선호하는 캐릭터 수
+const PREFERRED_FUSIONS_PER_CHAR_MIN = 8;  // 캐릭터당 합체 쌍이 모두 풀에 포함되는 최소 합체 수
+const PREFERRED_FUSION_CHARS_MIN = 2;      // 합체 1종당 둘 다 선호하는 최소 캐릭터 수
 const PREFERRED_MAX_SAME_BEHAVIOR = 2; // 캐릭터 풀 안 같은 behavior 최대 종수
 const PREFERRED_EVO_PASSIVE_MIN = 10;  // 진화 패시브(시작 무기 포함) 최소 종수
 const PREFERRED_EVO_PASSIVE_MAX = 12;  // 진화 패시브(시작 무기 포함) 최대 종수
@@ -664,16 +664,16 @@ export function validateEngineConfig(raw: unknown): EngineConfig {
         fusionCharCount.set(f.weaponId as string, (fusionCharCount.get(f.weaponId as string) ?? 0) + 1);
       }
     });
-    if (covered !== PREFERRED_FUSIONS_PER_CHAR) {
-      fail('game.characters[' + i + '].preferredWeaponIds', '합체 쌍이 모두 풀에 포함되는 합체 '
-        + PREFERRED_FUSIONS_PER_CHAR + '종 (현재 ' + covered + '종)');
+    if (covered < PREFERRED_FUSIONS_PER_CHAR_MIN) {
+      fail('game.characters[' + i + '].preferredWeaponIds', '합체 쌍이 모두 풀에 포함되는 합체 최소 '
+        + PREFERRED_FUSIONS_PER_CHAR_MIN + '종 (현재 ' + covered + '종)');
     }
   });
   (fusions as unknown[]).forEach((f, i) => {
     if (!isObj(f)) return;
     const n = fusionCharCount.get(f.weaponId as string) ?? 0;
-    if (n !== PREFERRED_FUSION_CHARS) {
-      fail('game.fusions[' + i + ']', '둘 다 선호하는 캐릭터 ' + PREFERRED_FUSION_CHARS
+    if (n < PREFERRED_FUSION_CHARS_MIN) {
+      fail('game.fusions[' + i + ']', '둘 다 선호하는 캐릭터 최소 ' + PREFERRED_FUSION_CHARS_MIN
         + '명 (현재 ' + n + '명)');
     }
   });

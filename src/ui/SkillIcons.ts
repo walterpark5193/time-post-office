@@ -75,12 +75,12 @@ export function parseFusionIconId(iconId: string | null | undefined): { a: strin
   return { a: body.slice(0, sep), b: body.slice(sep + 1) };
 }
 
-/** 합체 아이콘의 두 무기 id — 아틀라스에 두 프레임이 다 있을 때만 성공 */
+/** 합체 아이콘의 두 무기 id — 아틀라스(폴백 포함)에 두 프레임이 다 있을 때만 성공 */
 export function fusionIconParts(iconId: string | null | undefined): [string, string] | null {
   const p = parseFusionIconId(iconId);
   if (!p) return null;
-  if (!Object.prototype.hasOwnProperty.call(DATA.frames, p.a)) return null;
-  if (!Object.prototype.hasOwnProperty.call(DATA.frames, p.b)) return null;
+  if (!resolveBaseFrame(p.a)) return null;
+  if (!resolveBaseFrame(p.b)) return null;
   return [p.a, p.b];
 }
 
@@ -122,7 +122,7 @@ export function applySkillIcon(el: HTMLElement, iconId: string | null | undefine
   if (!frame) {
     fusionParts = fusionIconParts(iconId);
     if (fusionParts) {
-      frame = DATA.frames[fusionParts[0]];
+      frame = resolveBaseFrame(fusionParts[0]);
       evoOverlay = true;
     }
   }
@@ -144,7 +144,7 @@ export function applySkillIcon(el: HTMLElement, iconId: string | null | undefine
   el.style.setProperty('--icon-col', String(frame.col));
   el.style.setProperty('--icon-row', String(frame.row));
   if (fusionParts) {
-    const second = DATA.frames[fusionParts[1]];
+    const second = resolveBaseFrame(fusionParts[1])!;
     el.style.setProperty('--icon2-col', String(second.col));
     el.style.setProperty('--icon2-row', String(second.row));
   } else {
@@ -176,7 +176,7 @@ export function getSkillIconFrame(iconId: string | null | undefined): SkillIconF
   if (!frame && isEvoIconFallback(iconId)) frame = resolveBaseFrame(iconId.slice(4));
   if (!frame) {
     const parts = fusionIconParts(iconId);
-    if (parts) frame = DATA.frames[parts[0]];
+    if (parts) frame = resolveBaseFrame(parts[0]);
   }
   if (!frame) return null;
   return { col: frame.col, row: frame.row, cols: DATA.cols, rows: DATA.rows };
@@ -186,5 +186,5 @@ export function getSkillIconFrame(iconId: string | null | undefined): SkillIconF
 export function getFusionSecondaryFrame(iconId: string | null | undefined): SkillIconFrame | null {
   const parts = fusionIconParts(iconId);
   if (!parts) return null;
-  return DATA.frames[parts[1]];
+  return resolveBaseFrame(parts[1]) ?? null;
 }
