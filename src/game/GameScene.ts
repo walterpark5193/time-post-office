@@ -148,6 +148,19 @@ const MAIL_NET_PATROL_SPEED_PX = 140;
 const MAIL_NET_ROUTE_HALF_WIDTH_PX = 26;
 /** 우편 자전거 벨 3연타 등 예약 연속 타격 풀 크기 */
 const MAX_VOLLEYS = 24;
+/* ---- 무기 확장 3차(Wave 3) 8종 풀 크기·상수 (고정 TypedArray, 핫패스 무할당) ---- */
+const MAX_BOUNCE = 24;
+const MAX_VORTEX = 12;
+const VORTEX_TICK_SEC = 0.35;
+const VORTEX_PULL_SPEED_PX = 95;
+const MAX_TURRETS = 12;
+const TURRET_FIRE_INTERVAL_SEC = 0.72;
+const MAX_SLASHES = 16;
+const MAX_ARCS = 24;
+const ARC_GRAVITY_PX = 680;
+const MAX_SPIRALS = 32;
+const SPIRAL_ANGULAR_SPEED = 4.6;
+const MAX_RICOCHETS = 24;
 /** 봉인 왁스 도장 장판 — 초당 피해 = 착탄 피해 × 이 배율 (0.5초 틱마다 절반씩) */
 const WAX_SEAL_ZONE_DPS_MUL = 0.35;
 /** 시간 우편 열차(cart 변형) — 화면을 끝까지 건넌 뒤 반대편에서 다시 건너는 횟수 기본값 */
@@ -517,6 +530,71 @@ export class GameScene {
   private beamCursor = 0;
   private readonly chainVisited: Int16Array;
   /* ---- 무기 확장 1차 8종 파생 상태 (런 저장 없음 — resetRun 에서 비우고 복구 뒤 자동 재생성) ---- */
+  /* ---- 무기 확장 3차(Wave 3) 8종 고정 풀 (GC 무할당) ---- */
+  private readonly bounceActive: Uint8Array;
+  private readonly bounceX: Float32Array; private readonly bounceY: Float32Array;
+  private readonly bounceVx: Float32Array; private readonly bounceVy: Float32Array;
+  private readonly bounceR: Float32Array; private readonly bounceTtl: Float32Array;
+  private readonly bounceDmg: Float32Array; private readonly bounceKb: Float32Array;
+  private readonly bounceLeft: Int16Array; private readonly bounceWeaponIdx: Int8Array;
+  private readonly bounceEvolved: Uint8Array; private readonly bounceLastEnemy: Int16Array;
+  private bounceCursor = 0;
+
+  private readonly vortexActive: Uint8Array;
+  private readonly vortexX: Float32Array; private readonly vortexY: Float32Array;
+  private readonly vortexR: Float32Array; private readonly vortexTtl: Float32Array;
+  private readonly vortexTotal: Float32Array; private readonly vortexDmg: Float32Array;
+  private readonly vortexTickCd: Float32Array; private readonly vortexSlow: Float32Array;
+  private readonly vortexSlowSec: Float32Array; private readonly vortexWeaponIdx: Int8Array;
+  private readonly vortexEvolved: Uint8Array;
+  private vortexCursor = 0;
+
+  private readonly turretActive: Uint8Array;
+  private readonly turretX: Float32Array; private readonly turretY: Float32Array;
+  private readonly turretTtl: Float32Array; private readonly turretTotal: Float32Array;
+  private readonly turretFireCd: Float32Array; private readonly turretFireInterval: Float32Array;
+  private readonly turretRange: Float32Array; private readonly turretDmg: Float32Array;
+  private readonly turretSpeed: Float32Array; private readonly turretKb: Float32Array;
+  private readonly turretPierce: Int16Array; private readonly turretOrder: Float32Array;
+  private readonly turretWeaponIdx: Int8Array; private readonly turretEvolved: Uint8Array;
+  private turretSerial = 0;
+
+  private readonly slashActive: Uint8Array;
+  private readonly slashX: Float32Array; private readonly slashY: Float32Array;
+  private readonly slashAngle: Float32Array; private readonly slashR: Float32Array;
+  private readonly slashHalf: Float32Array; private readonly slashTtl: Float32Array;
+  private readonly slashTotal: Float32Array; private readonly slashEvolved: Uint8Array;
+  private slashCursor = 0;
+
+  private readonly arcActive: Uint8Array;
+  private readonly arcX: Float32Array; private readonly arcY: Float32Array;
+  private readonly arcVx: Float32Array; private readonly arcVy: Float32Array;
+  private readonly arcR: Float32Array; private readonly arcBlast: Float32Array;
+  private readonly arcTtl: Float32Array; private readonly arcDmg: Float32Array;
+  private readonly arcKb: Float32Array; private readonly arcPierce: Int16Array;
+  private readonly arcWeaponIdx: Int8Array; private readonly arcEvolved: Uint8Array;
+  private readonly arcLastEnemy: Int16Array;
+  private arcCursor = 0;
+
+  private readonly spiralActive: Uint8Array;
+  private readonly spiralOx: Float32Array; private readonly spiralOy: Float32Array;
+  private readonly spiralAngle: Float32Array; private readonly spiralDist: Float32Array;
+  private readonly spiralAngSpd: Float32Array; private readonly spiralRadSpd: Float32Array;
+  private readonly spiralR: Float32Array; private readonly spiralTtl: Float32Array;
+  private readonly spiralDmg: Float32Array; private readonly spiralKb: Float32Array;
+  private readonly spiralPierce: Int16Array; private readonly spiralWeaponIdx: Int8Array;
+  private readonly spiralEvolved: Uint8Array; private readonly spiralLastEnemy: Int16Array;
+  private spiralCursor = 0;
+
+  private readonly ricoActive: Uint8Array;
+  private readonly ricoX: Float32Array; private readonly ricoY: Float32Array;
+  private readonly ricoVx: Float32Array; private readonly ricoVy: Float32Array;
+  private readonly ricoSpeed: Float32Array; private readonly ricoR: Float32Array;
+  private readonly ricoTtl: Float32Array; private readonly ricoDmg: Float32Array;
+  private readonly ricoKb: Float32Array; private readonly ricoRange: Float32Array;
+  private readonly ricoLeft: Int16Array; private readonly ricoWeaponIdx: Int8Array;
+  private readonly ricoEvolved: Uint8Array; private readonly ricoLastEnemy: Int16Array;
+  private ricoCursor = 0;
   /** 궤도(orbit) 적별 재타격 쿨타임(초) — enemies 풀 인덱스 */
   private readonly orbitHitCd: Float32Array;
   /** 반송 엽서(boomerang) 왕복 투사체 풀 */
@@ -753,6 +831,64 @@ export class GameScene {
     this.volleyKnockback = new Float32Array(MAX_VOLLEYS);
     this.volleyWeaponIdx = new Int8Array(MAX_VOLLEYS).fill(-1);
     this.volleyEvolved = new Uint8Array(MAX_VOLLEYS);
+    // 무기 확장 3차(Wave 3) 8종 고정 TypedArray 풀 할당
+    this.bounceActive = new Uint8Array(MAX_BOUNCE);
+    this.bounceX = new Float32Array(MAX_BOUNCE); this.bounceY = new Float32Array(MAX_BOUNCE);
+    this.bounceVx = new Float32Array(MAX_BOUNCE); this.bounceVy = new Float32Array(MAX_BOUNCE);
+    this.bounceR = new Float32Array(MAX_BOUNCE); this.bounceTtl = new Float32Array(MAX_BOUNCE);
+    this.bounceDmg = new Float32Array(MAX_BOUNCE); this.bounceKb = new Float32Array(MAX_BOUNCE);
+    this.bounceLeft = new Int16Array(MAX_BOUNCE); this.bounceWeaponIdx = new Int8Array(MAX_BOUNCE).fill(-1);
+    this.bounceEvolved = new Uint8Array(MAX_BOUNCE); this.bounceLastEnemy = new Int16Array(MAX_BOUNCE).fill(-1);
+
+    this.vortexActive = new Uint8Array(MAX_VORTEX);
+    this.vortexX = new Float32Array(MAX_VORTEX); this.vortexY = new Float32Array(MAX_VORTEX);
+    this.vortexR = new Float32Array(MAX_VORTEX); this.vortexTtl = new Float32Array(MAX_VORTEX);
+    this.vortexTotal = new Float32Array(MAX_VORTEX); this.vortexDmg = new Float32Array(MAX_VORTEX);
+    this.vortexTickCd = new Float32Array(MAX_VORTEX); this.vortexSlow = new Float32Array(MAX_VORTEX);
+    this.vortexSlowSec = new Float32Array(MAX_VORTEX); this.vortexWeaponIdx = new Int8Array(MAX_VORTEX).fill(-1);
+    this.vortexEvolved = new Uint8Array(MAX_VORTEX);
+
+    this.turretActive = new Uint8Array(MAX_TURRETS);
+    this.turretX = new Float32Array(MAX_TURRETS); this.turretY = new Float32Array(MAX_TURRETS);
+    this.turretTtl = new Float32Array(MAX_TURRETS); this.turretTotal = new Float32Array(MAX_TURRETS);
+    this.turretFireCd = new Float32Array(MAX_TURRETS); this.turretFireInterval = new Float32Array(MAX_TURRETS);
+    this.turretRange = new Float32Array(MAX_TURRETS); this.turretDmg = new Float32Array(MAX_TURRETS);
+    this.turretSpeed = new Float32Array(MAX_TURRETS); this.turretKb = new Float32Array(MAX_TURRETS);
+    this.turretPierce = new Int16Array(MAX_TURRETS); this.turretOrder = new Float32Array(MAX_TURRETS);
+    this.turretWeaponIdx = new Int8Array(MAX_TURRETS).fill(-1); this.turretEvolved = new Uint8Array(MAX_TURRETS);
+
+    this.slashActive = new Uint8Array(MAX_SLASHES);
+    this.slashX = new Float32Array(MAX_SLASHES); this.slashY = new Float32Array(MAX_SLASHES);
+    this.slashAngle = new Float32Array(MAX_SLASHES); this.slashR = new Float32Array(MAX_SLASHES);
+    this.slashHalf = new Float32Array(MAX_SLASHES); this.slashTtl = new Float32Array(MAX_SLASHES);
+    this.slashTotal = new Float32Array(MAX_SLASHES); this.slashEvolved = new Uint8Array(MAX_SLASHES);
+
+    this.arcActive = new Uint8Array(MAX_ARCS);
+    this.arcX = new Float32Array(MAX_ARCS); this.arcY = new Float32Array(MAX_ARCS);
+    this.arcVx = new Float32Array(MAX_ARCS); this.arcVy = new Float32Array(MAX_ARCS);
+    this.arcR = new Float32Array(MAX_ARCS); this.arcBlast = new Float32Array(MAX_ARCS);
+    this.arcTtl = new Float32Array(MAX_ARCS); this.arcDmg = new Float32Array(MAX_ARCS);
+    this.arcKb = new Float32Array(MAX_ARCS); this.arcPierce = new Int16Array(MAX_ARCS);
+    this.arcWeaponIdx = new Int8Array(MAX_ARCS).fill(-1); this.arcEvolved = new Uint8Array(MAX_ARCS);
+    this.arcLastEnemy = new Int16Array(MAX_ARCS).fill(-1);
+
+    this.spiralActive = new Uint8Array(MAX_SPIRALS);
+    this.spiralOx = new Float32Array(MAX_SPIRALS); this.spiralOy = new Float32Array(MAX_SPIRALS);
+    this.spiralAngle = new Float32Array(MAX_SPIRALS); this.spiralDist = new Float32Array(MAX_SPIRALS);
+    this.spiralAngSpd = new Float32Array(MAX_SPIRALS); this.spiralRadSpd = new Float32Array(MAX_SPIRALS);
+    this.spiralR = new Float32Array(MAX_SPIRALS); this.spiralTtl = new Float32Array(MAX_SPIRALS);
+    this.spiralDmg = new Float32Array(MAX_SPIRALS); this.spiralKb = new Float32Array(MAX_SPIRALS);
+    this.spiralPierce = new Int16Array(MAX_SPIRALS); this.spiralWeaponIdx = new Int8Array(MAX_SPIRALS).fill(-1);
+    this.spiralEvolved = new Uint8Array(MAX_SPIRALS); this.spiralLastEnemy = new Int16Array(MAX_SPIRALS).fill(-1);
+
+    this.ricoActive = new Uint8Array(MAX_RICOCHETS);
+    this.ricoX = new Float32Array(MAX_RICOCHETS); this.ricoY = new Float32Array(MAX_RICOCHETS);
+    this.ricoVx = new Float32Array(MAX_RICOCHETS); this.ricoVy = new Float32Array(MAX_RICOCHETS);
+    this.ricoSpeed = new Float32Array(MAX_RICOCHETS); this.ricoR = new Float32Array(MAX_RICOCHETS);
+    this.ricoTtl = new Float32Array(MAX_RICOCHETS); this.ricoDmg = new Float32Array(MAX_RICOCHETS);
+    this.ricoKb = new Float32Array(MAX_RICOCHETS); this.ricoRange = new Float32Array(MAX_RICOCHETS);
+    this.ricoLeft = new Int16Array(MAX_RICOCHETS); this.ricoWeaponIdx = new Int8Array(MAX_RICOCHETS).fill(-1);
+    this.ricoEvolved = new Uint8Array(MAX_RICOCHETS); this.ricoLastEnemy = new Int16Array(MAX_RICOCHETS).fill(-1);
     this.tapeStick = new Float32Array(cfg.pools.enemies);
     this.dashInkHitCd = new Float32Array(cfg.pools.enemies);
     this.weaponBanished = new Uint8Array(cfg.game.weapons.length);
@@ -1305,6 +1441,14 @@ export class GameScene {
       case 'intercept': return '요격';
       case 'artillery': return '낙하·폭발';
       case 'route-link': return '노선';
+      case 'bounce': return '반사';
+      case 'vortex': return '흡인';
+      case 'aura': return '오라';
+      case 'turret': return '포탑';
+      case 'slash': return '베기';
+      case 'arc': return '포물선';
+      case 'spiral': return '나선';
+      case 'ricochet': return '도탄';
     }
   }
 
@@ -2606,6 +2750,14 @@ export class GameScene {
     this.volleyActive.fill(0); this.volleyLeft.fill(0); this.volleyTimer.fill(0);
     this.tapeStick.fill(0);
     this.cartPassLeft.fill(0); this.cartDirX.fill(0); this.cartStartX.fill(0); this.cartTravel.fill(0);
+    // 3차(Wave 3) 파생 상태
+    this.bounceActive.fill(0); this.bounceCursor = 0;
+    this.vortexActive.fill(0); this.vortexCursor = 0;
+    this.turretActive.fill(0); this.turretSerial = 0;
+    this.slashActive.fill(0); this.slashCursor = 0;
+    this.arcActive.fill(0); this.arcCursor = 0;
+    this.spiralActive.fill(0); this.spiralCursor = 0;
+    this.ricoActive.fill(0); this.ricoCursor = 0;
   }
 
   /** 현재 선택된 배달원의 고유 규칙 수치를 스칼라 캐시에 동기화한다 (핫패스 프로퍼티·문자열 분기 제거) */
@@ -6921,6 +7073,197 @@ export class GameScene {
         this.aoePolygonDamage(this.linkPolyX, this.linkPolyY, this.linkPolyCount, dmg * factor, idx);
         break;
       }
+      /* ---- 무기 확장 3차(Wave 3) 8종 (신규 행동 축) ---- */
+      case 'bounce': {
+        const count = w.count + bonus;
+        const target = this.nearestEnemy(this.px, this.py, w.range);
+        let baseA: number;
+        if (target !== -1) {
+          const tx = target >= 0 ? this.enemies.x[target]
+            : this.destructibles.x[-target - DESTRUCT_TARGET_OFFSET];
+          const ty = target >= 0 ? this.enemies.y[target]
+            : this.destructibles.y[-target - DESTRUCT_TARGET_OFFSET];
+          baseA = Math.atan2(ty - this.py, tx - this.px);
+        } else {
+          baseA = this.nextRand() * Math.PI * 2;
+        }
+        const spd = w.projectileSpeed * (enhanced ? 1.15 : 1);
+        const bounces = w.pierce + (evo ? evo.pierceBonus : 0);
+        for (let n = 0; n < count; n++) {
+          const slot = this.bounceCursor;
+          this.bounceCursor = (this.bounceCursor + 1) % MAX_BOUNCE;
+          const a = baseA + (n - (count - 1) / 2) * 0.35;
+          this.bounceActive[slot] = 1;
+          this.bounceX[slot] = this.px; this.bounceY[slot] = this.py;
+          this.bounceVx[slot] = Math.cos(a) * spd; this.bounceVy[slot] = Math.sin(a) * spd;
+          this.bounceR[slot] = w.radius * areaMul;
+          this.bounceTtl[slot] = w.ttlSec;
+          this.bounceDmg[slot] = dmg; this.bounceKb[slot] = w.knockback;
+          this.bounceLeft[slot] = bounces;
+          this.bounceWeaponIdx[slot] = idx; this.bounceEvolved[slot] = enhanced ? 1 : 0;
+          this.bounceLastEnemy[slot] = -1;
+        }
+        break;
+      }
+      case 'vortex': {
+        const count = w.count + (evo ? evo.countBonus : 0);
+        const target = this.nearestEnemy(this.px, this.py, w.range);
+        let tx = this.px + this.faceX * 110;
+        let ty = this.py + this.faceY * 110;
+        if (target !== -1) {
+          tx = target >= 0 ? this.enemies.x[target]
+            : this.destructibles.x[-target - DESTRUCT_TARGET_OFFSET];
+          ty = target >= 0 ? this.enemies.y[target]
+            : this.destructibles.y[-target - DESTRUCT_TARGET_OFFSET];
+        }
+        for (let n = 0; n < count; n++) {
+          const slot = this.vortexCursor;
+          this.vortexCursor = (this.vortexCursor + 1) % MAX_VORTEX;
+          const ox = n === 0 ? 0 : (this.nextRand() * 2 - 1) * 90;
+          const oy = n === 0 ? 0 : (this.nextRand() * 2 - 1) * 90;
+          this.vortexActive[slot] = 1;
+          this.vortexX[slot] = tx + ox; this.vortexY[slot] = ty + oy;
+          this.vortexR[slot] = w.radius * areaMul;
+          this.vortexTtl[slot] = w.ttlSec; this.vortexTotal[slot] = w.ttlSec;
+          this.vortexDmg[slot] = dmg; this.vortexTickCd[slot] = 0.05;
+          this.vortexSlow[slot] = w.slowFactor; this.vortexSlowSec[slot] = w.slowSec;
+          this.vortexWeaponIdx[slot] = idx; this.vortexEvolved[slot] = enhanced ? 1 : 0;
+        }
+        break;
+      }
+      case 'aura': {
+        const r = w.radius * areaMul;
+        this.aoeDamage(this.px, this.py, r, dmg, w.knockback, w.slowFactor, w.slowSec, idx);
+        break;
+      }
+      case 'turret': {
+        const maxTurrets = Math.min(MAX_TURRETS, w.count + bonus);
+        let active = 0; let oldest = -1; let oldestOrder = Infinity; let empty = -1;
+        for (let i = 0; i < MAX_TURRETS; i++) {
+          if (this.turretActive[i] === 0) { if (empty < 0) empty = i; continue; }
+          active++;
+          if (this.turretOrder[i] < oldestOrder) { oldestOrder = this.turretOrder[i]; oldest = i; }
+        }
+        const slot = active >= maxTurrets ? oldest : empty;
+        if (slot >= 0) {
+          this.turretActive[slot] = 1;
+          this.turretX[slot] = this.px; this.turretY[slot] = this.py;
+          this.turretTtl[slot] = w.ttlSec; this.turretTotal[slot] = w.ttlSec;
+          this.turretFireInterval[slot] = TURRET_FIRE_INTERVAL_SEC * (enhanced ? 0.72 : 1);
+          this.turretFireCd[slot] = 0.15;
+          this.turretRange[slot] = w.range * areaMul;
+          this.turretDmg[slot] = dmg;
+          this.turretSpeed[slot] = w.projectileSpeed;
+          this.turretKb[slot] = w.knockback;
+          this.turretPierce[slot] = w.pierce + (evo ? evo.pierceBonus : 0);
+          this.turretOrder[slot] = ++this.turretSerial;
+          this.turretWeaponIdx[slot] = idx;
+          this.turretEvolved[slot] = enhanced ? 1 : 0;
+        }
+        break;
+      }
+      case 'slash': {
+        const target = this.nearestEnemy(this.px, this.py, w.range * areaMul);
+        let baseA: number;
+        if (target !== -1) {
+          const tx = target >= 0 ? this.enemies.x[target]
+            : this.destructibles.x[-target - DESTRUCT_TARGET_OFFSET];
+          const ty = target >= 0 ? this.enemies.y[target]
+            : this.destructibles.y[-target - DESTRUCT_TARGET_OFFSET];
+          baseA = Math.atan2(ty - this.py, tx - this.px);
+        } else {
+          baseA = Math.atan2(this.faceY, this.faceX);
+        }
+        const r = w.radius * areaMul;
+        const half = w.fanHalfAngleRad ?? 0.95;
+        const swings = Math.min(4, w.count + (evo ? evo.countBonus : 0) + (levelBonus >= 2 ? 1 : 0));
+        for (let s = 0; s < swings; s++) {
+          const a = baseA + (s / swings) * Math.PI * 2;
+          this.executeSlashArc(this.px, this.py, a, r, half, dmg, w.knockback, idx, enhanced);
+        }
+        break;
+      }
+      case 'arc': {
+        const count = w.count + bonus;
+        const target = this.nearestEnemy(this.px, this.py, w.range);
+        let dirX = this.faceX >= 0 ? 1 : -1;
+        if (target !== -1) {
+          const tx = target >= 0 ? this.enemies.x[target]
+            : this.destructibles.x[-target - DESTRUCT_TARGET_OFFSET];
+          dirX = tx >= this.px ? 1 : -1;
+        }
+        const spd = w.projectileSpeed;
+        const pierce = w.pierce + (evo ? evo.pierceBonus : 0);
+        for (let n = 0; n < count; n++) {
+          const slot = this.arcCursor;
+          this.arcCursor = (this.arcCursor + 1) % MAX_ARCS;
+          const spread = (n - (count - 1) / 2) * 0.28;
+          const vx = (dirX * (0.55 + spread * 0.45) + (this.nextRand() - 0.5) * 0.12) * spd;
+          const vy = -(1.15 + Math.abs(spread) * 0.15) * spd;
+          this.arcActive[slot] = 1;
+          this.arcX[slot] = this.px; this.arcY[slot] = this.py;
+          this.arcVx[slot] = vx; this.arcVy[slot] = vy;
+          this.arcR[slot] = w.radius * areaMul;
+          this.arcBlast[slot] = w.blastRadius * areaMul;
+          this.arcTtl[slot] = w.ttlSec;
+          this.arcDmg[slot] = dmg; this.arcKb[slot] = w.knockback;
+          this.arcPierce[slot] = pierce;
+          this.arcWeaponIdx[slot] = idx; this.arcEvolved[slot] = enhanced ? 1 : 0;
+          this.arcLastEnemy[slot] = -1;
+        }
+        break;
+      }
+      case 'spiral': {
+        const count = w.count + bonus;
+        const baseA = this.gameTime * 1.7;
+        const pierce = w.pierce + (evo ? evo.pierceBonus : 0);
+        for (let n = 0; n < count; n++) {
+          const slot = this.spiralCursor;
+          this.spiralCursor = (this.spiralCursor + 1) % MAX_SPIRALS;
+          this.spiralActive[slot] = 1;
+          this.spiralOx[slot] = this.px; this.spiralOy[slot] = this.py;
+          this.spiralAngle[slot] = baseA + (n / count) * Math.PI * 2;
+          this.spiralDist[slot] = 16;
+          this.spiralAngSpd[slot] = SPIRAL_ANGULAR_SPEED * (enhanced ? 1.2 : 1);
+          this.spiralRadSpd[slot] = w.projectileSpeed;
+          this.spiralR[slot] = w.radius * areaMul;
+          this.spiralTtl[slot] = w.ttlSec;
+          this.spiralDmg[slot] = dmg; this.spiralKb[slot] = w.knockback;
+          this.spiralPierce[slot] = pierce;
+          this.spiralWeaponIdx[slot] = idx; this.spiralEvolved[slot] = enhanced ? 1 : 0;
+          this.spiralLastEnemy[slot] = -1;
+        }
+        break;
+      }
+      case 'ricochet': {
+        const target = this.nearestEnemy(this.px, this.py, w.range);
+        if (target === -1) return;
+        const tx = target >= 0 ? this.enemies.x[target]
+          : this.destructibles.x[-target - DESTRUCT_TARGET_OFFSET];
+        const ty = target >= 0 ? this.enemies.y[target]
+          : this.destructibles.y[-target - DESTRUCT_TARGET_OFFSET];
+        const baseA = Math.atan2(ty - this.py, tx - this.px);
+        const count = w.count + (evo ? evo.countBonus : 0) + (levelBonus >= 2 ? 1 : 0);
+        const bounces = w.chain + levelBonus + (evo ? evo.chainBonus : 0);
+        const spd = w.projectileSpeed * (enhanced ? 1.15 : 1);
+        for (let n = 0; n < count; n++) {
+          const slot = this.ricoCursor;
+          this.ricoCursor = (this.ricoCursor + 1) % MAX_RICOCHETS;
+          const a = baseA + (n - (count - 1) / 2) * 0.22;
+          this.ricoActive[slot] = 1;
+          this.ricoX[slot] = this.px; this.ricoY[slot] = this.py;
+          this.ricoVx[slot] = Math.cos(a) * spd; this.ricoVy[slot] = Math.sin(a) * spd;
+          this.ricoSpeed[slot] = spd;
+          this.ricoR[slot] = w.radius * areaMul;
+          this.ricoTtl[slot] = w.ttlSec;
+          this.ricoDmg[slot] = dmg; this.ricoKb[slot] = w.knockback;
+          this.ricoRange[slot] = w.blastRadius * areaMul;
+          this.ricoLeft[slot] = bounces;
+          this.ricoWeaponIdx[slot] = idx; this.ricoEvolved[slot] = enhanced ? 1 : 0;
+          this.ricoLastEnemy[slot] = -1;
+        }
+        break;
+      }
     }
   }
 
@@ -7192,6 +7535,501 @@ export class GameScene {
           this.volleyTimer[i] += this.volleyInterval[i];
         }
       }
+    }
+  }
+
+  /* ---------------- 무기 확장 3차(Wave 3) 8종 동작 ---------------- */
+
+  /** 재단기 칼날(slash): (cx,cy) 기준 angle±half 부채꼴 안의 적·파괴 오브젝트를 베고 호 이펙트를 등록 */
+  private executeSlashArc(cx: number, cy: number, angle: number, radius: number, halfAngle: number,
+    damage: number, knockback: number, weaponIdx: number, evolved: boolean): void {
+    const slot = this.slashCursor;
+    this.slashCursor = (this.slashCursor + 1) % MAX_SLASHES;
+    this.slashActive[slot] = 1;
+    this.slashX[slot] = cx; this.slashY[slot] = cy;
+    this.slashAngle[slot] = angle; this.slashR[slot] = radius;
+    this.slashHalf[slot] = halfAngle;
+    this.slashTtl[slot] = 0.24; this.slashTotal[slot] = 0.24;
+    this.slashEvolved[slot] = evolved ? 1 : 0;
+
+    const en = this.enemies;
+    const grid = this.enemyGrid;
+    const shift = grid.cellShift;
+    const range = Math.max(1, Math.ceil(radius / this.cfg.grid.cellSize));
+    const baseCx = Math.floor(cx) >> shift;
+    const baseCy = Math.floor(cy) >> shift;
+    const rSq = radius * radius;
+    const cosHalf = Math.cos(halfAngle);
+    const dirX = Math.cos(angle); const dirY = Math.sin(angle);
+    const kf = this.cfg.game.tuning.knockbackDistanceFactor;
+    for (let oy = -range; oy <= range; oy++) {
+      const cyCell = baseCy + oy;
+      for (let ox = -range; ox <= range; ox++) {
+        const cxCell = baseCx + ox;
+        let j = grid.getHead(cxCell, cyCell);
+        while (j !== -1) {
+          const next = grid.nextNode[j];
+          if (en.active[j] === 1 && grid.entityCellX[j] === cxCell && grid.entityCellY[j] === cyCell) {
+            const dx = en.x[j] - cx; const dy = en.y[j] - cy;
+            const dSq = dx * dx + dy * dy;
+            if (dSq <= rSq) {
+              const d = Math.sqrt(dSq) || 1;
+              const dot = (dx * dirX + dy * dirY) / d;
+              if (dot >= cosHalf || d < 24) {
+                this.damageEnemy(j, damage, dx / d * knockback * kf, dy / d * knockback * kf, false, weaponIdx);
+              }
+            }
+          }
+          j = next;
+        }
+      }
+    }
+    const ds = this.destructibles;
+    if (ds.count > 0) {
+      for (let d = 0; d < ds.cap; d++) {
+        if (ds.active[d] === 0) continue;
+        const dx = ds.x[d] - cx; const dy = ds.y[d] - cy;
+        const dSq = dx * dx + dy * dy;
+        if (dSq <= rSq) {
+          const dist = Math.sqrt(dSq) || 1;
+          if ((dx * dirX + dy * dirY) / dist >= cosHalf || dist < 24) {
+            this.damageDestructible(d, damage, weaponIdx);
+          }
+        }
+      }
+    }
+  }
+
+  /** Wave 3 신규 8종 고정 스텝 업데이트 (할당 0) */
+  private updateWave3(dt: number): void {
+    const en = this.enemies;
+    const grid = this.enemyGrid;
+    const shift = grid.cellShift;
+    const cellSize = this.cfg.grid.cellSize;
+    const kf = this.cfg.game.tuning.knockbackDistanceFactor;
+    const lw = this.vp.logicalW; const lh = this.vp.logicalH;
+    const camX = this.px - lw * 0.5; const camY = this.py - lh * 0.5;
+
+    // 1) 반송 고무공(bounce) — 화면 경계 반사 + 관통 타격
+    for (let i = 0; i < MAX_BOUNCE; i++) {
+      if (this.bounceActive[i] === 0) continue;
+      this.bounceTtl[i] -= dt;
+      if (this.bounceTtl[i] <= 0) { this.bounceActive[i] = 0; continue; }
+      let nx = this.bounceX[i] + this.bounceVx[i] * dt;
+      let ny = this.bounceY[i] + this.bounceVy[i] * dt;
+      const r = this.bounceR[i];
+      let bounced = false;
+      if (nx < camX + r && this.bounceVx[i] < 0) { nx = camX + r; this.bounceVx[i] = -this.bounceVx[i]; bounced = true; }
+      else if (nx > camX + lw - r && this.bounceVx[i] > 0) { nx = camX + lw - r; this.bounceVx[i] = -this.bounceVx[i]; bounced = true; }
+      if (ny < camY + r && this.bounceVy[i] < 0) { ny = camY + r; this.bounceVy[i] = -this.bounceVy[i]; bounced = true; }
+      else if (ny > camY + lh - r && this.bounceVy[i] > 0) { ny = camY + lh - r; this.bounceVy[i] = -this.bounceVy[i]; bounced = true; }
+      if (bounced) {
+        this.bounceLastEnemy[i] = -1;
+        this.bounceLeft[i]--;
+        if (this.bounceLeft[i] < 0) { this.bounceActive[i] = 0; continue; }
+      }
+      this.bounceX[i] = nx; this.bounceY[i] = ny;
+      const cx0 = Math.floor(nx) >> shift; const cy0 = Math.floor(ny) >> shift;
+      const cr = Math.max(1, Math.ceil(r / cellSize));
+      const spd = Math.hypot(this.bounceVx[i], this.bounceVy[i]) || 1;
+      for (let oy = -cr; oy <= cr; oy++) {
+        for (let ox = -cr; ox <= cr; ox++) {
+          let j = grid.getHead(cx0 + ox, cy0 + oy);
+          while (j !== -1) {
+            const next = grid.nextNode[j];
+            if (en.active[j] === 1 && j !== this.bounceLastEnemy[i]
+              && grid.entityCellX[j] === cx0 + ox && grid.entityCellY[j] === cy0 + oy) {
+              const dx = en.x[j] - nx; const dy = en.y[j] - ny;
+              const sumR = en.radius[j] + r;
+              if (dx * dx + dy * dy <= sumR * sumR) {
+                this.bounceLastEnemy[i] = j;
+                this.damageEnemy(j, this.bounceDmg[i],
+                  this.bounceVx[i] / spd * this.bounceKb[i] * kf,
+                  this.bounceVy[i] / spd * this.bounceKb[i] * kf, false, this.bounceWeaponIdx[i]);
+              }
+            }
+            j = next;
+          }
+        }
+      }
+    }
+
+    // 2) 기송관 소용돌이(vortex) — 주변 적 흡인 + 주기 피해
+    for (let i = 0; i < MAX_VORTEX; i++) {
+      if (this.vortexActive[i] === 0) continue;
+      this.vortexTtl[i] -= dt;
+      if (this.vortexTtl[i] <= 0) { this.vortexActive[i] = 0; continue; }
+      const vx = this.vortexX[i]; const vy = this.vortexY[i]; const r = this.vortexR[i];
+      const rSq = r * r;
+      const cx0 = Math.floor(vx) >> shift; const cy0 = Math.floor(vy) >> shift;
+      const cr = Math.max(1, Math.ceil(r / cellSize));
+      const pull = VORTEX_PULL_SPEED_PX * (this.vortexEvolved[i] === 1 ? 1.35 : 1) * dt;
+      for (let oy = -cr; oy <= cr; oy++) {
+        for (let ox = -cr; ox <= cr; ox++) {
+          let j = grid.getHead(cx0 + ox, cy0 + oy);
+          while (j !== -1) {
+            const next = grid.nextNode[j];
+            if (en.active[j] === 1 && grid.entityCellX[j] === cx0 + ox && grid.entityCellY[j] === cy0 + oy) {
+              const dx = vx - en.x[j]; const dy = vy - en.y[j];
+              const dSq = dx * dx + dy * dy;
+              if (dSq > 16 && dSq <= rSq) {
+                const d = Math.sqrt(dSq);
+                const mul = en.boss[j] >= 0 ? 0.2 : (en.elite[j] === 1 ? 0.45 : 1);
+                const step = Math.min(d - 4, pull * mul);
+                en.x[j] += dx / d * step;
+                en.y[j] += dy / d * step;
+              }
+            }
+            j = next;
+          }
+        }
+      }
+      this.vortexTickCd[i] -= dt;
+      if (this.vortexTickCd[i] <= 0) {
+        this.vortexTickCd[i] = VORTEX_TICK_SEC;
+        this.aoeDamage(vx, vy, r, this.vortexDmg[i], 0,
+          this.vortexSlow[i], this.vortexSlowSec[i], this.vortexWeaponIdx[i]);
+      }
+    }
+
+    // 3) 자동 분류 포탑(turret) — 사거리 내 최근접 적에게 자동 사격
+    const pr = this.projectiles;
+    for (let i = 0; i < MAX_TURRETS; i++) {
+      if (this.turretActive[i] === 0) continue;
+      this.turretTtl[i] -= dt;
+      if (this.turretTtl[i] <= 0) { this.turretActive[i] = 0; continue; }
+      this.turretFireCd[i] -= dt;
+      if (this.turretFireCd[i] <= 0) {
+        const tx = this.turretX[i]; const ty = this.turretY[i];
+        const target = this.nearestEnemy(tx, ty, this.turretRange[i]);
+        if (target !== -1) {
+          const ex = target >= 0 ? en.x[target] : this.destructibles.x[-target - DESTRUCT_TARGET_OFFSET];
+          const ey = target >= 0 ? en.y[target] : this.destructibles.y[-target - DESTRUCT_TARGET_OFFSET];
+          const a = Math.atan2(ey - ty, ex - tx);
+          const spd = this.turretSpeed[i];
+          const pid = pr.spawn(tx, ty, Math.cos(a) * spd, Math.sin(a) * spd, 6, 1.1);
+          if (pid >= 0) {
+            pr.weaponIdx[pid] = this.turretWeaponIdx[i];
+            pr.evolved[pid] = this.turretEvolved[i];
+            pr.damage[pid] = this.turretDmg[i];
+            pr.pierce[pid] = this.turretPierce[i];
+            pr.knockback[pid] = this.turretKb[i];
+          }
+          this.turretFireCd[i] = this.turretFireInterval[i];
+        } else {
+          this.turretFireCd[i] = 0.15;
+        }
+      }
+    }
+
+    // 4) 재단기 칼날(slash) 시각 이펙트 수명 감쇠
+    for (let i = 0; i < MAX_SLASHES; i++) {
+      if (this.slashActive[i] === 0) continue;
+      this.slashTtl[i] -= dt;
+      if (this.slashTtl[i] <= 0) this.slashActive[i] = 0;
+    }
+
+    // 5) 황동 추(arc) — 중력 포물선 낙하 + 관통 + 종료 시 소형 충격파
+    for (let i = 0; i < MAX_ARCS; i++) {
+      if (this.arcActive[i] === 0) continue;
+      this.arcTtl[i] -= dt;
+      this.arcVy[i] += ARC_GRAVITY_PX * dt;
+      const nx = this.arcX[i] + this.arcVx[i] * dt;
+      const ny = this.arcY[i] + this.arcVy[i] * dt;
+      this.arcX[i] = nx; this.arcY[i] = ny;
+      const r = this.arcR[i];
+      const cx0 = Math.floor(nx) >> shift; const cy0 = Math.floor(ny) >> shift;
+      const cr = Math.max(1, Math.ceil(r / cellSize));
+      const spd = Math.hypot(this.arcVx[i], this.arcVy[i]) || 1;
+      let hitEnd = false;
+      for (let oy = -cr; oy <= cr && !hitEnd; oy++) {
+        for (let ox = -cr; ox <= cr && !hitEnd; ox++) {
+          let j = grid.getHead(cx0 + ox, cy0 + oy);
+          while (j !== -1) {
+            const next = grid.nextNode[j];
+            if (en.active[j] === 1 && j !== this.arcLastEnemy[i]
+              && grid.entityCellX[j] === cx0 + ox && grid.entityCellY[j] === cy0 + oy) {
+              const dx = en.x[j] - nx; const dy = en.y[j] - ny;
+              const sumR = en.radius[j] + r;
+              if (dx * dx + dy * dy <= sumR * sumR) {
+                this.arcLastEnemy[i] = j;
+                this.damageEnemy(j, this.arcDmg[i],
+                  this.arcVx[i] / spd * this.arcKb[i] * kf,
+                  this.arcVy[i] / spd * this.arcKb[i] * kf, false, this.arcWeaponIdx[i]);
+                if (this.arcPierce[i] > 0) this.arcPierce[i]--;
+                else { hitEnd = true; break; }
+              }
+            }
+            j = next;
+          }
+        }
+      }
+      if (hitEnd || this.arcTtl[i] <= 0) {
+        if (this.arcBlast[i] > 0) {
+          this.aoeDamage(nx, ny, this.arcBlast[i], this.arcDmg[i] * 0.6, this.arcKb[i] * 0.5, 0, 0, this.arcWeaponIdx[i]);
+        }
+        this.arcActive[i] = 0;
+      }
+    }
+
+    // 6) 태엽 스프링(spiral) — 나선 확산 궤적 + 관통
+    for (let i = 0; i < MAX_SPIRALS; i++) {
+      if (this.spiralActive[i] === 0) continue;
+      this.spiralTtl[i] -= dt;
+      if (this.spiralTtl[i] <= 0) { this.spiralActive[i] = 0; continue; }
+      this.spiralAngle[i] += this.spiralAngSpd[i] * dt;
+      this.spiralDist[i] += this.spiralRadSpd[i] * dt;
+      const nx = this.spiralOx[i] + Math.cos(this.spiralAngle[i]) * this.spiralDist[i];
+      const ny = this.spiralOy[i] + Math.sin(this.spiralAngle[i]) * this.spiralDist[i];
+      const r = this.spiralR[i];
+      const cx0 = Math.floor(nx) >> shift; const cy0 = Math.floor(ny) >> shift;
+      const cr = Math.max(1, Math.ceil(r / cellSize));
+      let consumed = false;
+      for (let oy = -cr; oy <= cr && !consumed; oy++) {
+        for (let ox = -cr; ox <= cr && !consumed; ox++) {
+          let j = grid.getHead(cx0 + ox, cy0 + oy);
+          while (j !== -1) {
+            const next = grid.nextNode[j];
+            if (en.active[j] === 1 && j !== this.spiralLastEnemy[i]
+              && grid.entityCellX[j] === cx0 + ox && grid.entityCellY[j] === cy0 + oy) {
+              const dx = en.x[j] - nx; const dy = en.y[j] - ny;
+              const sumR = en.radius[j] + r;
+              if (dx * dx + dy * dy <= sumR * sumR) {
+                this.spiralLastEnemy[i] = j;
+                this.damageEnemy(j, this.spiralDmg[i],
+                  Math.cos(this.spiralAngle[i]) * this.spiralKb[i] * kf,
+                  Math.sin(this.spiralAngle[i]) * this.spiralKb[i] * kf, false, this.spiralWeaponIdx[i]);
+                if (this.spiralPierce[i] > 0) this.spiralPierce[i]--;
+                else { this.spiralActive[i] = 0; consumed = true; break; }
+              }
+            }
+            j = next;
+          }
+        }
+      }
+    }
+
+    // 7) 우표 동전(ricochet) — 적 명중 시 인근 다른 적으로 도탄
+    for (let i = 0; i < MAX_RICOCHETS; i++) {
+      if (this.ricoActive[i] === 0) continue;
+      this.ricoTtl[i] -= dt;
+      if (this.ricoTtl[i] <= 0) { this.ricoActive[i] = 0; continue; }
+      const nx = this.ricoX[i] + this.ricoVx[i] * dt;
+      const ny = this.ricoY[i] + this.ricoVy[i] * dt;
+      this.ricoX[i] = nx; this.ricoY[i] = ny;
+      const r = this.ricoR[i];
+      const cx0 = Math.floor(nx) >> shift; const cy0 = Math.floor(ny) >> shift;
+      const cr = Math.max(1, Math.ceil(r / cellSize));
+      let hitEnemy = -1;
+      for (let oy = -cr; oy <= cr && hitEnemy < 0; oy++) {
+        for (let ox = -cr; ox <= cr && hitEnemy < 0; ox++) {
+          let j = grid.getHead(cx0 + ox, cy0 + oy);
+          while (j !== -1) {
+            const next = grid.nextNode[j];
+            if (en.active[j] === 1 && j !== this.ricoLastEnemy[i]
+              && grid.entityCellX[j] === cx0 + ox && grid.entityCellY[j] === cy0 + oy) {
+              const dx = en.x[j] - nx; const dy = en.y[j] - ny;
+              const sumR = en.radius[j] + r;
+              if (dx * dx + dy * dy <= sumR * sumR) {
+                hitEnemy = j;
+                break;
+              }
+            }
+            j = next;
+          }
+        }
+      }
+      if (hitEnemy >= 0) {
+        const spd = this.ricoSpeed[i] || 1;
+        this.damageEnemy(hitEnemy, this.ricoDmg[i],
+          this.ricoVx[i] / spd * this.ricoKb[i] * kf,
+          this.ricoVy[i] / spd * this.ricoKb[i] * kf, false, this.ricoWeaponIdx[i]);
+        this.ricoLastEnemy[i] = hitEnemy;
+        if (this.ricoLeft[i] > 0) {
+          this.ricoLeft[i]--;
+          // hitEnemy 를 제외한 인근 가장 가까운 적 탐색
+          const bRange = this.ricoRange[i];
+          const bRangeSq = bRange * bRange;
+          const bCr = Math.max(1, Math.ceil(bRange / cellSize));
+          let nextTarget = -1; let bestSq = bRangeSq;
+          for (let oy = -bCr; oy <= bCr; oy++) {
+            for (let ox = -bCr; ox <= bCr; ox++) {
+              let k = grid.getHead(cx0 + ox, cy0 + oy);
+              while (k !== -1) {
+                const nk = grid.nextNode[k];
+                if (en.active[k] === 1 && k !== hitEnemy
+                  && grid.entityCellX[k] === cx0 + ox && grid.entityCellY[k] === cy0 + oy) {
+                  const dx = en.x[k] - nx; const dy = en.y[k] - ny;
+                  const dSq = dx * dx + dy * dy;
+                  if (dSq < bestSq) { bestSq = dSq; nextTarget = k; }
+                }
+                k = nk;
+              }
+            }
+          }
+          if (nextTarget >= 0) {
+            const a = Math.atan2(en.y[nextTarget] - ny, en.x[nextTarget] - nx);
+            this.ricoVx[i] = Math.cos(a) * spd;
+            this.ricoVy[i] = Math.sin(a) * spd;
+          } else {
+            this.ricoActive[i] = 0;
+          }
+        } else {
+          this.ricoActive[i] = 0;
+        }
+      }
+    }
+  }
+
+  /** Wave 3 지면 층 렌더: 먹향로 상시 오라 · 기송관 소용돌이 · 자동 분류 포탑 */
+  private renderWave3Ground(ctx: CanvasRenderingContext2D, camX: number, camY: number, lw: number, lh: number): void {
+    const g = this.cfg.game;
+    const fxDim = this.effectDim ? 0.35 : 1;
+    // 먹향로(aura) 상시 오라 링
+    for (let idx = 0; idx < g.weapons.length; idx++) {
+      const w = g.weapons[idx];
+      if (w.behavior !== 'aura' || this.weaponLevel[idx] === 0) continue;
+      const lv = this.weaponLevel[idx];
+      const evo = this.evolved[idx] === 1 ? this.evolutionByWeapon[idx] : null;
+      const levelBonus = (lv >= g.tuning.bonusLevelA ? 1 : 0) + (lv >= g.tuning.bonusLevelB ? 1 : 0);
+      const areaMul = (1 + levelBonus * g.tuning.areaBonusPerBonusLevel)
+        * (evo ? evo.areaMul : 1) * this.areaPassiveMul;
+      const r = w.radius * areaMul;
+      const sx = this.px - camX; const sy = this.py - camY;
+      ctx.save();
+      ctx.globalAlpha = 0.22 * fxDim;
+      ctx.fillStyle = evo ? '#d97706' : '#3b4a6b';
+      ctx.beginPath(); ctx.arc(sx, sy, r, 0, Math.PI * 2); ctx.fill();
+      ctx.globalAlpha = 0.55 * fxDim;
+      ctx.strokeStyle = evo ? '#f59e0b' : '#64748b';
+      ctx.lineWidth = evo ? 2.5 : 1.8;
+      ctx.setLineDash([8, 6]);
+      ctx.lineDashOffset = -this.gameTime * 28;
+      ctx.beginPath(); ctx.arc(sx, sy, r, 0, Math.PI * 2); ctx.stroke();
+      ctx.restore();
+    }
+    // 기송관 소용돌이(vortex)
+    for (let i = 0; i < MAX_VORTEX; i++) {
+      if (this.vortexActive[i] === 0) continue;
+      const sx = this.vortexX[i] - camX; const sy = this.vortexY[i] - camY;
+      const r = this.vortexR[i];
+      if (sx < -r || sx > lw + r || sy < -r || sy > lh + r) continue;
+      const evo = this.vortexEvolved[i] === 1;
+      const fade = Math.min(1, this.vortexTtl[i] / 0.35);
+      ctx.save();
+      ctx.translate(sx, sy);
+      ctx.globalAlpha = 0.24 * fade * fxDim;
+      ctx.fillStyle = evo ? '#f59e0b' : '#0ea5e9';
+      ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI * 2); ctx.fill();
+      ctx.globalAlpha = 0.7 * fade * fxDim;
+      ctx.strokeStyle = evo ? '#fde68a' : '#38bdf8';
+      ctx.lineWidth = 2;
+      const rot = this.gameTime * 5.2 + i;
+      for (let k = 0; k < 3; k++) {
+        const a0 = rot + k * (Math.PI * 2 / 3);
+        ctx.beginPath(); ctx.arc(0, 0, r * (0.4 + k * 0.2), a0, a0 + 1.4); ctx.stroke();
+      }
+      ctx.restore();
+    }
+    // 자동 분류 포탑(turret)
+    for (let i = 0; i < MAX_TURRETS; i++) {
+      if (this.turretActive[i] === 0) continue;
+      const sx = this.turretX[i] - camX; const sy = this.turretY[i] - camY;
+      if (sx < -32 || sx > lw + 32 || sy < -32 || sy > lh + 32) continue;
+      const evo = this.turretEvolved[i] === 1;
+      const ratio = Math.max(0, this.turretTtl[i] / Math.max(0.1, this.turretTotal[i]));
+      ctx.save();
+      ctx.translate(sx, sy);
+      ctx.fillStyle = evo ? '#b45309' : '#475569';
+      ctx.strokeStyle = evo ? '#fde68a' : '#e2e8f0';
+      ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.rect(-10, -10, 20, 20); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = evo ? '#fef08a' : '#38bdf8';
+      ctx.beginPath(); ctx.arc(0, 0, 4.5, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = evo ? '#f59e0b' : '#94a3b8';
+      ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(0, 0, 15, -Math.PI * 0.5, -Math.PI * 0.5 + ratio * Math.PI * 2); ctx.stroke();
+      ctx.restore();
+    }
+  }
+
+  /** Wave 3 공중/투사체 층 렌더: 반송 고무공 · 재단기 칼날 · 황동 추 · 태엽 스프링 · 우표 동전 */
+  private renderWave3Air(ctx: CanvasRenderingContext2D, camX: number, camY: number, lw: number, lh: number): void {
+    const fxDim = this.effectDim ? 0.35 : 1;
+    // 반송 고무공(bounce)
+    for (let i = 0; i < MAX_BOUNCE; i++) {
+      if (this.bounceActive[i] === 0) continue;
+      const sx = this.bounceX[i] - camX; const sy = this.bounceY[i] - camY;
+      const r = this.bounceR[i];
+      if (sx < -r - 8 || sx > lw + r + 8 || sy < -r - 8 || sy > lh + r + 8) continue;
+      const evo = this.bounceEvolved[i] === 1;
+      ctx.fillStyle = evo ? '#f59e0b' : '#ef4444';
+      ctx.strokeStyle = evo ? '#fef3c7' : '#211a14';
+      ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(sx, sy, r, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    }
+    // 황동 추(arc)
+    for (let i = 0; i < MAX_ARCS; i++) {
+      if (this.arcActive[i] === 0) continue;
+      const sx = this.arcX[i] - camX; const sy = this.arcY[i] - camY;
+      const r = this.arcR[i];
+      if (sx < -r - 8 || sx > lw + r + 8 || sy < -r - 8 || sy > lh + r + 8) continue;
+      const evo = this.arcEvolved[i] === 1;
+      ctx.save();
+      ctx.translate(sx, sy);
+      ctx.rotate(this.gameTime * 8 + i);
+      ctx.fillStyle = evo ? '#fbbf24' : '#b45309';
+      ctx.strokeStyle = '#211a14';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(-r * 0.7, -r); ctx.lineTo(r * 0.7, -r);
+      ctx.lineTo(r, r); ctx.lineTo(-r, r); ctx.closePath();
+      ctx.fill(); ctx.stroke();
+      ctx.restore();
+    }
+    // 태엽 스프링(spiral)
+    for (let i = 0; i < MAX_SPIRALS; i++) {
+      if (this.spiralActive[i] === 0) continue;
+      const sx = this.spiralOx[i] + Math.cos(this.spiralAngle[i]) * this.spiralDist[i] - camX;
+      const sy = this.spiralOy[i] + Math.sin(this.spiralAngle[i]) * this.spiralDist[i] - camY;
+      const r = this.spiralR[i];
+      if (sx < -r - 8 || sx > lw + r + 8 || sy < -r - 8 || sy > lh + r + 8) continue;
+      const evo = this.spiralEvolved[i] === 1;
+      ctx.strokeStyle = evo ? '#f59e0b' : '#cbd5e1';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath(); ctx.arc(sx, sy, r, 0, Math.PI * 1.65); ctx.stroke();
+    }
+    // 우표 동전(ricochet)
+    for (let i = 0; i < MAX_RICOCHETS; i++) {
+      if (this.ricoActive[i] === 0) continue;
+      const sx = this.ricoX[i] - camX; const sy = this.ricoY[i] - camY;
+      const r = this.ricoR[i];
+      if (sx < -r - 8 || sx > lw + r + 8 || sy < -r - 8 || sy > lh + r + 8) continue;
+      const evo = this.ricoEvolved[i] === 1;
+      ctx.fillStyle = evo ? '#fde047' : '#eab308';
+      ctx.strokeStyle = '#854d0e';
+      ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(sx, sy, r, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    }
+    // 재단기 칼날(slash) 호 이펙트
+    for (let i = 0; i < MAX_SLASHES; i++) {
+      if (this.slashActive[i] === 0) continue;
+      const sx = this.slashX[i] - camX; const sy = this.slashY[i] - camY;
+      const r = this.slashR[i];
+      if (sx < -r - 12 || sx > lw + r + 12 || sy < -r - 12 || sy > lh + r + 12) continue;
+      const alpha = Math.max(0, this.slashTtl[i] / Math.max(0.01, this.slashTotal[i])) * fxDim;
+      const evo = this.slashEvolved[i] === 1;
+      const a0 = this.slashAngle[i] - this.slashHalf[i];
+      const a1 = this.slashAngle[i] + this.slashHalf[i];
+      ctx.save();
+      ctx.globalAlpha = 0.28 * alpha;
+      ctx.fillStyle = evo ? '#fbbf24' : '#e2e8f0';
+      ctx.beginPath(); ctx.moveTo(sx, sy); ctx.arc(sx, sy, r, a0, a1); ctx.closePath(); ctx.fill();
+      ctx.globalAlpha = 0.9 * alpha;
+      ctx.strokeStyle = evo ? '#f59e0b' : '#f8fafc';
+      ctx.lineWidth = evo ? 5 : 3.5;
+      ctx.beginPath(); ctx.arc(sx, sy, r, a0, a1); ctx.stroke();
+      ctx.restore();
     }
   }
 
@@ -7969,6 +8807,7 @@ export class GameScene {
     this.updateMines(dt);
     this.updateArtillery(dt);
     this.updateWave2(dt);
+    this.updateWave3(dt);
     this.updateDashInks(dt);
 
     // 우표 자석/수집
@@ -8365,6 +9204,8 @@ export class GameScene {
       ctx.globalAlpha = 1;
       break;
     }
+    // Wave 3 지면 층 (먹향로 오라 · 기송관 소용돌이 · 자동 분류 포탑)
+    this.renderWave3Ground(ctx, camX, camY, lw, lh);
     // 등기 봉투 지뢰(지면 층): 봉투 모양 + 무장 표시등
     for (let i = 0; i < MAX_MINES; i++) {
       if (this.mineActive[i] === 0) continue;
@@ -8775,6 +9616,8 @@ export class GameScene {
       ctx.beginPath(); ctx.moveTo(-r, -r * 0.65); ctx.lineTo(0, 0); ctx.lineTo(r, -r * 0.65); ctx.stroke();
       ctx.restore();
     }
+    // Wave 3 공중/투사체 층 (반송 고무공 · 황동 추 · 태엽 스프링 · 우표 동전 · 재단기 칼날)
+    this.renderWave3Air(ctx, camX, camY, lw, lh);
 
     // 빔/번개·파티클 (가시성 토글 시 옅게)
     const fxDim = this.effectDim ? 0.35 : 1;
