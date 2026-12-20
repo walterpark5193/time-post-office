@@ -169,15 +169,24 @@ export function validateEngineConfig(raw: unknown): EngineConfig {
 
   const enemies = game.enemies;
   if (!Array.isArray(enemies) || enemies.length === 0) fail('game.enemies', '비어 있지 않은 배열');
+  const enemyIds = new Set<string>();
   enemies.forEach((e, i) => {
     if (!isObj(e)) fail('game.enemies[' + i + ']', '객체');
     const o = e as Record<string, unknown>;
     str(o, 'id', 'game.enemies[' + i + ']'); str(o, 'name', 'game.enemies[' + i + ']');
     str(o, 'artFrame', 'game.enemies[' + i + ']');
+    if (enemyIds.has(o.id as string)) fail('game.enemies[' + i + '].id', '중복 없는 id');
+    enemyIds.add(o.id as string);
     for (const k of ['hp', 'speed', 'damage', 'exp', 'radius']) num(o, k, 'game.enemies[' + i + ']', true);
     for (const k of ['unlockSec', 'rangedRange', 'rangedCooldownSec']) num(o, k, 'game.enemies[' + i + ']');
     num(o, 'spawnWeight', 'game.enemies[' + i + ']', true);
   });
+  // 아트 로드 전 플레이스홀더가 적 종류 index로 colors.enemies/enemyAccents를 참조한다
+  for (const k of ['enemies', 'enemyAccents']) {
+    if ((colors[k] as unknown[]).length < enemies.length) {
+      fail('colors.' + k, 'game.enemies 수 이상');
+    }
+  }
 
   const eliteArtFrames = game.eliteArtFrames;
   if (!Array.isArray(eliteArtFrames) || eliteArtFrames.length !== 2 ||
@@ -437,11 +446,16 @@ export function validateEngineConfig(raw: unknown): EngineConfig {
 
   const bosses = game.bosses;
   if (!Array.isArray(bosses) || bosses.length === 0) fail('game.bosses', '비어 있지 않은 배열');
+  const bossIds = new Set<string>();
+  let prevBossSpawnSec = -1;
   bosses.forEach((b, i) => {
     if (!isObj(b)) fail('game.bosses[' + i + ']', '객체');
     const o = b as Record<string, unknown>;
     str(o, 'id', 'game.bosses[' + i + ']'); str(o, 'name', 'game.bosses[' + i + ']');
     str(o, 'artFrame', 'game.bosses[' + i + ']');
+    if (bossIds.has(o.id as string)) fail('game.bosses[' + i + '].id', '중복 없는 id');
+    bossIds.add(o.id as string);
+    if (o.summonToast !== undefined) str(o, 'summonToast', 'game.bosses[' + i + ']');
     for (const k of ['spawnSec', 'hp', 'speed', 'damage', 'radius', 'exp', 'patternIntervalSec']) {
       num(o, k, 'game.bosses[' + i + ']', true);
     }
@@ -465,6 +479,12 @@ export function validateEngineConfig(raw: unknown): EngineConfig {
         fail('game.bosses[' + i + '].postmarkTelegraphSec', 'postmark 패턴 보스는 0보다 큰 유한한 숫자');
       }
     }
+    // 배열 순서 = 등장 순서 — 후순위 보스가 앞선 보스를 밀어내는 GameScene/복구 로직이 순서에 의존한다
+    const spawnSec = o.spawnSec as number;
+    if (spawnSec <= prevBossSpawnSec) {
+      fail('game.bosses[' + i + '].spawnSec', '배열 순서대로 엄격히 증가 (등장 순서)');
+    }
+    prevBossSpawnSec = spawnSec;
   });
 
   const characters = game.characters;

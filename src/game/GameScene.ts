@@ -69,8 +69,8 @@ import {
  *   레벨업 카드 후보 구성 같은 비핫패스에서만 할당한다.
  * - 무기/패시브/적 수치는 전부 engine.json game 섹션 데이터 테이블.
  * - 진화: 무기 Lv.8 + 대응 패시브 Lv.1 이상 + 소포 상자(엘리트·보스 드롭).
- * - 보스: 7:00 반송왕 / 13:00 망각의 사서. 메타: 기념 우표·캐릭터 해금(SaveManager v3).
- * - 아트: atlas-v2 40프레임(캐릭터 6×4포즈·적 8×2포즈) + 좌우 반전. 포즈 선택은
+ * - 보스: 3:30 분류기 골렘 / 7:00 반송왕 / 10:00 보관소 감시자 / 13:00 망각의 사서(최종). 메타: 기념 우표·캐릭터 해금(SaveManager v3).
+ * - 아트: atlas-v2 48프레임(캐릭터 6×4포즈·적 8종/엘리트 2종/보스 4종×2포즈) + 좌우 반전. 포즈 선택은
  *   렌더 계층 타이머(PoseAnim)만 사용하고 시뮬레이션 수치는 건드리지 않는다.
  *   로드 전에는 플레이스홀더 폴백.
  * - 스테이지 3종(본관/조선 한양/서부 황야): 배경 색감·바닥 패턴·BGM만 다르고
@@ -857,7 +857,7 @@ export class GameScene {
     this.ctx = this.canvas.getContext('2d', { alpha: false }) as CanvasRenderingContext2D;
     this.audio = new AudioUnlock(cfg.audio);
     this.atlas = new SpriteAtlas(cfg);
-    // engine.json artFrame 순서(캐릭터6·적4·엘리트2·보스2)가 ART_ID와 맞는지 ArtAtlas가 검증
+    // engine.json artFrame 순서(캐릭터6·적8·엘리트2·보스4)가 ART_ID와 맞는지 ArtAtlas가 검증
     this.artAtlas = new ArtAtlas([
       ...cfg.game.characters.map((c) => c.artFrame),
       ...cfg.game.enemies.map((e) => e.artFrame),
@@ -2429,19 +2429,32 @@ export class GameScene {
 
     const hanyang = STAGES.find((s) => s.id === 'hanyang');
     const hanyangEliteFirst = Math.round(g.spawn.eliteFirstSec * (hanyang ? hanyang.eliteFirstMul : 1));
+    // 등장 시각 라벨: 0/60/180초 → '0분/1분/3분', 150초 → '2분 30초'
+    const timeLabel = (sec: number): string => {
+      const m = Math.floor(sec / 60); const s = sec % 60;
+      return s === 0 ? m + '분' : m + '분 ' + s + '초';
+    };
     for (const e of g.enemies) {
-      const openMin = Math.round(e.unlockSec / 60);
+      const at = timeLabel(e.unlockSec);
       let desc: string;
       if (e.id === 'crumpled_letter') {
-        desc = openMin + '분부터 모든 근무지에 등장하는 기본 적. 가볍고 빠르게 다가옵니다.';
+        desc = at + '부터 모든 근무지에 등장하는 기본 적. 가볍고 빠르게 다가옵니다.';
       } else if (e.id === 'torn_photo') {
-        desc = openMin + '분부터 등장. 좌우로 지그재그 접근하며, 조선 한양에서 비중이 높습니다.';
+        desc = at + '부터 등장. 좌우로 지그재그 접근하며, 조선 한양에서 비중이 높습니다.';
       } else if (e.id === 'ink_blob') {
-        desc = openMin + '분부터 등장. 느리지만 체력이 높고, 처치하면 감속 웅덩이를 남깁니다. 서부 황야에서 비중이 높습니다.';
+        desc = at + '부터 등장. 느리지만 체력이 높고, 처치하면 감속 웅덩이를 남깁니다. 서부 황야에서 비중이 높습니다.';
       } else if (e.id === 'spam_flyer') {
-        desc = openMin + '분부터 등장. 멀리서 탄을 발사하며, 서부 황야에서 비중이 높습니다.';
+        desc = at + '부터 등장. 멀리서 탄을 발사하며, 서부 황야에서 비중이 높습니다.';
+      } else if (e.id === 'returned_parcel') {
+        desc = at + '부터 등장. 구겨진 편지보다 단단하고 빠르게 밀고 들어오는 돌격형입니다.';
+      } else if (e.id === 'rusty_mailbox') {
+        desc = at + '부터 등장. 가장 느리지만 체력이 아주 높은 탱커형입니다. 서부 황야에서 비중이 높습니다.';
+      } else if (e.id === 'sealed_wax') {
+        desc = at + '부터 등장. 중거리에서 끈적한 봉인 왁스를 발사합니다.';
+      } else if (e.id === 'expired_stamp') {
+        desc = at + '부터 등장. 가냘프지만 매우 빠른 속도로 파고드는 유령입니다. 조선 한양에서 비중이 높습니다.';
       } else {
-        desc = openMin + '분부터 등장하는 적.';
+        desc = at + '부터 등장하는 적.';
       }
       addCard('normal', e.name, e.artFrame, desc);
     }
@@ -2460,11 +2473,22 @@ export class GameScene {
     const phase1 = Math.round(g.tuning.bossPhase1HpRatio * 100);
     const phase2 = Math.round(g.tuning.bossPhase2HpRatio * 100);
     for (const b of g.bosses) {
-      const minutes = Math.round(b.spawnSec / 60);
-      const desc = b.id === 'return_king'
-        ? '모든 근무지에서 ' + minutes + '분에 등장하는 첫 보스. 돌진·소포 낙하·소인 공격을 사용하며, 체력 '
-          + phase1 + '%·' + phase2 + '%에서 공격이 빨라집니다.'
-        : '모든 근무지에서 ' + minutes + '분에 등장하는 최종 보스. 방사형 탄막, 소환, 조준 부채꼴 공격을 사용합니다. 물리치면 즉시 배달 완료!';
+      const at = timeLabel(b.spawnSec);
+      let desc: string;
+      if (b.id === 'sorting_golem') {
+        desc = '모든 근무지에서 ' + at + '에 등장하는 첫 보스. 돌진·조준 부채꼴 탄막·택배 비를 사용하며, 체력 '
+          + phase1 + '%·' + phase2 + '%에서 공격이 빨라집니다.';
+      } else if (b.id === 'return_king') {
+        desc = '모든 근무지에서 ' + at + '에 등장하는 보스. 돌진·소포 낙하·소인 공격을 사용하며, 체력 '
+          + phase1 + '%·' + phase2 + '%에서 공격이 빨라집니다.';
+      } else if (b.id === 'archive_warden') {
+        desc = '모든 근무지에서 ' + at + '에 등장하는 후반 보스. 소인 찍기·방사형 탄막·소환·조준 부채꼴 공격을 사용하며, 체력 '
+          + phase1 + '%·' + phase2 + '%에서 공격이 빨라집니다.';
+      } else if (b.id === 'forgetting_librarian') {
+        desc = '모든 근무지에서 ' + at + '에 등장하는 최종 보스. 방사형 탄막, 소환, 조준 부채꼴 공격을 사용합니다. 물리치면 즉시 배달 완료!';
+      } else {
+        desc = '모든 근무지에서 ' + at + '에 등장하는 보스.';
+      }
       addCard('boss', b.name, b.artFrame, desc);
     }
     return grid;
@@ -2685,8 +2709,12 @@ export class GameScene {
       }
       this.updateDebugState();
     });
-    mkBtn('btn-debug-boss', '반송왕 소환', () => { if (this.started && !this.over) this.spawnBoss(0); });
-    mkBtn('btn-debug-librarian', '사서 소환', () => { if (this.started && !this.over) this.spawnBoss(1); });
+    // 보스 소환 디버그 — bosses 배열 순서(등장 순서)가 바뀌어도 id 로 찾는다
+    const bossIdx = (id: string): number => this.cfg.game.bosses.findIndex((b) => b.id === id);
+    mkBtn('btn-debug-golem', '분류기 골렘 소환', () => { if (this.started && !this.over) this.spawnBoss(bossIdx('sorting_golem')); });
+    mkBtn('btn-debug-boss', '반송왕 소환', () => { if (this.started && !this.over) this.spawnBoss(bossIdx('return_king')); });
+    mkBtn('btn-debug-warden', '보관소 감시자 소환', () => { if (this.started && !this.over) this.spawnBoss(bossIdx('archive_warden')); });
+    mkBtn('btn-debug-librarian', '사서 소환', () => { if (this.started && !this.over) this.spawnBoss(bossIdx('forgetting_librarian')); });
     mkBtn('btn-debug-evolve', '진화 강제', () => {
       if (!this.started || this.over) return;
       // 보유 첫 무기를 Lv.8 + 대응 패시브 Lv.1로 만들고 상자 지급
@@ -5142,7 +5170,7 @@ export class GameScene {
             en.x[id] + Math.cos(a) * tun.bossSummonOffsetPx,
             en.y[id] + Math.sin(a) * tun.bossSummonOffsetPx);
         }
-        showToast(def.name + '이(가) 잊힌 편지들을 불러냅니다!');
+        showToast(def.name + '이(가) ' + (def.summonToast ?? '부하들을 불러냅니다!'), 1);
         break;
       }
       case 'aimedFan': { // 조준 부채꼴 탄막
@@ -5269,11 +5297,13 @@ export class GameScene {
       const sid = this.stamps.spawn(ex, ey, tier, expVal);
       if (sid >= 0) {
         this.stamps.expValue[sid] = expVal;
-        // 표시 전용: 우표 아이콘 종류 — 일반 적은 적 종류 기반(스팸 전단지→flyer,
-        // 찢어진 사진→photo), 엘리트·보스는 기존 경험치 값 매핑(15·20·60·80)
-        this.stamps.kind[sid] = bossIdx < 0 && !wasElite
-          ? expStampKindForEnemy(this.cfg.game.enemies[deadKind]?.id ?? '', expVal)
-          : expStampKindForExp(expVal);
+        // 표시 전용: 우표 아이콘 종류 — 일반 적·보스는 적/보스 종류 기반 매핑,
+        // 엘리트는 기존 경험치 값 매핑(15·20)
+        this.stamps.kind[sid] = wasElite
+          ? expStampKindForExp(expVal)
+          : expStampKindForEnemy(
+            bossIdx >= 0 ? (this.cfg.game.bosses[bossIdx]?.id ?? '') : (this.cfg.game.enemies[deadKind]?.id ?? ''),
+            expVal);
       }
       // 필드 드롭 아이템 4종: 보스/엘리트/일반 확률·가중치는 engine.json game.fieldItems
       this.tryDropFieldItem(ex, ey, bossIdx >= 0 ? 2 : wasElite ? 1 : 0);
@@ -10537,7 +10567,7 @@ export class GameScene {
       // 아트 로드 전 플레이스홀더 폴백
       for (let i = 0; i < en.cap; i++) {
         if (en.active[i] === 0) continue;
-        const sid = (en.hitFlash[i] > 0 ? SPRITE_ID.ENEMY_FLASH_BASE : SPRITE_ID.ENEMY_BASE) + en.kind[i];
+        const sid = (en.hitFlash[i] > 0 ? SPRITE_ID.ENEMY_FLASH_BASE : SPRITE_ID.ENEMY_BASE) + (en.kind[i] % 4);
         // 엘리트(반경 큼)는 아틀라스 스프라이트를 확대해 그린다
         const scale = en.radius[i] / this.cfg.enemy.radius;
         if (scale > 1.2) {
