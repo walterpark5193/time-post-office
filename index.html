@@ -275,41 +275,43 @@
           </span>
           <span class="menu-play-label">게임 시작</span>
         </button>
-        <button id="btn-menu-upgrades" type="button" class="btn menu-action-btn">
-          <span class="menu-action-num" aria-hidden="true">01</span>
-          <span class="menu-action-text">
-            <span class="menu-action-label">스킬 레벨업</span>
-            <span class="menu-action-sub">기념 우표로 영구 능력 강화</span>
-          </span>
-        </button>
-        <button id="btn-menu-codex" type="button" class="btn menu-action-btn">
-          <span class="menu-action-num" aria-hidden="true">02</span>
-          <span class="menu-action-text">
-            <span class="menu-action-label">도감</span>
-            <span class="menu-action-sub">무기 · 보조 장비 · 적</span>
-          </span>
-        </button>
-        <button id="btn-menu-journal" type="button" class="btn menu-action-btn">
-          <span class="menu-action-num" aria-hidden="true">03</span>
-          <span class="menu-action-text">
-            <span class="menu-action-label">배달 일지</span>
-            <span class="menu-action-sub">최고 기록 · 업적 보상</span>
-          </span>
-        </button>
-        <button id="btn-menu-settings" type="button" class="btn menu-action-btn">
-          <span class="menu-action-num" aria-hidden="true">04</span>
-          <span class="menu-action-text">
-            <span class="menu-action-label">게임 설정</span>
-            <span class="menu-action-sub">소리 · 화면 · 조작 안내</span>
-          </span>
-        </button>
+        <div class="menu-sub-grid">
+          <button id="btn-menu-upgrades" type="button" class="btn menu-action-btn">
+            <span class="menu-action-num" aria-hidden="true">01</span>
+            <span class="menu-action-text">
+              <span class="menu-action-label">영구 강화</span>
+              <span class="menu-action-sub">능력치 12종 강화</span>
+            </span>
+          </button>
+          <button id="btn-menu-codex" type="button" class="btn menu-action-btn">
+            <span class="menu-action-num" aria-hidden="true">02</span>
+            <span class="menu-action-text">
+              <span class="menu-action-label">우체국 도감</span>
+              <span class="menu-action-sub">무기 78 · 장비 · 적</span>
+            </span>
+          </button>
+          <button id="btn-menu-journal" type="button" class="btn menu-action-btn">
+            <span class="menu-action-num" aria-hidden="true">03</span>
+            <span class="menu-action-text">
+              <span class="menu-action-label">기록 · 업적</span>
+              <span class="menu-action-sub">최고 기록 · 업적</span>
+            </span>
+          </button>
+          <button id="btn-menu-settings" type="button" class="btn menu-action-btn">
+            <span class="menu-action-num" aria-hidden="true">04</span>
+            <span class="menu-action-text">
+              <span class="menu-action-label">설정</span>
+              <span class="menu-action-sub">소리 · 화면 · 조작</span>
+            </span>
+          </button>
+        </div>
       </div>
     </section>
 
     <!-- 화면 2: 배달원(캐릭터) 선택 (1단계) -->
     <section data-screen="character" class="menu-screen">
       <p class="menu-guide menu-only">
-        오늘 출근할 배달원을 고르세요. 잠긴 배달원은 기념 우표로 해금할 수 있습니다.
+        배달원 선택 · 잠긴 배달원은 기념 우표로 해금
       </p>
       <div id="character-select"></div>
       <div class="menu-footer-bar menu-only">
@@ -323,7 +325,7 @@
     <!-- 화면 3: 난이도(스테이지) 선택 (2단계) + 출격 -->
     <section data-screen="stage" class="menu-screen">
       <p class="menu-guide menu-only">
-        배달할 근무지와 난이도를 고르세요. 이전 근무지에서 10분 생존하면 다음 구역이 열립니다.
+        근무지 선택 · 이전 구역 10분 생존 시 다음 해금
       </p>
       <div id="stage-select"></div>
       <div class="night-surcharge-box menu-only">
@@ -331,7 +333,7 @@
           야간 할증: 꺼짐
         </button>
         <p id="night-surcharge-desc" class="night-surcharge-desc">
-          일반·정예 적 체력 +40% · 이동속도 +15% · 스폰 +25% / 클리어·연장 근무 보상 기념 우표 +60%
+          일반·정예 적 HP +40% · 이속 +15% · 스폰 +25% / 보상 +60%
         </p>
       </div>
       <div id="daily-challenge-card" class="daily-card menu-only">
@@ -356,7 +358,7 @@
     <!-- 화면 4: 스킬 레벨업 (메타 업그레이드 / 우체국 확장) -->
     <section data-screen="upgrades" class="menu-screen">
       <p class="menu-guide menu-only">
-        배달로 모은 기념 우표를 사용해 모든 배달원의 기본 능력을 영구적으로 강화합니다.
+        기념 우표로 모든 배달원의 기본 능력을 영구 강화
       </p>
       <div id="meta-upgrades"></div>
       <div class="menu-footer-bar menu-only">
@@ -409,14 +411,14 @@
       <div class="settings-row">
         <div>
           <div class="settings-item-name">배경 음악</div>
-          <div class="settings-item-desc">게임 배경 음악을 켜거나 끕니다.</div>
+          <div class="settings-item-desc">배경 음악 켜기/끄기</div>
         </div>
         <button id="btn-bgm-toggle" type="button" class="btn settings-toggle-btn">음악 켜짐</button>
       </div>
       <div class="settings-row">
         <div>
           <div class="settings-item-name">효과음</div>
-          <div class="settings-item-desc">전투 효과음과 알림음을 켜거나 끕니다.</div>
+          <div class="settings-item-desc">전투·알림 효과음 켜기/끄기</div>
         </div>
         <button id="btn-sfx-toggle" type="button" class="btn settings-toggle-btn">효과음 켜짐</button>
       </div>
@@ -427,40 +429,39 @@
       <div class="settings-row">
         <div>
           <div class="settings-item-name">이펙트 투명도</div>
-          <div class="settings-item-desc">후반 화면이 복잡할 때 장판·빔·파티클을 옅게 표시합니다. 보스 예고와 캐릭터·적은 그대로입니다.</div>
+          <div class="settings-item-desc">장판·빔·파티클 옅게 표시 (보스 예고 유지)</div>
         </div>
         <button id="btn-effect-toggle" type="button" class="btn settings-toggle-btn">이펙트 보통</button>
       </div>
       <div class="settings-row">
         <div>
           <div class="settings-item-name">데미지 숫자</div>
-          <div class="settings-item-desc">적에게 준 피해 숫자를 표시하거나 숨깁니다.</div>
+          <div class="settings-item-desc">피해 숫자 표시</div>
         </div>
         <button id="btn-damage-toggle" type="button" class="btn settings-toggle-btn">숫자 켜짐</button>
       </div>
       <div class="settings-row">
         <div>
           <div class="settings-item-name">화면 흔들림</div>
-          <div class="settings-item-desc">치명타·피격·보스 공격·진화 시 화면이 살짝 흔들립니다.</div>
+          <div class="settings-item-desc">타격·보스·진화 시 화면 진동</div>
         </div>
         <button id="btn-shake-toggle" type="button" class="btn settings-toggle-btn">흔들림 켜짐</button>
       </div>
     </div>
 
     <div class="settings-section">
-      <div class="settings-section-title">조작 방법</div>
+      <div class="settings-section-title">조작</div>
       <div id="settings-controls-guide" class="settings-list">
-        <div>• <b>PC:</b> WASD 또는 방향키로 이동, ESC / P로 일시정지, Space / Shift로 긴급 회피</div>
-        <div>• <b>모바일:</b> 화면 아무 곳이나 누른 채 드래그해 이동, 오른쪽 아래 [대시]로 긴급 회피</div>
+        <div>• <b>PC:</b> WASD/방향키 이동 · Space/Shift 대시 · ESC/P 일시정지</div>
+        <div>• <b>모바일:</b> 화면 드래그 이동 · 우하단 [대시]</div>
       </div>
     </div>
 
     <div class="settings-section">
-      <div class="settings-section-title">배달 안내</div>
+      <div class="settings-section-title">핵심 규칙</div>
       <div class="settings-list">
-        <div>• 무기 8레벨 + 짝이 맞는 보조 장비 + 소포 상자로 무기가 진화합니다.</div>
-        <div>• 7분 반송왕, 13분 망각의 사서가 등장합니다.</div>
-        <div>• 망각의 사서를 물리치거나 15분까지 생존하면 배달 완료!</div>
+        <div>• 진화: 무기 Lv.8 + 짝 보조 장비 + 소포 상자 / 합체: 짝 무기 Lv.8+Lv.8</div>
+        <div>• 7분 반송왕 · 13분 망각의 사서 · 15분 생존 또는 사서 격파 시 클리어</div>
       </div>
     </div>
   </div>
@@ -584,8 +585,7 @@
     <div class="pill" id="overtime-pill">배달 완료 영수증</div>
     <h2 id="overtime-title" class="modal-title">새벽 배달 완료!</h2>
     <p id="overtime-desc" class="modal-desc">연장 근무를 시작할까요?</p>
-    <p id="overtime-note" class="overtime-note">1분마다 적이 강해지고, 2분마다 엘리트가 몰려옵니다.
-사망하거나 그만두면 지금까지의 기록으로 결과를 보여 드립니다.</p>
+    <p id="overtime-note" class="overtime-note">1분마다 적 강화 · 2분마다 엘리트 추가 (언제든 종료 가능)</p>
     <p id="overtime-lock" class="overtime-lock mono">잠시 후 선택할 수 있습니다</p>
     <div class="stack-col overtime-actions">
       <button id="btn-overtime-start" type="button" class="btn btn-primary overtime-choice">연장 근무 시작</button>

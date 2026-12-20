@@ -4396,3 +4396,18 @@ body[data-app-mode="game"] #start-overlay[data-menu-screen="journal"] .menu-back
 .night-surcharge-btn {
   min-height: 42px;
 }
+
+/* 홈 서브 메뉴 2×2 컴팩트 타일 그리드 */
+.menu-sub-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.menu-sub-grid .menu-action-btn {
+  min-height: 48px;
+}
+.menu-guide {
+  padding: 5px 9px;
+  font-size: 11px;
+  margin-bottom: 7px;
+}
