@@ -1415,7 +1415,7 @@ body:not([data-app-mode="game"]) .menu-hero.title-hero {
   background-image: none;
   border: 1px solid var(--rule);
 }
-.card-icon .skill-icon { --icon-size: 40px; }
+.card-icon .skill-icon { --icon-size: 46px; }
 .card-evolved .card-icon {
   border-color: var(--red);
   box-shadow: inset 0 0 0 1px rgba(176, 47, 30, 0.35);
@@ -1748,9 +1748,9 @@ pre#vite-code-view {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 3px 4px;
-  margin-top: 5px;
-  font-size: 10px;
+  gap: 5px 6px;
+  margin-top: 6px;
+  font-size: 11px;
   color: var(--cream);
   line-height: 1.4;
   min-height: 0;
@@ -1759,39 +1759,40 @@ pre#vite-code-view {
 .build-item {
   display: flex;
   align-items: center;
-  gap: 3px;
-  padding: 1px 3px 1px 1px;
-  border-radius: 1px;
-  background-color: rgba(247, 240, 225, 0.06);
-  border: 1px solid rgba(247, 240, 225, 0.16);
+  gap: 5px;
+  padding: 3px 6px 3px 3px;
+  border-radius: 3px;
+  background-color: rgba(24, 20, 16, 0.76);
+  border: 1px solid rgba(247, 240, 225, 0.42);
+  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.45);
 }
-.build-icon { --icon-size: 22px; display: block; }
-.build-pips { display: flex; gap: 1px; }
+.build-icon { --icon-size: 30px; display: block; }
+.build-pips { display: flex; gap: 2px; }
 .pip {
-  width: 5px;
-  height: 5px;
-  border-radius: 0;
-  background-color: rgba(247, 240, 225, 0.24);
+  width: 7px;
+  height: 7px;
+  border-radius: 1px;
+  background-color: rgba(247, 240, 225, 0.28);
   box-shadow: none;
 }
 .pip.on {
   background-color: var(--red);
-  box-shadow: none;
+  box-shadow: 0 0 3px rgba(176, 47, 30, 0.65);
 }
-/* 진화 완료: 황동 테두리 + 붉은 레벨칸 */
+/* 진화 완료: 황동 테두리 + 금빛 레벨칸 */
 .build-item.is-evolved {
-  border-color: rgba(200, 168, 106, 0.8);
-  background-color: rgba(154, 122, 58, 0.24);
-  box-shadow: none;
+  border-color: rgba(232, 201, 141, 0.95);
+  background-color: rgba(94, 70, 26, 0.82);
+  box-shadow: 0 0 8px rgba(232, 201, 141, 0.4);
 }
 .build-item.is-evolved .pip.on {
-  background-color: #e8c98d;
-  box-shadow: none;
+  background-color: #fde68a;
+  box-shadow: 0 0 3px rgba(253, 230, 138, 0.7);
 }
 @media (max-width: 400px) {
-  #game-build { gap: 3px 4px; }
-  .build-icon { --icon-size: 18px; }
-  .pip { width: 4px; height: 4px; }
+  #game-build { gap: 4px 5px; }
+  .build-icon { --icon-size: 24px; }
+  .pip { width: 6px; height: 6px; }
 }
 
 /* ── 수취인 지정 소포: HUD 운반 칩 ───────────────────────────────────
@@ -4344,3 +4345,54 @@ body[data-app-mode="game"] #start-overlay[data-menu-screen="journal"] .menu-back
   letter-spacing: 0.04em;
 }
 .daily-run-chip.hidden { display: none; }
+
+/* ── UI/UX 폴리싱: 가시성 · 포커스 링 · 야간 톤 조화 · 빌드 요약 대비 ── */
+.btn:focus-visible,
+.card-btn:focus-visible,
+.char-card:focus-visible,
+.stage-card:focus-visible,
+.levelup-recipe-summary:focus-visible {
+  outline: 2px solid var(--amber);
+  outline-offset: 2px;
+}
+
+/* 일시정지 빌드 요약(무기별 딜량·진화·합체) 아이콘·행 가시성 보강 */
+.pb-root .skill-icon {
+  --icon-size: 24px;
+  border-radius: 2px;
+  box-shadow: 0 0 0 1px var(--rule-strong);
+  background-color: var(--paper-hi);
+}
+.pb-section + .pb-section {
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px dashed var(--rule);
+}
+
+/* 인게임 상단 HUD 가독성 보강 (넓어진 2배 맵 위에서도 또렷하게) */
+#game-hud .mono {
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.78);
+}
+
+/* 야간 할증(PR #91 m2 반영): 근대 우체국 야간 심야 잉크·황동 팔레트 조화 */
+.night-surcharge-btn.is-on {
+  background-color: #1f2433;
+  border-color: var(--amber);
+  color: #f7ebd2;
+}
+.night-surcharge-chip {
+  background-color: rgba(31, 36, 51, 0.9);
+  border-color: var(--amber);
+  color: #f7ebd2;
+}
+
+/* 영구 강화 12종(4×3 / 모바일 2×6) 모달 내 부드러운 스크롤 확보 */
+#meta-upgrades {
+  max-height: 54vh;
+  overflow-y: auto;
+  padding-right: 2px;
+}
+.daily-start-btn,
+.night-surcharge-btn {
+  min-height: 42px;
+}

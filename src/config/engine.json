@@ -5,16 +5,16 @@
     "maxFrameDeltaSec": 0.25
   },
   "viewport": {
-    "logicalShortSide": 720,
+    "logicalShortSide": 1440,
     "maxDprDesktop": 2,
     "maxDprMobile": 1.5,
     "maxAtlasScale": 4,
     "orientationResizeDelayMs": 80
   },
   "pools": {
-    "enemies": 200,
-    "projectiles": 400,
-    "stamps": 600,
+    "enemies": 400,
+    "projectiles": 600,
+    "stamps": 1000,
     "particles": 500,
     "damageNumbers": 64,
     "hazardZones": 8,
@@ -48,8 +48,8 @@
     "hitFlashSec": 0.08,
     "separationStrength": 165,
     "zeroOverlapPush": 0.5,
-    "spawnMinDist": 600,
-    "spawnMaxDist": 640
+    "spawnMinDist": 820,
+    "spawnMaxDist": 1100
   },
   "projectile": {
     "speed": 310,
@@ -182,10 +182,10 @@
     "growthDamage": [1, 1.15, 1.15, 1.3, 1.45, 1.6, 1.75, 2],
     "growthCooldown": [1, 1, 0.92, 0.92, 0.92, 0.82, 0.82, 0.72],
     "spawn": {
-      "intervalStartSec": 1.1,
-      "intervalEndSec": 0.28,
-      "batchStart": 1,
-      "batchEnd": 5,
+      "intervalStartSec": 0.55,
+      "intervalEndSec": 0.14,
+      "batchStart": 2,
+      "batchEnd": 10,
       "ringExtraPx": 60,
       "eliteFirstSec": 75,
       "eliteIntervalSec": 90,
@@ -1518,8 +1518,8 @@
       },
       {
         "id": "chrono_mail_orbit",
-        "name": "시간 순환 열차 궤도",
-        "role": "합체 · 시간 순환 열차 궤도 — 시간 구체 + 우편 마차",
+        "name": "시공 순환 구체",
+        "role": "합체 · 시공 순환 구체 — 시간 구체 + 우편 마차",
         "behavior": "orbit",
         "damage": 13,
         "cooldownSec": 1.6,
@@ -1602,8 +1602,8 @@
       },
       {
         "id": "frost_registered_mine",
-        "name": "극저온 등기 지뢰밭",
-        "role": "합체 · 극저온 등기 지뢰밭 — 드라이아이스 소포 + 등기 봉투 지뢰",
+        "name": "빙결 폭발 지뢰망",
+        "role": "합체 · 빙결 폭발 지뢰망 — 드라이아이스 소포 + 등기 봉투 지뢰",
         "behavior": "mine",
         "damage": 30,
         "cooldownSec": 2.8,
@@ -2086,8 +2086,8 @@
       "firstAtSec": 90,
       "intervalSec": 120,
       "durationSec": 40,
-      "spawnMinDist": 520,
-      "spawnMaxDist": 680,
+      "spawnMinDist": 780,
+      "spawnMaxDist": 1280,
       "pickupRadius": 42,
       "rewardStamps": 10,
       "rewardHeal": 25,
@@ -2111,10 +2111,10 @@
     "addresseeParcel": {
       "firstSpawnSec": 25,
       "spawnIntervalSec": 50,
-      "minDistPx": 250,
-      "maxDistPx": 470,
+      "minDistPx": 560,
+      "maxDistPx": 1120,
       "minGapPx": 120,
-      "despawnDistPx": 980,
+      "despawnDistPx": 2200,
       "pickupRadius": 30,
       "carrySpeedMul": 0.9,
       "carryTimeoutSec": 90,
@@ -2170,10 +2170,10 @@
       "firstSpawnSec": 12,
       "spawnIntervalSec": 14,
       "maxAlive": 8,
-      "minDistPx": 230,
-      "maxDistPx": 470,
+      "minDistPx": 420,
+      "maxDistPx": 1080,
       "minGapPx": 120,
-      "despawnDistPx": 980,
+      "despawnDistPx": 2100,
       "rewardStampCapPerRun": 12,
       "hitFlashSec": 0.12,
       "destroyParticleCount": 14,
@@ -2787,7 +2787,7 @@
       {
         "weaponId": "telegraph_pole",
         "passiveId": "fountain_pen",
-        "name": "고압 전신망",
+        "name": "고압 전신주",
         "stampText": "고압 연결 가동",
         "damageMul": 1.8,
         "cooldownMul": 0.78,
@@ -2847,7 +2847,7 @@
       {
         "weaponId": "deadline_stamp",
         "passiveId": "umbrella",
-        "name": "최종 마감 선고",
+        "name": "마감 강제 집행",
         "stampText": "최종 마감 선고",
         "damageMul": 1.9,
         "cooldownMul": 0.78,
@@ -2919,7 +2919,7 @@
       {
         "weaponId": "carrier_pigeon",
         "passiveId": "map",
-        "name": "특급 전서구 편대",
+        "name": "하늘 전서구 편대",
         "stampText": "전서구 편대 출격",
         "damageMul": 1.85,
         "cooldownMul": 0.75,
@@ -2943,7 +2943,7 @@
       {
         "weaponId": "weather_balloon",
         "passiveId": "sorting_box",
-        "name": "성층권 특급 폭격",
+        "name": "고고도 기상 폭격",
         "stampText": "성층권 폭격 개시",
         "damageMul": 1.85,
         "cooldownMul": 0.8,
@@ -2967,7 +2967,7 @@
       {
         "weaponId": "postcode_beacon",
         "passiveId": "fountain_pen",
-        "name": "전국 신호망",
+        "name": "우편번호 관제탑",
         "stampText": "전국 신호망 개통",
         "damageMul": 1.9,
         "cooldownMul": 0.78,
@@ -3096,7 +3096,7 @@
         "weaponId": "chrono_mail_orbit",
         "weaponA": "chrono_orb",
         "weaponB": "mail_cart",
-        "name": "시간 순환 열차 궤도",
+        "name": "시공 순환 구체",
         "stampText": "시공 궤도 개통",
         "desc": "초광역 회전 구체 6개 · 강력한 돌파 넉백",
         "damageMul": 1.9,
@@ -3152,7 +3152,7 @@
         "weaponId": "frost_registered_mine",
         "weaponA": "dry_ice_parcel",
         "weaponB": "registered_mine",
-        "name": "극저온 등기 지뢰밭",
+        "name": "빙결 폭발 지뢰망",
         "stampText": "빙결 지뢰 매설",
         "desc": "광역 냉기 지뢰 다수 매설 · 폭발 범위 대폭 확대",
         "damageMul": 1.95,
@@ -3427,6 +3427,34 @@
           "desc": "초당 체력 재생 +0.3/단계",
           "perLevel": 0.3,
           "costs": [50, 85, 135, 200, 300]
+        },
+        {
+          "id": "area",
+          "name": "넓은 분류대",
+          "desc": "모든 무기 공격 범위 +4%/단계",
+          "perLevel": 0.04,
+          "costs": [40, 80, 140, 220, 320]
+        },
+        {
+          "id": "exp",
+          "name": "우표 감정서",
+          "desc": "경험치 획득량 +5%/단계",
+          "perLevel": 0.05,
+          "costs": [40, 80, 140, 220, 320]
+        },
+        {
+          "id": "knockback",
+          "name": "강화 완충재",
+          "desc": "적 밀어내기 거리 +6%/단계",
+          "perLevel": 0.06,
+          "costs": [35, 70, 120, 190, 280]
+        },
+        {
+          "id": "crit_damage",
+          "name": "선명한 인주",
+          "desc": "치명타 피해 배율 +8%/단계",
+          "perLevel": 0.08,
+          "costs": [45, 90, 160, 250, 360]
         }
       ]
     },
