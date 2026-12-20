@@ -97,6 +97,8 @@ const MAX_BEAMS = 32;
 const DESTRUCT_TARGET_OFFSET = 2;
 /** 대시 버튼 원형 게이지 둘레 — index.html의 r=20 원(SVG) 기준 */
 const DASH_RING_LENGTH = 2 * Math.PI * 20;
+/** 빌드 HUD 접기 한도 — 접힌 상태에서 보여 줄 칩 수. 넘으면 「빌드 N ▼」 토글이 붙는다 */
+const BUILD_HUD_VISIBLE_LIMIT = 12;
 /** 보스 방향 표시기: 화면 밖 판정 여유(논리 px) · 거리 환산(논리 48px = 1m) */
 const BOSS_INDICATOR_VIEW_MARGIN = 72;
 const BOSS_INDICATOR_PX_PER_M = 48;
@@ -806,6 +808,8 @@ export class GameScene {
   private hudCache = '';
   /** 빌드 HUD 스냅샷(무기 레벨·진화·패시브 레벨) — 바뀔 때만 DOM을 다시 만든다 */
   private buildHudSnapshot: Uint8Array | null = null;
+  /** 빌드 HUD 펼침 상태 — 12개를 넘을 때만 토글이 나오고, 새 판·복구 때 접힘으로 돌아간다 */
+  private buildHudOpen = false;
   /** 방향 표시기 transform 캐시 — 정수 px·양자화 각도가 바뀔 때만 스타일을 쓴다 */
   private bossIndicatorTx = NaN; private bossIndicatorTy = NaN; private bossIndicatorAngle = NaN;
   private deliveryIndicatorTx = NaN; private deliveryIndicatorTy = NaN; private deliveryIndicatorAngle = NaN;
@@ -1474,6 +1478,14 @@ export class GameScene {
     const chestIcon = document.getElementById('chest-reveal-chest-icon');
     if (chestIcon) applySkillIcon(chestIcon, 'parcel_box');
     document.getElementById('btn-game-pause')!.addEventListener('click', () => this.togglePause());
+    // 빌드 HUD 「빌드 N ▼ / 접기 ▲」 토글 — 칩이 바뀔 때만 DOM을 다시 만들므로 한 번만 위임한다
+    document.getElementById('game-build')?.addEventListener('click', (e: MouseEvent) => {
+      const target = e.target as Element | null;
+      if (!target || typeof target.closest !== 'function' || !target.closest('.build-toggle')) return;
+      this.buildHudOpen = !this.buildHudOpen;
+      this.buildHudSnapshot?.fill(255); // 다음 renderBuildHud가 변경으로 인식해 다시 그린다
+      this.renderBuildHud();
+    });
     // 모바일 긴급 회피 버튼: pointerdown으로 즉시 발동한다(click 지연 없음).
     // 캔버스 밖 DOM이라 조이스틱 터치와 섞이지 않고, touch-action: none이라 더블탭 확대도 없다.
     const dashBtn = document.getElementById('btn-dash');
@@ -2956,6 +2968,7 @@ export class GameScene {
     this.maxHp = 0; this.hp = 0;
     this.recomputeStats(); // 영구 강화(최대 체력 포함) 반영
     this.hp = this.maxHp;
+    this.buildHudOpen = false;
     this.hudCache = '';
     this.updateHud(true);
     this.updateRuleChipHud(true);
@@ -3619,6 +3632,7 @@ export class GameScene {
     this.runNewMastery.length = 0;
     this.masteryCheckTimer = 0;
 
+    this.buildHudOpen = false;
     this.weaponLevel.fill(0); this.passiveLevel.fill(0); this.evolved.fill(0);
     this.weaponFirstTimeSec.fill(-1);
     this.weaponOrder.length = 0;
@@ -10898,10 +10912,11 @@ export class GameScene {
   }
 
   /**
-   * 획득 스킬 HUD — 스킬 아이콘 + 레벨 네모박스(무기 8칸 / 패시브 5칸).
-   * 무기·패시브 레벨·진화 스냅샷과 비교해 바뀔 때만 DOM을 다시 만든다.
-   * 타이머·처치·체력이 바뀌는 200ms HUD 갱신으로는 재생성되지 않는다.
-   * 진화 완료 무기는 진화 아이콘 + 금색 테두리로 강조한다.
+   * 보유 무기·보조 장비 HUD — 아이콘 중심의 콤팩트 칩(아이콘 32px + 모서리 레벨 뱃지).
+   * 예전 레벨 핍 8칸은 칩을 넓혀 빌드 30개일 때 3열×10줄로 화면 위쪽을 덮었다.
+   * 이제 12개까지는 모두 보여 주고, 넘으면 첫 12개 + 「빌드 N ▼」 토글로 접어 둔다.
+   * 무기·패시브 레벨·진화 스냅샷과 비교해 바뀔 때만 DOM을 다시 만든다(60Hz 핫패스 무할당).
+   * 진화·합체는 진화 아이콘 + 황동 테두리 + 금빛 ★ 뱃지로 강조한다.
    */
   private renderBuildHud(): void {
     const wLen = this.weaponLevel.length;
@@ -10929,13 +10944,25 @@ export class GameScene {
     snap.set(this.evolved, wLen);
     snap.set(this.passiveLevel, wLen * 2);
     const g = this.cfg.game;
+    const slotOrder = this.orderedOwnedWeaponIdx();
+    // 총 보유 수(무기 + 패시브) — 접기 토글 라벨의 「빌드 N」이자 펼침 여부의 기준이다
+    let total = 0;
+    for (const i of slotOrder) if (this.weaponLevel[i] > 0) total++;
+    for (let i = 0; i < g.passives.length; i++) if (this.passiveLevel[i] > 0) total++;
+    const collapsible = total > BUILD_HUD_VISIBLE_LIMIT;
+    const open = collapsible && this.buildHudOpen;
+    const visible = collapsible && !open ? BUILD_HUD_VISIBLE_LIMIT : total;
     const frag = document.createDocumentFragment();
-    const addItem = (iconId: string, label: string, level: number, max: number, evolved: boolean): void => {
+    let shown = 0;
+    const addItem = (iconId: string, label: string, level: number, max: number, evolved: boolean, passive: boolean): void => {
+      if (shown >= visible) return;
+      shown++;
       const item = document.createElement('div');
-      item.className = evolved ? 'build-item is-evolved' : 'build-item';
+      item.className = 'build-item' + (evolved ? ' is-evolved' : '') + (passive ? ' is-passive' : '');
       // 합체 무기: 합체 아이콘 1개(첫 무기 + 금테·소인 + 둘째 무기 겹침)만 표시
       if (iconId.startsWith('fuse:')) item.classList.add('is-fused');
-      item.setAttribute('aria-label', label + ' ' + level + '레벨');
+      item.setAttribute('role', 'img');
+      item.setAttribute('aria-label', label + ' ' + level + '레벨' + (evolved ? ' (진화)' : ''));
       item.title = label + ' ' + level + '/' + max + '레벨';
       const iconWrap = document.createElement('span');
       iconWrap.className = 'build-icon';
@@ -10943,31 +10970,37 @@ export class GameScene {
       iconWrap.appendChild(icon);
       applySkillIcon(icon, iconId);
       item.appendChild(iconWrap);
-      const pips = document.createElement('span');
-      pips.className = 'build-pips';
-      for (let i = 0; i < max; i++) {
-        const pip = document.createElement('i');
-        pip.className = i < level ? 'pip on' : 'pip';
-        pips.appendChild(pip);
-      }
-      item.appendChild(pips);
+      // 레벨 뱃지 — 작은 숫자 하나, 진화·합체는 ★ 하나로 대신한다
+      const lv = document.createElement('span');
+      lv.className = 'build-lv';
+      lv.textContent = evolved ? '★' : String(level);
+      item.appendChild(lv);
       frag.appendChild(item);
     };
     // 슬롯 순서(획득 순)대로 그린다 — 합체 무기는 먼저 소모한 무기의 자리(첫 번째 슬롯)에 들어간다
-    const slotOrder = this.orderedOwnedWeaponIdx();
     for (const i of slotOrder) {
       const lv = this.weaponLevel[i];
       if (lv <= 0) continue;
       const evo = this.evolutionByWeapon[i];
       const evolved = this.evolved[i] === 1 && !!evo;
       const fused = this.isFusionWeaponIdx(i);
-      addItem(this.weaponDisplayIconId(i), this.weaponDisplayName(i), lv, g.weaponMaxLevel, evolved || fused);
+      addItem(this.weaponDisplayIconId(i), this.weaponDisplayName(i), lv, g.weaponMaxLevel, evolved || fused, false);
     }
     for (let i = 0; i < g.passives.length; i++) {
       const lv = this.passiveLevel[i];
       if (lv <= 0) continue;
-      addItem(g.passives[i].id, g.passives[i].name, lv, g.passiveMaxLevel, false);
+      addItem(g.passives[i].id, g.passives[i].name, lv, g.passiveMaxLevel, false, true);
     }
+    if (collapsible) {
+      const toggle = document.createElement('button');
+      toggle.type = 'button';
+      toggle.className = 'build-toggle';
+      toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+      toggle.setAttribute('aria-label', open ? '보유 능력 접기' : '보유 능력 ' + total + '개 모두 보기');
+      toggle.textContent = open ? '접기 ▲' : '빌드 ' + total + ' ▼';
+      frag.appendChild(toggle);
+    }
+    el.classList.toggle('is-open', open);
     el.replaceChildren(frag);
   }
 

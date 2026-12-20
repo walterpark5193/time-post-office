@@ -68,13 +68,14 @@ public/fonts/tpo-subset.woff2
 리포트에는 부하(적 150 · 투사체 300 · 우표 500 · 장판 3)와 함께
 **자석 144px(Lv.5 최악, 기본 64px) · 조회 7×7칸** 조건이 명시됩니다.
 
-## 폰트 (Pretendard 서브셋)
+## 폰트 (Pretendard 서브셋 하나)
 
 `public/fonts/tpo-subset.woff2` 는 저장소에 포함되어 있고, UI 문자열이 바뀌면 다시 만들 수 있습니다.
+제목·라벨·숫자·본문 전부 `TpoPretendard` 한 글꼴을 쓰며, Pretendard 가변 글꼴(wght 400~800)을 서브셋해 한 파일로 굵기를 낸다.
 
 ```bash
 # 원본: https://github.com/orioncactus/pretendard (SIL Open Font License 1.1)
-# assets/fonts/Pretendard-Bold.otf 에 두고 (저장소에 커밋하지 않음)
+# assets/fonts/PretendardVariable.ttf 에 두고 (저장소에 커밋하지 않음)
 npm run subset-font
 ```
 
