@@ -127,7 +127,10 @@ STAGES.forEach((stage) => {
 
 export const STAGE_STORAGE_KEY = 'time_post_office_stage_v1';
 export const STAGE_UNLOCK_STORAGE_KEY = 'time_post_office_stage_unlock_v1';
+/** 이전 통합 소리 키 — 새 BGM/SFX 키가 없을 때 마이그레이션에만 쓴다. */
 export const SOUND_STORAGE_KEY = 'time_post_office_sound_v1';
+export const BGM_STORAGE_KEY = 'time_post_office_bgm_v1';
+export const SFX_STORAGE_KEY = 'time_post_office_sfx_v1';
 export const EFFECT_DIM_STORAGE_KEY = 'time_post_office_effect_dim_v1';
 export const DAMAGE_NUMBER_STORAGE_KEY = 'time_post_office_damage_number_v1';
 export const SCREEN_SHAKE_STORAGE_KEY = 'time_post_office_screen_shake_v1';
