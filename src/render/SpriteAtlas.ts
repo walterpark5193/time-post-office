@@ -61,14 +61,14 @@ export class SpriteAtlas {
     this.scale = clamped;
 
     const cfg = this.cfg;
-    const pad = 4; // 비정수 스케일 스무딩 시 인접 스프라이트 번짐 방지 여백 (시야 2배 월드 px)
+    const pad = 3; // 비정수 스케일 스무딩 시 인접 스프라이트 번짐 방지 여백 (시야 2배 월드 px)
 
-    const playerSize = (cfg.player.radius + 10) * 2;
-    const enemySize = (cfg.enemy.radius + 8) * 2;
-    const projSize = (cfg.projectile.radius + 6) * 2;
-    const stampSize = (cfg.stamp.radius + 4) * 2;
+    const playerSize = (cfg.player.radius + 7.5) * 2;
+    const enemySize = (cfg.enemy.radius + 6) * 2;
+    const projSize = (cfg.projectile.radius + 4.5) * 2;
+    const stampSize = (cfg.stamp.radius + 3) * 2;
     const partSize = cfg.particle.sizePx;
-    const zoneSize = (cfg.hazardZone.radius + 8) * 2;
+    const zoneSize = (cfg.hazardZone.radius + 6) * 2;
 
     // 논리 크기 등록
     const sizes = [
@@ -148,7 +148,7 @@ export class SpriteAtlas {
     for (let p = 0; p < 5; p++) {
       const id = SPRITE_ID.PARTICLE_BASE + p;
       g.fillStyle = cfg.colors.particles[p];
-      g.fillRect(lx[id] + 2, ly[id] + 2, partSize - 4, partSize - 4);
+      g.fillRect(lx[id] + 1.5, ly[id] + 1.5, partSize - 3, partSize - 3);
     }
 
     // 6) 장판 (단색 동심원 — 그라디언트·shadowBlur 0)
@@ -178,9 +178,9 @@ export class SpriteAtlas {
     const cy = y + size * 0.5;
     g.fillStyle = this.cfg.colors.playerBag;
     g.strokeStyle = this.cfg.colors.outline;
-    g.lineWidth = 5;
+    g.lineWidth = 3.75;
     g.beginPath();
-    g.roundRect(cx - r - 4, cy - 12, 16, 24, 6);
+    g.roundRect(cx - r - 3, cy - 9, 12, 18, 4.5);
     g.fill();
     g.stroke();
 
@@ -192,7 +192,7 @@ export class SpriteAtlas {
 
     g.fillStyle = this.cfg.colors.playerAccent;
     g.beginPath();
-    g.arc(cx + 6, cy - 6, 7, 0, Math.PI * 2);
+    g.arc(cx + 4.5, cy - 4.5, 5.25, 0, Math.PI * 2);
     g.fill();
   }
 
@@ -202,16 +202,16 @@ export class SpriteAtlas {
     const cy = y + size * 0.5;
     g.fillStyle = fill;
     g.strokeStyle = isFlash ? this.cfg.colors.enemyFlashStroke : this.cfg.colors.outline;
-    g.lineWidth = 4.8;
+    g.lineWidth = 3.6;
 
     if (kind === 0) {
       g.beginPath();
-      g.arc(cx, cy, r - 2, 0, Math.PI * 2);
+      g.arc(cx, cy, r - 1.5, 0, Math.PI * 2);
       g.fill();
       g.stroke();
       g.fillStyle = accent;
       g.beginPath();
-      g.arc(cx + 6, cy + 4, 7, 0, Math.PI * 2);
+      g.arc(cx + 4.5, cy + 3, 5.25, 0, Math.PI * 2);
       g.fill();
     } else if (kind === 1) {
       g.beginPath();
@@ -224,19 +224,19 @@ export class SpriteAtlas {
       g.stroke();
     } else if (kind === 2) {
       g.beginPath();
-      g.roundRect(cx - r + 2, cy - r + 2, (r - 2) * 2, (r - 2) * 2, 12);
+      g.roundRect(cx - r + 1.5, cy - r + 1.5, (r - 1.5) * 2, (r - 1.5) * 2, 9);
       g.fill();
       g.stroke();
       g.fillStyle = accent;
-      g.fillRect(cx - 10, cy - 6, 6, 6);
-      g.fillRect(cx + 4, cy - 6, 6, 6);
+      g.fillRect(cx - 7.5, cy - 4.5, 4.5, 4.5);
+      g.fillRect(cx + 3, cy - 4.5, 4.5, 4.5);
     } else {
       g.beginPath();
-      g.roundRect(cx - r, cy - r * 0.72, r * 2, r * 1.44, 6);
+      g.roundRect(cx - r, cy - r * 0.72, r * 2, r * 1.44, 4.5);
       g.fill();
       g.stroke();
       g.fillStyle = accent;
-      g.fillRect(cx - r + 8, cy - 4, (r - 8) * 2, 8);
+      g.fillRect(cx - r + 6, cy - 3, (r - 6) * 2, 6);
     }
   }
 
@@ -246,14 +246,14 @@ export class SpriteAtlas {
     const cy = y + size * 0.5;
     g.fillStyle = this.cfg.colors.projectile;
     g.strokeStyle = this.cfg.colors.outline;
-    g.lineWidth = 3.2;
+    g.lineWidth = 2.4;
     g.beginPath();
     g.arc(cx, cy, r, 0, Math.PI * 2);
     g.fill();
     g.stroke();
     g.fillStyle = this.cfg.colors.projectileCore;
     g.beginPath();
-    g.arc(cx, cy, Math.max(4, r * 0.45), 0, Math.PI * 2);
+    g.arc(cx, cy, Math.max(3, r * 0.45), 0, Math.PI * 2);
     g.fill();
   }
 
@@ -263,11 +263,11 @@ export class SpriteAtlas {
     const cy = y + size * 0.5;
     g.fillStyle = fill;
     g.strokeStyle = this.cfg.colors.outline;
-    g.lineWidth = 3;
-    g.fillRect(cx - r + 2, cy - r + 2, (r - 2) * 2, (r - 2) * 2);
-    g.strokeRect(cx - r + 2, cy - r + 2, (r - 2) * 2, (r - 2) * 2);
+    g.lineWidth = 2.25;
+    g.fillRect(cx - r + 1.5, cy - r + 1.5, (r - 1.5) * 2, (r - 1.5) * 2);
+    g.strokeRect(cx - r + 1.5, cy - r + 1.5, (r - 1.5) * 2, (r - 1.5) * 2);
     g.fillStyle = inner;
-    g.fillRect(cx - r + 6, cy - r + 6, (r - 6) * 2, (r - 6) * 2);
+    g.fillRect(cx - r + 4.5, cy - r + 4.5, (r - 4.5) * 2, (r - 4.5) * 2);
   }
 
   private drawHazardZone(g: CanvasRenderingContext2D, x: number, y: number, size: number): void {
@@ -283,10 +283,10 @@ export class SpriteAtlas {
     g.arc(cx, cy, r * 0.62, 0, Math.PI * 2);
     g.fill();
     g.strokeStyle = this.cfg.colors.zoneStroke;
-    g.lineWidth = 4;
-    g.setLineDash([16, 12]);
+    g.lineWidth = 3;
+    g.setLineDash([12, 9]);
     g.beginPath();
-    g.arc(cx, cy, r - 2, 0, Math.PI * 2);
+    g.arc(cx, cy, r - 1.5, 0, Math.PI * 2);
     g.stroke();
     g.setLineDash([]);
   }

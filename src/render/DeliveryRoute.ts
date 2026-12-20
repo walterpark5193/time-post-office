@@ -41,7 +41,7 @@ export function drawRouteTrail(
 
   // 1) 바탕선: 먹빛 한 줄 — 밝은 바닥·어두운 바닥 어디서도 선이 읽히게 한다
   ctx.strokeStyle = ROUTE_SHADOW;
-  ctx.lineWidth = widthPx + 3.2;
+  ctx.lineWidth = widthPx + 2.4;
   ctx.globalAlpha = maxAlpha * cooldownMul * 0.5;
   ctx.beginPath();
   ctx.moveTo(xs[0] - camX, ys[0] - camY);
@@ -109,12 +109,12 @@ export function drawRouteBurstOutline(
   ctx.globalAlpha = p;
   ctx.fill();
   ctx.strokeStyle = BURST_INK;
-  ctx.lineWidth = 6;
+  ctx.lineWidth = 4.5;
   ctx.globalAlpha = p * 0.85;
   ctx.stroke();
   // 안쪽에 한 번 더 얇게 — 도장이 종이에 눌린 이중 자국
   ctx.strokeStyle = 'rgba(176, 47, 30, 0.5)';
-  ctx.lineWidth = 2.4;
+  ctx.lineWidth = 1.8;
   ctx.globalAlpha = p * 0.6;
   ctx.stroke();
   ctx.globalAlpha = prevAlpha;

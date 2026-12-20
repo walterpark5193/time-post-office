@@ -9,7 +9,7 @@
    ========================================================================= */
 
 const TAU = Math.PI * 2;
-const ZONE_DASH: number[] = [18, 14];
+const ZONE_DASH: number[] = [13.5, 10.5];
 const NO_DASH: number[] = [];
 
 /** 4각 반짝임(별) — 반지름 s의 십자 별을 (x, y)에 그린다 */
@@ -47,7 +47,7 @@ export function drawDeliveryZone(
   ctx.strokeStyle = '#FCA5A5';
   ctx.lineWidth = 2.2 * u;
   ctx.setLineDash(ZONE_DASH);
-  ctx.lineDashOffset = -time * 52;
+  ctx.lineDashOffset = -time * 39;
   ctx.beginPath(); ctx.ellipse(sx, sy, r - 2.5 * u, (r - 2.5 * u) * 0.62, 0, 0, TAU); ctx.stroke();
   ctx.setLineDash(NO_DASH);
   ctx.lineDashOffset = 0;

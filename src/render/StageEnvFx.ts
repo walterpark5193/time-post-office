@@ -142,12 +142,12 @@ export function drawWindDirection(ctx: CanvasRenderingContext2D, cx: number, cy:
   const size = def.arrowSizePx;
   const gap = def.arrowGapPx;
   const px = -dirY; const py = dirX;
-  const baseR = 88;
+  const baseR = 66;
   const cycle = gap * 3;
   const norm = Math.max(0, Math.min(1, (Math.min(1, def.streakAlpha * 2.2) * dimMul) / 0.5));
   ctx.save();
   ctx.strokeStyle = styleAt(WIND_STYLES, norm);
-  ctx.lineWidth = 4.8;
+  ctx.lineWidth = 3.6;
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
   ctx.beginPath();
@@ -202,19 +202,19 @@ export function drawSandstormFog(ctx: CanvasRenderingContext2D, lw: number, lh: 
       const speed = def.speckSpeedPx * (0.45 + r3 * 0.7);
       let sx: number; let sy: number;
       if (side === 0 || side === 1) {
-        const w = lw + 80;
+        const w = lw + 60;
         let along = (r2 * w + t * speed * (side === 0 ? 1 : -1)) % w;
         if (along < 0) along += w;
-        sx = along - 40;
+        sx = along - 30;
         sy = side === 0 ? r3 * band : lh - r3 * band;
       } else {
-        const h = lh + 80;
+        const h = lh + 60;
         let along = (r2 * h + t * speed) % h;
         if (along < 0) along += h;
-        sy = along - 40;
+        sy = along - 30;
         sx = side === 2 ? r3 * band : lw - r3 * band;
       }
-      const sz = 3.2 + r1 * 3.6;
+      const sz = 2.4 + r1 * 2.7;
       ctx.fillRect(sx, sy, sz, sz * 0.7);
     }
   }

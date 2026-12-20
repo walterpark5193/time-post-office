@@ -267,7 +267,7 @@ export function drawDestructible(
     const bx = Math.round(sx - barW * 0.5);
     const by = Math.round(sy - barOffset);
     ctx.fillStyle = '#211a14';
-    ctx.fillRect(bx - 2, by - 2, barW + 4, barH + 4);
+    ctx.fillRect(bx - 1.5, by - 1.5, barW + 3, barH + 3);
     ctx.fillStyle = '#f2e8d5';
     ctx.fillRect(bx, by, barW, barH);
     ctx.fillStyle = clamped > 0.5 ? '#b02f1e' : clamped > 0.25 ? '#c2571f' : '#8c1c12';
