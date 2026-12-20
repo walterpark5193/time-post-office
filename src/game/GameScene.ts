@@ -7745,7 +7745,9 @@ export class GameScene {
       const x = this.mineX[i]; const y = this.mineY[i];
       const radius = this.mineBlast[i];
       this.effects.spawn(EFFECT_STAMP, x, y, radius, 0.36, this.mineEvolved[i] === 1, Math.random());
-      this.aoeDamage(x, y, radius, this.mineDamage[i], this.mineKnockback[i], 0, 0, this.mineWeaponIdx[i]);
+      const mw = this.mineWeaponIdx[i] >= 0 ? this.cfg.game.weapons[this.mineWeaponIdx[i]] : null;
+      this.aoeDamage(x, y, radius, this.mineDamage[i], this.mineKnockback[i],
+        mw ? mw.slowFactor : 0, mw ? mw.slowSec : 0, this.mineWeaponIdx[i]);
       this.startShake(2.5, 0.16);
     }
   }
