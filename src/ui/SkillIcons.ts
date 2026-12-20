@@ -35,6 +35,15 @@ const FALLBACK_ICON_MAP: Record<string, string> = {
   brass_weight: 'parcel_box',
   clock_spring: 'mailbox_key',
   postal_coin: 'stamp_bomb',
+  // Wave 4
+  telegraph_pole: 'telegraph',
+  post_clock_hand: 'red_pen',
+  wax_torch: 'wax_seal',
+  parcel_cluster: 'airdrop_parcel',
+  barcode_scanner: 'compass_needle',
+  deadline_stamp: 'postmark_stamp',
+  clock_pendulum: 'ink_whip',
+  decoy_mailbox: 'registered_mine',
 };
 
 function resolveBaseFrame(id: string): SkillIconFrame | undefined {

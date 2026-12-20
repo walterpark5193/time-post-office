@@ -333,7 +333,10 @@ export type WeaponBehavior =
   | 'knockback' | 'intercept' | 'artillery' | 'route-link'
   // 무기 확장 3차(Wave 3) 8종 — 신규 행동 축
   | 'bounce' | 'vortex' | 'aura' | 'turret'
-  | 'slash' | 'arc' | 'spiral' | 'ricochet';
+  | 'slash' | 'arc' | 'spiral' | 'ricochet'
+  // 무기 확장 4차(Wave 4) 8종 — 전략·상태이상 행동 축
+  | 'tether' | 'sweep' | 'flame' | 'cluster'
+  | 'mark' | 'wipe' | 'pendulum' | 'decoy';
 
 export interface GameEnemyDef {
   id: string; name: string;

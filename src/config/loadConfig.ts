@@ -47,7 +47,8 @@ function numArray(obj: Record<string, unknown>, key: string, path: string, len: 
 const POLICIES = ['skip', 'recycleOldest'];
 const BEHAVIORS = ['bomb', 'homing', 'chain', 'trail', 'radial', 'spread', 'cart', 'slowPulse', 'beam',
   'orbit', 'boomerang', 'mine', 'summon', 'knockback', 'intercept', 'artillery', 'route-link',
-  'bounce', 'vortex', 'aura', 'turret', 'slash', 'arc', 'spiral', 'ricochet'];
+  'bounce', 'vortex', 'aura', 'turret', 'slash', 'arc', 'spiral', 'ricochet',
+  'tether', 'sweep', 'flame', 'cluster', 'mark', 'wipe', 'pendulum', 'decoy'];
 const BOSS_PATTERNS = ['dash', 'parcelRain', 'postmark', 'radial', 'summon', 'aimedFan'];
 const SPAWN_EVENT_FORMS = ['line', 'sides', 'cross', 'ring', 'cluster'];
 // 배달원 고유 특성 수치 키 (CharacterTrait와 동기화)
@@ -55,8 +56,8 @@ const TRAIT_KEYS = ['attack', 'speed', 'haste', 'crit', 'armor', 'magnet', 'vita
 const CHARACTER_RULE_KINDS = [
   'specialist', 'dashInk', 'lightLoadout', 'thorns', 'routeMaster', 'overclockFever'
 ];
-// 배달원별 선호 무기 풀(하드 필터 18종 — Wave 3 확장으로 14→18)
-const PREFERRED_POOL_SIZE = 18;        // 캐릭터당 선호 무기 수
+// 배달원별 선호 무기 풀(하드 필터 22종 — Wave 4 확장으로 18→22)
+const PREFERRED_POOL_SIZE = 22;        // 캐릭터당 선호 무기 수
 const PREFERRED_MIN_CHARS = 3;         // 비시작 일반 무기당 최소 등장 캐릭터 수
 const PREFERRED_MAX_CHARS = 4;         // 비시작 일반 무기당 최대 등장 캐릭터 수
 const PREFERRED_FUSIONS_PER_CHAR = 2;  // 캐릭터당 합체 쌍이 모두 풀에 포함되는 합체 수
@@ -64,7 +65,7 @@ const PREFERRED_FUSION_CHARS = 3;      // 합체 1종당 둘 다 선호하는 �
 const PREFERRED_MAX_SAME_BEHAVIOR = 2; // 캐릭터 풀 안 같은 behavior 최대 종수
 const PREFERRED_EVO_PASSIVE_MIN = 10;  // 진화 패시브(시작 무기 포함) 최소 종수
 const PREFERRED_EVO_PASSIVE_MAX = 12;  // 진화 패시브(시작 무기 포함) 최대 종수
-const PREFERRED_MAX_SAME_PASSIVE = 4;  // 단일 진화 패시브 최대 종수
+const PREFERRED_MAX_SAME_PASSIVE = 5;  // 단일 진화 패시브 최대 종수
 
 export function validateEngineConfig(raw: unknown): EngineConfig {
   if (!isObj(raw)) fail('(root)', '객체');
