@@ -45,7 +45,7 @@ import { createMetaIcon } from '../ui/MetaIcons';
 import { emitMenuSelection, MENU_SCREEN_EVENT } from '../ui/menuSelection';
 import { renderJournal, isJournalTab, type JournalTab } from '../ui/DeliveryJournal';
 import { showToast } from '../utils/uiHelpers';
-import { STAGES, STAGE_STORAGE_KEY, STAGE_UNLOCK_STORAGE_KEY, SOUND_STORAGE_KEY, EFFECT_DIM_STORAGE_KEY, DAMAGE_NUMBER_STORAGE_KEY, SCREEN_SHAKE_STORAGE_KEY, type StageDef } from './Stages';
+import { STAGES, STAGE_STORAGE_KEY, STAGE_UNLOCK_STORAGE_KEY, SOUND_STORAGE_KEY, BGM_STORAGE_KEY, SFX_STORAGE_KEY, EFFECT_DIM_STORAGE_KEY, DAMAGE_NUMBER_STORAGE_KEY, SCREEN_SHAKE_STORAGE_KEY, type StageDef } from './Stages';
 import {
   buildRecordView, commitClear, commitRun, findNewlyUnlocked, formatDuration, type AchievementDef,
 } from './Journal';
@@ -1028,7 +1028,12 @@ export class GameScene {
       if (savedStage >= 0 && this.unlockedStageIds.has(STAGES[savedStage].id)) {
         this.stageIdx = savedStage;
       }
-      this.audio.setMuted(window.localStorage.getItem(SOUND_STORAGE_KEY) === 'off');
+      // 배경 음악·효과음 분리 저장 — 새 키가 없으면 옛 통합 키('off')를 둘 다로 마이그레이션한다
+      const legacySoundOff = window.localStorage.getItem(SOUND_STORAGE_KEY) === 'off';
+      const savedBgm = window.localStorage.getItem(BGM_STORAGE_KEY);
+      const savedSfx = window.localStorage.getItem(SFX_STORAGE_KEY);
+      this.audio.setBgmMuted(savedBgm !== null ? savedBgm === 'off' : legacySoundOff);
+      this.audio.setSfxMuted(savedSfx !== null ? savedSfx === 'off' : legacySoundOff);
       this.effectDim = window.localStorage.getItem(EFFECT_DIM_STORAGE_KEY) === 'dim';
       this.damageNumbers = window.localStorage.getItem(DAMAGE_NUMBER_STORAGE_KEY) !== 'off';
       this.screenShake = window.localStorage.getItem(SCREEN_SHAKE_STORAGE_KEY) !== 'off';
@@ -1174,6 +1179,11 @@ export class GameScene {
     this.audio.startBgm(stage.bgmRootHz, stage.bgmScale);
   }
 
+  /** 배경 음악·효과음이 둘 다 꺼졌는지 — 소리 잠금 실패 안내·재시도를 건너뛸지 판단한다. */
+  private audioFullyMuted(): boolean {
+    return this.audio.bgmMuted && this.audio.sfxMuted;
+  }
+
   private isStageUnlocked(idx: number): boolean {
     const stage = STAGES[idx];
     return stage !== undefined && this.unlockedStageIds.has(stage.id);
@@ -1267,8 +1277,10 @@ export class GameScene {
       });
       wrap.appendChild(btn);
     });
-    const soundBtn = document.getElementById('btn-sound-toggle');
-    if (soundBtn) soundBtn.textContent = this.audio.muted ? '소리 꺼짐' : '소리 켜짐';
+    const bgmBtn = document.getElementById('btn-bgm-toggle');
+    if (bgmBtn) bgmBtn.textContent = this.audio.bgmMuted ? '음악 꺼짐' : '음악 켜짐';
+    const sfxBtn = document.getElementById('btn-sfx-toggle');
+    if (sfxBtn) sfxBtn.textContent = this.audio.sfxMuted ? '효과음 꺼짐' : '효과음 켜짐';
     const effectBtn = document.getElementById('btn-effect-toggle');
     if (effectBtn) effectBtn.textContent = this.effectDim ? '이펙트 옅게' : '이펙트 보통';
     const damageBtn = document.getElementById('btn-damage-toggle');
@@ -1307,7 +1319,7 @@ export class GameScene {
       }
       if (!this.artAtlas.ready) return;
       const audioOk = await this.audio.unlock();
-      if (!audioOk && !this.audio.muted) {
+      if (!audioOk && !this.audioFullyMuted()) {
         showToast('소리 켜기 실패 · 화면을 한 번 더 눌러 보시고 무음 모드인지 확인해 주세요');
       }
       document.getElementById('start-overlay')!.classList.add('hidden');
@@ -1318,20 +1330,30 @@ export class GameScene {
       this.started = true; this.paused = false; this.lastRafMs = 0; this.accumulator = 0;
       this.syncDebugPanel();
       this.startStageBgm();
-      if (audioOk || this.audio.muted) showToast(this.stage().name + ' 배달 시작!');
+      if (audioOk || this.audioFullyMuted()) showToast(this.stage().name + ' 배달 시작!');
     });
-    document.getElementById('btn-sound-toggle')?.addEventListener('click', async () => {
-      this.audio.setMuted(!this.audio.muted);
-      if (!this.audio.muted) {
+    document.getElementById('btn-bgm-toggle')?.addEventListener('click', async () => {
+      this.audio.setBgmMuted(!this.audio.bgmMuted);
+      try {
+        window.localStorage.setItem(BGM_STORAGE_KEY, this.audio.bgmMuted ? 'off' : 'on');
+      } catch (_) { /* 저장 불가 환경 무시 */ }
+      if (!this.audio.bgmMuted) {
         await this.audio.unlock();
         // 런 중에 켠 경우 BGM 이 무음으로 남지 않게 다시 건다 (일시정지·종료 상태에서는 건너뛴다)
         if (this.started && !this.paused) this.startStageBgm();
       }
-      try {
-        window.localStorage.setItem(SOUND_STORAGE_KEY, this.audio.muted ? 'off' : 'on');
-      } catch (_) { /* 저장 불가 환경 무시 */ }
       this.renderStageSelect();
-      showToast(this.audio.muted ? '소리 꺼짐' : '소리 켜짐');
+      showToast(this.audio.bgmMuted ? '배경 음악 꺼짐' : '배경 음악 켜짐');
+    });
+    document.getElementById('btn-sfx-toggle')?.addEventListener('click', async () => {
+      this.audio.setSfxMuted(!this.audio.sfxMuted);
+      try {
+        window.localStorage.setItem(SFX_STORAGE_KEY, this.audio.sfxMuted ? 'off' : 'on');
+      } catch (_) { /* 저장 불가 환경 무시 */ }
+      // 효과음만 켤 때는 잠금 해제 확인음(효과음)이 울리도록 unlock 만 한다 — BGM 재시작은 건드리지 않는다
+      if (!this.audio.sfxMuted) await this.audio.unlock();
+      this.renderStageSelect();
+      showToast(this.audio.sfxMuted ? '효과음 꺼짐' : '효과음 켜짐');
     });
     document.getElementById('btn-effect-toggle')?.addEventListener('click', () => {
       this.effectDim = !this.effectDim;
@@ -1406,7 +1428,7 @@ export class GameScene {
         return;
       }
       const audioOk = await this.audio.unlock();
-      if (!audioOk && !this.audio.muted) {
+      if (!audioOk && !this.audioFullyMuted()) {
         showToast('소리 켜기 실패 · 화면을 한 번 더 눌러 보시고 무음 모드인지 확인해 주세요');
       }
       this.resumeRun(cp);
@@ -1451,7 +1473,7 @@ export class GameScene {
     // 한 번 풀리면 두 리스너 모두 해제한다.
     let retryInFlight = false;
     const retryUnlock = (): void => {
-      if (retryInFlight || !this.started || this.audio.muted) return;
+      if (retryInFlight || !this.started || this.audioFullyMuted()) return;
       if (this.audio.unlocked) {
         detachRetryUnlock();
         return;

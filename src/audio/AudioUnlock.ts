@@ -14,7 +14,12 @@ import type { AudioConfig } from '../config/types';
  * Minor 3 반영:
  *  - BGM tick 재시도는 제스처 밖이므로 `unlock()` 대신 `resume()`만 호출한다
  *    (확인음 `unlockToneHz` 가 BGM 중간에 울리지 않게). 진행 중 resume 이 있으면 건너뛴다.
- *  - `setMuted(false)` 는 BGM 을 스스로 재시작하지 않는다 — 런 상태를 아는 GameScene 이 건다.
+ *  - `setBgmMuted(false)` 는 BGM 을 스스로 재시작하지 않는다 — 런 상태를 아는 GameScene 이 건다.
+ *
+ * 배경 음악 · 효과음 분리 (접근성 — 별도 켜기/끄기):
+ *  - `bgmMuted` 는 BGM tick 만, `sfxMuted` 는 playTone(효과음·알림음)만 막는다.
+ *  - BGM 음도 오실레이터로 절차 생성하지만 내부 전용 `playBgmTone` 으로 분리해
+ *    sfxMuted 가 true 여도 BGM 은 계속 나온다.
  */
 const RESUME_TIMEOUT_MS = 300;
 
@@ -27,7 +32,10 @@ export class AudioUnlock {
   private readonly cfg: AudioConfig;
   ctx: AudioContext | null = null;
   unlocked = false;
-  muted = false;
+  /** 배경 음악(BGM tick)만 끈다 */
+  bgmMuted = false;
+  /** 효과음·알림음(playTone)만 끈다 */
+  sfxMuted = false;
   private bgmTimer: ReturnType<typeof setInterval> | null = null;
   /** resume() 진행 중 표시 — tick 재시도와 제스처 unlock 이 겹치지 않게 한다. */
   private resumePending = false;
@@ -146,9 +154,13 @@ export class AudioUnlock {
     }
   }
 
-  setMuted(muted: boolean): void {
-    this.muted = muted;
+  setBgmMuted(muted: boolean): void {
+    this.bgmMuted = muted;
     if (muted) this.stopBgm();
+  }
+
+  setSfxMuted(muted: boolean): void {
+    this.sfxMuted = muted;
   }
 
   /**
@@ -158,7 +170,7 @@ export class AudioUnlock {
    */
   startBgm(rootHz: number, scale: readonly number[]): void {
     this.stopBgm();
-    if (this.muted || scale.length === 0) return;
+    if (this.bgmMuted || scale.length === 0) return;
     this.bgmRootHz = rootHz;
     this.bgmScale = scale;
     this.bgmStep = 0;
@@ -166,9 +178,9 @@ export class AudioUnlock {
       if (this.ctx && !isRunning(this.ctx)) this.resumeQuietly();
       const step = this.bgmStep++;
       const ratio = this.bgmScale[step % this.bgmScale.length];
-      this.playTone(this.bgmRootHz * ratio, 0.38, 0.085, 'triangle');
+      this.playBgmTone(this.bgmRootHz * ratio, 0.38, 0.085, 'triangle');
       if (step % 4 === 0) {
-        this.playTone(this.bgmRootHz * 0.5, 0.8, 0.055, 'sine');
+        this.playBgmTone(this.bgmRootHz * 0.5, 0.8, 0.055, 'sine');
       }
     };
     tick();
@@ -182,8 +194,20 @@ export class AudioUnlock {
     }
   }
 
+  /** 효과음·알림음 경로 — sfxMuted 로 막는다. */
   playTone(freq: number, durationSec: number, gainLevel: number, type?: OscillatorType): void {
-    if (this.muted || !this.unlocked || !this.ctx || this.ctx.state !== 'running') return;
+    if (this.sfxMuted) return;
+    this.playOsc(freq, durationSec, gainLevel, type);
+  }
+
+  /** BGM 전용 경로 — bgmMuted 로만 막는다 (sfxMuted 영향 없음). */
+  private playBgmTone(freq: number, durationSec: number, gainLevel: number, type?: OscillatorType): void {
+    if (this.bgmMuted) return;
+    this.playOsc(freq, durationSec, gainLevel, type);
+  }
+
+  private playOsc(freq: number, durationSec: number, gainLevel: number, type?: OscillatorType): void {
+    if (!this.unlocked || !this.ctx || this.ctx.state !== 'running') return;
     try {
       const now = this.ctx.currentTime;
       const osc = this.ctx.createOscillator();

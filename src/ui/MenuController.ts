@@ -4,7 +4,7 @@
  * - 흐름: title → character(배달원 선택) → stage(난이도·근무지 선택) → 배달 출발!
  * - 분리 메뉴: upgrades(스킬 레벨업), settings(게임 설정 — 타이틀·일시정지 공용)
  * - GameScene.ts의 기존 DOM ID(#character-select, #stage-select, #meta-upgrades,
- *   #btn-sound-toggle, #btn-start-bench)와 100% 호환되며 핫패스 할당이 없다.
+ *   #btn-bgm-toggle, #btn-sfx-toggle, #btn-start-bench)와 100% 호환되며 핫패스 할당이 없다.
  * - 선택 요약은 DOM 글자를 읽지 않는다: GameScene 이 보내는
  *   MENU_SELECTION_EVENT 의 실제 선택 이름을 그리고, 초기값은 STAGES[0]과
  *   Engine 이 cfg 에서 넘긴 기본 캐릭터 이름을 쓴다 (PR #17 이월 Minor).
