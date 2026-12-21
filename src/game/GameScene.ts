@@ -48,7 +48,7 @@ import { applySkillIcon, getSkillIconFrame, getFusionSecondaryFrame, fusionIconP
 import { createMetaIcon } from '../ui/MetaIcons';
 import { emitMenuSelection, MENU_SCREEN_EVENT } from '../ui/menuSelection';
 import { renderJournal, isJournalTab, type JournalTab } from '../ui/DeliveryJournal';
-import { showToast } from '../utils/uiHelpers';
+import { appendHighlightedText, showToast } from '../utils/uiHelpers';
 import { STAGES, STAGE_STORAGE_KEY, STAGE_UNLOCK_STORAGE_KEY, SOUND_STORAGE_KEY, BGM_STORAGE_KEY, SFX_STORAGE_KEY, EFFECT_DIM_STORAGE_KEY, DAMAGE_NUMBER_STORAGE_KEY, SCREEN_SHAKE_STORAGE_KEY, type StageDef } from './Stages';
 import {
   buildRecordView, commitClear, commitRun, findNewlyUnlocked, formatDuration, type AchievementDef,
@@ -1761,7 +1761,8 @@ export class GameScene {
       // 고유 특성 줄 — 잠긴 배달원은 해금 전까지 ??? 로 가린다 (PR #18 규칙)
       const trait = document.createElement('div');
       trait.className = 'char-trait' + (unlocked ? '' : ' obscured');
-      trait.textContent = unlocked ? ch.passiveLabel : '???';
+      if (unlocked) appendHighlightedText(trait, ch.passiveLabel);
+      else trait.textContent = '???';
       // 고유 규칙 2줄째 — engine.json 의 rule 수치를 읽어 동적 표시
       // 해금 배달원은 HUD 규칙 칩과 같은 rule_<배달원 id> 아이콘을 텍스트 앞에 붙인다 (PR #82 Minor 1)
       const rule = document.createElement('div');
@@ -1773,7 +1774,7 @@ export class GameScene {
         if (applySkillIcon(ruleIco, 'rule_' + ch.id)) rule.appendChild(ruleIco);
         const ruleTxt = document.createElement('span');
         ruleTxt.className = 'char-rule-text';
-        ruleTxt.textContent = this.formatCharacterRuleDesc(ch);
+        appendHighlightedText(ruleTxt, this.formatCharacterRuleDesc(ch));
         rule.appendChild(ruleTxt);
       } else {
         rule.textContent = '???'; // 잠긴 배달원은 기존 ??? 가림 유지 (아이콘 없음)
@@ -2222,7 +2223,7 @@ export class GameScene {
       name.textContent = w.name;
       const desc = document.createElement('div');
       desc.className = 'codex-desc';
-      desc.textContent = w.role;
+      appendHighlightedText(desc, w.role);
       titleWrap.append(name, desc);
       head.appendChild(titleWrap);
       card.appendChild(head);
@@ -2303,7 +2304,7 @@ export class GameScene {
       badgeRow.append(badge, name);
       const desc = document.createElement('div');
       desc.className = 'codex-desc';
-      desc.textContent = f.desc;
+      appendHighlightedText(desc, f.desc);
       titleWrap.append(badgeRow, desc);
       head.appendChild(titleWrap);
       card.appendChild(head);
@@ -2375,7 +2376,7 @@ export class GameScene {
       name.textContent = p.name;
       const desc = document.createElement('div');
       desc.className = 'codex-desc';
-      desc.textContent = p.desc;
+      appendHighlightedText(desc, p.desc);
       titleWrap.append(name, desc);
       head.appendChild(titleWrap);
       card.appendChild(head);
@@ -2439,7 +2440,7 @@ export class GameScene {
       row.append(badge, nameEl);
       const descEl = document.createElement('div');
       descEl.className = 'codex-desc';
-      descEl.textContent = desc;
+      appendHighlightedText(descEl, desc);
       titleWrap.append(row, descEl);
       card.appendChild(titleWrap);
       grid.appendChild(card);
@@ -2537,13 +2538,16 @@ export class GameScene {
       top.append(era, name);
       const desc = document.createElement('div');
       desc.className = 'codex-desc' + (unlocked ? '' : ' obscured');
-      desc.textContent = unlocked ? ch.desc : '???';
+      if (unlocked) appendHighlightedText(desc, ch.desc);
+      else desc.textContent = '???';
       const trait = document.createElement('div');
       trait.className = 'codex-trait' + (unlocked ? '' : ' obscured');
-      trait.textContent = unlocked ? ch.passiveLabel : '???';
+      if (unlocked) appendHighlightedText(trait, ch.passiveLabel);
+      else trait.textContent = '???';
       const rule = document.createElement('div');
       rule.className = 'codex-rule' + (unlocked ? '' : ' obscured');
-      rule.textContent = unlocked ? this.formatCharacterRuleDesc(ch) : '???';
+      if (unlocked) appendHighlightedText(rule, this.formatCharacterRuleDesc(ch));
+      else rule.textContent = '???';
       wrap.append(top, desc, trait, rule);
 
       if (unlocked) {
@@ -2617,7 +2621,7 @@ export class GameScene {
       const name = document.createElement('div'); name.className = 'char-name upgrade-name';
       name.textContent = up.name;
       const sub = document.createElement('div'); sub.className = 'char-sub upgrade-desc';
-      sub.textContent = up.desc;
+      appendHighlightedText(sub, up.desc);
       body.appendChild(name); body.appendChild(sub);
       top.appendChild(body);
 
