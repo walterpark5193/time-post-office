@@ -23,6 +23,7 @@ import {
 import { ART_POSE, PoseAnim } from '../render/PoseAnim';
 import { ProjectileIconSheet } from '../render/ProjectileIcons';
 import { FieldSpriteSheet } from '../render/FieldSprites';
+import { FloorTileSheet, FLOOR_TILE_SIZE } from '../render/FloorTiles';
 import { ExpStampSheet, expStampKindForEnemy, expStampKindForExp } from '../render/ExpStampIcons';
 import {
   EffectPool, EFFECT_BLADE, EFFECT_HOURGLASS, EFFECT_INK, EFFECT_STAMP, EFFECT_STEAM, EFFECT_BELL,
@@ -76,6 +77,8 @@ import {
  *   로드 전에는 플레이스홀더 폴백.
  * - 스테이지 3종(본관/조선 한양/서부 황야): 배경 색감·바닥 패턴·BGM과 스폰되는 일반 적 구성이 맵별로 완전히 다르다
  *   (PR #114: 본관 10종/한양 4종/서부 4종 전용, spawnWeightMul 0인 적은 스폰 추첨에서 제외). 사운드는 WebAudio 절차 생성 + 음소거 토글.
+ * - PR #115: 맵별 AI 일러스트 배경 타일 384px(bg-hq/bg-hanyang/bg-west.png, FloorTiles)을 createPattern으로 깔고
+ *   격자선은 타일 위에 그린다. 이미지 로드 전·실패 시에만 기존 절차적 bakeFloorPattern() 192px 폴백.
  * - 배달 노선 그리기(engine.json game.deliveryRoute): 지나온 길이 6.5초 남고, 그 선이
  *   고리로 닫히면 고리 안쪽 적 전체에 소인 폭발. 이동 동선 자체가 공격이 된다.
  * - 범위 밖: 우체국 확장.
@@ -360,6 +363,12 @@ export class GameScene {
   private nextUnlockAtSec = Infinity;
   private floorPattern: CanvasPattern | null = null;
   private floorPatternStageIdx = -1;
+  /** PR #115: 스테이지별 배경(바닥) 타일 시트 — 로드 전·실패 시 절차 패턴 폴백 */
+  private readonly floorTileSheet = new FloorTileSheet();
+  /** 스테이지 인덱스별 캐시한 배경 타일 CanvasPattern (이미지 로드 완료 후 1회 생성) */
+  private readonly floorTilePatterns: (CanvasPattern | null)[] = [];
+  /** 스테이지 인덱스별 배경 타일 한 변 크기(px) — 실제 이미지 naturalWidth */
+  private readonly floorTileSizes: number[] = [];
   // 빌드
   private readonly save: SaveManager;
   private readonly evolutionByWeapon: (EvolutionDef | null)[];
@@ -11260,6 +11269,35 @@ export class GameScene {
     this.updateDeliveryBanner();
     this.updateStageEnvBanner();
     const cell = this.cfg.grid.cellSize;
+    const stageIdx = this.activeStageIdx();
+    // PR #115: 스테이지별 AI 일러스트 배경 타일(384px, 이음매 없는 반복)을 createPattern으로 채운다.
+    // 이미지 로드 전·실패 시에는 아래 절차 패턴(192px)으로 폴백한다. 패턴은 스테이지 인덱스별로
+    // 1회 만들어 캐시하므로 매 프레임 재생성하지 않는다.
+    const tileImg = this.floorTileSheet.image(stage.pattern);
+    let tileDrawn = false;
+    if (tileImg !== null) {
+      let tilePattern = this.floorTilePatterns[stageIdx] ?? null;
+      if (tilePattern === null) {
+        tilePattern = ctx.createPattern(tileImg, 'repeat');
+        if (tilePattern !== null) {
+          this.floorTilePatterns[stageIdx] = tilePattern;
+          this.floorTileSizes[stageIdx] = tileImg.naturalWidth || FLOOR_TILE_SIZE;
+        }
+      }
+      if (tilePattern !== null) {
+        const tile = this.floorTileSizes[stageIdx] || FLOOR_TILE_SIZE;
+        const offX = -(((camX % tile) + tile) % tile);
+        const offY = -(((camY % tile) + tile) % tile);
+        if (typeof tilePattern.setTransform === 'function') {
+          tilePattern.setTransform(new DOMMatrix().translate(offX, offY));
+        }
+        ctx.fillStyle = tilePattern;
+        ctx.fillRect(0, 0, lw, lh);
+        tileDrawn = true;
+      }
+    }
+    // 격자선: 배경 타일 위에 그려 텍스처에 파묻히지 않게 한다 (타일 미로드 폴백에서는 예전처럼
+    // 격자선 → 반투명 획 패턴 순서라 외관이 그대로다 — PR #115)
     ctx.strokeStyle = stage.tileLine;
     ctx.lineWidth = 1.5;
     ctx.beginPath();
@@ -11271,21 +11309,23 @@ export class GameScene {
     }
     ctx.stroke();
 
-    // 스테이지 바닥 패턴: 192px 타일을 오프스크린 캔버스에 1회 베이킹해
+    // 스테이지 절차 패턴(폴백): 192px 타일을 오프스크린 캔버스에 1회 베이킹해
     // createPattern으로 채운다 (매 프레임 타일별 path 재구성 방지 — PR #6 Major)
-    if (this.floorPatternStageIdx !== this.activeStageIdx() || this.floorPattern === null) {
-      this.floorPattern = this.bakeFloorPattern(stage);
-      this.floorPatternStageIdx = this.activeStageIdx();
-    }
-    if (this.floorPattern !== null) {
-      const tile = 192;
-      const offX = -(((camX % tile) + tile) % tile);
-      const offY = -(((camY % tile) + tile) % tile);
-      if (typeof this.floorPattern.setTransform === 'function') {
-        this.floorPattern.setTransform(new DOMMatrix().translate(offX, offY));
+    if (!tileDrawn) {
+      if (this.floorPatternStageIdx !== stageIdx || this.floorPattern === null) {
+        this.floorPattern = this.bakeFloorPattern(stage);
+        this.floorPatternStageIdx = stageIdx;
       }
-      ctx.fillStyle = this.floorPattern;
-      ctx.fillRect(0, 0, lw, lh);
+      if (this.floorPattern !== null) {
+        const tile = 192;
+        const offX = -(((camX % tile) + tile) % tile);
+        const offY = -(((camY % tile) + tile) % tile);
+        if (typeof this.floorPattern.setTransform === 'function') {
+          this.floorPattern.setTransform(new DOMMatrix().translate(offX, offY));
+        }
+        ctx.fillStyle = this.floorPattern;
+        ctx.fillRect(0, 0, lw, lh);
+      }
     }
 
     // 장판 (가시성 토글 시 옅게 — 보스 예고 원은 아래에서 제외)
