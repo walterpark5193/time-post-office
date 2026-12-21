@@ -93,6 +93,18 @@ interface Choice {
   evoMats?: EvoMat[];
 }
 
+/** 무기 하나로 진행할 수 있는 조합식 묶음 — 일시정지·상단 HUD·도감 드로어 공용 */
+interface WeaponRecipeSet {
+  /** 1:1 진화 정의 (없으면 null — 합체 전용 무기) */
+  evo: EvolutionDef | null;
+  /** 진화 짝 패시브 인덱스 (-1 = 없음) */
+  passiveIdx: number;
+  /** 이 무기가 재료로 참여하는 합체 인덱스 전부 (+ 합체 전용 무기면 자신의 합체 레시피) */
+  fusions: number[];
+  /** true = 인게임(미보유 `?` 마스킹) · false = 도감(실제 아이콘·이름) */
+  maskUnowned: boolean;
+}
+
 type CodexTab = 'weapons' | 'passives' | 'enemies' | 'characters' | 'letters';
 const CODEX_ICON_CELL_PX = 34;
 const CODEX_ICON_SM_CELL_PX = 20;
@@ -819,6 +831,8 @@ export class GameScene {
   private buildHudSnapshot: Uint8Array | null = null;
   /** 빌드 HUD 펼침 상태 — 12개를 넘을 때만 토글이 나오고, 새 판·복구 때 접힘으로 돌아간다 */
   private buildHudOpen = false;
+  /** 상단 HUD 무기 슬롯 탭으로 연 일시정지 — 이 무기의 조합표 드로어를 자동으로 펼친다 (1회 소비) */
+  private pauseRecipeFocusWeapon: number | null = null;
   /** 방향 표시기 transform 캐시 — 정수 px·양자화 각도가 바뀔 때만 스타일을 쓴다 */
   private bossIndicatorTx = NaN; private bossIndicatorTy = NaN; private bossIndicatorAngle = NaN;
   private deliveryIndicatorTx = NaN; private deliveryIndicatorTy = NaN; private deliveryIndicatorAngle = NaN;
@@ -1486,13 +1500,28 @@ export class GameScene {
     const chestIcon = document.getElementById('chest-reveal-chest-icon');
     if (chestIcon) applySkillIcon(chestIcon, 'parcel_box');
     document.getElementById('btn-game-pause')!.addEventListener('click', () => this.togglePause());
-    // 빌드 HUD 「빌드 N ▼ / 접기 ▲」 토글 — 칩이 바뀔 때만 DOM을 다시 만들므로 한 번만 위임한다
+    // 빌드 HUD 「빌드 N ▼ / 접기 ▲」 토글 · 무기 슬롯 탭 → 해당 무기 조합표를 연 일시정지 화면
+    // (칩이 바뀔 때만 DOM을 다시 만들므로 한 번만 위임한다)
     document.getElementById('game-build')?.addEventListener('click', (e: MouseEvent) => {
       const target = e.target as Element | null;
-      if (!target || typeof target.closest !== 'function' || !target.closest('.build-toggle')) return;
-      this.buildHudOpen = !this.buildHudOpen;
-      this.buildHudSnapshot?.fill(255); // 다음 renderBuildHud가 변경으로 인식해 다시 그린다
-      this.renderBuildHud();
+      if (!target || typeof target.closest !== 'function') return;
+      if (target.closest('.build-toggle')) {
+        this.buildHudOpen = !this.buildHudOpen;
+        this.buildHudSnapshot?.fill(255); // 다음 renderBuildHud가 변경으로 인식해 다시 그린다
+        this.renderBuildHud();
+        return;
+      }
+      const slot = target.closest<HTMLElement>('.build-item.is-tappable[data-weapon-id]');
+      if (slot) this.openWeaponRecipeFromHud(String(slot.dataset.weaponId));
+    });
+    document.getElementById('game-build')?.addEventListener('keydown', (e: KeyboardEvent) => {
+      if (e.key !== 'Enter' && e.key !== ' ') return;
+      const target = e.target as Element | null;
+      if (!target || typeof target.closest !== 'function') return;
+      const slot = target.closest<HTMLElement>('.build-item.is-tappable[data-weapon-id]');
+      if (!slot) return;
+      e.preventDefault();
+      this.openWeaponRecipeFromHud(String(slot.dataset.weaponId));
     });
     // 모바일 긴급 회피 버튼: pointerdown으로 즉시 발동한다(click 지연 없음).
     // 캔버스 밖 DOM이라 조이스틱 터치와 섞이지 않고, touch-action: none이라 더블탭 확대도 없다.
@@ -2263,6 +2292,8 @@ export class GameScene {
         card.setAttribute('aria-label', w.name + ' — ' + w.role + ' · 진화 없음');
       }
       card.appendChild(recipe);
+      // 카드 탭 → 진행 가능한 조합표(진화 + 참여 합체 전부) 인라인 드로어 (도감은 실제 이름·아이콘 그대로)
+      this.makeCodexCardTappable(card, () => this.buildCodexWeaponDrawer(i));
       grid.appendChild(card);
     }
     if (this.fusionIdxList.length === 0) return grid;
@@ -2358,10 +2389,177 @@ export class GameScene {
       card.setAttribute('aria-label',
         f.name + ' — 합체 조합: ' + wa.name + ' + ' + wb.name + ' → ' + f.name
         + ' · 합체 가능 배달원 ' + eligibleChars.length + '명');
+      // 합체 카드 탭 → 합체 조합식 + 재료 무기 정보(각 재료의 진화 조합) 드로어
+      this.makeCodexCardTappable(card, () => this.buildCodexFusionDrawer(fi));
       fgrid.appendChild(card);
     }
     wrap.appendChild(fgrid);
     return wrap;
+  }
+
+  /** 도감 무기 카드 공통 — role=button·aria-expanded 로 탭/Enter 토글 + 인라인 조합표 드로어 */
+  private makeCodexCardTappable(card: HTMLElement, buildDrawer: () => HTMLElement): void {
+    card.setAttribute('role', 'button');
+    card.tabIndex = 0;
+    card.setAttribute('aria-expanded', 'false');
+    const toggle = (): void => {
+      const isOpen = card.classList.contains('is-recipe-open');
+      if (isOpen) {
+        card.classList.remove('is-recipe-open');
+        card.setAttribute('aria-expanded', 'false');
+        card.querySelector('.codex-recipe-drawer')?.remove();
+        return;
+      }
+      // 한 화면에 하나만 펼친다 — 다른 카드의 드로어는 닫는다
+      const scope = card.closest('#codex-body') ?? card.parentElement;
+      if (scope) {
+        for (const other of Array.from(scope.querySelectorAll<HTMLElement>('.codex-weapon-card.is-recipe-open'))) {
+          other.classList.remove('is-recipe-open');
+          other.setAttribute('aria-expanded', 'false');
+          other.querySelector('.codex-recipe-drawer')?.remove();
+        }
+      }
+      card.appendChild(buildDrawer());
+      card.classList.add('is-recipe-open');
+      card.setAttribute('aria-expanded', 'true');
+      const drawer = card.querySelector<HTMLElement>('.codex-recipe-drawer');
+      if (drawer && typeof drawer.scrollIntoView === 'function') drawer.scrollIntoView({ block: 'nearest' });
+    };
+    card.addEventListener('click', toggle);
+    card.addEventListener('keydown', (e: KeyboardEvent) => {
+      if (e.key !== 'Enter' && e.key !== ' ') return;
+      e.preventDefault();
+      toggle();
+    });
+  }
+
+  /** 도감 조합표 블록 머리(진화 조합 / 합체 조합 / 재료 무기) */
+  private makeCodexRecipeBlock(title: string): HTMLElement {
+    const block = document.createElement('div');
+    block.className = 'codex-recipe-block';
+    const head = document.createElement('div');
+    head.className = 'codex-recipe-block-title';
+    head.textContent = title;
+    block.appendChild(head);
+    return block;
+  }
+
+  /** 도감 조합식 한 줄 — [아이콘+이름] + [아이콘+이름] → [아이콘+이름] */
+  private makeCodexRecipeLine(parts: [string, string, string][]): HTMLElement {
+    const row = document.createElement('div');
+    row.className = 'codex-recipe-row';
+    const ops = ['+', '→'];
+    parts.forEach(([iconId, name, extraClass], i) => {
+      if (i > 0) {
+        const op = document.createElement('span');
+        op.className = 'codex-op' + (i === parts.length - 1 ? ' codex-arrow' : '');
+        op.textContent = ops[i - 1] ?? '+';
+        row.appendChild(op);
+      }
+      row.appendChild(this.makeCodexRecipePart(iconId, name, extraClass));
+    });
+    return row;
+  }
+
+  /**
+   * 도감 무기 카드 드로어 — 그 무기로 진행할 수 있는 조합표
+   * (1:1 진화 조합 + 이 무기가 재료로 참여하는 합체 조합식 전부 · 도감이므로 마스킹 없음)
+   */
+  private buildCodexWeaponDrawer(weaponIdx: number): HTMLElement {
+    const g = this.cfg.game;
+    const w = g.weapons[weaponIdx];
+    const recipes = this.weaponRecipesFor(weaponIdx, { maskUnowned: false });
+    const drawer = document.createElement('div');
+    drawer.className = 'codex-recipe-drawer';
+    drawer.dataset.weaponId = w.id;
+    drawer.setAttribute('role', 'region');
+    drawer.setAttribute('aria-label', w.name + ' 진행 가능한 조합표');
+    if (!recipes.evo && recipes.fusions.length === 0) {
+      const none = document.createElement('div');
+      none.className = 'codex-recipe-none';
+      none.textContent = '진행 가능한 조합식이 없습니다.';
+      drawer.appendChild(none);
+      return drawer;
+    }
+    const evoBlock = this.makeCodexRecipeBlock('진화 조합');
+    if (recipes.evo) {
+      const pIdx = recipes.passiveIdx;
+      const passive = pIdx >= 0 ? g.passives[pIdx] : null;
+      evoBlock.appendChild(this.makeCodexRecipeLine([
+        [w.id, w.name, ''],
+        [passive ? passive.id : recipes.evo.passiveId, passive ? passive.name : recipes.evo.passiveId, ''],
+        ['evo:' + w.id, recipes.evo.name, 'codex-part-evo'],
+      ]));
+    } else {
+      const none = document.createElement('div');
+      none.className = 'codex-recipe-none';
+      none.textContent = '진화 없음';
+      evoBlock.appendChild(none);
+    }
+    drawer.appendChild(evoBlock);
+    const fusBlock = this.makeCodexRecipeBlock('합체 조합');
+    if (recipes.fusions.length > 0) {
+      for (const fi of recipes.fusions) {
+        const f = this.fusionByWeapon[fi];
+        if (!f) continue;
+        const a = this.fusionPairA[fi]; const b = this.fusionPairB[fi];
+        if (a < 0 || b < 0) continue;
+        const wa = g.weapons[a]; const wb = g.weapons[b];
+        fusBlock.appendChild(this.makeCodexRecipeLine([
+          [wa.id, wa.name, ''], [wb.id, wb.name, ''],
+          ['fuse:' + f.weaponA + '+' + f.weaponB, f.name, 'codex-part-evo'],
+        ]));
+      }
+    } else {
+      const none = document.createElement('div');
+      none.className = 'codex-recipe-none';
+      none.textContent = '참여하는 합체 조합식 없음';
+      fusBlock.appendChild(none);
+    }
+    drawer.appendChild(fusBlock);
+    return drawer;
+  }
+
+  /** 도감 합체 카드 드로어 — 합체 조합식 + 재료 무기 2종의 정보(역할·진화 조합) */
+  private buildCodexFusionDrawer(fusionIdx: number): HTMLElement {
+    const g = this.cfg.game;
+    const f = this.fusionByWeapon[fusionIdx];
+    const drawer = document.createElement('div');
+    drawer.className = 'codex-recipe-drawer';
+    drawer.setAttribute('role', 'region');
+    if (!f) return drawer;
+    const a = this.fusionPairA[fusionIdx]; const b = this.fusionPairB[fusionIdx];
+    drawer.dataset.weaponId = f.weaponId;
+    drawer.setAttribute('aria-label', f.name + ' 합체 조합식 상세');
+    if (a < 0 || b < 0) return drawer;
+    const wa = g.weapons[a]; const wb = g.weapons[b];
+    const fusBlock = this.makeCodexRecipeBlock('합체 조합');
+    fusBlock.appendChild(this.makeCodexRecipeLine([
+      [wa.id, wa.name, ''], [wb.id, wb.name, ''],
+      ['fuse:' + f.weaponA + '+' + f.weaponB, f.name, 'codex-part-evo'],
+    ]));
+    drawer.appendChild(fusBlock);
+    const matBlock = this.makeCodexRecipeBlock('재료 무기');
+    const mats: [number, WeaponDef][] = [[a, wa], [b, wb]];
+    for (const [mi, mw] of mats) {
+      const line = document.createElement('div');
+      line.className = 'codex-recipe-mat';
+      line.appendChild(this.makeCodexRecipePart(mw.id, mw.name));
+      const note = document.createElement('span');
+      note.className = 'codex-recipe-mat-note';
+      const evo = this.evolutionByWeapon[mi];
+      if (evo) {
+        const pIdx = this.evoPassiveIdx[mi];
+        const passive = pIdx >= 0 ? g.passives[pIdx] : null;
+        note.textContent = '진화: ' + mw.name + ' + ' + (passive ? passive.name : evo.passiveId) + ' → ' + evo.name;
+      } else {
+        note.textContent = '진화 없음';
+      }
+      line.appendChild(note);
+      matBlock.appendChild(line);
+    }
+    drawer.appendChild(matBlock);
+    return drawer;
   }
 
   private buildCodexPassives(): HTMLElement {
@@ -3308,6 +3506,8 @@ export class GameScene {
     // 연장 근무 중에만 [연장 근무 종료 (결과 보기)] 버튼을 보여 준다
     document.getElementById('btn-overtime-finish')?.classList.toggle('hidden', !this.overtimeActive);
     document.getElementById('pause-modal')!.classList.remove('hidden');
+    // 상단 HUD 무기 슬롯 탭으로 열린 일시정지면 그 무기의 조합표 드로어를 펼쳐 보여 준다
+    this.applyPauseRecipeFocus();
     // 일시정지 모달을 여는 순간에도 체크포인트를 남긴다 (여기서 창을 닫아도 이어서 배달할 수 있다)
     this.writeCheckpoint();
   }
@@ -3329,6 +3529,7 @@ export class GameScene {
     const overtimeSec = wasOvertime ? Math.max(0, this.gameTime - this.overtimeStartSec) : 0;
     const overtimeAward = this.overtimeAwardStamps;
     this.over = true; this.paused = true;
+    this.pauseRecipeFocusWeapon = null;
     this.bossFinishPopupsPending = false;
     this.timeStopSec = 0; this.magnetAllSec = 0; this.bombFlashTtl = 0;
     this.ruleThornsTimer = 0; this.ruleHighlightTimer = 0;
@@ -11208,16 +11409,26 @@ export class GameScene {
     const visible = collapsible && !open ? BUILD_HUD_VISIBLE_LIMIT : total;
     const frag = document.createDocumentFragment();
     let shown = 0;
-    const addItem = (iconId: string, label: string, level: number, max: number, evolved: boolean, passive: boolean): void => {
+    const addItem = (iconId: string, label: string, level: number, max: number, evolved: boolean, passive: boolean, weaponId?: string): void => {
       if (shown >= visible) return;
       shown++;
       const item = document.createElement('div');
       item.className = 'build-item' + (evolved ? ' is-evolved' : '') + (passive ? ' is-passive' : '');
       // 합체 무기: 합체 아이콘 1개(첫 무기 + 금테·소인 + 둘째 무기 겹침)만 표시
       if (iconId.startsWith('fuse:')) item.classList.add('is-fused');
-      item.setAttribute('role', 'img');
-      item.setAttribute('aria-label', label + ' ' + level + '레벨' + (evolved ? ' (진화)' : ''));
-      item.title = label + ' ' + level + '/' + max + '레벨';
+      if (weaponId) {
+        // 보유 무기 슬롯은 탭 가능 — 누르면 일시정지하면서 이 무기의 조합표 드로어를 펼친다
+        item.classList.add('is-tappable');
+        item.dataset.weaponId = weaponId;
+        item.setAttribute('role', 'button');
+        item.tabIndex = 0;
+        item.setAttribute('aria-label', label + ' ' + level + '레벨' + (evolved ? ' (진화)' : '') + ' — 조합표 보기');
+        item.title = label + ' ' + level + '/' + max + '레벨 — 탭하면 진화·합체 조합표';
+      } else {
+        item.setAttribute('role', 'img');
+        item.setAttribute('aria-label', label + ' ' + level + '레벨' + (evolved ? ' (진화)' : ''));
+        item.title = label + ' ' + level + '/' + max + '레벨';
+      }
       const iconWrap = document.createElement('span');
       iconWrap.className = 'build-icon';
       const icon = document.createElement('span');
@@ -11238,7 +11449,7 @@ export class GameScene {
       const evo = this.evolutionByWeapon[i];
       const evolved = this.evolved[i] === 1 && !!evo;
       const fused = this.isFusionWeaponIdx(i);
-      addItem(this.weaponDisplayIconId(i), this.weaponDisplayName(i), lv, g.weaponMaxLevel, evolved || fused, false);
+      addItem(this.weaponDisplayIconId(i), this.weaponDisplayName(i), lv, g.weaponMaxLevel, evolved || fused, false, g.weapons[i].id);
     }
     for (let i = 0; i < g.passives.length; i++) {
       const lv = this.passiveLevel[i];
@@ -11338,6 +11549,17 @@ export class GameScene {
     row.setAttribute('aria-label',
       name + ' Lv.' + this.weaponLevel[idx] + ' · 피해 ' + this.fmtDamage(dmg) +
       ' · DPS ' + this.fmtDps(dps) + ' · 비중 ' + this.fmtShare(share));
+    // 무기 줄 탭 → 그 줄 바로 아래에 이 무기의 진화·합체 조합식 드로어를 토글한다
+    row.setAttribute('role', 'button');
+    row.tabIndex = 0;
+    row.setAttribute('aria-expanded', 'false');
+    row.title = '탭하면 이 무기의 진화·합체 조합표를 펼칩니다';
+    row.addEventListener('click', () => this.toggleDamageRecipeDrawer(row, idx));
+    row.addEventListener('keydown', (e: KeyboardEvent) => {
+      if (e.key !== 'Enter' && e.key !== ' ') return;
+      e.preventDefault();
+      this.toggleDamageRecipeDrawer(row, idx);
+    });
 
     const ico = document.createElement('span');
     ico.className = 'dmg-ico';
@@ -11358,7 +11580,11 @@ export class GameScene {
     const pctEl = document.createElement('span');
     pctEl.className = 'dmg-pct';
     pctEl.textContent = this.fmtShare(share);
-    line.append(nameEl, lvEl, pctEl);
+    const caretEl = document.createElement('span');
+    caretEl.className = 'dmg-caret';
+    caretEl.setAttribute('aria-hidden', 'true');
+    caretEl.textContent = '▼';
+    line.append(nameEl, lvEl, pctEl, caretEl);
     const bar = document.createElement('div');
     bar.className = 'dmg-bar';
     const fill = document.createElement('span');
@@ -11379,6 +11605,187 @@ export class GameScene {
 
     row.append(ico, main, nums);
     return row;
+  }
+
+  /* ---------------- 무기 조합표 드로어 (일시정지 · 결과 · 상단 HUD · 도감) ---------------- */
+
+  /**
+   * 무기 하나로 진행할 수 있는 조합식 — 1:1 진화 1건 + 이 무기가 참여하는 합체 레시피 전부.
+   * 합체 전용 무기(합체 결과)를 누르면 그 무기 자신의 합체 레시피(A + B → 자신)를 돌려준다.
+   * maskUnowned=true(인게임 일시정지·HUD)에서는 PR #108 규칙대로 미보유 아이템을 `?`로 가린다.
+   */
+  private weaponRecipesFor(weaponIdx: number, opts: { maskUnowned: boolean }): WeaponRecipeSet {
+    const evo = this.evolutionByWeapon[weaponIdx] ?? null;
+    const passiveIdx = evo ? this.evoPassiveIdx[weaponIdx] : -1;
+    const fusions: number[] = [];
+    for (const fi of this.fusionIdxList) {
+      if (this.fusionPairA[fi] === weaponIdx || this.fusionPairB[fi] === weaponIdx) fusions.push(fi);
+    }
+    if (this.fusionByWeapon[weaponIdx] && !fusions.includes(weaponIdx)) fusions.push(weaponIdx);
+    return { evo, passiveIdx, fusions, maskUnowned: opts.maskUnowned };
+  }
+
+  /**
+   * 합체 조합 한 줄 (.lr-row) — 일시정지·HUD 드로어용.
+   * 인게임에서는 미보유 재료·미완료 결과를 `?`로 가리고, 현재 상태 배지를 붙인다.
+   */
+  private buildFusionRecipeRow(fi: number, maskUnowned: boolean): HTMLElement {
+    const g = this.cfg.game;
+    const f = this.fusionByWeapon[fi];
+    const a = this.fusionPairA[fi]; const b = this.fusionPairB[fi];
+    const row = document.createElement('div');
+    if (!f || a < 0 || b < 0) return row;
+    const done = this.weaponLevel[fi] > 0;
+    const ownedA = this.weaponLevel[a] > 0 || this.evolved[a] === 1;
+    const ownedB = this.weaponLevel[b] > 0 || this.evolved[b] === 1;
+    const hasA = this.weaponLevel[a] > 0 && this.evolved[a] === 0;
+    const hasB = this.weaponLevel[b] > 0 && this.evolved[b] === 0;
+    const evolvedBlocked = !done && (this.evolved[a] === 1 || this.evolved[b] === 1);
+    const ready = !done && !evolvedBlocked
+      && this.weaponLevel[a] >= g.weaponMaxLevel && this.weaponLevel[b] >= g.weaponMaxLevel;
+    const aName = (!maskUnowned || ownedA) ? g.weapons[a].name : '?';
+    const bName = (!maskUnowned || ownedB) ? g.weapons[b].name : '?';
+    const fName = (!maskUnowned || done) ? f.name : '?';
+    let tag = '미보유';
+    let tagCls = 'lr-tag is-locked';
+    let locked = true;
+    if (done) { tag = '합체 완료'; tagCls = 'lr-tag is-fusion is-done'; locked = false; }
+    else if (evolvedBlocked) { tag = '합체 불가'; tagCls = 'lr-tag is-locked'; locked = true; }
+    else if (ready) { tag = '합체 가능'; tagCls = 'lr-tag is-fusion is-ready'; locked = false; }
+    else if (hasA && hasB) { tag = '양쪽 보유'; tagCls = 'lr-tag is-fusion'; locked = false; }
+    else if (hasA || hasB) { tag = '짝 필요'; tagCls = 'lr-tag is-fusion'; locked = false; }
+    row.className = 'lr-row' + (locked ? ' is-locked' : '');
+    row.dataset.fusionId = f.weaponId;
+    const parts = document.createElement('span');
+    parts.className = 'lr-parts';
+    parts.textContent = aName + ' + ' + bName + ' → ' + fName;
+    const badge = document.createElement('span');
+    badge.className = tagCls;
+    badge.textContent = tag;
+    row.append(parts, badge);
+    row.setAttribute('aria-label', parts.textContent + ' · ' + tag);
+    return row;
+  }
+
+  /** 일시정지·결과 화면 무기 줄 바로 아래에 펼치는 조합표 드로어 (진화 + 합체) */
+  private buildDamageRecipeDrawer(weaponIdx: number): HTMLElement {
+    const g = this.cfg.game;
+    const w = g.weapons[weaponIdx];
+    const recipes = this.weaponRecipesFor(weaponIdx, { maskUnowned: true });
+    const drawer = document.createElement('div');
+    drawer.className = 'dmg-recipe-drawer';
+    drawer.dataset.weaponId = w.id;
+    drawer.setAttribute('role', 'region');
+    drawer.setAttribute('aria-label', this.weaponDisplayName(weaponIdx) + ' 조합표');
+    if (!recipes.evo && recipes.fusions.length === 0) {
+      const none = document.createElement('div');
+      none.className = 'recipe-drawer-none';
+      none.textContent = '진행 가능한 조합식이 없습니다.';
+      drawer.appendChild(none);
+      return drawer;
+    }
+    if (recipes.evo) {
+      const evoBlock = document.createElement('div');
+      evoBlock.className = 'recipe-block';
+      const title = document.createElement('div');
+      title.className = 'recipe-block-title';
+      title.textContent = '진화 조합';
+      evoBlock.append(title, this.buildEvoRow(weaponIdx, recipes.evo));
+      drawer.appendChild(evoBlock);
+    } else {
+      const evoBlock = document.createElement('div');
+      evoBlock.className = 'recipe-block';
+      const title = document.createElement('div');
+      title.className = 'recipe-block-title';
+      title.textContent = '진화 조합';
+      const none = document.createElement('div');
+      none.className = 'recipe-drawer-none';
+      none.textContent = '진화 없음';
+      evoBlock.append(title, none);
+      drawer.appendChild(evoBlock);
+    }
+    const fusBlock = document.createElement('div');
+    fusBlock.className = 'recipe-block';
+    const fusTitle = document.createElement('div');
+    fusTitle.className = 'recipe-block-title';
+    fusTitle.textContent = '합체 조합';
+    fusBlock.appendChild(fusTitle);
+    if (recipes.fusions.length > 0) {
+      for (const fi of recipes.fusions) fusBlock.appendChild(this.buildFusionRecipeRow(fi, true));
+    } else {
+      const none = document.createElement('div');
+      none.className = 'recipe-drawer-none';
+      none.textContent = '참여하는 합체 조합식 없음';
+      fusBlock.appendChild(none);
+    }
+    drawer.appendChild(fusBlock);
+    return drawer;
+  }
+
+  /** 무기 줄 클릭 — 같은 줄을 다시 누르면 닫고, 다른 줄을 누르면 기존 드로어를 닫고 새로 연다 */
+  private toggleDamageRecipeDrawer(row: HTMLElement, weaponIdx: number): void {
+    const wid = this.cfg.game.weapons[weaponIdx].id;
+    const next = row.nextElementSibling as HTMLElement | null;
+    if (next && next.classList.contains('dmg-recipe-drawer') && next.dataset.weaponId === wid) {
+      next.remove();
+      row.classList.remove('is-recipe-open');
+      row.setAttribute('aria-expanded', 'false');
+      const caret = row.querySelector('.dmg-caret');
+      if (caret) caret.textContent = '▼';
+      return;
+    }
+    this.openDamageRecipeDrawer(row, weaponIdx, false);
+  }
+
+  /** 드로어 열기 — 한 목록에 하나만 열어 둔다 */
+  private openDamageRecipeDrawer(row: HTMLElement, weaponIdx: number, scroll: boolean): void {
+    const list = row.parentElement;
+    if (!list) return;
+    for (const el of Array.from(list.children)) {
+      if (el.classList.contains('dmg-recipe-drawer')) el.remove();
+      if (el.classList.contains('dmg-row') && el.classList.contains('is-recipe-open')) {
+        el.classList.remove('is-recipe-open');
+        el.setAttribute('aria-expanded', 'false');
+        const caret = el.querySelector('.dmg-caret');
+        if (caret) caret.textContent = '▼';
+      }
+    }
+    const drawer = this.buildDamageRecipeDrawer(weaponIdx);
+    row.after(drawer);
+    row.classList.add('is-recipe-open');
+    row.setAttribute('aria-expanded', 'true');
+    const caret = row.querySelector('.dmg-caret');
+    if (caret) caret.textContent = '▲';
+    if (scroll && typeof drawer.scrollIntoView === 'function') drawer.scrollIntoView({ block: 'nearest' });
+  }
+
+  /** 상단 HUD 무기 슬롯 탭 → 게임을 멈추고 그 무기의 조합표 드로어가 펼쳐진 일시정지 화면을 연다 */
+  private openWeaponRecipeFromHud(weaponId: string): void {
+    if (!this.started || this.over) return;
+    if (this.cardPopup.isOpen || this.chestRevealOpen || this.overtimeOfferOpen || this.parcelOpenOfferOpen) return;
+    const idx = this.cfg.game.weapons.findIndex((w) => w.id === weaponId);
+    if (idx < 0 || this.weaponLevel[idx] <= 0) return;
+    this.pauseRecipeFocusWeapon = idx;
+    if (this.paused) {
+      document.getElementById('pause-modal')!.classList.remove('hidden');
+      this.renderPauseBuild();
+      this.applyPauseRecipeFocus();
+    } else {
+      this.pauseGame('무기 조합표 — 잠시 배달을 멈췄습니다.');
+    }
+  }
+
+  /** pauseGame이 모달을 보여 준 뒤, HUD에서 고른 무기의 조합표 드로어를 펼치고 보이도록 스크롤한다 */
+  private applyPauseRecipeFocus(): void {
+    const idx = this.pauseRecipeFocusWeapon;
+    this.pauseRecipeFocusWeapon = null;
+    if (idx === null || idx < 0) return;
+    const wrap = document.getElementById('pause-build');
+    if (!wrap) return;
+    const wid = this.cfg.game.weapons[idx].id;
+    const row = wrap.querySelector<HTMLElement>('#pause-dmg-section .dmg-row[data-weapon-id="' + wid + '"]');
+    if (!row) return;
+    this.openDamageRecipeDrawer(row, idx, true);
   }
 
   private buildDamageList(total: number): HTMLElement {
