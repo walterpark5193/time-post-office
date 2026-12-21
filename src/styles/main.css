@@ -4228,7 +4228,7 @@ body[data-app-mode="game"] #start-overlay[data-menu-screen="journal"] .menu-back
 }
 .unlock-confirm-actions #btn-unlock-cancel { min-height: 44px; font-size: 13px; }
 
-/* ── 배달원별 선호 무기 풀(하드 필터 26종) — ① 카드 표시는 제거(2026-12-21), ②·③ 도감 표시만 유지 ── */
+/* ── 배달원별 선호 무기 풀(하드 필터 26종) — 선호 표시는 ①②③ 모두 화면에서 제거(2026-12-21), 인게임 로직만 유지 ── */
 /* ④ 레벨업 카드 — 행동 축 태그 옆 「합체 가능」 배지 (합체 재료 + 상대 무기 보유) */
 .card-fuse-ready {
   display: inline-flex;
@@ -4246,30 +4246,7 @@ body[data-app-mode="game"] #start-overlay[data-menu-screen="journal"] .menu-back
 }
 .card-fuse-ready.hidden { display: none; }
 
-/* ② 도감 무기 탭 — 현재 선택 배달원 기준 선호/비선호(미취급) */
-.codex-badge.is-preferred {
-  border-color: var(--teal);
-  color: var(--teal);
-  background-color: rgba(44, 90, 96, 0.1);
-}
-.codex-badge.is-start {
-  border-color: var(--rule-strong);
-  color: var(--ink-2);
-}
-.codex-badge.is-not-preferred {
-  border-color: var(--rule);
-  color: var(--ink-3);
-}
-.codex-pref-note {
-  margin-top: 2px;
-  font-size: var(--fs-caption);
-  font-weight: 700;
-  line-height: 1.35;
-  color: var(--ink-3);
-}
-.codex-card.is-not-preferred { opacity: 0.56; }
-
-/* ③ 도감 합체 섹션 — 둘 다 선호하는 배달원만 합체 가능 (배달원 목록·현재 배달원 가능 여부) */
+/* ② 도감 합체 섹션 — 합체 가능 배달원 목록·현재 배달원 가능 여부 */
 .codex-fusion-chars {
   display: flex;
   flex-wrap: wrap;

@@ -1911,10 +1911,6 @@ export class GameScene {
         + '종 · 합체 ' + g.fusions.length + '종 · 진화 ' + g.evolutions.length
         + '종 — 무기 Lv.' + g.weaponMaxLevel + ' + 보조 장비 Lv.1 + 소포 상자로 진화, 두 무기 Lv.'
         + g.weaponMaxLevel + ' 합체는 패시브 없이 합체 카드로 얻습니다.';
-      const curChar = g.characters[this.selectedCharacterIdx()];
-      intro.textContent += ' 현재 배달원(' + curChar.name + ') 기준 — 「선호」 배지 '
-        + curChar.preferredWeaponIds.length + '종 외 미보유 무기는 「이 배달원은 취급 안 함」'
-        + ' (자기 시작 무기와 이미 보유한 무기는 예외 — 구 저장본의 풀 밖 보유 무기도 강화 카드는 계속 나옵니다).';
       body.append(intro, this.buildCodexWeapons());
     } else if (this.codexTab === 'passives') {
       intro.textContent = '보조 장비 ' + g.passives.length
@@ -2204,7 +2200,6 @@ export class GameScene {
   private buildCodexWeapons(): HTMLElement {
     const g = this.cfg.game;
     const curChar = g.characters[this.selectedCharacterIdx()];
-    const prefSet = new Set(curChar.preferredWeaponIds);
     const grid = document.createElement('div');
     grid.className = 'codex-list codex-grid-weapons';
     grid.dataset.category = 'weapon';
@@ -2217,37 +2212,18 @@ export class GameScene {
       card.className = 'codex-card codex-weapon-card';
       card.dataset.weaponId = w.id;
       card.dataset.category = 'weapon';
-      // 현재 선택한 배달원 기준 — 선호 무기 「선호」 배지 · 비선호(미취급)는 흐리게 + 문구
-      const isPref = prefSet.has(w.id);
-      const isOwnStart = w.id === curChar.startWeaponId;
-      const notPreferred = !isPref && !isOwnStart;
-      card.dataset.pref = isPref ? 'preferred' : isOwnStart ? 'start' : 'not-preferred';
-      if (notPreferred) card.classList.add('is-not-preferred');
-
       const head = document.createElement('div');
       head.className = 'codex-card-head';
       head.appendChild(this.createCodexIcon(w.id, 'lg'));
       const titleWrap = document.createElement('div');
       titleWrap.className = 'codex-card-title';
-      const badgeRow = document.createElement('div');
-      badgeRow.className = 'codex-badge-row';
-      const prefBadge = document.createElement('span');
-      prefBadge.className = 'codex-badge ' + (isPref ? 'is-preferred' : isOwnStart ? 'is-start' : 'is-not-preferred');
-      prefBadge.textContent = isPref ? '선호' : isOwnStart ? '시작 무기' : '미취급';
       const name = document.createElement('div');
       name.className = 'codex-name';
       name.textContent = w.name;
-      badgeRow.append(prefBadge, name);
       const desc = document.createElement('div');
       desc.className = 'codex-desc';
       desc.textContent = w.role;
-      titleWrap.append(badgeRow, desc);
-      if (notPreferred) {
-        const note = document.createElement('div');
-        note.className = 'codex-pref-note';
-        note.textContent = '이 배달원은 취급 안 함';
-        titleWrap.appendChild(note);
-      }
+      titleWrap.append(name, desc);
       head.appendChild(titleWrap);
       card.appendChild(head);
 
@@ -2289,7 +2265,7 @@ export class GameScene {
     const heading = document.createElement('h3');
     heading.className = 'codex-subhead is-fusion';
     heading.textContent = '합체 ' + this.fusionIdxList.length + '종 — 두 무기 Lv.' + g.weaponMaxLevel
-      + ' 합체 (패시브 불필요 · Lv.' + g.weaponMaxLevel + ' 고정 · 추가 진화 불가) · 둘 다 선호하는 배달원만';
+      + ' 합체 (패시브 불필요 · Lv.' + g.weaponMaxLevel + ' 고정 · 추가 진화 불가)';
     wrap.appendChild(heading);
     const fgrid = document.createElement('div');
     fgrid.className = 'codex-list codex-grid-weapons codex-grid-fusions';
@@ -2301,6 +2277,7 @@ export class GameScene {
       const wb = g.weapons[this.fusionPairB[fi]];
       const fusionIcon = 'fuse:' + f.weaponA + '+' + f.weaponB;
       // 합체 쌍 둘 다 선호 목록에 있는 배달원만 합체 가능 — 해당 배달원 목록과 현재 배달원 가능 여부를 명시
+      // (선호 표시는 화면에서 제거 — 인게임 후보 풀 필터에만 사용, 동현 님 2026-12-21)
       const eligibleChars = g.characters.filter((c) =>
         c.preferredWeaponIds.includes(f.weaponA) && c.preferredWeaponIds.includes(f.weaponB));
       const curEligible = eligibleChars.some((c) => c.id === curChar.id);
@@ -2367,8 +2344,8 @@ export class GameScene {
       const fusionNote = document.createElement('div');
       fusionNote.className = 'codex-fusion-note';
       fusionNote.textContent = curEligible
-        ? '현재 배달원(' + curChar.name + ') 합체 가능 — 둘 다 선호하는 배달원만 합체할 수 있습니다.'
-        : '현재 배달원(' + curChar.name + ')은 합체 불가 — 둘 다 선호하는 배달원만 합체할 수 있습니다.';
+        ? '현재 배달원(' + curChar.name + ') 합체 가능'
+        : '현재 배달원(' + curChar.name + ')은 합체 불가';
       card.append(charsRow, fusionNote);
       card.setAttribute('aria-label',
         f.name + ' — 합체 조합: ' + wa.name + ' + ' + wb.name + ' → ' + f.name
