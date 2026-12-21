@@ -1516,6 +1516,37 @@ body:not([data-app-mode="game"]) .menu-hero.title-hero {
   color: var(--red-dark);
   font-variant-numeric: tabular-nums;
 }
+/* 레벨업 보조 장비 카드 — 진화 재료를 무기 아이콘(기본 무기 → 진화 무기)으로 표시 */
+.card-evo-mats {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  margin-top: 6px;
+}
+.card-evo-mats-label {
+  font-size: var(--fs-caption);
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  color: var(--ink-3);
+  line-height: 1.3;
+}
+.evo-mat {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+.evo-mat .skill-icon {
+  --icon-size: 24px;
+  flex: 0 0 auto;
+  border-radius: 4px;
+}
+.evo-mat-arrow {
+  font-size: var(--fs-small);
+  font-weight: 700;
+  color: var(--ink-3);
+  line-height: 1;
+}
 .card-tools {
   display: grid;
   grid-template-columns: 1fr 1fr;

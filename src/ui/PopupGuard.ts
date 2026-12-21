@@ -138,7 +138,7 @@ export class PopupCardModal {
   }
 
   /** 레벨업 3지선다 등 동적 카드 내용으로 교체한다 (카드 개수는 3개 고정). */
-  setCards(cards: ReadonlyArray<{ id: string; tag: string; axis?: string; name: string; sub: string; iconId?: string; fuseReady?: boolean }>): void {
+  setCards(cards: ReadonlyArray<{ id: string; tag: string; axis?: string; name: string; sub: string; iconId?: string; fuseReady?: boolean; evoMats?: ReadonlyArray<{ baseIconId: string; evoIconId: string; name: string; evoName: string }> }>): void {
     for (let i = 0; i < this.cards.length; i++) {
       const btn = this.cards[i];
       const card = cards[i];
@@ -173,6 +173,37 @@ export class PopupCardModal {
         sub.textContent = '';
         // 핵심 수치(피해·재사용·Lv.8·체력 +30 등)만 <strong class="stat-hl">로 강조 — innerHTML 미사용
         appendHighlightedText(sub, card.sub);
+        // 보조 장비 카드: 진화 재료를 텍스트 대신 무기 아이콘(기본 → 진화)으로 표시한다.
+        // sub.textContent = '' 가 이전 카드의 블록까지 지우므로 리롤·제외 교체에도 안전.
+        if (card.evoMats && card.evoMats.length > 0) {
+          const mats = document.createElement('div');
+          mats.className = 'card-evo-mats';
+          const label = document.createElement('span');
+          label.className = 'card-evo-mats-label';
+          label.textContent = '진화 재료';
+          mats.appendChild(label);
+          for (const m of card.evoMats) {
+            const mat = document.createElement('span');
+            mat.className = 'evo-mat';
+            mat.setAttribute('role', 'img');
+            const a11yLabel = m.name + ' → ' + m.evoName;
+            mat.setAttribute('aria-label', a11yLabel);
+            mat.title = a11yLabel;
+            const base = document.createElement('span');
+            base.className = 'evo-mat-icon';
+            applySkillIcon(base, m.baseIconId);
+            const arrow = document.createElement('span');
+            arrow.className = 'evo-mat-arrow';
+            arrow.setAttribute('aria-hidden', 'true');
+            arrow.textContent = '→';
+            const evo = document.createElement('span');
+            evo.className = 'evo-mat-icon';
+            applySkillIcon(evo, m.evoIconId);
+            mat.append(base, arrow, evo);
+            mats.appendChild(mat);
+          }
+          sub.appendChild(mats);
+        }
       }
       // 합체 카드: 두 무기 아이콘을 나란히 놓고 '합체' 배지(card-fusion)를 붙인다.
       // 스킬 이미지: 아틀라스에 없는 id면 숨김 (빈 네모 방지). 진화·합체 카드는 금색 강조.

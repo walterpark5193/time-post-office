@@ -80,10 +80,17 @@ import {
  * - 범위 밖: 우체국 확장.
  */
 
+/** 레벨업 보조 장비 카드의 「진화 재료」 한 건 — 기본 무기 아이콘 → 진화 무기 아이콘 */
+interface EvoMat {
+  baseIconId: string; evoIconId: string; name: string; evoName: string;
+}
+
 interface Choice {
   id: string; tag: string; axis?: string; name: string; sub: string; iconId?: string;
   /** 레벨업 카드 「합체 가능」 배지 — 합체 재료이고 상대 무기를 이미 보유 중이며 합체 미완·미진화일 때 */
   fuseReady?: boolean;
+  /** 레벨업 보조 장비 카드의 「진화 재료」 목록 — 텍스트 대신 무기 아이콘(기본 → 진화)으로 표시한다 */
+  evoMats?: EvoMat[];
 }
 
 type CodexTab = 'weapons' | 'passives' | 'enemies' | 'characters' | 'letters';
@@ -4269,15 +4276,18 @@ export class GameScene {
     return out;
   }
 
-  private evolutionHintForPassive(passiveIdx: number): string {
+  /** 보조 장비 카드 「진화 재료」 — 이 패시브로 진화하는 미진화 무기를 기본 아이콘 → 진화 아이콘 순서로 수집 */
+  private evolutionMatsForPassive(passiveIdx: number): EvoMat[] {
     const passive = this.cfg.game.passives[passiveIdx];
-    const parts: string[] = [];
+    const mats: EvoMat[] = [];
+    if (!passive) return mats;
     for (let i = 0; i < this.cfg.game.weapons.length; i++) {
       const evo = this.evolutionByWeapon[i];
       if (!evo || evo.passiveId !== passive.id || this.evolved[i] === 1) continue;
-      parts.push(this.cfg.game.weapons[i].name + ' → 「' + evo.name + '」');
+      const w = this.cfg.game.weapons[i];
+      mats.push({ baseIconId: w.id, evoIconId: 'evo:' + w.id, name: w.name, evoName: evo.name });
     }
-    return parts.length > 0 ? '\n진화 재료: ' + parts.join(', ') : '';
+    return mats;
   }
 
   /** 결과 화면 다음 해금 목표 (표시 전용). 잠긴 배달원 이름은 가림 규칙대로 노출하지 않는다. */
@@ -4381,7 +4391,8 @@ export class GameScene {
       pool.push({
         id: 'p:' + i,
         tag: lv === 0 ? '새 보조 장비' : '보조 ' + lv + ' → ' + (lv + 1) + '레벨',
-        name: p.name, sub: p.desc + this.evolutionHintForPassive(i),
+        name: p.name, sub: p.desc,
+        evoMats: this.evolutionMatsForPassive(i),
         iconId: p.id
       });
     }
