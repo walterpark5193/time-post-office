@@ -70,6 +70,47 @@ export function showToast(msg: string, priority = 0): void {
   displayToast(msg, priority);
 }
 
+/* =========================================================================
+   핵심 수치 강조 — innerHTML 없이 텍스트 노드 + <strong class="stat-hl">로 안전하게 분해한다.
+   - 부모 요소의 textContent 는 원문과 완전히 같다(텍스트 변질 없음).
+   - 줄바꿈은 텍스트 노드 안에 그대로 남아 부모의 white-space: pre-line 으로 유지된다.
+   ========================================================================= */
+// '회'는 '회복'의 첫 글자와 겹치지 않게 뒤에 '복'이 오면 단위로 보지 않는다 ('체력 +30 회복').
+const STAT_UNIT = '%p|%|\\/s|초|개|종|장|배|체|회(?!복)|명|단계|분|번';
+const STAT_KEYWORD =
+  '피해|받는 피해|최대 체력|체력|재사용|공격력|이동 속도|무기 쿨타임|공격 쿨타임|쿨타임|' +
+  '치명타 확률|치명타 피해|자석 범위|방어력|재생|범위|확률|지속|경험치 획득량|획득량|밀어내기 거리|거리';
+/** 핵심 수치 패턴: '고유 특성:' 라벨 · Lv.N · 스탯+수치(+단위) · N분 M초 · 숫자+단위 */
+const STAT_HL_RE = new RegExp(
+  [
+    '고유\\s*(?:특성|규칙):',
+    'Lv\\.\\s?\\d+',
+    '(?:' + STAT_KEYWORD + ')\\s*[+-]?\\s?\\d+(?:\\.\\d+)?(?:\\s*(?:' + STAT_UNIT + '))?',
+    '\\d+분(?:\\s*\\d+초)?',
+    '[+-]?\\d+(?:[.,]\\d+)?\\s*(?:' + STAT_UNIT + ')',
+  ].join('|'),
+  'g'
+);
+
+/**
+ * text를 parent 안에 안전하게 렌더링하되, 핵심 수치·스펙 패턴만 <strong class="stat-hl">로 강조한다.
+ * innerHTML 을 쓰지 않고 TextNode/strong 만 만든다.
+ */
+export function appendHighlightedText(parent: HTMLElement, text: string): void {
+  STAT_HL_RE.lastIndex = 0;
+  let last = 0;
+  let m: RegExpExecArray | null;
+  while ((m = STAT_HL_RE.exec(text)) !== null) {
+    if (m.index > last) parent.appendChild(document.createTextNode(text.slice(last, m.index)));
+    const strong = document.createElement('strong');
+    strong.className = 'stat-hl';
+    strong.textContent = m[0];
+    parent.appendChild(strong);
+    last = m.index + m[0].length;
+  }
+  if (last < text.length) parent.appendChild(document.createTextNode(text.slice(last)));
+}
+
 export function copyTextSafe(text: string): boolean {
   try {
     const ta = document.createElement('textarea');

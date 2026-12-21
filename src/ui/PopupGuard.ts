@@ -1,4 +1,4 @@
-import { showToast } from '../utils/uiHelpers';
+import { appendHighlightedText, showToast } from '../utils/uiHelpers';
 import { applySkillIcon, fusionIconParts } from './SkillIcons';
 
 /** pointerup 좌표가 해당 엘리먼트의 화면 사각형 안인지 확인한다 (Minor 1). */
@@ -157,7 +157,7 @@ export class PopupCardModal {
       const axis = btn.querySelector<HTMLElement>('.card-axis');
       const fuseReady = btn.querySelector<HTMLElement>('.card-fuse-ready');
       const name = btn.querySelector('.card-name');
-      const sub = btn.querySelector('.card-sub');
+      const sub = btn.querySelector<HTMLElement>('.card-sub');
       if (tag) tag.textContent = card.tag;
       if (axis) {
         const hasAxis = typeof card.axis === 'string' && card.axis.length > 0;
@@ -169,7 +169,11 @@ export class PopupCardModal {
       if (fuseReady) fuseReady.classList.toggle('hidden', card.fuseReady !== true);
       btn.classList.toggle('has-fuse-ready', card.fuseReady === true);
       if (name) name.textContent = card.name;
-      if (sub) sub.textContent = card.sub;
+      if (sub) {
+        sub.textContent = '';
+        // 핵심 수치(피해·재사용·Lv.8·체력 +30 등)만 <strong class="stat-hl">로 강조 — innerHTML 미사용
+        appendHighlightedText(sub, card.sub);
+      }
       // 합체 카드: 두 무기 아이콘을 나란히 놓고 '합체' 배지(card-fusion)를 붙인다.
       // 스킬 이미지: 아틀라스에 없는 id면 숨김 (빈 네모 방지). 진화·합체 카드는 금색 강조.
       const iconWrap = btn.querySelector<HTMLElement>('.card-icon');

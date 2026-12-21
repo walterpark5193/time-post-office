@@ -23,15 +23,15 @@
 }
 
 :root {
-  /* 종이 */
+  /* 종이 — 1단계 가독성 개선: 카드 바탕(--paper-hi)을 살짝 밝게 */
   --paper: #f2e8d5;
-  --paper-hi: #f7f0e1;
+  --paper-hi: #faf5ea;
   --paper-lo: #e6d8bd;
   --paper-shade: #d8c6a5;
-  /* 먹 */
-  --ink: #211a14;
-  --ink-2: #5a4a3a;
-  --ink-3: #6b5946; /* 종이 위 캡션 대비 ≥4.7:1 (AA) */
+  /* 먹 — 1단계 가독성 개선: 제목·본문 먹색(--ink)과 보조 텍스트(--ink-2·--ink-3) 대비 강화 */
+  --ink: #17120e;
+  --ink-2: #382c20;
+  --ink-3: #524232; /* 종이 위 캡션 대비 ≥7.9:1 (AAA) */
   --rule: rgba(33, 26, 20, 0.22);
   --rule-soft: rgba(33, 26, 20, 0.12);
   --rule-strong: rgba(33, 26, 20, 0.5);
@@ -59,10 +59,10 @@
   --fs-hero: clamp(28px, 3.4vw, 42px);
   --fs-title: 20px;
   --fs-section: 15px;
-  --fs-body: 13px;
-  --fs-label: 12px;
-  --fs-small: 11px;
-  --fs-caption: 10.5px;
+  --fs-body: 14px;
+  --fs-label: 13px;
+  --fs-small: 12.5px;
+  --fs-caption: 11.5px;
   --lh-tight: 1.25;
   --lh-body: 1.6;
   /* 아주 옅은 종이 결 (64×64 타일 3.4KB, data URI — 원격 자원 아님) */
@@ -1509,7 +1509,13 @@ body:not([data-app-mode="game"]) .menu-hero.title-hero {
   letter-spacing: 0.01em;
   color: var(--ink);
 }
-.card-sub { font-size: 11px; color: var(--ink-2); margin-top: 4px; line-height: 1.4; white-space: pre-line; }
+.card-sub { font-size: var(--fs-small); color: var(--ink-2); margin-top: 4px; line-height: 1.5; white-space: pre-line; }
+/* 핵심 수치 강조 — appendHighlightedText()가 <strong class="stat-hl">로 감싼 숫자+단위/라벨 */
+.stat-hl {
+  font-weight: 700;
+  color: var(--red-dark);
+  font-variant-numeric: tabular-nums;
+}
 .card-tools {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -2265,7 +2271,7 @@ body.touch-ui #btn-parcel-open { bottom: calc(92px + env(safe-area-inset-bottom,
   letter-spacing: 0.12em;
   margin-top: 2px;
 }
-.char-sub { font-size: var(--fs-small); color: var(--ink-2); line-height: 1.45; margin-top: 3px; }
+.char-sub { font-size: var(--fs-small); color: var(--ink-2); line-height: 1.5; margin-top: 3px; }
 /* 배달원 고유 특성 한 줄 — 점선 위, 먹빛 굵게 */
 .char-trait {
   margin-top: 4px;
@@ -2273,7 +2279,7 @@ body.touch-ui #btn-parcel-open { bottom: calc(92px + env(safe-area-inset-bottom,
   border-top: 1px dashed var(--rule);
   font-size: var(--fs-small);
   font-weight: 700;
-  line-height: 1.4;
+  line-height: 1.45;
   color: var(--ink-2);
   word-break: keep-all;
 }
@@ -2285,10 +2291,13 @@ body.touch-ui #btn-parcel-open { bottom: calc(92px + env(safe-area-inset-bottom,
   margin-top: 2px;
   font-size: var(--fs-small);
   font-weight: 700;
-  line-height: 1.4;
+  line-height: 1.45;
   color: var(--teal);
   word-break: keep-all;
 }
+/* 고유 규칙 줄은 청록 글씨라 강조 수치는 먹색으로 위계 유지 */
+.char-rule .stat-hl,
+.codex-rule .stat-hl { color: var(--ink); }
 .char-rule-ico {
   --icon-size: 16px;
   flex: 0 0 auto;
@@ -2345,8 +2354,8 @@ body.touch-ui #btn-parcel-open { bottom: calc(92px + env(safe-area-inset-bottom,
 }
 .upgrade-desc {
   margin-top: 2px;
-  font-size: 10.5px;
-  line-height: 1.35;
+  font-size: var(--fs-small);
+  line-height: 1.5;
   color: var(--ink-2);
   word-break: keep-all;
 }
@@ -2452,7 +2461,7 @@ body.touch-ui #btn-parcel-open { bottom: calc(92px + env(safe-area-inset-bottom,
   .meta-icon { --icon-size: 40px; border-radius: 2px; }
   .upgrade-top { gap: 7px; }
   .upgrade-name { font-size: 12.5px; }
-  .upgrade-desc { font-size: var(--fs-caption); margin-top: 1px; }
+  .upgrade-desc { font-size: var(--fs-small); line-height: 1.5; margin-top: 1px; }
   .upgrade-level-gauge { gap: 3px; }
   .level-box { width: 12px; height: 12px; }
   .upgrade-cost { font-size: var(--fs-caption); padding: 1px 6px; }
@@ -2470,8 +2479,8 @@ body.touch-ui #btn-parcel-open { bottom: calc(92px + env(safe-area-inset-bottom,
   .char-portrait { width: 52px; height: 52px; margin: 0 auto 4px; }
   .char-name { font-size: 14.5px; }
   #character-select .char-sub { -webkit-line-clamp: 2; }
-  .char-trait { margin-top: 3px; padding-top: 3px; font-size: var(--fs-caption); line-height: 1.35; }
-  .char-rule { margin-top: 2px; font-size: var(--fs-caption); line-height: 1.32; gap: 3px; }
+  .char-trait { margin-top: 3px; padding-top: 3px; font-size: var(--fs-small); line-height: 1.45; }
+  .char-rule { margin-top: 2px; font-size: var(--fs-small); line-height: 1.45; gap: 3px; }
   .char-rule-ico { --icon-size: 14px; }
   /* 터치 영역 — 주요 버튼·탭 최소 44px (인게임 HUD는 화면을 가리지 않게 압축 유지) */
   .btn { min-height: 44px; }
@@ -2492,13 +2501,13 @@ body.touch-ui #btn-parcel-open { bottom: calc(92px + env(safe-area-inset-bottom,
   #character-select .char-sub { -webkit-line-clamp: 1; }
   .char-name { font-size: 13px; }
   .char-era { font-size: 10px; margin-top: 1px; }
-  .char-trait { margin-top: 2px; padding-top: 2px; font-size: 10px; line-height: 1.3; }
-  .char-rule { margin-top: 1px; font-size: 10px; line-height: 1.28; gap: 3px; }
+  .char-trait { margin-top: 2px; padding-top: 2px; font-size: var(--fs-small); line-height: 1.45; }
+  .char-rule { margin-top: 1px; font-size: var(--fs-small); line-height: 1.45; gap: 3px; }
   .char-rule-ico { --icon-size: 13px; }
   .char-cost { padding-top: 3px; font-size: 10.5px; }
   .upgrade-card { padding: 6px 7px 7px; gap: 4px; }
   .upgrade-name { font-size: 12px; }
-  .upgrade-desc { font-size: 10px; line-height: 1.3; }
+  .upgrade-desc { font-size: var(--fs-small); line-height: 1.5; }
   .level-box { width: 11px; height: 11px; }
   .upgrade-cost { font-size: 10px; padding: 1px 5px; }
   .upgrade-lv { font-size: 10px; }
@@ -2540,12 +2549,13 @@ body.touch-ui #btn-parcel-open { bottom: calc(92px + env(safe-area-inset-bottom,
   .char-portrait { width: 32px; height: 32px; margin-bottom: 2px; }
   .char-name { font-size: 12.5px; }
   .char-era { font-size: 10px; }
-  .char-sub { font-size: 10.5px; line-height: 1.3; margin-top: 2px; }
-  .char-trait { font-size: 10px; line-height: 1.25; margin-top: 2px; padding-top: 2px; }
-  .char-rule { font-size: 10px; line-height: 1.22; margin-top: 1px; gap: 2px; }
+  .char-sub { font-size: var(--fs-small); line-height: 1.45; margin-top: 2px; }
+  .char-trait { font-size: var(--fs-small); line-height: 1.45; margin-top: 2px; padding-top: 2px; }
+  .char-rule { font-size: var(--fs-small); line-height: 1.45; margin-top: 1px; gap: 2px; }
   .char-rule-ico { --icon-size: 12px; }
   .char-cost { font-size: 10.5px; padding-top: 2px; }
   .menu-summary-text { font-size: 10.5px; }
+  .upgrade-desc { font-size: var(--fs-small); line-height: 1.5; }
 }
 
 /* 아주 좁은 휴대폰(360px 이하) */
@@ -2554,7 +2564,7 @@ body.touch-ui #btn-parcel-open { bottom: calc(92px + env(safe-area-inset-bottom,
   .meta-icon { --icon-size: 34px; border-radius: 2px; }
   .upgrade-top { gap: 5px; }
   .upgrade-name { font-size: 12px; }
-  .upgrade-desc { font-size: 10px; }
+  .upgrade-desc { font-size: var(--fs-small); line-height: 1.5; }
   .upgrade-lv { display: none; }
   .menu-step-title { font-size: 18px; }
 }
