@@ -1532,6 +1532,19 @@ body:not([data-app-mode="game"]) .menu-hero.title-hero {
 @media (max-width: 540px) {
   .card-tools { grid-template-columns: 1fr; }
   .card-banish-state { text-align: left; }
+  /* 레벨업 모달(390×844): 카드 3장 + 제외 버튼 + 도구 버튼 3개 + 조합표까지 스크롤 없이 한 화면에 */
+  #card-popup-modal { padding: 10px; }
+  #card-popup-modal .modal-box { padding: 14px 14px 12px; }
+  #card-popup-modal .modal-head-row { margin-bottom: 8px; padding-bottom: 6px; align-items: flex-start; }
+  #card-popup-modal .modal-desc { margin-bottom: 6px !important; }
+  #card-popup-modal .lock-track { margin-bottom: 8px; }
+  #card-popup-modal .card-grid { gap: 6px; }
+  #card-popup-modal .card-cell { gap: 2px; }
+  #card-popup-modal .card-btn { padding: 8px; }
+  #card-popup-modal .card-banish-btn { padding: 2px 10px; }
+  #card-popup-modal .card-banish-state { margin-top: 6px; }
+  #card-popup-modal .card-tools { margin-top: 6px; }
+  #card-popup-modal .levelup-recipe { margin-top: 6px; }
 }
 
 /* ── 저장 · Vite 모달 (개발 도구) ────────────────────────────────────── */

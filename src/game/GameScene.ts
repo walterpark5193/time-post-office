@@ -1509,6 +1509,7 @@ export class GameScene {
     document.getElementById('btn-parcel-open-cancel')?.addEventListener('click', () => this.cancelParcelOpen());
     document.getElementById('btn-card-reroll')?.addEventListener('click', () => this.rerollLevelUp());
     document.getElementById('btn-card-skip')?.addEventListener('click', () => this.skipLevelUp());
+    document.getElementById('btn-card-auto-all')?.addEventListener('click', () => this.autoPickRemainingLevelUps());
     // 카드별 제외 버튼 — 카드 <button> 바깥(같은 .card-cell 안)이라 중첩 버튼이 아니다.
     for (const btn of document.querySelectorAll<HTMLButtonElement>('#card-list .card-banish-btn')) {
       btn.addEventListener('click', () => this.banishLevelUpCard(Number(btn.dataset.banishSlot)));
@@ -3931,7 +3932,22 @@ export class GameScene {
     if (this.bossFinishPopupsPending) return;
     if (this.cardPopup.isOpen || this.chestRevealOpen || this.overtimeOfferOpen
       || this.parcelOpenOfferOpen || this.over || !this.started) return;
-    if (this.pendingLevels > 0) { this.openLevelUp(); return; }
+    if (this.pendingLevels > 0) {
+      if (this.levelUpPool().length === 0) {
+        // 보유 무기·보조 장비가 모두 만렙이고 가능한 진화·합체도 없을 때 — 회복 카드 3장 반복 팝업 대신
+        // 남은 레벨업을 한 번에 자동 보급하고 다음 팝업(상자·클리어·재개)으로 넘어간다.
+        const count = this.pendingLevels;
+        this.pendingLevels = 0;
+        const supply = this.grantEmptyPoolLevelUps(count);
+        this.hudCache = '';
+        this.updateHud(true);
+        showToast('보유 장비 최대 — 남은 레벨업 ' + count + '회 자동 보급 (체력 +' + supply.healed
+          + (supply.stamps > 0 ? ' · 기념 우표 +' + supply.stamps : '') + ')');
+      } else {
+        this.openLevelUp();
+        return;
+      }
+    }
     if (this.pendingChests > 0) { this.openChest(); return; }
     if (this.pendingChestChoice.length > 0) {
       const candidates = this.pendingChestChoice.slice();
@@ -4490,11 +4506,36 @@ export class GameScene {
     for (const c of choices) this.lastLevelUpCardIds.push(c.id);
   }
 
+  /**
+   * 레벨업 후보 풀이 비었을 때(보유 무기·보조 장비 모두 만렙, 가능한 진화·합체 없음) 남은 레벨업을
+   * 한 번에 자동 보급한다 — 체력 회복, 이미 가득 차 회복이 버려진 회차는 소량 기념 우표 보너스로 전환.
+   */
+  private grantEmptyPoolLevelUps(count: number): { healed: number; stamps: number } {
+    if (count <= 0) return { healed: 0, stamps: 0 };
+    const heal = this.cfg.game.tuning.healAmount;
+    const bonus = Math.max(1, Math.floor(this.cfg.game.levelUp.skipStampReward / 2));
+    let healed = 0;
+    let wasted = 0;
+    for (let i = 0; i < count; i++) {
+      const before = this.hp;
+      this.hp = Math.min(this.maxHp, this.hp + heal);
+      const gained = this.hp - before;
+      healed += gained;
+      if (gained < 1) wasted++;
+    }
+    const stamps = wasted > 0 ? this.addRunStamps(wasted * bonus) : 0;
+    return { healed: Math.round(healed), stamps };
+  }
+
   private openLevelUp(): void {
     const choices = this.drawLevelUpChoices(this.levelUpPool(), []);
     this.setCurrentLevelUpChoices(choices);
-    document.getElementById('card-popup-title')!.textContent =
-      '레벨 업! ' + this.level + '레벨 — 능력을 고르세요';
+    // 지금 처리 중인 회차의 레벨 — 대량 레벨업 때 this.level 은 최종 레벨이라 회차별로 올라가게 계산한다
+    // (pendingLevels 는 이번 회차를 포함한 남은 횟수: 첫 회차 = level - pendingLevels + 1)
+    const currentStepLevel = Math.max(2, this.level - this.pendingLevels + 1);
+    document.getElementById('card-popup-title')!.textContent = this.pendingLevels > 1
+      ? '레벨 업! ' + currentStepLevel + '레벨 (남은 ' + this.pendingLevels + '회) — 능력을 고르세요'
+      : '레벨 업! ' + currentStepLevel + '레벨 — 능력을 고르세요';
     this.levelUpPopupOpen = true;
     this.updateLevelUpControls();
     this.cardPopup.setCards(choices);
@@ -4528,6 +4569,12 @@ export class GameScene {
     if (state) {
       state.classList.toggle('hidden', !this.levelUpPopupOpen);
       state.textContent = '카드 제외 남은 ' + this.banishLeft + '회';
+    }
+    const autoAll = document.getElementById('btn-card-auto-all') as HTMLButtonElement | null;
+    if (autoAll) {
+      // 다중 레벨업(남은 2회 이상)일 때만 — 남은 회차를 한 번에 자동 선택한다
+      autoAll.classList.toggle('hidden', !(this.levelUpPopupOpen && this.pendingLevels >= 2));
+      autoAll.textContent = '남은 ' + this.pendingLevels + '회 자동 선택';
     }
     this.syncBanishButtons();
     this.renderLevelUpRecipes();
@@ -4714,9 +4761,11 @@ export class GameScene {
     this.writeCheckpoint();
   }
 
-  private applyChoice(cardId: string): void {
-    this.levelUpPopupOpen = false; this.updateLevelUpControls();
-    this.audio.playTone(this.cfg.audio.cardToneHz, this.cfg.audio.toneDurationSec, this.cfg.audio.toneGain, 'triangle');
+  /**
+   * 카드 1장의 상태 효과만 반영한다 (pendingLevels·팝업 전환·효과음 제외).
+   * 반환값이 true면 진화 선택(applyChoice 가 팝업을 잇지 않고 빠져나가는 기존 흐름).
+   */
+  private applyChoiceEffect(cardId: string): boolean {
     if (cardId === 'heal') {
       this.hp = Math.min(this.maxHp, this.hp + this.cfg.game.tuning.healAmount);
     } else if (cardId.startsWith('w:')) {
@@ -4747,11 +4796,7 @@ export class GameScene {
       this.applyFusion(Number(cardId.slice(5)));
     } else if (cardId.startsWith('evo:')) {
       this.evolve(Number(cardId.slice(4)));
-      this.pumpPopups();
-      this.updateHud(true);
-      // 진화 선택 완료도 레벨업 흐름의 끝 — 저장 지점에 포함한다
-      this.writeCheckpoint();
-      return;
+      return true;
     } else if (cardId.startsWith('p:')) {
       const idx = Number(cardId.slice(2));
       if (this.passiveLevel[idx] < this.cfg.game.passiveMaxLevel) {
@@ -4759,11 +4804,93 @@ export class GameScene {
         this.recomputeStats();
       }
     }
+    return false;
+  }
+
+  private applyChoice(cardId: string): void {
+    this.levelUpPopupOpen = false; this.updateLevelUpControls();
+    this.audio.playTone(this.cfg.audio.cardToneHz, this.cfg.audio.toneDurationSec, this.cfg.audio.toneGain, 'triangle');
+    if (this.applyChoiceEffect(cardId)) {
+      this.pumpPopups();
+      this.updateHud(true);
+      // 진화 선택 완료도 레벨업 흐름의 끝 — 저장 지점에 포함한다
+      this.writeCheckpoint();
+      return;
+    }
     this.pendingLevels--;
     this.hudCache = '';
     this.pumpPopups();
     this.updateHud(true);
     // 레벨업 완료(카드 선택·회복 직후) — 남은 레벨업·상자 팝업이 없을 때만 저장된다
+    this.writeCheckpoint();
+  }
+
+  /** 자동 선택 우선순위: ① 합체 ② 보유 무기 강화 ③ 보유 보조 장비 강화 ④ 새 무기 ⑤ 새 보조 장비 ⑥ 회복 */
+  private autoPickChoiceRank(c: Choice): number {
+    if (c.id.startsWith('fuse:')) return 0;
+    if (c.id.startsWith('w:')) {
+      const idx = Number(c.id.slice(2));
+      return idx >= 0 && idx < this.weaponLevel.length && this.weaponLevel[idx] > 0 ? 1 : 3;
+    }
+    if (c.id.startsWith('p:')) {
+      const idx = Number(c.id.slice(2));
+      return idx >= 0 && idx < this.passiveLevel.length && this.passiveLevel[idx] > 0 ? 2 : 4;
+    }
+    return 5;
+  }
+
+  /**
+   * 「남은 N회 자동 선택」 — 남아 있는 pendingLevels 만큼 카드 3장을 뽑아 우선순위대로 1장을 골라
+   * 상태를 일괄 반영한다(매 회차 팝업을 열고 닫지 않는다). 풀이 비면 남은 회차는 한 번에 자동 보급.
+   */
+  private autoPickRemainingLevelUps(): void {
+    if (!this.levelUpPopupOpen || !this.cardPopup.isOpen || this.pendingLevels < 2) return;
+    if (this.cardPopup.inputLocked()) {
+      showToast('팝업 350ms 입력 보호 구간입니다.');
+      return;
+    }
+    const total = this.pendingLevels;
+    let weaponPicks = 0; let passivePicks = 0; let fusePicks = 0; let healPicks = 0;
+    let supplyLevels = 0; let supplyHealed = 0; let supplyStamps = 0;
+    let guard = 0;
+    while (this.pendingLevels > 0 && guard++ < 128) {
+      const pool = this.levelUpPool();
+      if (pool.length === 0) {
+        const count = this.pendingLevels;
+        const supply = this.grantEmptyPoolLevelUps(count);
+        supplyLevels += count; supplyHealed += supply.healed; supplyStamps += supply.stamps;
+        this.pendingLevels = 0;
+        break;
+      }
+      const choices = this.drawLevelUpChoices(pool, []);
+      let best = choices[0];
+      let bestRank = this.autoPickChoiceRank(best);
+      for (let i = 1; i < choices.length; i++) {
+        const rank = this.autoPickChoiceRank(choices[i]);
+        if (rank < bestRank) { best = choices[i]; bestRank = rank; }
+      }
+      if (best.id.startsWith('fuse:')) fusePicks++;
+      else if (best.id.startsWith('w:')) weaponPicks++;
+      else if (best.id.startsWith('p:')) passivePicks++;
+      else healPicks++;
+      this.applyChoiceEffect(best.id);
+      this.pendingLevels--;
+    }
+    this.levelUpPopupOpen = false;
+    this.updateLevelUpControls();
+    this.cardPopup.close();
+    this.audio.playTone(this.cfg.audio.cardToneHz, this.cfg.audio.toneDurationSec, this.cfg.audio.toneGain, 'triangle');
+    let summary = '남은 ' + total + '회 자동 선택 완료 — 무기 ' + weaponPicks + ' · 보조 ' + passivePicks;
+    if (fusePicks > 0) summary += ' · 합체 ' + fusePicks;
+    if (healPicks > 0) summary += ' · 회복 ' + healPicks;
+    if (supplyLevels > 0) {
+      summary += ' · 자동 보급 ' + supplyLevels + '회 (체력 +' + supplyHealed
+        + (supplyStamps > 0 ? ' · 기념 우표 +' + supplyStamps : '') + ')';
+    }
+    showToast(summary);
+    this.hudCache = '';
+    this.pumpPopups();
+    this.updateHud(true);
     this.writeCheckpoint();
   }
 

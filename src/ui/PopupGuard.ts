@@ -205,6 +205,13 @@ export class PopupCardModal {
     this.openedAt = performance.now();
     this.clearArm();
     this.modalEl.classList.remove('hidden');
+    // 다중 레벨업: 카드를 고르며 아래로 스크롤한 상태로 닫히고 같은 호출 스택에서 다음 팝업이 열리면
+    // 이전 scrollTop 이 남아 제목·첫 카드가 잘려 보인다 — 열 때마다 모달과 내부 스크롤 컨테이너를 최상단으로 되돌린다.
+    this.modalEl.scrollTop = 0;
+    const box = this.modalEl.querySelector<HTMLElement>('.modal-box');
+    if (box) box.scrollTop = 0;
+    const list = this.modalEl.querySelector<HTMLElement>('#card-list');
+    if (list) list.scrollTop = 0;
     this.setLockedVisual(true);
     this.tickLockBar();
   }
