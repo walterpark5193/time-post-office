@@ -288,6 +288,29 @@ export function validateEngineConfig(raw: unknown): EngineConfig {
   if (!Number.isInteger(tuning.shredderFragmentCount) || (tuning.shredderFragmentCount as number) < 1) {
     fail('game.tuning.shredderFragmentCount', '1 이상 정수');
   }
+  // PR #114 신규 일반 적 8종(한양 4·서부 4) 고유 기믹: 0 이하인 주기·배율을 거부한다
+  for (const k of ['janggyeScrollSwayRatio', 'janggyeScrollSwayFreqHz',
+    'meokmulKnockbackMul',
+    'runawayPabalmaTriggerDistPx', 'runawayPabalmaTelegraphSec', 'runawayPabalmaDashSec',
+    'runawayPabalmaDashSpeedMul', 'runawayPabalmaCooldownSec',
+    'beaconEmberShots', 'beaconEmberStepRad', 'beaconEmberShotDamageMul',
+    'beaconEmberWobbleAmpPx', 'beaconEmberWobbleFreqHz',
+    'wantedPosterSwayRatio', 'wantedPosterSwayFreqHz',
+    'tumbleMailBurstPeriodSec', 'tumbleMailBurstSec', 'tumbleMailBurstSpeedMul',
+    'cactusParcelKnockbackMul', 'cactusSpineCount', 'cactusSpineDamage',
+    'cactusSpineSpeed', 'cactusSpineRadius', 'cactusSpineTtlSec',
+    'steamLocoMobTriggerDistPx', 'steamLocoMobTelegraphSec', 'steamLocoMobDashSec',
+    'steamLocoMobDashSpeedMul', 'steamLocoMobCooldownSec']) {
+    if ((tuning[k] as number) <= 0) fail('game.tuning.' + k, '0 초과 (양수)');
+  }
+  for (const k of ['meokmulKnockbackMul', 'beaconEmberShotDamageMul', 'cactusParcelKnockbackMul']) {
+    if ((tuning[k] as number) > 1) fail('game.tuning.' + k, '0 초과 1 이하');
+  }
+  for (const k of ['beaconEmberShots', 'cactusSpineCount']) {
+    if (!Number.isInteger(tuning[k]) || (tuning[k] as number) < 1) {
+      fail('game.tuning.' + k, '1 이상 정수');
+    }
+  }
   // 스테이지 스폰 이벤트 (PR-B Minor 이관분)
   const stageEvents = section(game, 'stageEvents');
   for (const stageId of Object.keys(stageEvents)) {

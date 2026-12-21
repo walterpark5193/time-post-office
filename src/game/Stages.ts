@@ -1,10 +1,12 @@
 /**
  * [MODULE: src/game/Stages.ts]
  * MVP 스테이지 3종 정의 (기획 v1.1 확정: 시간 우체국 본관 / 조선 한양 / 서부 황야).
- * - 배경 색감·바닥 패턴·BGM 음계와 적 구성 차등(스폰 가중·속도·HP 배율)이 스테이지별로 다르다.
+ * - 배경 색감·바닥 패턴·BGM 음계와 적 구성(맵별 전용 일반 적)이 스테이지별로 다르다.
+ * - PR #114: 일반 적 18종을 맵별로 완전 분리 — 본관 10종(hq 전용) · 조선 한양 4종 · 서부 황야 4종.
+ *   각 맵의 전용 적은 spawnWeightMul > 0, 다른 맵의 적은 0이라 스폰 추첨에서 절대 나오지 않는다.
  * - 해금 A안(Walter 확정 2026-12-13): 본관 10분 도달 → 한양, 한양 10분 도달 → 황야.
- * - 차등 방향: 한양=속도형(찢어진 사진 비중·이동속도 상향, 엘리트 앞당김),
- *   황야=물량·HP형(스팸 전단지·잉크 괴물 비중, HP·스폰 간격 상향). 보스 HP·타이밍은 공통.
+ * - 차등 방향: 한양=속도형(빠른 추격·돌진 위주, 이동속도 상향, 엘리트 앞당김),
+ *   황야=물량·HP형(중장갑·고체력 위주, HP·스폰 간격 상향). 보스·엘리트는 모든 근무지 공통.
  */
 
 import engineConfig from '../config/engine.json';
@@ -29,7 +31,12 @@ export interface StageDef {
   /** 해금 조건: 이 스테이지에서 unlockReachSec 도달 시 해금 (null이면 기본 개방) */
   unlockAfterStageId: string | null;
   unlockReachSec: number;
-  /** 적 10종(편지·사진·잉크·스팸·봉인 왁스·만료 우표·폭주 분류 카트·연체 독촉장·문서 세단기·깨진 모래시계) 스폰 가중 배율 — engine.json spawnWeight에 곱한다 */
+  /**
+   * 적 18종 스폰 가중 배율 — engine.json game.enemies 순서대로 곱한다 (spawnWeightMul[i] <= 0인 적은 스폰 제외).
+   * 0..9 본관 10종(구겨진 편지·찢어진 사진·잉크 괴물·스팸 전단지·봉인 왁스 정령·만료 우표 유령·폭주 분류 카트·연체 독촉장·문서 세단기 괴물·깨진 모래시계 정령),
+   * 10..13 조선 한양 4종(장계 두루마리·먹물 도깨비·폭주 파발마·봉수 불씨),
+   * 14..17 서부 황야 4종(현상수배지·회전초 우편 뭉치·가시 선인장 소포·증기 기관차 몹).
+   */
   spawnWeightMul: readonly number[];
   enemySpeedMul: number;
   enemyHpMul: number;
@@ -55,7 +62,8 @@ export const STAGES: readonly StageDef[] = [
     bgmScale: [1, 1.125, 1.25, 1.5, 1.6667, 1.5, 1.25, 1.125],
     unlockAfterStageId: null,
     unlockReachSec: 0,
-    spawnWeightMul: [1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
+    // 본관 전용 10종 만 양수 — 한양·서부 신규 8종(10..17)은 0(스폰 제외)
+    spawnWeightMul: [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0],
     enemySpeedMul: 1,
     enemyHpMul: 1,
     spawnIntervalMul: 1,
@@ -75,8 +83,8 @@ export const STAGES: readonly StageDef[] = [
     bgmScale: [1, 1.125, 1.3333, 1.5, 1.7778, 1.5, 1.3333, 1.125],
     unlockAfterStageId: 'hq',
     unlockReachSec: 600,
-    // 한양(속도형): 찢어진 사진·만료 우표 유령·폭주 분류 카트(고속) 비중 ↑, 문서 세단기 괴물(중장갑) 비중 ↓
-    spawnWeightMul: [0.7, 1.8, 1, 0.8, 1.0, 1.5, 1.6, 1.0, 0.6, 1.0],
+    // 한양 전용 4종만 스폰(본관 10종·서부 4종은 0) — 속도형: 장계 두루마리(빠른 추격)·폭주 파발마(돌진) ↑, 봉수 불씨(원거리) ↓
+    spawnWeightMul: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1.5, 1.0, 1.3, 0.8, 0, 0, 0, 0],
     enemySpeedMul: 1.12,
     enemyHpMul: 1,
     spawnIntervalMul: 0.95,
@@ -96,12 +104,8 @@ export const STAGES: readonly StageDef[] = [
     bgmScale: [1, 1.1892, 1.3348, 1.4983, 1.7818, 1.4983, 1.3348, 1.1892],
     unlockAfterStageId: 'hanyang',
     unlockReachSec: 600,
-    // [의도 확인] 잉크 괴물·스팸 전단지 해금 전인 초반 3분은 편지·사진 가중(0.8·0.7)을
-    // 기본 1.0보다 낮춰 둔다. 황야는 물량형 스테이지라 스폰 간격(0.85)·HP(1.15)가 이미
-    // 빡빡해서, 해금 전 3분을 상대적으로 가볍게 두어 초반 진입 장벽을 낮추려는 의도다.
-    // (해금 후에는 1.6·1.9로 물량이 본격화) 수치는 현행 유지 — 밸런스 무변경.
-    // 서부 황야(물량·HP형): 잉크 괴물·스팸 전단지·문서 세단기 괴물·깨진 모래시계 정령 비중 ↑, 만료 우표 유령 비중 ↓
-    spawnWeightMul: [0.8, 0.7, 1.6, 1.9, 1.2, 0.8, 1.0, 1.2, 1.7, 1.4],
+    // 서부 황야 전용 4종만 스폰(본관 10종·한양 4종은 0) — 물량·HP형: 가시 선인장 소포·현상수배지·회전초 우편 뭉치 ↑, 증기 기관차 몹 ↓
+    spawnWeightMul: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1.3, 1.2, 1.5, 0.9],
     enemySpeedMul: 1,
     enemyHpMul: 1.15,
     spawnIntervalMul: 0.85,
@@ -124,6 +128,28 @@ STAGES.forEach((stage) => {
   if (stage.spawnWeightMul.length !== ENGINE_ENEMY_KINDS) {
     throw new Error('[Stages] ' + stage.id + '.spawnWeightMul 길이 불일치: '
       + stage.spawnWeightMul.length + ' != engine.json game.enemies.length(' + ENGINE_ENEMY_KINDS + ')');
+  }
+  // 0:00 시작부터 빈 스폰이 없도록 unlockSec 0인 적이 최소 1종은 양수 배율로 있어야 한다
+  let opener = false;
+  for (let i = 0; i < ENGINE_ENEMY_KINDS; i++) {
+    if (engineConfig.game.enemies[i].unlockSec === 0 && (stage.spawnWeightMul[i] ?? 0) > 0) opener = true;
+  }
+  if (!opener) {
+    throw new Error('[Stages] ' + stage.id + ': unlockSec 0인 양수 배율 적이 없어 시작부터 스폰이 비게 된다');
+  }
+  // 스테이지 시간대 이벤트가 그 맵에 없는(배율 0) 적을 부르지 않도록 정합 검증
+  stage.events.forEach((ev, i) => {
+    if ((stage.spawnWeightMul[ev.kind] ?? 0) <= 0) {
+      throw new Error('[Stages] ' + stage.id + '.events[' + i + '].kind ' + ev.kind
+        + ' 는 이 스테이지에 배치되지 않은 적이다 (spawnWeightMul 0)');
+    }
+  });
+});
+// 일반 적 18종은 정확히 한 스테이지에만 배치된다 (맵별 완전 분리)
+engineConfig.game.enemies.forEach((e, i) => {
+  const owners = STAGES.filter((s) => (s.spawnWeightMul[i] ?? 0) > 0).length;
+  if (owners !== 1) {
+    throw new Error('[Stages] enemies[' + i + '] (' + e.id + ') 은 정확히 한 스테이지에만 배치돼야 한다 (현재 ' + owners + '개)');
   }
 });
 

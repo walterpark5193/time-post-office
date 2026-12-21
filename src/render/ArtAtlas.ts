@@ -4,8 +4,10 @@ import { ART_POSE } from './PoseAnim';
 
 /* =========================================================================
    [MODULE: src/render/ArtAtlas.ts]
-   실제 아트 아틀라스 v2 — 캐릭터 6종×4포즈 + 적(일반 10종·엘리트 2종·보스 4종)×2포즈 = 56프레임
-   (2048×1792, 셀 256×256, 8열×7행, 256색 팔레트 + 알파).
+   실제 아트 아틀라스 v2 — 캐릭터 6종×4포즈 + 적(일반 18종·엘리트 2종·보스 4종)×2포즈 = 72프레임
+   (2048×2304, 셀 256×256, 8열×9행, 256색 팔레트 + 알파).
+   - 일반 적 18종 = 본관(시간 우체국 본관) 10종 + 조선 한양 4종 + 서부 황야 4종, 맵별 전용 스폰.
+     8행(y=1792)=조선 한양 4종, 9행(y=2048)=서부 황야 4종.
    - 프레임 좌표·셀 원점은 atlas-v2.json 단일 출처 (아트 합성 산출물 그대로).
    - 렌더는 trim이 아니라 **셀(256×256) 기준**이다:
        배율 = 표시 높이 ÷ 해당 개체 Pose1 trim 높이
@@ -20,13 +22,13 @@ import { ART_POSE } from './PoseAnim';
 
 // id 순서 = engine.json characters/enemies/bosses 순서와 일치해야 한다.
 // 엘리트는 전용 아트 2종을 eliteCount 패리티로 번갈아 쓴다 (GameScene).
-// 일반 적 10종은 모두 고유 아트를 쓰고, 엘리트 2종(반송된 소포·녹슨 우체통)도 자기 전용 프레임만 쓴다.
+// 일반 적 18종은 모두 고유 아트를 쓰고, 엘리트 2종(반송된 소포·녹슨 우체통)도 자기 전용 프레임만 쓴다.
 export const ART_ID = {
   CHARACTER_BASE: 0, // 0..5 민준/한결/제시/엘리자베스/레코/노바
-  ENEMY_BASE: 6,     // 6..15 구겨진 편지/찢어진 사진/잉크 괴물/스팸 전단지/봉인 왁스 정령/만료 우표 유령/폭주 분류 카트/연체 독촉장/문서 세단기 괴물/깨진 모래시계 정령
-  ELITE_BASE: 16,    // 16..17 반송된 소포/녹슨 우체통
-  BOSS_BASE: 18,     // 18..21 분류기 골렘/반송왕/보관소 감시자/망각의 사서
-  COUNT: 22
+  ENEMY_BASE: 6,     // 6..23 본관 10종 + 조선 한양 4종(janggye_scroll..beacon_ember) + 서부 황야 4종(wanted_poster..steam_loco_mob)
+  ELITE_BASE: 24,    // 24..25 반송된 소포/녹슨 우체통
+  BOSS_BASE: 26,     // 26..29 분류기 골렘/반송왕/보관소 감시자/망각의 사서
+  COUNT: 30
 };
 
 const CELL = 256;
@@ -73,6 +75,24 @@ const OBJECT_FRAMES: readonly (readonly [string, string, string, string])[] = [
     'enemy15-shredder-mite', 'enemy15-shredder-mite'],
   ['enemy16-broken-hourglass', 'enemy16-broken-hourglass-move',
     'enemy16-broken-hourglass', 'enemy16-broken-hourglass'],
+  // PR #114 — 조선 한양 전용 4종(8행 y=1792)
+  ['enemy17-janggye-scroll', 'enemy17-janggye-scroll-move',
+    'enemy17-janggye-scroll', 'enemy17-janggye-scroll'],
+  ['enemy18-meokmul-dokkaebi', 'enemy18-meokmul-dokkaebi-move',
+    'enemy18-meokmul-dokkaebi', 'enemy18-meokmul-dokkaebi'],
+  ['enemy19-runaway-pabalma', 'enemy19-runaway-pabalma-move',
+    'enemy19-runaway-pabalma', 'enemy19-runaway-pabalma'],
+  ['enemy20-beacon-ember', 'enemy20-beacon-ember-move',
+    'enemy20-beacon-ember', 'enemy20-beacon-ember'],
+  // PR #114 — 서부 황야 전용 4종(9행 y=2048)
+  ['enemy21-wanted-poster', 'enemy21-wanted-poster-move',
+    'enemy21-wanted-poster', 'enemy21-wanted-poster'],
+  ['enemy22-tumble-mail', 'enemy22-tumble-mail-move',
+    'enemy22-tumble-mail', 'enemy22-tumble-mail'],
+  ['enemy23-cactus-parcel', 'enemy23-cactus-parcel-move',
+    'enemy23-cactus-parcel', 'enemy23-cactus-parcel'],
+  ['enemy24-steam-loco-mob', 'enemy24-steam-loco-mob-move',
+    'enemy24-steam-loco-mob', 'enemy24-steam-loco-mob'],
   ['enemy5-returned-parcel', 'enemy5-returned-parcel-move',
     'enemy5-returned-parcel', 'enemy5-returned-parcel'],
   ['enemy6-rusty-mailbox', 'enemy6-rusty-mailbox-move',
@@ -87,8 +107,8 @@ const OBJECT_FRAMES: readonly (readonly [string, string, string, string])[] = [
     'enemy8-librarian-of-oblivion', 'enemy8-librarian-of-oblivion']
 ];
 
-/** 아틀라스가 정확히 덮어야 하는 고유 프레임 수 — 캐릭터 24 + 일반 적 20 + 엘리트 4 + 보스 8 = 56 */
-const UNIQUE_FRAME_COUNT = 56;
+/** 아틀라스가 정확히 덮어야 하는 고유 프레임 수 — 캐릭터 24 + 일반 적 36 + 엘리트 4 + 보스 8 = 72 */
+const UNIQUE_FRAME_COUNT = 72;
 
 interface AtlasFrame {
   x: number; y: number; w: number; h: number;
@@ -272,7 +292,7 @@ export class ArtAtlas {
   /**
    * 흰색 실루엣 베이킹 (피격 플래시용, 로드 후 1회).
    * 플래시 대상은 적·엘리트·보스 프레임(기본·이동)뿐이라 아틀라스 전체가 아닌
-   * 대상 프레임 수만큼의 셀만 베이킹한다 (현재 32프레임 = 16개체×2포즈, 6×6 격자).
+   * 대상 프레임 수만큼의 셀만 베이킹한다 (현재 48프레임 = 24개체×2포즈, 7×7 격자).
    * 격자는 프레임 수에서 계산하므로 ART_ID가 늘어도 셀이 잘리지 않는다.
    */
   private bakeFlash(): void {

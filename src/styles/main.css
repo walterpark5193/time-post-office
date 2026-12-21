@@ -3503,6 +3503,33 @@ body[data-app-mode="game"] #start-overlay[data-menu-screen="journal"] [data-scre
   border-bottom-color: rgba(44, 90, 96, 0.5);
   color: var(--teal);
 }
+/* 도감 적·보스 탭 — 맵별 일반 적 섹션(PR #114): 본관 / 조선 한양 / 서부 황야 + 엘리트·보스 */
+.codex-enemy-sections { display: block; }
+.codex-enemy-section { display: block; }
+.codex-enemy-section > .codex-subhead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 2px 10px;
+  margin: 18px 0 6px;
+}
+.codex-enemy-sections > .codex-enemy-section:first-child > .codex-subhead { margin-top: 6px; }
+.codex-subhead-title { min-width: 0; }
+.codex-subhead-count {
+  flex: 0 0 auto;
+  font-size: var(--fs-caption);
+  font-weight: 700;
+  letter-spacing: 0;
+  line-height: 1.4;
+  color: var(--ink-2);
+  white-space: nowrap;
+}
+.codex-subhead.is-stage-hq { border-bottom-color: var(--rule-strong); color: var(--ink); }
+.codex-subhead.is-stage-hanyang { border-bottom-color: rgba(44, 90, 96, 0.55); color: var(--teal); }
+.codex-subhead.is-stage-west { border-bottom-color: rgba(122, 82, 16, 0.55); color: #7a5210; }
+.codex-subhead.is-elite-group { border-bottom-color: rgba(154, 122, 58, 0.6); color: var(--ink); }
+.codex-subhead.is-boss-group { border-bottom-color: rgba(176, 47, 30, 0.5); color: var(--red); }
 .codex-card.is-fusion {
   border-color: rgba(176, 47, 30, 0.45);
   background-color: #f4e7d2;
