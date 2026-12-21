@@ -4626,3 +4626,149 @@ body[data-app-mode="game"] #start-overlay[data-menu-screen="stage"] .menu-footer
   font-size: 11px;
   margin-bottom: 7px;
 }
+
+/* ── 무기 선택 시 조합표 보기 (PR #109) — 일시정지·결과·상단 HUD·도감 인라인 드로어 ── */
+/* 일시정지·결과 딜량 줄: 탭 가능한 무기 줄 + 그 아래 펼쳐지는 진화·합체 조합식 드로어 */
+.dmg-row[role="button"] {
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.dmg-row[role="button"]:hover { background-color: var(--paper-lo); }
+.dmg-row[role="button"]:focus-visible {
+  outline: 2px solid var(--teal);
+  outline-offset: -1px;
+}
+.dmg-row.is-recipe-open {
+  background-color: var(--paper-lo);
+  border-bottom-color: var(--rule-strong);
+}
+.dmg-caret {
+  flex: 0 0 auto;
+  margin-left: 4px;
+  font-size: var(--fs-caption);
+  font-weight: 800;
+  line-height: 1;
+  color: var(--ink-3);
+}
+.dmg-row.is-recipe-open .dmg-caret { color: var(--teal); }
+.dmg-recipe-drawer {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+  margin: 0 0 5px;
+  padding: 7px 8px 8px;
+  border-bottom: 1px solid var(--rule-strong);
+  border-left: 2px solid var(--teal);
+  background-color: var(--paper-lo);
+}
+.recipe-block {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.recipe-block + .recipe-block {
+  padding-top: 5px;
+  border-top: 1px dotted var(--rule);
+}
+.recipe-block-title {
+  padding: 0 2px;
+  font-size: var(--fs-caption);
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  line-height: 1.3;
+  color: var(--ink-2);
+}
+.recipe-drawer-none {
+  padding: 2px;
+  font-size: var(--fs-caption);
+  line-height: 1.4;
+  color: var(--ink-3);
+}
+.dmg-recipe-drawer .evo-row { border-bottom: 0; padding: 3px 2px; }
+.dmg-recipe-drawer .lr-row { padding: 3px 2px; }
+.dmg-recipe-drawer .evo-ico,
+.dmg-recipe-drawer .evo-ico .skill-icon { background-color: var(--paper-hi); }
+
+/* 상단 HUD 빌드 칩: 보유 무기 슬롯만 탭 가능(보조 장비·컨테이너는 pointer-events: none 유지) */
+.build-item.is-tappable {
+  pointer-events: auto;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-appearance: none;
+  appearance: none;
+  font: inherit;
+  color: inherit;
+}
+.build-item.is-tappable:active { border-color: var(--cream); background-color: rgba(44, 36, 28, 0.92); }
+.build-item.is-tappable:focus-visible { outline: 2px solid var(--amber); outline-offset: 1px; }
+
+/* 도감 무기·합체 카드: 탭하면 카드가 전체 폭으로 펼쳐지며 조합표 드로어를 보여 준다 */
+.codex-weapon-card[role="button"] {
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.codex-weapon-card[role="button"]:focus-visible {
+  outline: 2px solid var(--teal);
+  outline-offset: -2px;
+}
+.codex-weapon-card.is-recipe-open {
+  grid-column: 1 / -1;
+  border-bottom-color: var(--ink);
+  background-color: var(--paper-hi);
+}
+.codex-weapon-card.is-fusion.is-recipe-open { background-color: #f4e7d2; }
+.codex-recipe-drawer {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  padding: 7px 8px 8px;
+  border-top: 1px dashed var(--rule-strong);
+  border-left: 2px solid var(--teal);
+  background-color: var(--paper-lo);
+}
+.codex-recipe-block {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+.codex-recipe-block + .codex-recipe-block {
+  padding-top: 6px;
+  border-top: 1px dotted var(--rule);
+}
+.codex-recipe-block-title {
+  font-size: var(--fs-caption);
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  line-height: 1.3;
+  color: var(--ink-2);
+}
+.codex-recipe-row,
+.codex-recipe-mat {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 3px 5px;
+  min-width: 0;
+  font-size: var(--fs-caption);
+}
+.codex-recipe-drawer .codex-part-name,
+.codex-recipe-drawer .codex-op { font-size: var(--fs-caption); }
+.codex-recipe-drawer .codex-ico-sm {
+  background-color: var(--paper-hi);
+  border: 1px solid var(--rule);
+}
+.codex-recipe-none,
+.codex-recipe-mat-note {
+  font-size: var(--fs-caption);
+  line-height: 1.4;
+  color: var(--ink-3);
+}
+.codex-recipe-mat-note { color: var(--ink-2); }
+@media (max-width: 420px) {
+  .dmg-recipe-drawer,
+  .codex-recipe-drawer { padding: 6px 6px 7px; }
+}
