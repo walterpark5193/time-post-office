@@ -2964,6 +2964,14 @@ body.touch-ui #btn-parcel-open { bottom: calc(92px + env(safe-area-inset-bottom,
   border: 1px solid var(--rule);
 }
 .evo-part-name { font-size: var(--fs-caption); font-weight: 700; color: var(--ink); white-space: nowrap; }
+/* 미보유 슬롯 — 실제 아이콘 대신 굵은 물음표 */
+.evo-ico.is-unknown {
+  font-size: 12px;
+  font-weight: 900;
+  line-height: 1;
+  color: var(--ink-3);
+  background-color: var(--paper-lo);
+}
 .evo-part-lv { font-size: 10px; font-weight: 700; color: var(--ink-3); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .evo-op { font-size: var(--fs-caption); font-weight: 800; color: var(--ink-3); flex: 0 0 auto; }
 .evo-badge {
@@ -2981,6 +2989,7 @@ body.touch-ui #btn-parcel-open { bottom: calc(92px + env(safe-area-inset-bottom,
 /* 미보유 */
 .evo-row.is-locked .evo-parts { opacity: 0.72; }
 .evo-part.is-missing .evo-ico { opacity: 0.4; filter: grayscale(1); }
+.evo-part.is-missing .evo-ico.is-unknown { opacity: 1; filter: none; }
 .evo-part.is-missing .evo-part-name { color: var(--ink-3); }
 .evo-row.is-locked .evo-badge { border-color: var(--rule); color: var(--ink-3); }
 /* 미보유 무기 (아직 못 얻은 무기) — 흐림 없이 배지·글자색으로만 구분 */

@@ -4642,7 +4642,9 @@ export class GameScene {
       row.className = 'lr-row' + (isMatch ? ' is-match' : '');
       const parts = document.createElement('span');
       parts.className = 'lr-parts';
-      parts.textContent = g.weapons[i].name + ' + ' + pDef.name + ' → ' + evo.name;
+      // 미보유 슬롯(보조 장비·아직 진화하지 않은 진화 결과)은 '?'로 가린다
+      parts.textContent = g.weapons[i].name + ' + ' + (hasPassive ? pDef.name : '?') + ' → '
+        + (this.evolved[i] === 1 ? evo.name : '?');
       const badge = document.createElement('span');
       badge.className = 'lr-tag' + (hasPassive ? ' is-ready' : '');
       badge.textContent = hasPassive ? '보조 보유' : (isMatch ? '카드 등장!' : '진화 짝');
@@ -4675,7 +4677,8 @@ export class GameScene {
       row.className = 'lr-row' + (isMatch ? ' is-match' : '');
       const parts = document.createElement('span');
       parts.className = 'lr-parts';
-      parts.textContent = g.weapons[a].name + ' + ' + g.weapons[b].name + ' → ' + f.name;
+      parts.textContent = (hasA ? g.weapons[a].name : '?') + ' + ' + (hasB ? g.weapons[b].name : '?')
+        + ' → ' + (this.weaponLevel[fi] > 0 ? f.name : '?');
       const badge = document.createElement('span');
       badge.className = 'lr-tag is-fusion' + (ready ? ' is-ready' : '');
       badge.textContent = ready ? '합체 가능!' : (hasA && hasB ? '양쪽 보유' : (isMatch ? '합체 짝 등장!' : '합체 짝'));
@@ -4687,7 +4690,7 @@ export class GameScene {
     const lockedRows: HTMLElement[] = [];
     // 3-1) 미보유 무기의 1:1 진화 짝
     for (let i = 0; i < g.weapons.length; i++) {
-      if (this.weaponLevel[i] > 0) continue;
+      if (this.weaponLevel[i] > 0 || this.evolved[i] === 1) continue;
       const evo = this.evolutionByWeapon[i];
       if (!evo) continue;
       const pIdx = this.evoPassiveIdx[i];
@@ -4699,7 +4702,8 @@ export class GameScene {
       row.className = 'lr-row is-locked' + (isMatch ? ' is-match' : '');
       const parts = document.createElement('span');
       parts.className = 'lr-parts';
-      parts.textContent = g.weapons[i].name + ' + ' + pDef.name + ' → ' + evo.name;
+      // 미보유 무기·진화 결과는 '?', 보유 중인 보조 장비만 실제 이름
+      parts.textContent = '? + ' + (this.passiveLevel[pIdx] > 0 ? pDef.name : '?') + ' → ?';
       const badge = document.createElement('span');
       badge.className = 'lr-tag ' + (isMatch ? 'is-match' : 'is-locked');
       badge.textContent = isMatch ? '카드 등장!' : '미보유';
@@ -4725,7 +4729,9 @@ export class GameScene {
       row.className = 'lr-row is-locked' + (isMatch ? ' is-match' : '');
       const parts = document.createElement('span');
       parts.className = 'lr-parts';
-      parts.textContent = g.weapons[a].name + ' + ' + g.weapons[b].name + ' → ' + f.name;
+      parts.textContent = (this.weaponLevel[a] > 0 || this.evolved[a] === 1 ? g.weapons[a].name : '?')
+        + ' + ' + (this.weaponLevel[b] > 0 || this.evolved[b] === 1 ? g.weapons[b].name : '?')
+        + ' → ' + (this.weaponLevel[fi] > 0 ? f.name : '?');
       const badge = document.createElement('span');
       badge.className = 'lr-tag ' + (isMatch ? 'is-match' : 'is-locked');
       badge.textContent = isMatch ? '합체 짝 등장!' : '미보유';
@@ -11451,7 +11457,7 @@ export class GameScene {
     const passiveLv = pIdx >= 0 ? this.passiveLevel[pIdx] : 0;
     const passiveOwned = passiveLv >= 1;
     const evolved = this.evolved[idx] === 1;
-    const weaponOwned = this.weaponLevel[idx] > 0;
+    const weaponOwned = this.weaponLevel[idx] > 0 || this.evolved[idx] === 1;
     const state = evolved ? 'evolved' : !weaponOwned ? 'unowned' : passiveOwned ? 'ready' : 'locked';
     const row = document.createElement('div');
     row.className = 'evo-row is-' + state;
@@ -11459,19 +11465,24 @@ export class GameScene {
 
     const parts = document.createElement('div');
     parts.className = 'evo-parts';
-    const mkPart = (kind: string, iconId: string, name: string, lvText: string): HTMLElement => {
+    // 미보유 슬롯은 실제 아이콘·이름을 감추고 '?'만 보여준다 (unknown = true)
+    const mkPart = (kind: string, iconId: string, name: string, lvText: string, unknown = false): HTMLElement => {
       const part = document.createElement('span');
       part.className = 'evo-part is-' + kind;
       const ico = document.createElement('span');
-      ico.className = 'evo-ico';
-      const icon = document.createElement('span');
-      applySkillIcon(icon, iconId);
-      ico.appendChild(icon);
+      ico.className = 'evo-ico' + (unknown ? ' is-unknown' : '');
+      if (unknown) {
+        ico.textContent = '?';
+      } else {
+        const icon = document.createElement('span');
+        applySkillIcon(icon, iconId);
+        ico.appendChild(icon);
+      }
       const nameEl = document.createElement('span');
       nameEl.className = 'evo-part-name';
-      nameEl.textContent = name;
+      nameEl.textContent = unknown ? '?' : name;
       part.append(ico, nameEl);
-      if (lvText) {
+      if (!unknown && lvText) {
         const lvEl = document.createElement('span');
         lvEl.className = 'evo-part-lv';
         lvEl.textContent = lvText;
@@ -11486,18 +11497,20 @@ export class GameScene {
       return op;
     };
 
-    const weaponPart = mkPart('weapon', w.id, w.name, weaponOwned ? 'Lv.' + this.weaponLevel[idx] : '');
+    const weaponPart = mkPart('weapon', w.id, w.name,
+      weaponOwned ? 'Lv.' + this.weaponLevel[idx] : '', !weaponOwned);
     const passivePart = mkPart('passive', passive ? passive.id : evo.passiveId,
-      passive ? passive.name : evo.passiveId, passiveOwned ? 'Lv.' + passiveLv : '');
+      passive ? passive.name : evo.passiveId, passiveOwned ? 'Lv.' + passiveLv : '', !passiveOwned);
     if (!passiveOwned) passivePart.classList.add('is-missing');
-    const resultPart = mkPart('result', 'evo:' + w.id, evo.name, '');
+    const resultPart = mkPart('result', 'evo:' + w.id, evo.name, '', !evolved);
     parts.append(weaponPart, mkOp('+'), passivePart, mkOp('→'), resultPart);
 
     const badge = document.createElement('span');
     badge.className = 'evo-badge';
     badge.textContent = evolved ? '진화 완료' : !weaponOwned ? '미보유' : passiveOwned ? '재료 보유' : '보조 미보유';
     row.setAttribute('aria-label',
-      w.name + ' + ' + (passive ? passive.name : evo.passiveId) + ' → ' + evo.name + ' · ' + badge.textContent);
+      (weaponOwned ? w.name : '?') + ' + ' + (passiveOwned ? (passive ? passive.name : evo.passiveId) : '?')
+      + ' → ' + (evolved ? evo.name : '?') + ' · ' + badge.textContent);
     row.append(parts, badge);
     return row;
   }
@@ -11525,7 +11538,7 @@ export class GameScene {
     let evoCount = 0;
     // 보유 무기 행 먼저
     for (let i = 0; i < g.weapons.length; i++) {
-      if (this.weaponLevel[i] <= 0) continue;
+      if (this.weaponLevel[i] <= 0 && this.evolved[i] !== 1) continue;
       const evo = this.evolutionByWeapon[i];
       if (!evo) continue;
       evoList.appendChild(this.buildEvoRow(i, evo));
@@ -11534,7 +11547,7 @@ export class GameScene {
     // 미보유 무기 조합식 — 보유 무기 행 뒤에 구분 라벨과 함께 표시
     const evoLockedRows: HTMLElement[] = [];
     for (let i = 0; i < g.weapons.length; i++) {
-      if (this.weaponLevel[i] > 0) continue;
+      if (this.weaponLevel[i] > 0 || this.evolved[i] === 1) continue;
       const evo = this.evolutionByWeapon[i];
       if (!evo) continue;
       evoLockedRows.push(this.buildEvoRow(i, evo));
@@ -11576,13 +11589,17 @@ export class GameScene {
       if (!done && (this.evolved[a] === 1 || this.evolved[b] === 1)) continue; // 한쪽이라도 진화한 재료는 합체 불가
       const hasA = this.weaponLevel[a] > 0 && this.evolved[a] === 0;
       const hasB = this.weaponLevel[b] > 0 && this.evolved[b] === 0;
+      // 미보유 재료·미완료 합체 결과는 '?'로 가린다 (합체 완료 시에만 결과 이름 표시)
+      const aName = (this.weaponLevel[a] > 0 || this.evolved[a] === 1) ? g.weapons[a].name : '?';
+      const bName = (this.weaponLevel[b] > 0 || this.evolved[b] === 1) ? g.weapons[b].name : '?';
+      const fName = done ? f.name : '?';
       if (!done && !hasA && !hasB) {
         // 둘 다 미보유인 합체 조합식 — 구분 라벨 아래에 표시
         const row = document.createElement('div');
         row.className = 'lr-row is-locked';
         const parts = document.createElement('span');
         parts.className = 'lr-parts';
-        parts.textContent = g.weapons[a].name + ' + ' + g.weapons[b].name + ' → ' + f.name;
+        parts.textContent = aName + ' + ' + bName + ' → ' + fName;
         const badge = document.createElement('span');
         badge.className = 'lr-tag is-locked';
         badge.textContent = '미보유';
@@ -11598,7 +11615,7 @@ export class GameScene {
       row.className = 'lr-row';
       const parts = document.createElement('span');
       parts.className = 'lr-parts';
-      parts.textContent = g.weapons[a].name + ' + ' + g.weapons[b].name + ' → ' + f.name;
+      parts.textContent = aName + ' + ' + bName + ' → ' + fName;
       const badge = document.createElement('span');
       const ready = !done && hasA && hasB
         && this.weaponLevel[a] >= g.weaponMaxLevel && this.weaponLevel[b] >= g.weaponMaxLevel;
