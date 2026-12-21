@@ -109,6 +109,7 @@ interface WeaponRecipeSet {
 type CodexTab = 'weapons' | 'passives' | 'enemies' | 'characters' | 'letters';
 const CODEX_ICON_CELL_PX = 34;
 const CODEX_ICON_SM_CELL_PX = 20;
+const CODEX_ICON_XL_CELL_PX = 46;
 const CODEX_ATLAS_BOX_PX = 64;
 const CODEX_ATLAS_FIT_PX = 56;
 
@@ -1951,7 +1952,8 @@ export class GameScene {
   /* ---------------- 도감(아카이브) ---------------- */
 
   /**
-   * 도감 화면 — 상단 탭 4종(무기·진화 / 보조 장비 / 적·보스 / 배달원)과 내부 스크롤 목록.
+   * 도감 화면 — 상단 탭 5종(무기 / 보조 장비 / 적·보스 / 배달원 / 편지)과 내부 스크롤 목록.
+   * 무기 탭은 진화 [기본 → 진화] 2아이콘 카드 · 합체 [A + B → 결과] 3아이콘 카드로 모양을 나눈다.
    * 데이터는 engine.json(game.*)을 그대로 읽고, 아이콘은 기존 skill-icons.png와
    * atlas-v2.png Pose1 프레임을 <img> 크롭으로 재사용한다(새 이미지 생성 없음).
    */
@@ -1999,10 +2001,7 @@ export class GameScene {
       for (const w of g.weapons) if (this.isDiscovered('weapons', w.id)) weaponFound++;
       for (const e of g.evolutions) if (this.isDiscovered('evolutions', 'evo:' + e.weaponId)) weaponFound++;
       intro.textContent = '발견 ' + weaponFound + '/' + (g.weapons.length + g.evolutions.length)
-        + ' — 무기 ' + g.weapons.filter((w) => w.fusionOnly !== true).length
-        + '종 · 합체 ' + g.fusions.length + '종 · 진화 ' + g.evolutions.length
-        + '종 · 무기 Lv.' + g.weaponMaxLevel + ' + 보조 장비 Lv.1 + 소포 상자로 진화, 두 무기 Lv.'
-        + g.weaponMaxLevel + ' 합체는 패시브 없이 합체 카드로 얻습니다.';
+        + ' — 진화 ' + g.evolutions.length + '종 · 합체 ' + g.fusions.length + '종';
       body.append(intro, this.buildCodexWeapons());
     } else if (this.codexTab === 'passives') {
       const passiveFound = g.passives.filter((p) => this.isDiscovered('passives', p.id)).length;
@@ -2226,15 +2225,16 @@ export class GameScene {
     return img;
   }
 
-  private createCodexIcon(iconId: string, size: 'lg' | 'sm'): HTMLElement {
+  private createCodexIcon(iconId: string, size: 'xl' | 'lg' | 'sm'): HTMLElement {
     const box = document.createElement('span');
-    box.className = size === 'lg' ? 'codex-ico' : 'codex-ico codex-ico-sm';
+    box.className = size === 'xl' ? 'codex-ico codex-ico-xl'
+      : size === 'lg' ? 'codex-ico' : 'codex-ico codex-ico-sm';
     if (isEvoIconFallback(iconId)) box.classList.add('evo');
     const parts = fusionIconParts(iconId);
     if (parts) box.classList.add('evo', 'fusion');
     const clip = document.createElement('span');
     clip.className = 'codex-icon-clip';
-    const cellPx = size === 'lg' ? CODEX_ICON_CELL_PX : CODEX_ICON_SM_CELL_PX;
+    const cellPx = size === 'xl' ? CODEX_ICON_XL_CELL_PX : size === 'lg' ? CODEX_ICON_CELL_PX : CODEX_ICON_SM_CELL_PX;
     const img = this.buildCodexSkillImg(iconId, cellPx);
     if (img) clip.appendChild(img);
     box.appendChild(clip);
@@ -2261,9 +2261,10 @@ export class GameScene {
    * 아직 발견하지 못한 도감 항목의 아이콘 — 실제 아이콘 대신 굵은 물음표 박스.
    * 크기는 발견한 항목의 아이콘과 같아 카드 레이아웃이 흔들리지 않는다.
    */
-  private createCodexUnknownIcon(size: 'lg' | 'sm'): HTMLElement {
+  private createCodexUnknownIcon(size: 'xl' | 'lg' | 'sm'): HTMLElement {
     const box = document.createElement('span');
-    box.className = 'codex-ico is-unknown' + (size === 'sm' ? ' codex-ico-sm' : '');
+    box.className = 'codex-ico is-unknown'
+      + (size === 'sm' ? ' codex-ico-sm' : size === 'xl' ? ' codex-ico-xl' : '');
     box.setAttribute('aria-hidden', 'true');
     box.textContent = '?';
     return box;
@@ -2321,6 +2322,14 @@ export class GameScene {
   private buildCodexWeapons(): HTMLElement {
     const g = this.cfg.game;
     const curChar = g.characters[this.selectedCharacterIdx()];
+    // 무기 탭 = 진화 섹션(기본 무기 54종 · [기본 → 진화] 2아이콘 카드) + 합체 섹션(합체 24종 · [A + B → 결과] 3아이콘 카드)
+    const wrap = document.createElement('div');
+    wrap.className = 'codex-weapon-sections';
+    const evoHeading = document.createElement('h3');
+    evoHeading.className = 'codex-subhead is-evo';
+    evoHeading.textContent = '진화 ' + g.evolutions.length + '종 — 무기 Lv.' + g.weaponMaxLevel
+      + ' + 보조 장비 Lv.1 + 소포 상자 → 진화 무기';
+    wrap.appendChild(evoHeading);
     const grid = document.createElement('div');
     grid.className = 'codex-list codex-grid-weapons';
     grid.dataset.category = 'weapon';
@@ -2338,66 +2347,100 @@ export class GameScene {
       card.dataset.discovered = known ? 'true' : 'false';
       const head = document.createElement('div');
       head.className = 'codex-card-head';
-      head.appendChild(known ? this.createCodexIcon(w.id, 'lg') : this.createCodexUnknownIcon('lg'));
       const titleWrap = document.createElement('div');
       titleWrap.className = 'codex-card-title';
+      const badgeRow = document.createElement('div');
+      badgeRow.className = 'codex-badge-row';
+      if (evo) {
+        const badge = document.createElement('span');
+        badge.className = 'codex-badge is-evo';
+        badge.textContent = '진화';
+        badgeRow.appendChild(badge);
+      }
       const name = document.createElement('div');
       name.className = 'codex-name';
       name.textContent = known ? w.name : '???';
+      badgeRow.appendChild(name);
       const desc = document.createElement('div');
       desc.className = 'codex-desc';
       if (known) appendHighlightedText(desc, w.role);
       else desc.textContent = '아직 손에 넣지 못한 무기입니다.';
-      titleWrap.append(name, desc);
+      titleWrap.append(badgeRow, desc);
       head.appendChild(titleWrap);
       card.appendChild(head);
 
-      const recipe = document.createElement('div');
-      recipe.className = 'codex-recipe';
-      const label = document.createElement('span');
-      label.className = 'codex-recipe-label';
-      label.textContent = '진화 조합';
-      recipe.appendChild(label);
       if (evo) {
-        const op = document.createElement('span');
-        op.className = 'codex-op';
-        op.textContent = '+';
-        recipe.appendChild(op);
         const passiveName = passive ? passive.name : evo.passiveId;
         const passiveKnown = this.isDiscovered('passives', evo.passiveId);
         const evoKnown = this.isDiscovered('evolutions', 'evo:' + w.id);
-        recipe.appendChild(this.makeCodexRecipePart(evo.passiveId, passiveName, '', !passiveKnown));
+        // [기본 무기] → [+ 보조 장비] [진화 무기] — 큰 아이콘 2노드 다이어그램
+        const path = document.createElement('div');
+        path.className = 'codex-evo-path';
+        const baseNode = document.createElement('div');
+        baseNode.className = 'codex-evo-node' + (known ? '' : ' is-unknown');
+        baseNode.appendChild(known ? this.createCodexIcon(w.id, 'xl') : this.createCodexUnknownIcon('xl'));
+        const baseLabel = document.createElement('span');
+        baseLabel.className = 'codex-evo-node-label';
+        baseLabel.textContent = '기본 무기';
+        baseNode.appendChild(baseLabel);
+        path.appendChild(baseNode);
+
+        const link = document.createElement('div');
+        link.className = 'codex-evo-link';
         const arrow = document.createElement('span');
-        arrow.className = 'codex-op codex-arrow';
+        arrow.className = 'codex-evo-arrow';
+        arrow.setAttribute('aria-hidden', 'true');
         arrow.textContent = '→';
-        recipe.appendChild(arrow);
-        recipe.appendChild(this.makeCodexRecipePart('evo:' + w.id, evo.name, 'codex-part-evo', !evoKnown));
+        const req = document.createElement('span');
+        req.className = 'codex-evo-req' + (passiveKnown ? '' : ' is-unknown');
+        const plus = document.createElement('span');
+        plus.className = 'codex-op';
+        plus.textContent = '+';
+        req.appendChild(plus);
+        req.appendChild(passiveKnown ? this.createCodexIcon(evo.passiveId, 'sm') : this.createCodexUnknownIcon('sm'));
+        const reqName = document.createElement('span');
+        reqName.className = 'codex-evo-req-name';
+        reqName.textContent = passiveKnown ? passiveName : '???';
+        req.appendChild(reqName);
+        link.append(arrow, req);
+        path.appendChild(link);
+
+        const evoNode = document.createElement('div');
+        evoNode.className = 'codex-evo-node codex-part-evo' + (evoKnown ? '' : ' is-unknown');
+        evoNode.appendChild(evoKnown ? this.createCodexIcon('evo:' + w.id, 'xl') : this.createCodexUnknownIcon('xl'));
+        const evoLabel = document.createElement('span');
+        evoLabel.className = 'codex-evo-node-label';
+        evoLabel.textContent = evoKnown ? evo.name : '???';
+        evoNode.appendChild(evoLabel);
+        path.appendChild(evoNode);
+        card.appendChild(path);
         card.setAttribute('aria-label', known
-          ? w.name + ' — ' + w.role + ' · 진화 조합: ' + (passiveKnown ? passiveName : '???') + ' → ' + (evoKnown ? evo.name : '???')
+          ? w.name + ' — 진화 카드 · ' + w.role + ' · 기본 무기 ' + w.name + ' + '
+            + (passiveKnown ? passiveName : '???') + ' → ' + (evoKnown ? evo.name : '???')
           : '??? — 아직 손에 넣지 못한 무기입니다.');
       } else {
+        const recipe = document.createElement('div');
+        recipe.className = 'codex-recipe';
         const none = document.createElement('span');
         none.className = 'codex-none';
         none.textContent = '진화 없음';
         recipe.appendChild(none);
+        card.appendChild(recipe);
         card.setAttribute('aria-label', known
           ? w.name + ' — ' + w.role + ' · 진화 없음'
           : '??? — 아직 손에 넣지 못한 무기입니다.');
       }
-      card.appendChild(recipe);
       // 카드 탭 → 진행 가능한 조합표(진화 + 참여 합체 전부) 인라인 드로어 — 미발견 카드는 열리지 않는다
       if (known) this.makeCodexCardTappable(card, () => this.buildCodexWeaponDrawer(i));
       grid.appendChild(card);
     }
-    if (this.fusionIdxList.length === 0) return grid;
+    wrap.appendChild(grid);
+    if (this.fusionIdxList.length === 0) return wrap;
     // 진화와 별도 「합체」 분류 — 두 무기 Lv.8 → 합체 무기 (패시브 불필요 · Lv.8 고정 · 추가 진화 불가)
-    const wrap = document.createElement('div');
-    wrap.className = 'codex-fusion-section';
-    wrap.append(grid);
     const heading = document.createElement('h3');
     heading.className = 'codex-subhead is-fusion';
     heading.textContent = '합체 ' + this.fusionIdxList.length + '종 — 두 무기 Lv.' + g.weaponMaxLevel
-      + ' 합체 (패시브 불필요 · Lv.' + g.weaponMaxLevel + ' 고정 · 추가 진화 불가)';
+      + ' → 합체 무기 (패시브 불필요 · Lv.' + g.weaponMaxLevel + ' 고정 · 추가 진화 불가)';
     wrap.appendChild(heading);
     const fgrid = document.createElement('div');
     fgrid.className = 'codex-list codex-grid-weapons codex-grid-fusions';
@@ -2425,7 +2468,6 @@ export class GameScene {
 
       const head = document.createElement('div');
       head.className = 'codex-card-head';
-      head.appendChild(known ? this.createCodexIcon(fusionIcon, 'lg') : this.createCodexUnknownIcon('lg'));
       const titleWrap = document.createElement('div');
       titleWrap.className = 'codex-card-title';
       const badgeRow = document.createElement('div');
@@ -2445,26 +2487,34 @@ export class GameScene {
       head.appendChild(titleWrap);
       card.appendChild(head);
 
-      const recipe = document.createElement('div');
-      recipe.className = 'codex-recipe';
-      const label = document.createElement('span');
-      label.className = 'codex-recipe-label';
-      label.textContent = '합체 조합';
-      recipe.appendChild(label);
+      // [재료 A] + [재료 B] → [합체 결과] — 큰 아이콘 3노드 다이어그램
       const aKnown = this.isDiscovered('weapons', wa.id);
       const bKnown = this.isDiscovered('weapons', wb.id);
-      recipe.appendChild(this.makeCodexRecipePart(wa.id, wa.name, '', !aKnown));
-      const op = document.createElement('span');
-      op.className = 'codex-op';
-      op.textContent = '+';
-      recipe.appendChild(op);
-      recipe.appendChild(this.makeCodexRecipePart(wb.id, wb.name, '', !bKnown));
-      const arrow = document.createElement('span');
-      arrow.className = 'codex-op codex-arrow';
-      arrow.textContent = '→';
-      recipe.appendChild(arrow);
-      recipe.appendChild(this.makeCodexRecipePart(fusionIcon, f.name, 'codex-part-evo', !known));
-      card.appendChild(recipe);
+      const path = document.createElement('div');
+      path.className = 'codex-fusion-path';
+      const appendNode = (iconId: string, label: string, nodeKnown: boolean, extraClass: string): void => {
+        const node = document.createElement('div');
+        node.className = 'codex-fusion-node' + (extraClass ? ' ' + extraClass : '') + (nodeKnown ? '' : ' is-unknown');
+        node.appendChild(nodeKnown ? this.createCodexIcon(iconId, 'xl') : this.createCodexUnknownIcon('xl'));
+        const nodeName = document.createElement('span');
+        nodeName.className = 'codex-fusion-node-name';
+        nodeName.textContent = nodeKnown ? label : '???';
+        node.appendChild(nodeName);
+        path.appendChild(node);
+      };
+      const appendOp = (text: string, extraClass: string): void => {
+        const op = document.createElement('span');
+        op.className = 'codex-fusion-op' + (extraClass ? ' ' + extraClass : '');
+        op.setAttribute('aria-hidden', 'true');
+        op.textContent = text;
+        path.appendChild(op);
+      };
+      appendNode(wa.id, wa.name, aKnown, '');
+      appendOp('+', '');
+      appendNode(wb.id, wb.name, bKnown, '');
+      appendOp('→', 'codex-fusion-arrow');
+      appendNode(fusionIcon, f.name, known, 'codex-fusion-result codex-part-evo');
+      card.appendChild(path);
       if (known) {
         // 합체 가능 배달원 목록 — 잠긴 배달원은 ???(기존 가림 규칙) · 현재 배달원은 표시
         const charsRow = document.createElement('div');
@@ -2488,7 +2538,7 @@ export class GameScene {
           : '현재 배달원(' + curChar.name + ')은 합체 불가';
         card.append(charsRow, fusionNote);
         card.setAttribute('aria-label',
-          f.name + ' — 합체 조합: ' + wa.name + ' + ' + wb.name + ' → ' + f.name
+          f.name + ' — 합체 카드 · 합체 조합: ' + wa.name + ' + ' + wb.name + ' → ' + f.name
           + ' · 합체 가능 배달원 ' + eligibleChars.length + '명');
         // 합체 카드 탭 → 합체 조합식 + 재료 무기 정보(각 재료의 진화 조합) 드로어
         this.makeCodexCardTappable(card, () => this.buildCodexFusionDrawer(fi));

@@ -3097,9 +3097,7 @@ body[data-app-mode="game"] #start-overlay[data-menu-screen="journal"] [data-scre
   white-space: nowrap;
   transition: color 0.12s ease, border-color 0.12s ease;
 }
-/* 「무기 · 진화 · 합체」 탭 — 좁은 화면에서는 「무기 · 진화」 / 「합체」 두 줄로 나눈다 */
-.codex-tab-label { display: inline-block; white-space: nowrap; }
-.codex-tab-sub::before { content: ' · '; }
+/* 첫 탭은 「무기」 한 줄 — 진화·합체는 탭이 아니라 카드 모양(2아이콘 / 3아이콘)으로 나뉜다 */
 .codex-tab:hover { color: var(--ink); background-color: transparent; }
 .codex-tab:active { transform: none; }
 .codex-tab:focus-visible { outline: 2px solid var(--amber); outline-offset: -2px; }
@@ -3165,6 +3163,8 @@ body[data-app-mode="game"] #start-overlay[data-menu-screen="journal"] [data-scre
 }
 @media (min-width: 900px) {
   .codex-grid-weapons { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  /* 합체 카드는 3아이콘 [재료 A + 재료 B → 결과] 다이어그램 — 2열로 넓게 둔다 */
+  .codex-grid-fusions { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
 .codex-card {
@@ -3231,6 +3231,16 @@ body[data-app-mode="game"] #start-overlay[data-menu-screen="journal"] [data-scre
   height: 20px;
   border-radius: 0;
 }
+/* 무기 탭 진화·합체 카드 다이어그램 전용 큰 아이콘 (기본 38px보다 크게) */
+.codex-ico-xl {
+  width: 54px;
+  height: 54px;
+}
+.codex-ico-xl .codex-icon-clip {
+  width: 44px;
+  height: 44px;
+  border-radius: 0;
+}
 .codex-skill-img {
   position: absolute;
   display: block;
@@ -3250,6 +3260,9 @@ body[data-app-mode="game"] #start-overlay[data-menu-screen="journal"] [data-scre
   font-size: 12px;
   background-color: transparent;
   border: 1px solid var(--rule);
+}
+.codex-ico-xl.is-unknown {
+  font-size: 24px;
 }
 .codex-part.is-unknown .codex-part-name { color: var(--ink-3); }
 
@@ -3300,6 +3313,69 @@ body[data-app-mode="game"] #start-overlay[data-menu-screen="journal"] [data-scre
   font-weight: 600;
   color: var(--ink-3);
 }
+
+/* 도감 진화 카드 — [기본 무기] → [+ 보조 장비] [진화 무기] 2아이콘 다이어그램 */
+.codex-evo-path {
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 4px;
+  min-width: 0;
+  padding-top: 7px;
+  border-top: 1px dotted var(--rule-strong);
+}
+.codex-evo-node {
+  flex: 0 1 78px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+.codex-evo-node-label {
+  font-size: var(--fs-small);
+  font-weight: 800;
+  line-height: 1.3;
+  text-align: center;
+  color: var(--ink);
+  word-break: keep-all;
+}
+.codex-evo-node.codex-part-evo .codex-evo-node-label { color: var(--red); }
+.codex-evo-node.is-unknown .codex-evo-node-label { color: var(--ink-3); }
+.codex-evo-link {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding-top: 15px;
+}
+.codex-evo-arrow {
+  font-size: 20px;
+  font-weight: 900;
+  line-height: 1;
+  color: var(--ink-3);
+}
+.codex-evo-req {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 1px 3px;
+  min-width: 0;
+  max-width: 100%;
+  font-size: var(--fs-small);
+  font-weight: 700;
+  line-height: 1.25;
+  color: var(--ink-2);
+}
+.codex-evo-req .codex-op { font-size: 13px; }
+.codex-evo-req-name {
+  text-align: center;
+  word-break: keep-all;
+}
+.codex-evo-req.is-unknown .codex-evo-req-name { color: var(--ink-3); }
 
 .codex-evlinks {
   display: flex;
@@ -3395,6 +3471,18 @@ body[data-app-mode="game"] #start-overlay[data-menu-screen="journal"] [data-scre
   color: var(--red);
   background-color: rgba(176, 47, 30, 0.08);
 }
+/* 진화 분류 — 청록 「진화」 배지·소제목 */
+.codex-badge.is-evo {
+  border-color: var(--teal);
+  color: var(--teal);
+  background-color: rgba(44, 90, 96, 0.08);
+}
+/* 무기 카드의 분류 배지(진화·합체)는 캡션 크기 이상으로 — 카드 모양 구분의 1차 신호 */
+.codex-badge.is-evo,
+.codex-badge.is-fusion {
+  font-size: var(--fs-caption);
+  padding: 1px 6px;
+}
 .codex-subhead {
   margin: 18px 0 8px;
   padding-bottom: 5px;
@@ -3402,16 +3490,60 @@ body[data-app-mode="game"] #start-overlay[data-menu-screen="journal"] [data-scre
   font-family: var(--font-sans);
   font-weight: 800;
   font-size: var(--fs-section);
+  line-height: 1.45;
   letter-spacing: 0.02em;
   color: var(--ink);
+  word-break: keep-all;
 }
 .codex-subhead.is-fusion {
   border-bottom-color: rgba(176, 47, 30, 0.5);
   color: var(--red);
 }
+.codex-subhead.is-evo {
+  border-bottom-color: rgba(44, 90, 96, 0.5);
+  color: var(--teal);
+}
 .codex-card.is-fusion {
   border-color: rgba(176, 47, 30, 0.45);
   background-color: #f4e7d2;
+}
+
+/* 도감 합체 카드 — [재료 A] + [재료 B] → [합체 결과] 3아이콘 다이어그램 */
+.codex-fusion-path {
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 3px;
+  min-width: 0;
+  padding-top: 7px;
+  border-top: 1px dotted var(--rule-strong);
+}
+.codex-fusion-node {
+  flex: 1 1 0;
+  min-width: 0;
+  max-width: 124px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+.codex-fusion-node-name {
+  font-size: var(--fs-small);
+  font-weight: 800;
+  line-height: 1.3;
+  text-align: center;
+  color: var(--ink);
+  word-break: keep-all;
+}
+.codex-fusion-node.codex-part-evo .codex-fusion-node-name { color: var(--red); }
+.codex-fusion-node.is-unknown .codex-fusion-node-name { color: var(--ink-3); }
+.codex-fusion-op {
+  flex: 0 0 auto;
+  padding-top: 19px;
+  font-size: 16px;
+  font-weight: 900;
+  line-height: 1;
+  color: var(--ink-3);
 }
 .codex-fusion-sub {
   position: absolute;
@@ -3589,10 +3721,6 @@ body[data-app-mode="game"] #start-overlay[data-menu-screen="journal"] [data-scre
     letter-spacing: -0.02em;
     line-height: 1.22;
   }
-  /* 긴 첫 탭은 두 줄(「무기 · 진화」 / 「합체」)로 — 옆 탭과 글자가 겹치지 않는다 */
-  .codex-tab-label { display: flex; flex-direction: column; align-items: center; white-space: normal; }
-  .codex-tab-sub { display: block; }
-  .codex-tab-sub::before { content: none; }
   .codex-body { padding: 8px 8px 9px; }
   .codex-card { padding: 7px 1px 6px; }
   .codex-footer { margin-top: 7px; }
