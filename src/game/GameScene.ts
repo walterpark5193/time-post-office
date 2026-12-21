@@ -1342,7 +1342,6 @@ export class GameScene {
         try {
           window.localStorage.setItem(STAGE_STORAGE_KEY, stage.id);
         } catch (_) { /* 저장 불가 환경 무시 */ }
-        showToast(stage.name + ' 선택');
         this.renderStageSelect();
         this.syncMenuSelection();
         this.render();
