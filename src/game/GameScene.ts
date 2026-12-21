@@ -424,6 +424,8 @@ export class GameScene {
   /** 열어보기 확인 모달 열림 여부 · 입력 잠금 타이머 */
   private parcelOpenOfferOpen = false;
   private parcelOpenUnlockTimer: ReturnType<typeof setTimeout> | null = null;
+  /** 잠긴 배달원 해금 확인 모달에서 대기 중인 캐릭터 id (null = 닫힘) */
+  private unlockConfirmCharId: string | null = null;
   /** 수취인 방향 표시기 캐시 (매 프레임 갱신은 transform만, 문자열은 m가 바뀔 때만) */
   private parcelIndicatorShown = false;
   private parcelIndicatorMeters = -1;
@@ -1507,6 +1509,21 @@ export class GameScene {
     }
     document.getElementById('btn-parcel-open-confirm')?.addEventListener('click', () => this.confirmOpenAddresseeParcel());
     document.getElementById('btn-parcel-open-cancel')?.addEventListener('click', () => this.cancelParcelOpen());
+    // 잠긴 배달원 해금 확인 모달 — [해금하기]/[취소]·바깥 클릭·Esc 모두 여기서 처리한다
+    document.getElementById('btn-unlock-confirm')?.addEventListener('click', () => this.confirmUnlockCharacter());
+    document.getElementById('btn-unlock-cancel')?.addEventListener('click', () => this.cancelUnlockCharacter());
+    const unlockModal = document.getElementById('unlock-confirm-modal');
+    unlockModal?.addEventListener('click', (e: MouseEvent) => {
+      if (e.target === unlockModal) this.cancelUnlockCharacter();
+    });
+    // Esc 닫기 — MenuController 캡처 핸들러는 모달이 열려 있으면 화면 뒤로 가기를 양보하고,
+    // 이 캡처 핸들러가 모달만 닫는다.
+    window.addEventListener('keydown', (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || this.unlockConfirmCharId === null) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      this.cancelUnlockCharacter();
+    }, true);
     document.getElementById('btn-card-reroll')?.addEventListener('click', () => this.rerollLevelUp());
     document.getElementById('btn-card-skip')?.addEventListener('click', () => this.skipLevelUp());
     document.getElementById('btn-card-auto-all')?.addEventListener('click', () => this.autoPickRemainingLevelUps());
@@ -1762,35 +1779,8 @@ export class GameScene {
       } else {
         rule.textContent = '???'; // 잠긴 배달원은 기존 ??? 가림 유지 (아이콘 없음)
       }
-      // 선호 무기 풀 14종 — 아틀라스 프레임 재사용 아이콘 + 툴팁(무기 이름).
-      // 잠긴 배달원은 정체·구성 공개 금지 규칙에 따라 ??? 로 가린다.
-      const pref = document.createElement('div');
-      pref.className = 'char-pref' + (unlocked ? '' : ' obscured');
-      pref.dataset.charId = ch.id;
-      if (unlocked) {
-        const prefLabel = document.createElement('div');
-        prefLabel.className = 'char-pref-label';
-        prefLabel.textContent = '선호 무기 ' + ch.preferredWeaponIds.length + '종';
-        pref.appendChild(prefLabel);
-        const prefIcons = document.createElement('div');
-        prefIcons.className = 'char-pref-icons';
-        const prefNames: string[] = [];
-        for (const wid of ch.preferredWeaponIds) {
-          const wDef = this.cfg.game.weapons.find((ww) => ww.id === wid);
-          const ico = document.createElement('span');
-          ico.className = 'char-pref-icon';
-          if (applySkillIcon(ico, wid)) {
-            ico.title = wDef ? wDef.name : wid;
-            prefIcons.appendChild(ico);
-          }
-          prefNames.push(wDef ? wDef.name : wid);
-        }
-        prefIcons.setAttribute('role', 'img');
-        prefIcons.setAttribute('aria-label', '선호 무기: ' + prefNames.join(', '));
-        pref.appendChild(prefIcons);
-      } else {
-        pref.textContent = '선호 무기 ???';
-      }
+      // 선호 무기 목록은 화면에 표시하지 않는다 (동현 님 2026-12-21 피드백).
+      // 레벨업 후보 풀을 정하는 preferredWeaponIds 로직은 그대로 유지한다.
       const cost = document.createElement('div'); cost.className = 'char-cost';
       cost.textContent = ch.id === selectedId ? '선택됨'
         : unlocked ? '해금됨 · 눌러서 선택'
@@ -1799,17 +1789,18 @@ export class GameScene {
         btn.setAttribute('aria-label', '잠긴 배달원 · 해금: 기념 우표 ' + ch.unlockCost + '개');
       }
       btn.appendChild(portrait); btn.appendChild(era); btn.appendChild(name); btn.appendChild(sub);
-      btn.appendChild(trait); btn.appendChild(rule); btn.appendChild(pref); btn.appendChild(cost);
+      btn.appendChild(trait); btn.appendChild(rule); btn.appendChild(cost);
       btn.addEventListener('click', () => {
         if (this.save.isUnlocked(ch.id)) {
+          // 선택 강조 스타일 + 하단 요약으로 충분히 알 수 있어 토스트는 띄우지 않는다
           this.save.selectCharacter(ch.id);
-          showToast(ch.name + ' 선택');
-        } else if (this.save.unlockCharacter(ch.id, ch.unlockCost)) {
-          this.save.selectCharacter(ch.id);
-          showToast(ch.name + ' 해금 완료!');
-        } else {
+        } else if (this.save.data.commemorativeStamps < ch.unlockCost) {
           showToast('기념 우표가 부족합니다 (' + this.save.data.commemorativeStamps +
             '/' + ch.unlockCost + ')');
+          return;
+        } else {
+          // 잠긴 배달원은 클릭 즉시 해금하지 않고 확인 모달에서 사용자 컨펌을 받는다
+          this.openUnlockConfirm(ch);
           return;
         }
         this.renderCharacterSelect();
@@ -1819,6 +1810,56 @@ export class GameScene {
       wrap.appendChild(btn);
     }
     this.renderMetaUpgrades();
+  }
+
+  /**
+   * 잠긴 배달원 카드 클릭 — 기념 우표가 충분하면 즉시 차감하지 않고 확인 모달을 띄운다.
+   * 실제 해금·선택은 모달의 [해금하기] 확정(confirmUnlockCharacter)에서만 일어난다.
+   */
+  private openUnlockConfirm(ch: CharacterDef): void {
+    const modal = document.getElementById('unlock-confirm-modal');
+    if (!modal) return;
+    const cur = this.save.data.commemorativeStamps;
+    this.unlockConfirmCharId = ch.id;
+    const desc = document.getElementById('unlock-confirm-desc');
+    if (desc) {
+      desc.textContent = ch.name + '을(를) 기념 우표 ' + ch.unlockCost + '개로 해금할까요?\n'
+        + '보유 우표: ' + cur + '개 → 해금 후 ' + (cur - ch.unlockCost) + '개';
+    }
+    modal.classList.remove('hidden');
+    document.getElementById('btn-unlock-cancel')?.focus();
+  }
+
+  /** 해금 확인 모달을 상태 변경 없이 닫는다 (취소·바깥 클릭·Esc 공용) */
+  private cancelUnlockCharacter(): void {
+    if (this.unlockConfirmCharId === null) return;
+    const trigger = document.querySelector<HTMLElement>('.char-btn.selected')
+      ?? document.querySelector<HTMLElement>('.char-btn.locked');
+    this.unlockConfirmCharId = null;
+    document.getElementById('unlock-confirm-modal')?.classList.add('hidden');
+    trigger?.focus();
+  }
+
+  /** [해금하기] 확정 — 이 시점에만 기념 우표 차감·해금·선택·런 초기화를 실행한다 */
+  private confirmUnlockCharacter(): void {
+    const id = this.unlockConfirmCharId;
+    if (id === null) return;
+    this.unlockConfirmCharId = null;
+    document.getElementById('unlock-confirm-modal')?.classList.add('hidden');
+    const ch = this.cfg.game.characters.find((c) => c.id === id);
+    if (!ch) return;
+    const wasUnlocked = this.save.isUnlocked(ch.id);
+    if (!wasUnlocked && !this.save.unlockCharacter(ch.id, ch.unlockCost)) {
+      // 모달이 열린 사이 잔액이 바뀐 경우 — 차감 없이 안내만 한다
+      showToast('기념 우표가 부족합니다 (' + this.save.data.commemorativeStamps +
+        '/' + ch.unlockCost + ')');
+      return;
+    }
+    this.save.selectCharacter(ch.id);
+    if (!wasUnlocked) showToast(ch.name + ' 해금 완료!');
+    this.renderCharacterSelect();
+    this.syncMenuSelection();
+    this.resetRun();
   }
 
   /* ---------------- 도감(아카이브) ---------------- */
