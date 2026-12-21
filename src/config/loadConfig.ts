@@ -311,6 +311,29 @@ export function validateEngineConfig(raw: unknown): EngineConfig {
       fail('game.tuning.' + k, '1 이상 정수');
     }
   }
+
+  // PR #116 신규 일반 적 8종(대항해 항구 4·미래 궤도 우체국 4) 고유 기믹: 0 이하인 주기·배율을 거부한다
+  for (const k of ['bottleMailSwayRatio', 'bottleMailSwayFreqHz', 'barnacleKnockbackMul',
+    'compassCrabTriggerDistPx', 'compassCrabTelegraphSec', 'compassCrabDashSec',
+    'compassCrabDashSpeedMul', 'compassCrabCooldownSec',
+    'cannonBeaconShots', 'cannonBeaconStepRad', 'cannonBeaconShotDamageMul',
+    'cannonBeaconWobbleAmpPx', 'cannonBeaconWobbleFreqHz',
+    'dataPacketBurstPeriodSec', 'dataPacketBurstSec', 'dataPacketBurstSpeedMul',
+    'spamDroneSwayRatio', 'spamDroneSwayFreqHz', 'spamDroneShotDamageMul',
+    'quarantineBotKnockbackMul', 'quarantineShockRadiusPx', 'quarantineShockKnockPx',
+    'chronoGlitchPeriodSec', 'chronoGlitchBurstSec', 'chronoGlitchAccelSpeedMul',
+    'chronoGlitchDecelSpeedMul', 'chronoGlitchWaveRadiusPx',
+    'chronoGlitchWaveSlowFactor', 'chronoGlitchWaveSlowSec']) {
+    if ((tuning[k] as number) <= 0) fail('game.tuning.' + k, '0 초과 (양수)');
+  }
+  for (const k of ['bottleMailSwayRatio', 'barnacleKnockbackMul', 'cannonBeaconShotDamageMul',
+    'spamDroneSwayRatio', 'spamDroneShotDamageMul', 'quarantineBotKnockbackMul',
+    'chronoGlitchWaveSlowFactor']) {
+    if ((tuning[k] as number) > 1) fail('game.tuning.' + k, '0 초과 1 이하');
+  }
+  if (!Number.isInteger(tuning.cannonBeaconShots) || (tuning.cannonBeaconShots as number) < 1) {
+    fail('game.tuning.cannonBeaconShots', '1 이상 정수');
+  }
   // 스테이지 스폰 이벤트 (PR-B Minor 이관분)
   const stageEvents = section(game, 'stageEvents');
   for (const stageId of Object.keys(stageEvents)) {

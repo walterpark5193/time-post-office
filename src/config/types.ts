@@ -172,9 +172,9 @@ export interface EngineColors {
   player: string;
   playerBag: string;
   playerAccent: string;
-  /** 일반 적 18종 기본 채색 (engine.json game.enemies 순서 — 본관 10·한양 4·서부 4) */
+  /** 일반 적 26종 기본 채색 (engine.json game.enemies 순서 — 본관 10·한양 4·서부 4·항구 4·궤도 4) */
   enemies: string[];
-  /** 일반 적 18종 포인트 채색 */
+  /** 일반 적 26종 포인트 채색 */
   enemyAccents: string[];
   enemyFlashFill: string;
   enemyFlashAccent: string;
@@ -814,6 +814,26 @@ export interface GameTuningConfig {
   /** 증기 기관차 몹: 접근 시 증기 경고 후 직선 돌진(발동 거리·예고 초·돌진 초·속도 배율·쿨타임 초) */
   steamLocoMobTriggerDistPx: number; steamLocoMobTelegraphSec: number; steamLocoMobDashSec: number;
   steamLocoMobDashSpeedMul: number; steamLocoMobCooldownSec: number;
+  /** PR #116 대항해 항구 — 유리병 편지: 해류 드리프트 사인파 흔들림(진행 수직 속도 비율·주기 Hz) */
+  bottleMailSwayRatio: number; bottleMailSwayFreqHz: number;
+  /** 따개비 소포: 넉백 저항 배율(사망 시 물보라 감속 웅덩이는 inkPuddle* 공용) */
+  barnacleKnockbackMul: number;
+  /** 나침반 꽃게: 접근 시 옆걸음 경고 후 직선 돌진(발동 거리·예고 초·돌진 초·속도 배율·쿨타임 초) */
+  compassCrabTriggerDistPx: number; compassCrabTelegraphSec: number; compassCrabDashSec: number;
+  compassCrabDashSpeedMul: number; compassCrabCooldownSec: number;
+  /** 항해 신호탄: 놋쇠 포탄 부채꼴(발 수·간격 rad·탄당 피해 배율·부유 진폭 px·부유 주기 Hz) */
+  cannonBeaconShots: number; cannonBeaconStepRad: number; cannonBeaconShotDamageMul: number;
+  cannonBeaconWobbleAmpPx: number; cannonBeaconWobbleFreqHz: number;
+  /** PR #116 미래 궤도 우체국 — 데이터 패킷: 주기적 글리치 가속(주기 초·지속 초·속도 배율) */
+  dataPacketBurstPeriodSec: number; dataPacketBurstSec: number; dataPacketBurstSpeedMul: number;
+  /** 광고 드론: 비행 사인파 흔들림(진행 수직 속도 비율·주기 Hz)·신호 레이저 피해 배율 */
+  spamDroneSwayRatio: number; spamDroneSwayFreqHz: number; spamDroneShotDamageMul: number;
+  /** 검역 봇: 넉백 저항 배율·사망 충격파 반경 px·밀쳐내는 거리 px */
+  quarantineBotKnockbackMul: number; quarantineShockRadiusPx: number; quarantineShockKnockPx: number;
+  /** 시간 균열체: 속도 변조 주기(주기 초·가속 지속 초·가속/감속 배율)·사망 정지 파동(반경 px·둔화 비율·지속 초) */
+  chronoGlitchPeriodSec: number; chronoGlitchBurstSec: number;
+  chronoGlitchAccelSpeedMul: number; chronoGlitchDecelSpeedMul: number;
+  chronoGlitchWaveRadiusPx: number; chronoGlitchWaveSlowFactor: number; chronoGlitchWaveSlowSec: number;
   /** PR-C 보스 페이즈: HP 비율 경계·패턴 간격 배율·부채꼴 2연발 간격 */
   bossPhase1HpRatio: number; bossPhase2HpRatio: number;
   bossPhase1IntervalMul: number; bossPhase2IntervalMul: number;

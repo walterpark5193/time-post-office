@@ -81,6 +81,14 @@ export function expStampKindForEnemy(enemyId: string, expValue: number): number 
     case 'tumble_mail': return 0;       // letter — 우편 뭉치
     case 'cactus_parcel': return 3;     // registered — 선인장 소포
     case 'steam_loco_mob': return 4;    // express — 증기 기관차
+    case 'bottle_mail': return 0;        // letter — 유리병 편지
+    case 'barnacle_parcel': return 3;   // registered — 따개비 소포
+    case 'compass_crab': return 4;      // express — 나침반 꽃게
+    case 'cannon_beacon': return 1;     // photo — 항해 신호탄
+    case 'data_packet': return 7;       // flyer — 데이터 패킷(신호)
+    case 'spam_drone': return 7;        // flyer — 광고 드론(메가폰)
+    case 'quarantine_bot': return 3;    // registered — 검역 봇
+    case 'chrono_glitch': return 6;     // librarian — 시간 균열체(모래시계)
     case 'sorting_golem': return 3;   // registered — 분류 도장
     case 'archive_warden': return 6;  // librarian — 보관서·모래시계
     default: return expStampKindForExp(expValue);
