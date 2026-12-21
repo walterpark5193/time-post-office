@@ -198,6 +198,9 @@ export function initMainMenu(
         closeSettings();
         return;
       }
+      // 잠긴 배달원 해금 확인 모달이 열려 있으면 화면 뒤로 가기를 양보한다(모달 닫기는 GameScene이 처리)
+      const unlockConfirm = document.getElementById('unlock-confirm-modal');
+      if (unlockConfirm && !unlockConfirm.classList.contains('hidden')) return;
       if (startOverlay && !startOverlay.classList.contains('hidden') && currentScreen !== 'title') {
         e.preventDefault();
         e.stopImmediatePropagation();

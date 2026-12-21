@@ -609,6 +609,19 @@
   </div>
 </div>
 
+<!-- 잠긴 배달원 해금 확인 모달 — 카드 클릭 즉시 차감하지 않고 [해금하기] 확정 뒤에만 해금한다 -->
+<div id="unlock-confirm-modal" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="unlock-confirm-title" aria-describedby="unlock-confirm-desc">
+  <div class="modal-box sm unlock-confirm-box">
+    <div class="pill" id="unlock-confirm-pill">기념 우표 교환</div>
+    <h2 id="unlock-confirm-title" class="modal-title">배달원 해금</h2>
+    <p id="unlock-confirm-desc" class="modal-desc"></p>
+    <div class="stack-col unlock-confirm-actions">
+      <button id="btn-unlock-confirm" type="button" class="btn btn-primary unlock-confirm-choice">해금하기</button>
+      <button id="btn-unlock-cancel" type="button" class="btn btn-menu-sub unlock-confirm-choice">취소</button>
+    </div>
+  </div>
+</div>
+
 <!-- 저장 기록 관리 모달 (?bench=1 테스트 및 백업 도구) -->
 <div id="save-modal" class="overlay hidden">
   <div class="modal-box lg">
