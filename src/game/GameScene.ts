@@ -1,5 +1,5 @@
 import type {
-  CharacterDef, EngineConfig, EvolutionDef, FusionDef, StageEnvDef, ViewportMetrics, WeaponDef
+  CharacterDef, EngineConfig, EvolutionDef, FusionDef, SaveDiscovered, StageEnvDef, ViewportMetrics, WeaponDef
 } from '../config/types';
 import { SaveManager } from '../save/SaveManager';
 import {
@@ -849,6 +849,11 @@ export class GameScene {
   private deliveryIndicatorLabelLen = -1;
   /** 도감 화면에서 마지막으로 보고 있던 탭 (화면 진입 시마다 내용을 다시 그린다) */
   private codexTab: CodexTab = 'weapons';
+  /** 도감 발견 조회용 메모리 Set — 이미 본 id를 O(1)로 검사한다(세이브 discovered와 같은 내용) */
+  private readonly discoveredSets: Record<keyof SaveDiscovered, Set<string>> = {
+    weapons: new Set(), evolutions: new Set(), passives: new Set(),
+    enemies: new Set(), elites: new Set(), bosses: new Set(),
+  };
   /** 배달 일지 화면에서 마지막으로 보고 있던 탭 */
   private journalTab: JournalTab = 'records';
   /** 이번 판의 배달 일지 기여분 — 런 종료 때 누적 기록에 한 번만 더한다 */
@@ -1074,6 +1079,7 @@ export class GameScene {
     this.cartPassLeft = new Int8Array(cfg.pools.projectiles);
     this.save = new SaveManager(cfg.save, cfg.game.addresseeParcel.fragmentsPerLetter);
     this.save.load();
+    this.initDiscoveredSets();
     // 체크포인트 검증 규칙은 현재 설정의 유효 ID·상한에서 그대로 가져온다
     this.checkpoint = new RunCheckpointStore({
       characterIds: cfg.game.characters.map((c) => c.id),
@@ -1202,6 +1208,40 @@ export class GameScene {
     x ^= x << 13; x ^= x >>> 17; x ^= x << 5;
     this.rngState = x >>> 0;
     return this.rngState / 4294967296;
+  }
+
+  /* ---------------- 도감 발견 (v8 discovered) ---------------- */
+
+  /** 세이브의 도감 발견 목록을 메모리 Set에 채운다 (로드 직후 1회). */
+  private initDiscoveredSets(): void {
+    const d = this.save.data.discovered;
+    for (const kind of Object.keys(this.discoveredSets) as (keyof SaveDiscovered)[]) {
+      this.discoveredSets[kind].clear();
+      for (const id of d[kind]) this.discoveredSets[kind].add(id);
+    }
+  }
+
+  /** 도감 발견 여부 — 메모리 Set O(1) 조회. */
+  private isDiscovered(kind: keyof SaveDiscovered, id: string): boolean {
+    return this.discoveredSets[kind].has(id);
+  }
+
+  /**
+   * 도감 발견 기록 — 새 항목일 때만 Set에 넣고 세이브에 묶어 저장을 예약한다.
+   * 매 프레임 호출돼도 이미 본 항목은 Set 조회 한 번으로 끝난다(저장 예약 없음).
+   */
+  private markDiscovered(kind: keyof SaveDiscovered, id: string): void {
+    if (!id) return;
+    const set = this.discoveredSets[kind];
+    if (set.has(id)) return;
+    set.add(id);
+    this.save.markDiscovered(kind, id);
+  }
+
+  /** 선택 배달원의 시작 무기를 발견 처리한다 (새 런 출격 시). */
+  private markStartWeaponDiscovered(): void {
+    const ch = this.cfg.game.characters[this.selectedCharacterIdx()];
+    if (ch) this.markDiscovered('weapons', ch.startWeaponId);
   }
 
   private detectMobile(): boolean {
@@ -1430,6 +1470,7 @@ export class GameScene {
       // 새 배달은 저장된 「이어서 배달」 기록을 지우고 처음부터 시작한다 (resetRun 이 일일 상태도 정리한다)
       this.clearCheckpoint();
       this.resetRun();
+      this.markStartWeaponDiscovered();
       this.started = true; this.paused = false; this.lastRafMs = 0; this.accumulator = 0;
       this.syncDebugPanel();
       this.startStageBgm();
@@ -1611,6 +1652,7 @@ export class GameScene {
         this.clearCheckpoint();
         this.resetRun();
       }
+      this.markStartWeaponDiscovered();
       this.paused = false; this.lastRafMs = 0; this.accumulator = 0;
       this.syncDebugPanel();
       this.startStageBgm();
@@ -1952,19 +1994,29 @@ export class GameScene {
     const intro = document.createElement('p');
     intro.className = 'codex-intro';
     if (this.codexTab === 'weapons') {
-      intro.textContent = '무기 ' + g.weapons.filter((w) => w.fusionOnly !== true).length
+      // 실제로 얻은 무기(일반·합체) + 진화만 발견 수에 센다 — 도감은 발견한 항목만 실명으로 보여 준다
+      let weaponFound = 0;
+      for (const w of g.weapons) if (this.isDiscovered('weapons', w.id)) weaponFound++;
+      for (const e of g.evolutions) if (this.isDiscovered('evolutions', 'evo:' + e.weaponId)) weaponFound++;
+      intro.textContent = '발견 ' + weaponFound + '/' + (g.weapons.length + g.evolutions.length)
+        + ' — 무기 ' + g.weapons.filter((w) => w.fusionOnly !== true).length
         + '종 · 합체 ' + g.fusions.length + '종 · 진화 ' + g.evolutions.length
-        + '종 — 무기 Lv.' + g.weaponMaxLevel + ' + 보조 장비 Lv.1 + 소포 상자로 진화, 두 무기 Lv.'
+        + '종 · 무기 Lv.' + g.weaponMaxLevel + ' + 보조 장비 Lv.1 + 소포 상자로 진화, 두 무기 Lv.'
         + g.weaponMaxLevel + ' 합체는 패시브 없이 합체 카드로 얻습니다.';
       body.append(intro, this.buildCodexWeapons());
     } else if (this.codexTab === 'passives') {
-      intro.textContent = '보조 장비 ' + g.passives.length
-        + '종 — 각 장비에 대응하는 진화 무기를 함께 볼 수 있습니다.';
+      const passiveFound = g.passives.filter((p) => this.isDiscovered('passives', p.id)).length;
+      intro.textContent = '보조 장비 ' + g.passives.length + '종 중 ' + passiveFound + '종 발견'
+        + ' — 각 장비로 만들 수 있는 진화 무기를 함께 볼 수 있습니다.';
       body.append(intro, this.buildCodexPassives());
     } else if (this.codexTab === 'enemies') {
-      intro.textContent = '적 ' + (g.enemies.length + g.eliteArtFrames.length + g.bosses.length)
-        + '종 — 일반 적 ' + g.enemies.length + '종 · 엘리트 ' + g.eliteArtFrames.length
-        + '종 · 보스 ' + g.bosses.length + '종';
+      const eFound = g.enemies.filter((e) => this.isDiscovered('enemies', e.id)).length;
+      const elFound = g.eliteArtFrames.filter((f) => this.isDiscovered('elites', f)).length;
+      const bFound = g.bosses.filter((b) => this.isDiscovered('bosses', b.id)).length;
+      const total = g.enemies.length + g.eliteArtFrames.length + g.bosses.length;
+      intro.textContent = '발견 ' + (eFound + elFound + bFound) + '/' + total
+        + ' — 일반 적 ' + eFound + '/' + g.enemies.length + ' · 엘리트 ' + elFound + '/' + g.eliteArtFrames.length
+        + ' · 보스 ' + bFound + '/' + g.bosses.length;
       body.append(intro, this.buildCodexEnemies());
     } else if (this.codexTab === 'letters') {
       const completed = this.save.data.letters.completed.length;
@@ -2205,6 +2257,27 @@ export class GameScene {
     return box;
   }
 
+  /**
+   * 아직 발견하지 못한 도감 항목의 아이콘 — 실제 아이콘 대신 굵은 물음표 박스.
+   * 크기는 발견한 항목의 아이콘과 같아 카드 레이아웃이 흔들리지 않는다.
+   */
+  private createCodexUnknownIcon(size: 'lg' | 'sm'): HTMLElement {
+    const box = document.createElement('span');
+    box.className = 'codex-ico is-unknown' + (size === 'sm' ? ' codex-ico-sm' : '');
+    box.setAttribute('aria-hidden', 'true');
+    box.textContent = '?';
+    return box;
+  }
+
+  /** 아직 마주치지 못한 적·보스의 실루엣 자리 — 아트 대신 물음표 박스 */
+  private createCodexUnknownMonster(): HTMLElement {
+    const box = document.createElement('span');
+    box.className = 'codex-monster is-unknown';
+    box.setAttribute('aria-hidden', 'true');
+    box.textContent = '?';
+    return box;
+  }
+
   /** atlas-v2.png의 Pose1 프레임 trim 영역을 64px 상자 안에 맞춰 크롭 표시하는 <img> */
   private buildCodexAtlasImg(frameName: string): HTMLElement {
     const box = document.createElement('span');
@@ -2230,14 +2303,17 @@ export class GameScene {
     return box;
   }
 
-  /** 조합 한 칸: [작은 아이콘 + 이름] (무기 / 보조 장비 / 진화 무기 공용) */
-  private makeCodexRecipePart(iconId: string, name: string, extraClass = ''): HTMLElement {
+  /**
+   * 조합 한 칸: [작은 아이콘 + 이름] (무기 / 보조 장비 / 진화 무기 공용).
+   * unknown=true(도감 미발견 재료·결과)면 실제 아이콘·이름 대신 ? / ???로 가린다.
+   */
+  private makeCodexRecipePart(iconId: string, name: string, extraClass = '', unknown = false): HTMLElement {
     const part = document.createElement('span');
-    part.className = 'codex-part' + (extraClass ? ' ' + extraClass : '');
-    part.appendChild(this.createCodexIcon(iconId, 'sm'));
+    part.className = 'codex-part' + (extraClass ? ' ' + extraClass : '') + (unknown ? ' is-unknown' : '');
+    part.appendChild(unknown ? this.createCodexUnknownIcon('sm') : this.createCodexIcon(iconId, 'sm'));
     const nameEl = document.createElement('span');
     nameEl.className = 'codex-part-name';
-    nameEl.textContent = name;
+    nameEl.textContent = unknown ? '???' : name;
     part.appendChild(nameEl);
     return part;
   }
@@ -2253,21 +2329,25 @@ export class GameScene {
       if (w.fusionOnly === true) continue; // 합체 무기는 진화와 별도 「합체」 분류로 아래에 그린다
       const evo = this.evolutionByWeapon[i];
       const passive = evo ? g.passives.find((p) => p.id === evo.passiveId) : null;
+      // 도감 발견 전에는 실제 아이콘·이름·설명을 가린다 (실제로 얻은 무기만 공개)
+      const known = this.isDiscovered('weapons', w.id);
       const card = document.createElement('article');
-      card.className = 'codex-card codex-weapon-card';
+      card.className = 'codex-card codex-weapon-card' + (known ? '' : ' is-unknown');
       card.dataset.weaponId = w.id;
       card.dataset.category = 'weapon';
+      card.dataset.discovered = known ? 'true' : 'false';
       const head = document.createElement('div');
       head.className = 'codex-card-head';
-      head.appendChild(this.createCodexIcon(w.id, 'lg'));
+      head.appendChild(known ? this.createCodexIcon(w.id, 'lg') : this.createCodexUnknownIcon('lg'));
       const titleWrap = document.createElement('div');
       titleWrap.className = 'codex-card-title';
       const name = document.createElement('div');
       name.className = 'codex-name';
-      name.textContent = w.name;
+      name.textContent = known ? w.name : '???';
       const desc = document.createElement('div');
       desc.className = 'codex-desc';
-      appendHighlightedText(desc, w.role);
+      if (known) appendHighlightedText(desc, w.role);
+      else desc.textContent = '아직 손에 넣지 못한 무기입니다.';
       titleWrap.append(name, desc);
       head.appendChild(titleWrap);
       card.appendChild(head);
@@ -2284,24 +2364,29 @@ export class GameScene {
         op.textContent = '+';
         recipe.appendChild(op);
         const passiveName = passive ? passive.name : evo.passiveId;
-        recipe.appendChild(this.makeCodexRecipePart(evo.passiveId, passiveName));
+        const passiveKnown = this.isDiscovered('passives', evo.passiveId);
+        const evoKnown = this.isDiscovered('evolutions', 'evo:' + w.id);
+        recipe.appendChild(this.makeCodexRecipePart(evo.passiveId, passiveName, '', !passiveKnown));
         const arrow = document.createElement('span');
         arrow.className = 'codex-op codex-arrow';
         arrow.textContent = '→';
         recipe.appendChild(arrow);
-        recipe.appendChild(this.makeCodexRecipePart('evo:' + w.id, evo.name, 'codex-part-evo'));
-        card.setAttribute('aria-label',
-          w.name + ' — ' + w.role + ' · 진화 조합: ' + passiveName + ' → ' + evo.name);
+        recipe.appendChild(this.makeCodexRecipePart('evo:' + w.id, evo.name, 'codex-part-evo', !evoKnown));
+        card.setAttribute('aria-label', known
+          ? w.name + ' — ' + w.role + ' · 진화 조합: ' + (passiveKnown ? passiveName : '???') + ' → ' + (evoKnown ? evo.name : '???')
+          : '??? — 아직 손에 넣지 못한 무기입니다.');
       } else {
         const none = document.createElement('span');
         none.className = 'codex-none';
         none.textContent = '진화 없음';
         recipe.appendChild(none);
-        card.setAttribute('aria-label', w.name + ' — ' + w.role + ' · 진화 없음');
+        card.setAttribute('aria-label', known
+          ? w.name + ' — ' + w.role + ' · 진화 없음'
+          : '??? — 아직 손에 넣지 못한 무기입니다.');
       }
       card.appendChild(recipe);
-      // 카드 탭 → 진행 가능한 조합표(진화 + 참여 합체 전부) 인라인 드로어 (도감은 실제 이름·아이콘 그대로)
-      this.makeCodexCardTappable(card, () => this.buildCodexWeaponDrawer(i));
+      // 카드 탭 → 진행 가능한 조합표(진화 + 참여 합체 전부) 인라인 드로어 — 미발견 카드는 열리지 않는다
+      if (known) this.makeCodexCardTappable(card, () => this.buildCodexWeaponDrawer(i));
       grid.appendChild(card);
     }
     if (this.fusionIdxList.length === 0) return grid;
@@ -2328,15 +2413,19 @@ export class GameScene {
       const eligibleChars = g.characters.filter((c) =>
         c.preferredWeaponIds.includes(f.weaponA) && c.preferredWeaponIds.includes(f.weaponB));
       const curEligible = eligibleChars.some((c) => c.id === curChar.id);
+      // 도감 발견 전에는 합체 무기도 실제 아이콘·이름·설명을 가린다
+      const known = this.isDiscovered('weapons', w.id);
       const card = document.createElement('article');
-      card.className = 'codex-card codex-weapon-card is-fusion' + (curEligible ? '' : ' is-fusion-unavailable');
+      card.className = 'codex-card codex-weapon-card is-fusion' + (curEligible ? '' : ' is-fusion-unavailable')
+        + (known ? '' : ' is-unknown');
       card.dataset.fusionAvailable = curEligible ? 'true' : 'false';
       card.dataset.weaponId = w.id;
       card.dataset.category = 'fusion';
+      card.dataset.discovered = known ? 'true' : 'false';
 
       const head = document.createElement('div');
       head.className = 'codex-card-head';
-      head.appendChild(this.createCodexIcon(fusionIcon, 'lg'));
+      head.appendChild(known ? this.createCodexIcon(fusionIcon, 'lg') : this.createCodexUnknownIcon('lg'));
       const titleWrap = document.createElement('div');
       titleWrap.className = 'codex-card-title';
       const badgeRow = document.createElement('div');
@@ -2346,11 +2435,12 @@ export class GameScene {
       badge.textContent = '합체';
       const name = document.createElement('div');
       name.className = 'codex-name';
-      name.textContent = f.name;
+      name.textContent = known ? f.name : '???';
       badgeRow.append(badge, name);
       const desc = document.createElement('div');
       desc.className = 'codex-desc';
-      appendHighlightedText(desc, f.desc);
+      if (known) appendHighlightedText(desc, f.desc);
+      else desc.textContent = '아직 손에 넣지 못한 무기입니다.';
       titleWrap.append(badgeRow, desc);
       head.appendChild(titleWrap);
       card.appendChild(head);
@@ -2361,44 +2451,50 @@ export class GameScene {
       label.className = 'codex-recipe-label';
       label.textContent = '합체 조합';
       recipe.appendChild(label);
-      recipe.appendChild(this.makeCodexRecipePart(wa.id, wa.name));
+      const aKnown = this.isDiscovered('weapons', wa.id);
+      const bKnown = this.isDiscovered('weapons', wb.id);
+      recipe.appendChild(this.makeCodexRecipePart(wa.id, wa.name, '', !aKnown));
       const op = document.createElement('span');
       op.className = 'codex-op';
       op.textContent = '+';
       recipe.appendChild(op);
-      recipe.appendChild(this.makeCodexRecipePart(wb.id, wb.name));
+      recipe.appendChild(this.makeCodexRecipePart(wb.id, wb.name, '', !bKnown));
       const arrow = document.createElement('span');
       arrow.className = 'codex-op codex-arrow';
       arrow.textContent = '→';
       recipe.appendChild(arrow);
-      recipe.appendChild(this.makeCodexRecipePart(fusionIcon, f.name, 'codex-part-evo'));
+      recipe.appendChild(this.makeCodexRecipePart(fusionIcon, f.name, 'codex-part-evo', !known));
       card.appendChild(recipe);
-      // 합체 가능 배달원 목록 — 잠긴 배달원은 ???(기존 가림 규칙) · 현재 배달원은 표시
-      const charsRow = document.createElement('div');
-      charsRow.className = 'codex-fusion-chars' + (curEligible ? ' is-available' : ' is-unavailable');
-      const charsLabel = document.createElement('span');
-      charsLabel.className = 'codex-recipe-label';
-      charsLabel.textContent = '합체 가능 배달원';
-      charsRow.appendChild(charsLabel);
-      for (const c of eligibleChars) {
-        const tagEl = document.createElement('span');
-        const unlocked = this.save.isUnlocked(c.id);
-        tagEl.className = 'codex-fusion-char' + (c.id === curChar.id ? ' is-current' : '');
-        tagEl.dataset.charId = c.id;
-        tagEl.textContent = unlocked ? c.name : '???';
-        charsRow.appendChild(tagEl);
+      if (known) {
+        // 합체 가능 배달원 목록 — 잠긴 배달원은 ???(기존 가림 규칙) · 현재 배달원은 표시
+        const charsRow = document.createElement('div');
+        charsRow.className = 'codex-fusion-chars' + (curEligible ? ' is-available' : ' is-unavailable');
+        const charsLabel = document.createElement('span');
+        charsLabel.className = 'codex-recipe-label';
+        charsLabel.textContent = '합체 가능 배달원';
+        charsRow.appendChild(charsLabel);
+        for (const c of eligibleChars) {
+          const tagEl = document.createElement('span');
+          const unlocked = this.save.isUnlocked(c.id);
+          tagEl.className = 'codex-fusion-char' + (c.id === curChar.id ? ' is-current' : '');
+          tagEl.dataset.charId = c.id;
+          tagEl.textContent = unlocked ? c.name : '???';
+          charsRow.appendChild(tagEl);
+        }
+        const fusionNote = document.createElement('div');
+        fusionNote.className = 'codex-fusion-note';
+        fusionNote.textContent = curEligible
+          ? '현재 배달원(' + curChar.name + ') 합체 가능'
+          : '현재 배달원(' + curChar.name + ')은 합체 불가';
+        card.append(charsRow, fusionNote);
+        card.setAttribute('aria-label',
+          f.name + ' — 합체 조합: ' + wa.name + ' + ' + wb.name + ' → ' + f.name
+          + ' · 합체 가능 배달원 ' + eligibleChars.length + '명');
+        // 합체 카드 탭 → 합체 조합식 + 재료 무기 정보(각 재료의 진화 조합) 드로어
+        this.makeCodexCardTappable(card, () => this.buildCodexFusionDrawer(fi));
+      } else {
+        card.setAttribute('aria-label', '??? — 아직 손에 넣지 못한 합체 무기입니다.');
       }
-      const fusionNote = document.createElement('div');
-      fusionNote.className = 'codex-fusion-note';
-      fusionNote.textContent = curEligible
-        ? '현재 배달원(' + curChar.name + ') 합체 가능'
-        : '현재 배달원(' + curChar.name + ')은 합체 불가';
-      card.append(charsRow, fusionNote);
-      card.setAttribute('aria-label',
-        f.name + ' — 합체 조합: ' + wa.name + ' + ' + wb.name + ' → ' + f.name
-        + ' · 합체 가능 배달원 ' + eligibleChars.length + '명');
-      // 합체 카드 탭 → 합체 조합식 + 재료 무기 정보(각 재료의 진화 조합) 드로어
-      this.makeCodexCardTappable(card, () => this.buildCodexFusionDrawer(fi));
       fgrid.appendChild(card);
     }
     wrap.appendChild(fgrid);
@@ -2453,25 +2549,25 @@ export class GameScene {
   }
 
   /** 도감 조합식 한 줄 — [아이콘+이름] + [아이콘+이름] → [아이콘+이름] */
-  private makeCodexRecipeLine(parts: [string, string, string][]): HTMLElement {
+  private makeCodexRecipeLine(parts: [string, string, string, boolean?][]): HTMLElement {
     const row = document.createElement('div');
     row.className = 'codex-recipe-row';
     const ops = ['+', '→'];
-    parts.forEach(([iconId, name, extraClass], i) => {
+    parts.forEach(([iconId, name, extraClass, unknown], i) => {
       if (i > 0) {
         const op = document.createElement('span');
         op.className = 'codex-op' + (i === parts.length - 1 ? ' codex-arrow' : '');
         op.textContent = ops[i - 1] ?? '+';
         row.appendChild(op);
       }
-      row.appendChild(this.makeCodexRecipePart(iconId, name, extraClass));
+      row.appendChild(this.makeCodexRecipePart(iconId, name, extraClass, unknown === true));
     });
     return row;
   }
 
   /**
    * 도감 무기 카드 드로어 — 그 무기로 진행할 수 있는 조합표
-   * (1:1 진화 조합 + 이 무기가 재료로 참여하는 합체 조합식 전부 · 도감이므로 마스킹 없음)
+   * (1:1 진화 조합 + 이 무기가 재료로 참여하는 합체 조합식 전부 · 미발견 재료는 ? / ??? 마스킹)
    */
   private buildCodexWeaponDrawer(weaponIdx: number): HTMLElement {
     const g = this.cfg.game;
@@ -2493,10 +2589,13 @@ export class GameScene {
     if (recipes.evo) {
       const pIdx = recipes.passiveIdx;
       const passive = pIdx >= 0 ? g.passives[pIdx] : null;
+      const passiveId = passive ? passive.id : recipes.evo.passiveId;
+      const passiveKnown = this.isDiscovered('passives', passiveId);
+      const evoKnown = this.isDiscovered('evolutions', 'evo:' + w.id);
       evoBlock.appendChild(this.makeCodexRecipeLine([
         [w.id, w.name, ''],
-        [passive ? passive.id : recipes.evo.passiveId, passive ? passive.name : recipes.evo.passiveId, ''],
-        ['evo:' + w.id, recipes.evo.name, 'codex-part-evo'],
+        [passiveId, passive ? passive.name : passiveId, '', !passiveKnown],
+        ['evo:' + w.id, recipes.evo.name, 'codex-part-evo', !evoKnown],
       ]));
     } else {
       const none = document.createElement('div');
@@ -2513,9 +2612,11 @@ export class GameScene {
         const a = this.fusionPairA[fi]; const b = this.fusionPairB[fi];
         if (a < 0 || b < 0) continue;
         const wa = g.weapons[a]; const wb = g.weapons[b];
+        const fusionKnown = this.isDiscovered('weapons', g.weapons[fi].id);
         fusBlock.appendChild(this.makeCodexRecipeLine([
-          [wa.id, wa.name, ''], [wb.id, wb.name, ''],
-          ['fuse:' + f.weaponA + '+' + f.weaponB, f.name, 'codex-part-evo'],
+          [wa.id, wa.name, '', !this.isDiscovered('weapons', wa.id)],
+          [wb.id, wb.name, '', !this.isDiscovered('weapons', wb.id)],
+          ['fuse:' + f.weaponA + '+' + f.weaponB, f.name, 'codex-part-evo', !fusionKnown],
         ]));
       }
     } else {
@@ -2542,9 +2643,11 @@ export class GameScene {
     if (a < 0 || b < 0) return drawer;
     const wa = g.weapons[a]; const wb = g.weapons[b];
     const fusBlock = this.makeCodexRecipeBlock('합체 조합');
+    const fusionKnown = this.isDiscovered('weapons', f.weaponId);
     fusBlock.appendChild(this.makeCodexRecipeLine([
-      [wa.id, wa.name, ''], [wb.id, wb.name, ''],
-      ['fuse:' + f.weaponA + '+' + f.weaponB, f.name, 'codex-part-evo'],
+      [wa.id, wa.name, '', !this.isDiscovered('weapons', wa.id)],
+      [wb.id, wb.name, '', !this.isDiscovered('weapons', wb.id)],
+      ['fuse:' + f.weaponA + '+' + f.weaponB, f.name, 'codex-part-evo', !fusionKnown],
     ]));
     drawer.appendChild(fusBlock);
     const matBlock = this.makeCodexRecipeBlock('재료 무기');
@@ -2552,14 +2655,19 @@ export class GameScene {
     for (const [mi, mw] of mats) {
       const line = document.createElement('div');
       line.className = 'codex-recipe-mat';
-      line.appendChild(this.makeCodexRecipePart(mw.id, mw.name));
+      const mwKnown = this.isDiscovered('weapons', mw.id);
+      line.appendChild(this.makeCodexRecipePart(mw.id, mw.name, '', !mwKnown));
       const note = document.createElement('span');
       note.className = 'codex-recipe-mat-note';
       const evo = this.evolutionByWeapon[mi];
       if (evo) {
         const pIdx = this.evoPassiveIdx[mi];
         const passive = pIdx >= 0 ? g.passives[pIdx] : null;
-        note.textContent = '진화: ' + mw.name + ' + ' + (passive ? passive.name : evo.passiveId) + ' → ' + evo.name;
+        const passiveId = passive ? passive.id : evo.passiveId;
+        const passiveKnown = this.isDiscovered('passives', passiveId);
+        const evoKnown = this.isDiscovered('evolutions', 'evo:' + mw.id);
+        note.textContent = '진화: ' + (mwKnown ? mw.name : '???') + ' + '
+          + (passiveKnown ? (passive ? passive.name : passiveId) : '???') + ' → ' + (evoKnown ? evo.name : '???');
       } else {
         note.textContent = '진화 없음';
       }
@@ -2575,55 +2683,61 @@ export class GameScene {
     const grid = document.createElement('div');
     grid.className = 'codex-list codex-grid-passives';
     for (const p of g.passives) {
+      const known = this.isDiscovered('passives', p.id);
       const card = document.createElement('article');
-      card.className = 'codex-card codex-passive-card';
+      card.className = 'codex-card codex-passive-card' + (known ? '' : ' is-unknown');
       card.dataset.passiveId = p.id;
+      card.dataset.discovered = known ? 'true' : 'false';
 
       const head = document.createElement('div');
       head.className = 'codex-card-head';
-      head.appendChild(this.createCodexIcon(p.id, 'lg'));
+      head.appendChild(known ? this.createCodexIcon(p.id, 'lg') : this.createCodexUnknownIcon('lg'));
       const titleWrap = document.createElement('div');
       titleWrap.className = 'codex-card-title';
       const name = document.createElement('div');
       name.className = 'codex-name';
-      name.textContent = p.name;
+      name.textContent = known ? p.name : '???';
       const desc = document.createElement('div');
       desc.className = 'codex-desc';
-      appendHighlightedText(desc, p.desc);
+      if (known) appendHighlightedText(desc, p.desc);
+      else desc.textContent = '아직 손에 넣지 못한 장비입니다.';
       titleWrap.append(name, desc);
       head.appendChild(titleWrap);
       card.appendChild(head);
 
-      const links = document.createElement('div');
-      links.className = 'codex-evlinks';
-      const label = document.createElement('span');
-      label.className = 'codex-recipe-label';
-      label.textContent = '대응 진화';
-      links.appendChild(label);
-      let count = 0;
-      for (let i = 0; i < g.weapons.length; i++) {
-        const evo = this.evolutionByWeapon[i];
-        if (!evo || evo.passiveId !== p.id) continue;
-        const w = g.weapons[i];
-        const row = document.createElement('div');
-        row.className = 'codex-evlink';
-        row.dataset.weaponId = w.id;
-        row.appendChild(this.makeCodexRecipePart(w.id, w.name));
-        const arrow = document.createElement('span');
-        arrow.className = 'codex-op codex-arrow';
-        arrow.textContent = '→';
-        row.appendChild(arrow);
-        row.appendChild(this.makeCodexRecipePart('evo:' + w.id, evo.name, 'codex-part-evo'));
-        links.appendChild(row);
-        count++;
+      if (known) {
+        const links = document.createElement('div');
+        links.className = 'codex-evlinks';
+        const label = document.createElement('span');
+        label.className = 'codex-recipe-label';
+        label.textContent = '진화 무기';
+        links.appendChild(label);
+        let count = 0;
+        for (let i = 0; i < g.weapons.length; i++) {
+          const evo = this.evolutionByWeapon[i];
+          if (!evo || evo.passiveId !== p.id) continue;
+          const w = g.weapons[i];
+          const row = document.createElement('div');
+          row.className = 'codex-evlink';
+          row.dataset.weaponId = w.id;
+          row.appendChild(this.makeCodexRecipePart(w.id, w.name, '', !this.isDiscovered('weapons', w.id)));
+          const arrow = document.createElement('span');
+          arrow.className = 'codex-op codex-arrow';
+          arrow.textContent = '→';
+          row.appendChild(arrow);
+          row.appendChild(this.makeCodexRecipePart('evo:' + w.id, evo.name, 'codex-part-evo',
+            !this.isDiscovered('evolutions', 'evo:' + w.id)));
+          links.appendChild(row);
+          count++;
+        }
+        if (count === 0) {
+          const none = document.createElement('span');
+          none.className = 'codex-none';
+          none.textContent = '진화 무기 없음';
+          links.appendChild(none);
+        }
+        card.appendChild(links);
       }
-      if (count === 0) {
-        const none = document.createElement('span');
-        none.className = 'codex-none';
-        none.textContent = '대응 진화 없음';
-        links.appendChild(none);
-      }
-      card.appendChild(links);
       grid.appendChild(card);
     }
     return grid;
@@ -2633,12 +2747,13 @@ export class GameScene {
     const g = this.cfg.game;
     const grid = document.createElement('div');
     grid.className = 'codex-list codex-grid-enemies';
-    const addCard = (kind: 'normal' | 'elite' | 'boss', name: string, artFrame: string, desc: string): void => {
+    const addCard = (kind: 'normal' | 'elite' | 'boss', name: string, artFrame: string, desc: string, known: boolean): void => {
       const card = document.createElement('article');
-      card.className = 'codex-card codex-monster-card is-' + kind;
+      card.className = 'codex-card codex-monster-card is-' + kind + (known ? '' : ' is-unknown');
       card.dataset.kind = kind;
       card.dataset.artFrame = artFrame;
-      card.appendChild(this.buildCodexAtlasImg(artFrame));
+      card.dataset.discovered = known ? 'true' : 'false';
+      card.appendChild(known ? this.buildCodexAtlasImg(artFrame) : this.createCodexUnknownMonster());
 
       const titleWrap = document.createElement('div');
       titleWrap.className = 'codex-card-title';
@@ -2649,11 +2764,12 @@ export class GameScene {
       badge.textContent = kind === 'normal' ? '일반 적' : kind === 'elite' ? '엘리트' : '보스';
       const nameEl = document.createElement('span');
       nameEl.className = 'codex-name';
-      nameEl.textContent = name;
+      nameEl.textContent = known ? name : '???';
       row.append(badge, nameEl);
       const descEl = document.createElement('div');
       descEl.className = 'codex-desc';
-      appendHighlightedText(descEl, desc);
+      if (known) appendHighlightedText(descEl, desc);
+      else descEl.textContent = '아직 마주치지 못한 적입니다.';
       titleWrap.append(row, descEl);
       card.appendChild(titleWrap);
       grid.appendChild(card);
@@ -2698,7 +2814,7 @@ export class GameScene {
       } else {
         desc = at + '부터 등장하는 적.';
       }
-      addCard('normal', e.name, e.artFrame, desc);
+      addCard('normal', e.name, e.artFrame, desc, this.isDiscovered('enemies', e.id));
     }
 
     const eliteNames = ['반송된 소포', '녹슨 우체통'];
@@ -2709,7 +2825,7 @@ export class GameScene {
           + '초마다 등장하는 엘리트. 처치하면 소포 상자가 나옵니다. 조선 한양은 '
           + hanyangEliteFirst + '초부터 등장합니다.'
         : '모든 근무지에서 반송된 소포와 번갈아 등장하는 엘리트. 처치하면 소포 상자가 나옵니다.';
-      addCard('elite', name, g.eliteArtFrames[i], desc);
+      addCard('elite', name, g.eliteArtFrames[i], desc, this.isDiscovered('elites', g.eliteArtFrames[i]));
     }
 
     const phase1 = Math.round(g.tuning.bossPhase1HpRatio * 100);
@@ -2731,7 +2847,7 @@ export class GameScene {
       } else {
         desc = '모든 근무지에서 ' + at + '에 등장하는 보스.';
       }
-      addCard('boss', b.name, b.artFrame, desc);
+      addCard('boss', b.name, b.artFrame, desc, this.isDiscovered('bosses', b.id));
     }
     return grid;
   }
@@ -2780,7 +2896,7 @@ export class GameScene {
         wl.className = 'codex-char-weapon-label';
         wl.textContent = '시작 무기';
         weaponRow.appendChild(wl);
-        if (weapon) weaponRow.appendChild(this.makeCodexRecipePart(weapon.id, weapon.name));
+        if (weapon) weaponRow.appendChild(this.makeCodexRecipePart(weapon.id, weapon.name, '', !this.isDiscovered('weapons', weapon.id)));
         wrap.appendChild(weaponRow);
       } else {
         const cost = document.createElement('div');
@@ -2969,7 +3085,7 @@ export class GameScene {
           this.weaponLevel[i] = this.cfg.game.weaponMaxLevel;
           const pIdx = this.cfg.game.passives.findIndex((pp) => pp.id === evo.passiveId);
           if (pIdx >= 0 && this.passiveLevel[pIdx] === 0) {
-            this.passiveLevel[pIdx] = 1; this.recomputeStats();
+            this.passiveLevel[pIdx] = 1; this.markDiscovered('passives', evo.passiveId); this.recomputeStats();
           }
           break;
         }
@@ -2988,6 +3104,7 @@ export class GameScene {
         this.evolved[a] = 0; this.evolved[b] = 0;
         for (const idx of [a, b]) {
           if (this.weaponFirstTimeSec[idx] < 0) this.weaponFirstTimeSec[idx] = this.gameTime;
+          this.markDiscovered('weapons', this.cfg.game.weapons[idx].id);
         }
         this.recomputeStats();
         this.pendingLevels++;
@@ -3134,6 +3251,8 @@ export class GameScene {
    * 일일 상태(오버라이드·변형)를 유지한 채 런만 다시 시작할 때만 쓴다.
    */
   private resetRun(preserveDaily = false): void {
+    // 직전 런·메뉴 전환에서 남은 묶어 저장(도감 발견 등)을 먼저 확정한다
+    this.save.flushScheduledSave();
     if (!preserveDaily) this.clearDailyState();
     this.enemies.clear(); this.projectiles.clear(); this.stamps.clear();
     this.particles.clear(); this.dmgNums.clear(); this.zones.clearZones(); this.inkTtl.fill(0);
@@ -3313,6 +3432,7 @@ export class GameScene {
     this.clearCheckpoint();
     this.resetRun(true);
     this.rngState = info.seed;
+    this.markStartWeaponDiscovered();
   }
 
   /** 일일 특급 배달 준비 카드 갱신 — 오늘 날짜와 현재 해금 상태 기준 */
@@ -3522,6 +3642,8 @@ export class GameScene {
     const pauseRule = document.getElementById('pause-rule');
     if (pauseRule) pauseRule.textContent = this.formatCharacterRuleDesc(ch);
     this.renderPauseBuild();
+    // 일시정지 시점의 도감 발견 기록까지 바로 저장해 두어 창을 닫아도 남게 한다
+    this.save.flushScheduledSave();
     // 연장 근무 중에만 [연장 근무 종료 (결과 보기)] 버튼을 보여 준다
     document.getElementById('btn-overtime-finish')?.classList.toggle('hidden', !this.overtimeActive);
     document.getElementById('pause-modal')!.classList.remove('hidden');
@@ -3845,6 +3967,7 @@ export class GameScene {
     if (lockedNight === '1' || lockedNight === '0') this.nightSurcharge = lockedNight === '1';
     this.resetRun();
     this.applyCheckpoint(cp);
+    this.markStartWeaponDiscovered();
     this.syncNightSurchargeUi();
     document.getElementById('start-overlay')!.classList.add('hidden');
     document.getElementById('game-hud')!.classList.remove('hidden');
@@ -3921,14 +4044,21 @@ export class GameScene {
       this.weaponFirstTimeSec[idx] = Math.max(0, Math.min(w.firstSec, cp.elapsedSec));
       // 합체 무기는 id 그대로 weapons[] 에 실려 오므로 별도 필드 없이 그대로 복구된다
       if (!this.weaponOrder.includes(idx)) this.weaponOrder.push(idx);
+      this.markDiscovered('weapons', w.id);
     }
     for (const p of cp.passives) {
       const idx = g.passives.findIndex((def) => def.id === p.id);
-      if (idx >= 0) this.passiveLevel[idx] = p.level;
+      if (idx >= 0) {
+        this.passiveLevel[idx] = p.level;
+        this.markDiscovered('passives', p.id);
+      }
     }
     for (const id of cp.evolvedIds) {
       const idx = g.weapons.findIndex((def) => def.id === id);
-      if (idx >= 0) this.evolved[idx] = 1;
+      if (idx >= 0) {
+        this.evolved[idx] = 1;
+        this.markDiscovered('evolutions', 'evo:' + id);
+      }
     }
     this.banishedIds.length = 0;
     this.weaponBanished.fill(0);
@@ -4366,6 +4496,8 @@ export class GameScene {
     const evo = this.evolutionByWeapon[weaponIdx];
     if (!evo || this.evolved[weaponIdx] === 1) return;
     this.evolved[weaponIdx] = 1;
+    // 도감 발견: 진화 무기 키 'evo:<weaponId>'
+    this.markDiscovered('evolutions', 'evo:' + this.cfg.game.weapons[weaponIdx].id);
     // 배달 일지: 진화 누적·이번 판 진화 무기 수 (시간의 추적자 · 완전체 풀세트)
     this.journalRun.evolutions++;
     // 숙련 의뢰: 이번 판 진화 횟수 (레코 — 잔상을 남긴 자)
@@ -5099,6 +5231,8 @@ export class GameScene {
           if (!this.weaponOrder.includes(idx)) this.weaponOrder.push(idx);
         }
         this.weaponLevel[idx]++;
+        // 도감 발견: 실제로 손에 넣은 무기 (이미 발결했으면 Set 조회로 걸러 저장 예약 없음)
+        this.markDiscovered('weapons', wDef.id);
         if (wasOwned && this.activeRuleKind === RULE_SPECIALIST) {
           this.ruleMinjunPickedCount++;
         }
@@ -5118,6 +5252,8 @@ export class GameScene {
       const idx = Number(cardId.slice(2));
       if (this.passiveLevel[idx] < this.cfg.game.passiveMaxLevel) {
         this.passiveLevel[idx]++;
+        // 도감 발견: 손에 넣은 보조 장비
+        this.markDiscovered('passives', this.cfg.game.passives[idx].id);
         this.recomputeStats();
       }
     }
@@ -5253,6 +5389,8 @@ export class GameScene {
     this.weaponLevel[fusionIdx] = max;
     this.weaponTimer[fusionIdx] = 0;
     this.orbitInterceptTimer[fusionIdx] = 0;
+    // 도감 발견: 합체 무기 (weapons[]의 fusionOnly 항목 id)
+    this.markDiscovered('weapons', g.weapons[fusionIdx].id);
     // 무기 수 변화(제시 경량 무장 등)·장비 스탯 즉시 반영
     this.recomputeStats();
     this.startShake(6.75, 0.28);
@@ -5326,9 +5464,17 @@ export class GameScene {
     if (id < 0) return -1;
     this.enemies.elite[id] = elite ? 1 : 0;
     // 엘리트 전용 아트 2종(반송된 소포/녹슨 우체통)을 등장 순서대로 번갈아 배정
+    const eliteIdx = this.eliteCount & 1;
     this.enemies.art[id] = elite
-      ? ART_ID.ELITE_BASE + (this.eliteCount & 1)
+      ? ART_ID.ELITE_BASE + eliteIdx
       : ART_ID.ENEMY_BASE + kind;
+    // 도감 발견: 실제로 런에 등장한 적만 기록한다 (엘리트는 전용 카드 artFrame · 일반은 적 id)
+    if (elite) {
+      const eliteFrame = g.eliteArtFrames[eliteIdx];
+      if (eliteFrame) this.markDiscovered('elites', eliteFrame);
+    } else {
+      this.markDiscovered('enemies', def.id);
+    }
     this.enemyFaceLeft[id] = 0; this.enemyMoving[id] = 0;
     this.tapeStick[id] = 0; // 슬롯 재사용 시 이전 테이프 감김 창 초기화
     // 위상은 시뮬레이션 RNG를 소모하지 않는 해시로 (PR-A Minor: RNG 열 오염 방지)
@@ -5438,6 +5584,8 @@ export class GameScene {
     this.bossDefIdx = defIdx;
     this.bossMaxHp = bossHp; // HP 1 모드에서는 페이즈·보스 HUD 비율도 1 기준
     this.bossSpawned[defIdx] = 1;
+    // 도감 발견: 실제로 등장한 보스
+    this.markDiscovered('bosses', def.id);
     this.bossPatternTimer = def.patternIntervalSec;
     this.bossPatternIdx = 0; this.bossPhase = 0; this.bossRepeat = 0; this.bossFanTimer = 0;
     this.bossState = 0;

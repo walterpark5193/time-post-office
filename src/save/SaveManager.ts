@@ -1,4 +1,4 @@
-import type { ImportResult, LoadResult, SaveConfig, SaveData } from '../config/types';
+import type { ImportResult, LoadResult, SaveConfig, SaveData, SaveDiscovered } from '../config/types';
 import {
   createDefaultAchievements, createDefaultRecords, createStageRecord,
   sanitizeAchievements, sanitizeRecords,
@@ -23,6 +23,8 @@ import { STAGES } from '../game/Stages';
    - v7 (숙련 의뢰): mastery(완료한 의뢰 id → 완료 시각) 추가
      — 기존 세이브는 { completed: {} } 기본값으로 병합되고 다른 값은 그대로 보존된다.
      완료 목록은 비수치 보상(칭호)의 근거일 뿐이라 우표·강화 수치는 건드리지 않는다.
+   - v8 (도감 발견): discovered(실제로 얻거나 마주친 무기·진화·보조 장비·적·엘리트·보스 id) 추가
+     — 기존 세이브는 빈 목록으로 병합된다. 빈 목록이면 도감의 모든 항목이 ???로 가려진다.
    - 런 중 addStamps는 동기 localStorage 쓰기를 묶어(debounce) 기록하고,
      페이지 숨김·종료 시점에 즉시 flush한다. 명시적 save()도 대기 중 저장을 함께 확정한다.
    ========================================================================= */
@@ -104,6 +106,7 @@ export class SaveManager {
       achievements: createDefaultAchievements(),
       letters: createDefaultLetters(),
       mastery: createDefaultMastery(),
+      discovered: createDefaultDiscovered(),
       benchRunsCompleted: 0,
       bestDesktopAvgFps: 0,
       bestMobileAvgFps: 0,
@@ -182,6 +185,11 @@ export class SaveManager {
       cur = Object.assign({}, cur, { version: 7, mastery: createDefaultMastery() });
     }
 
+    if (cur.version === 7) {
+      // v8 도감 발견: 기존 세이브에는 발견 기록이 없다 — 빈 목록으로 병합(도감은 ???로 시작)
+      cur = Object.assign({}, cur, { version: 8, discovered: createDefaultDiscovered() });
+    }
+
     const def = this.createDefault();
     // v5 이전 세이브(또는 시드 전에 마이그레이션된 v5 세이브): 근무지별 기록이
     // 비어 있는데 최고 생존·클리어 횟수가 남아 있으면 첫 근무지 기록에 넣는다.
@@ -216,6 +224,7 @@ export class SaveManager {
       achievements: sanitizeAchievements(cur.achievements),
       letters: sanitizeLetters(cur.letters, this.fragmentsPerLetter),
       mastery: sanitizeMastery(cur.mastery),
+      discovered: sanitizeDiscovered(cur.discovered),
       commemorativeStamps: Number.isFinite(cur.commemorativeStamps) ? Math.max(0, Math.floor(cur.commemorativeStamps)) : def.commemorativeStamps,
       benchRunsCompleted: Number.isFinite(cur.benchRunsCompleted) ? Math.max(0, Math.floor(cur.benchRunsCompleted)) : def.benchRunsCompleted,
       bestDesktopAvgFps: Number.isFinite(cur.bestDesktopAvgFps) ? cur.bestDesktopAvgFps : 0,
@@ -346,6 +355,26 @@ export class SaveManager {
     this.scheduleSave();
   }
 
+  /**
+   * 도감 발견 기록 — 아직 없는 id면 목록에 넣고 묶어 저장을 예약한다.
+   * 런 중 적 조우·무기 획득이 매번 동기 저장으로 이어지지 않도록 addStamps와 같은
+   * 디바운스 타이머를 쓰고, 페이지 숨김·종료·명시적 save() 때 함께 flush된다.
+   * 반환값: 새로 기록했으면 true (이미 발견한 id면 false — 저장 예약 없음).
+   */
+  markDiscovered(kind: keyof SaveDiscovered, id: string): boolean {
+    if (!id) return false;
+    const list = this.data.discovered[kind];
+    if (list.includes(id)) return false;
+    list.push(id);
+    this.scheduleSave();
+    return true;
+  }
+
+  /** 대기 중인 묶어 저장이 있으면 지금 확정한다 (일시정지·메뉴 전환 지점). */
+  flushScheduledSave(): void {
+    if (this.saveTimer !== null) this.save();
+  }
+
   isUnlocked(characterId: string): boolean {
     return this.data.unlockedCharacters.includes(characterId);
   }
@@ -418,6 +447,30 @@ export class SaveManager {
     this.save();
     return { fromVersion, toVersion: this.data.version };
   }
+}
+
+/** 도감 발견 기본값(v8): 모든 목록이 빈 배열 — 도감의 모든 항목이 미발견 상태에서 시작한다 */
+export function createDefaultDiscovered(): SaveDiscovered {
+  return { weapons: [], evolutions: [], passives: [], enemies: [], elites: [], bosses: [] };
+}
+
+/** 저장된 도감 발견 목록 정제: 문자열 id만 허용 · 빈 값 제거 · 중복 제거 */
+function sanitizeDiscovered(raw: unknown): SaveDiscovered {
+  const out = createDefaultDiscovered();
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out;
+  const src = raw as Record<string, unknown>;
+  for (const kind of Object.keys(out) as (keyof SaveDiscovered)[]) {
+    const list = src[kind];
+    if (!Array.isArray(list)) continue;
+    const seen = new Set<string>();
+    for (const v of list) {
+      if (typeof v !== 'string' || v.length === 0) continue;
+      if (seen.has(v)) continue;
+      seen.add(v);
+      out[kind].push(v);
+    }
+  }
+  return out;
 }
 
 /** 저장된 영구 강화 단계 정제: 문자열 키 + 0 이상 정수만 유지 */

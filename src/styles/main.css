@@ -3238,6 +3238,20 @@ body[data-app-mode="game"] #start-overlay[data-menu-screen="journal"] [data-scre
   pointer-events: none;
   user-select: none;
 }
+/* 도감 미발견 항목 — 실제 아이콘 대신 굵은 물음표 박스 (발견 전 스포일러 방지) */
+.codex-ico.is-unknown {
+  font-size: 20px;
+  font-weight: 900;
+  line-height: 1;
+  color: var(--ink-3);
+  background-color: var(--paper-lo);
+}
+.codex-ico-sm.is-unknown {
+  font-size: 12px;
+  background-color: transparent;
+  border: 1px solid var(--rule);
+}
+.codex-part.is-unknown .codex-part-name { color: var(--ink-3); }
 
 .codex-recipe {
   display: flex;
@@ -3323,6 +3337,17 @@ body[data-app-mode="game"] #start-overlay[data-menu-screen="journal"] [data-scre
   border: 1px solid var(--rule);
   box-shadow: none;
 }
+/* 아직 마주치지 못한 적·보스 — 아트 대신 물음표 박스 */
+.codex-monster.is-unknown {
+  display: grid;
+  place-items: center;
+  font-size: 22px;
+  font-weight: 900;
+  line-height: 1;
+  color: var(--ink-3);
+  background-color: var(--paper-lo);
+}
+.codex-card.is-unknown .codex-name { color: var(--ink-3); letter-spacing: 0.12em; }
 .codex-monster-clip {
   position: absolute;
   inset: 0;

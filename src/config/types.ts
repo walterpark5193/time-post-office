@@ -264,6 +264,25 @@ export interface SaveMastery {
   completed: Record<string, string>;
 }
 
+/**
+ * 도감 발견(v8): 실제로 얻거나 마주친 항목 id만 기록한다.
+ * 도감은 이 목록에 있는 항목만 실제 이름·아이콘·설명을 보여 주고, 나머지는 ???로 가린다.
+ */
+export interface SaveDiscovered {
+  /** 손에 넣은 무기 id (일반 무기 + 합체 무기 · 진화 무기는 evolutions에 따로 기록) */
+  weapons: string[];
+  /** 진화한 진화 무기 키 'evo:<weaponId>' */
+  evolutions: string[];
+  /** 손에 넣은 보조 장비 id */
+  passives: string[];
+  /** 마주친 일반 적 id */
+  enemies: string[];
+  /** 마주친 엘리트 아트 프레임 id (game.eliteArtFrames) */
+  elites: string[];
+  /** 마주친 보스 id */
+  bosses: string[];
+}
+
 export interface SaveData {
   version: number;
   commemorativeStamps: number;
@@ -283,6 +302,8 @@ export interface SaveData {
   letters: SaveLetters;
   /** v7: 숙련 의뢰 — 완료한 의뢰 id(완료 시각) */
   mastery: SaveMastery;
+  /** v8: 도감 발견 — 실제로 얻거나 마주친 항목 id만 기록 */
+  discovered: SaveDiscovered;
   benchRunsCompleted: number;
   bestDesktopAvgFps: number;
   bestMobileAvgFps: number;
