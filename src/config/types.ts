@@ -172,9 +172,9 @@ export interface EngineColors {
   player: string;
   playerBag: string;
   playerAccent: string;
-  /** 적 8종 기본 채색 (engine.json game.enemies 순서) */
+  /** 일반 적 10종 기본 채색 (engine.json game.enemies 순서) */
   enemies: string[];
-  /** 적 8종 포인트 채색 */
+  /** 일반 적 10종 포인트 채색 */
   enemyAccents: string[];
   enemyFlashFill: string;
   enemyFlashAccent: string;

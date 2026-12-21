@@ -4,8 +4,8 @@ import { ART_POSE } from './PoseAnim';
 
 /* =========================================================================
    [MODULE: src/render/ArtAtlas.ts]
-   실제 아트 아틀라스 v2 — 캐릭터 6종×4포즈 + 적(일반 8종·엘리트 2종·보스 4종)×2포즈 = 48프레임
-   (2048×1536, 셀 256×256, 8열×6행, 256색 팔레트 + 알파).
+   실제 아트 아틀라스 v2 — 캐릭터 6종×4포즈 + 적(일반 10종·엘리트 2종·보스 4종)×2포즈 = 56프레임
+   (2048×1792, 셀 256×256, 8열×7행, 256색 팔레트 + 알파).
    - 프레임 좌표·셀 원점은 atlas-v2.json 단일 출처 (아트 합성 산출물 그대로).
    - 렌더는 trim이 아니라 **셀(256×256) 기준**이다:
        배율 = 표시 높이 ÷ 해당 개체 Pose1 trim 높이
@@ -20,20 +20,20 @@ import { ART_POSE } from './PoseAnim';
 
 // id 순서 = engine.json characters/enemies/bosses 순서와 일치해야 한다.
 // 엘리트는 전용 아트 2종을 eliteCount 패리티로 번갈아 쓴다 (GameScene).
-// 적 #5·#6(반송 소포·녹슨 우체통)은 엘리트 전용 아트 2종을 일반 적 프레임으로 재사용한다.
+// 일반 적 10종은 모두 고유 아트를 쓰고, 엘리트 2종(반송된 소포·녹슨 우체통)도 자기 전용 프레임만 쓴다.
 export const ART_ID = {
   CHARACTER_BASE: 0, // 0..5 민준/한결/제시/엘리자베스/레코/노바
-  ENEMY_BASE: 6,     // 6..13 구겨진 편지/찢어진 사진/잉크 괴물/스팸 전단지/반송 소포/녹슨 우체통/봉인 왁스 정령/만료 우표 유령
-  ELITE_BASE: 14,    // 14..15 반송된 소포/녹슨 우체통
-  BOSS_BASE: 16,     // 16..19 분류기 골렘/반송왕/보관소 감시자/망각의 사서
-  COUNT: 20
+  ENEMY_BASE: 6,     // 6..15 구겨진 편지/찢어진 사진/잉크 괴물/스팸 전단지/봉인 왁스 정령/만료 우표 유령/폭주 분류 카트/연체 독촉장/문서 세단기 괴물/깨진 모래시계 정령
+  ELITE_BASE: 16,    // 16..17 반송된 소포/녹슨 우체통
+  BOSS_BASE: 18,     // 18..21 분류기 골렘/반송왕/보관소 감시자/망각의 사서
+  COUNT: 22
 };
 
 const CELL = 256;
 const POSE_COUNT = ART_POSE.COUNT;
 /**
  * 로드 무응답 판정 시간 — 이 시간 동안 onload·onerror가 모두 없으면 타임아웃으로 본다.
- * 아틀라스는 2048×1536 PNG 한 장이라 느린 모바일 회선에서 15초를 넘기는 경우가 있다.
+ * 아틀라스는 2048×1792 PNG 한 장이라 느린 모바일 회선에서 15초를 넘기는 경우가 있다.
  * 30~45초 범위에서 40초로 둔다 (타임아웃 재시도 1회 포함 최악 80초).
  */
 const LOAD_TIMEOUT_MS = 40000;
@@ -61,14 +61,18 @@ const OBJECT_FRAMES: readonly (readonly [string, string, string, string])[] = [
     'enemy3-ink-monster', 'enemy3-ink-monster'],
   ['enemy4-spam-flyer', 'enemy4-spam-flyer-move',
     'enemy4-spam-flyer', 'enemy4-spam-flyer'],
-  ['enemy5-returned-parcel', 'enemy5-returned-parcel-move',
-    'enemy5-returned-parcel', 'enemy5-returned-parcel'],
-  ['enemy6-rusty-mailbox', 'enemy6-rusty-mailbox-move',
-    'enemy6-rusty-mailbox', 'enemy6-rusty-mailbox'],
   ['enemy11-sealed-wax', 'enemy11-sealed-wax-move',
     'enemy11-sealed-wax', 'enemy11-sealed-wax'],
   ['enemy12-expired-stamp', 'enemy12-expired-stamp-move',
     'enemy12-expired-stamp', 'enemy12-expired-stamp'],
+  ['enemy13-runaway-cart', 'enemy13-runaway-cart-move',
+    'enemy13-runaway-cart', 'enemy13-runaway-cart'],
+  ['enemy14-overdue-notice', 'enemy14-overdue-notice-move',
+    'enemy14-overdue-notice', 'enemy14-overdue-notice'],
+  ['enemy15-shredder-mite', 'enemy15-shredder-mite-move',
+    'enemy15-shredder-mite', 'enemy15-shredder-mite'],
+  ['enemy16-broken-hourglass', 'enemy16-broken-hourglass-move',
+    'enemy16-broken-hourglass', 'enemy16-broken-hourglass'],
   ['enemy5-returned-parcel', 'enemy5-returned-parcel-move',
     'enemy5-returned-parcel', 'enemy5-returned-parcel'],
   ['enemy6-rusty-mailbox', 'enemy6-rusty-mailbox-move',
@@ -83,8 +87,8 @@ const OBJECT_FRAMES: readonly (readonly [string, string, string, string])[] = [
     'enemy8-librarian-of-oblivion', 'enemy8-librarian-of-oblivion']
 ];
 
-/** 아틀라스가 정확히 덮어야 하는 고유 프레임 수 — 캐릭터 24 + 적 16 + 보스 8 (엘리트 2종은 적 #5·#6과 프레임 공유) */
-const UNIQUE_FRAME_COUNT = 48;
+/** 아틀라스가 정확히 덮어야 하는 고유 프레임 수 — 캐릭터 24 + 일반 적 20 + 엘리트 4 + 보스 8 = 56 */
+const UNIQUE_FRAME_COUNT = 56;
 
 interface AtlasFrame {
   x: number; y: number; w: number; h: number;
@@ -123,7 +127,7 @@ export class ArtAtlas {
   private timer: number | null = null;
   private readonly img: HTMLImageElement;
   private flashSource: CanvasImageSource | null = null;
-  /** 플래시 베이킹 캔버스 내 셀 원점 (적 16프레임만, -1 = 베이킹 없음) */
+  /** 플래시 베이킹 캔버스 내 셀 원점 (적 32프레임만, -1 = 베이킹 없음) */
   private readonly flashSx = new Int16Array(ART_ID.COUNT * POSE_COUNT).fill(-1);
   private readonly flashSy = new Int16Array(ART_ID.COUNT * POSE_COUNT).fill(-1);
   /** (id * POSE_COUNT + pose) → 셀 원점 */
@@ -176,7 +180,7 @@ export class ArtAtlas {
       this.anchorX[id] = idle.x - idle.cell[0] + idle.w * 0.5;
       this.anchorY[id] = idle.y - idle.cell[1] + idle.h;
     }
-    // 프레임 테이블(캐릭터 24 + 적 16 + 보스 8)을 정확히 덮는지 한 번만 확인
+    // 프레임 테이블(캐릭터 24 + 적 24 + 보스 8)을 정확히 덮는지 한 번만 확인
     if (seen.size !== UNIQUE_FRAME_COUNT) {
       throw new Error('[atlas-v2.json] 프레임 테이블이 ' + UNIQUE_FRAME_COUNT + '종이 아닙니다: ' + seen.size);
     }
@@ -268,7 +272,7 @@ export class ArtAtlas {
   /**
    * 흰색 실루엣 베이킹 (피격 플래시용, 로드 후 1회).
    * 플래시 대상은 적·엘리트·보스 프레임(기본·이동)뿐이라 아틀라스 전체가 아닌
-   * 대상 프레임 수만큼의 셀만 베이킹한다 (현재 28프레임 = 14개체×2포즈, 6×5 격자).
+   * 대상 프레임 수만큼의 셀만 베이킹한다 (현재 32프레임 = 16개체×2포즈, 6×6 격자).
    * 격자는 프레임 수에서 계산하므로 ART_ID가 늘어도 셀이 잘리지 않는다.
    */
   private bakeFlash(): void {
