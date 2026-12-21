@@ -32,10 +32,13 @@ const TAU = Math.PI * 2;
 export const ENEMY_SHOT_WAX = 1;
 export const ENEMY_SHOT_STAMP = 2;
 export const ENEMY_SHOT_PAPER = 3;
+export const ENEMY_SHOT_EMBER = 4;
+export const ENEMY_SHOT_THORN = 5;
 
 /**
  * 고유 기믹 적대 탄환을 종류별로 그린다(렌더 전용 — 판정·수치 무관).
- * 1 = 봉인 왁스 탄(황금빛 왁스 덩어리), 2 = 연체 독촉장 도장 탄(붉은 원형 도장), 3 = 세단기 종이 파편.
+ * 1 = 봉인 왁스 탄(황금빛 왁스 덩어리), 2 = 연체 독촉장 도장 탄(붉은 원형 도장), 3 = 세단기 종이 파편,
+ * 4 = 봉수 불씨의 붉은 불씨 탄, 5 = 가시 선인장 소포의 가시 파편.
  */
 export function drawEnemyShot(ctx: CanvasRenderingContext2D, sx: number, sy: number,
   kind: number, radius: number, vx: number, vy: number, t: number): void {
@@ -75,6 +78,62 @@ export function drawEnemyShot(ctx: CanvasRenderingContext2D, sx: number, sy: num
     ctx.beginPath(); ctx.arc(0, 0, radius * 0.78, 0, TAU); ctx.stroke();
     ctx.fillStyle = '#FDE68A';
     ctx.fillRect(-radius * 0.34, -radius * 0.34, radius * 0.68, radius * 0.68);
+    ctx.restore();
+    return;
+  }
+  if (kind === ENEMY_SHOT_EMBER) {
+    const ang = Math.atan2(vy, vx);
+    ctx.save();
+    ctx.translate(sx, sy);
+    ctx.rotate(ang);
+    // 붉은 잔열 꼬리
+    ctx.globalAlpha = 0.32;
+    ctx.fillStyle = '#F97316';
+    ctx.beginPath(); ctx.ellipse(-radius * 1.25, 0, radius * 2.1, radius * 0.7, 0, 0, TAU); ctx.fill();
+    ctx.globalAlpha = 0.6;
+    ctx.fillStyle = '#EF4444';
+    ctx.beginPath(); ctx.ellipse(-radius * 0.9, 0, radius * 1.4, radius * 0.55, 0, 0, TAU); ctx.fill();
+    ctx.globalAlpha = 1;
+    // 불씨 본체
+    ctx.fillStyle = '#DC2626';
+    ctx.strokeStyle = '#211A14';
+    ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(0, 0, radius * 1.28, 0, TAU); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#F97316';
+    ctx.beginPath(); ctx.arc(0, 0, radius * 0.95, 0, TAU); ctx.fill();
+    const flick = 0.5 + 0.5 * Math.sin(t * 18 + sx * 0.07);
+    ctx.fillStyle = '#FDE047';
+    ctx.beginPath(); ctx.arc(radius * 0.22, -radius * 0.18 * flick, radius * 0.5, 0, TAU); ctx.fill();
+    // 뒤로 튀는 불똥
+    ctx.globalAlpha = 0.75;
+    ctx.beginPath(); ctx.arc(-radius * (1.7 + flick * 0.5), radius * 0.32, radius * 0.22, 0, TAU); ctx.fill();
+    ctx.beginPath(); ctx.arc(-radius * (1.25 + flick * 0.4), -radius * 0.5, radius * 0.18, 0, TAU); ctx.fill();
+    ctx.restore();
+    return;
+  }
+  if (kind === ENEMY_SHOT_THORN) {
+    const ang = Math.atan2(vy, vx);
+    ctx.save();
+    ctx.translate(sx, sy);
+    ctx.rotate(ang);
+    ctx.globalAlpha = 0.25;
+    ctx.fillStyle = '#211A14';
+    ctx.beginPath(); ctx.ellipse(radius * 0.2, radius * 0.5, radius * 1.5, radius * 0.6, 0, 0, TAU); ctx.fill();
+    ctx.globalAlpha = 1;
+    // 마른 가시 파편 — 길쭉한 마름모꼴
+    ctx.fillStyle = '#E8D9A8';
+    ctx.strokeStyle = '#211A14';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(radius * 1.75, 0);
+    ctx.lineTo(-radius * 0.2, -radius * 0.72);
+    ctx.lineTo(-radius * 1.4, 0);
+    ctx.lineTo(-radius * 0.2, radius * 0.72);
+    ctx.closePath();
+    ctx.fill(); ctx.stroke();
+    ctx.strokeStyle = '#6B7F3A';
+    ctx.lineWidth = 1.4;
+    ctx.beginPath(); ctx.moveTo(-radius * 1.0, 0); ctx.lineTo(radius * 1.2, 0); ctx.stroke();
     ctx.restore();
     return;
   }

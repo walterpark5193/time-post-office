@@ -28,7 +28,7 @@ import {
   EffectPool, EFFECT_BLADE, EFFECT_HOURGLASS, EFFECT_INK, EFFECT_STAMP, EFFECT_STEAM, EFFECT_BELL,
   drawInkZone, drawLaserBeam, drawLightningBeam, drawInkWhipBeam,
   drawTapeZone, drawWaxZone, drawTimeTrain, drawWave2Projectile, drawEnemyShot,
-  ENEMY_SHOT_WAX, ENEMY_SHOT_STAMP, ENEMY_SHOT_PAPER
+  ENEMY_SHOT_WAX, ENEMY_SHOT_STAMP, ENEMY_SHOT_PAPER, ENEMY_SHOT_EMBER, ENEMY_SHOT_THORN
 } from '../render/WeaponEffects';
 import {
   FIELD_ITEM_MAGNET, FIELD_ITEM_HEAL, FIELD_ITEM_HOURGLASS, FIELD_ITEM_BOMB, drawFieldItem
@@ -71,11 +71,11 @@ import {
  * - 무기/패시브/적 수치는 전부 engine.json game 섹션 데이터 테이블.
  * - 진화: 무기 Lv.8 + 대응 패시브 Lv.1 이상 + 소포 상자(엘리트·보스 드롭).
  * - 보스: 3:30 분류기 골렘 / 7:00 반송왕 / 10:00 보관소 감시자 / 13:00 망각의 사서(최종). 메타: 기념 우표·캐릭터 해금(SaveManager v3).
- * - 아트: atlas-v2 56프레임(캐릭터 6×4포즈·적 10종/엘리트 2종/보스 4종×2포즈) + 좌우 반전. 포즈 선택은
+ * - 아트: atlas-v2 72프레임(캐릭터 6×4포즈·적 일반 18종(본관 10·한양 4·서부 4)/엘리트 2종/보스 4종×2포즈) + 좌우 반전. 포즈 선택은
  *   렌더 계층 타이머(PoseAnim)만 사용하고 시뮬레이션 수치는 건드리지 않는다.
  *   로드 전에는 플레이스홀더 폴백.
- * - 스테이지 3종(본관/조선 한양/서부 황야): 배경 색감·바닥 패턴·BGM만 다르고
- *   적 구성·밸런스 수치는 공통이다. 사운드는 WebAudio 절차 생성 + 음소거 토글.
+ * - 스테이지 3종(본관/조선 한양/서부 황야): 배경 색감·바닥 패턴·BGM과 스폰되는 일반 적 구성이 맵별로 완전히 다르다
+ *   (PR #114: 본관 10종/한양 4종/서부 4종 전용, spawnWeightMul 0인 적은 스폰 추첨에서 제외). 사운드는 WebAudio 절차 생성 + 음소거 토글.
  * - 배달 노선 그리기(engine.json game.deliveryRoute): 지나온 길이 6.5초 남고, 그 선이
  *   고리로 닫히면 고리 안쪽 적 전체에 소인 폭발. 이동 동선 자체가 공격이 된다.
  * - 범위 밖: 우체국 확장.
@@ -161,6 +161,8 @@ const INTERCEPT_RANGE_PX = 480;
 const HOSTILE_SHOT_WAX = ENEMY_SHOT_WAX; // 봉인 왁스 정령의 끈적한 왁스 탄 — 피격 시 플레이어 둔화
 const HOSTILE_SHOT_STAMP = ENEMY_SHOT_STAMP; // 연체 독촉장의 붉은 도장 탄 — 비행 중 부유 흔들림
 const HOSTILE_SHOT_PAPER = ENEMY_SHOT_PAPER; // 문서 세단기 괴물 사망 시 종이 파편
+const HOSTILE_SHOT_EMBER = ENEMY_SHOT_EMBER; // 봉수 불씨의 붉은 불씨 탄 — 비행 중 부유 흔들림
+const HOSTILE_SHOT_THORN = ENEMY_SHOT_THORN; // 가시 선인장 소포 사망 시 가시 파편
 /** 견습 집배원(summon) — 레벨 보너스(4·7레벨) 1당 공격 사거리 배율 (+25%: 480 → 600 → 720) */
 const SUMMON_BONUS_RANGE_PER_LEVEL = 0.25;
 /* ---- 무기 확장 2차 7종 (기존 행동 변형: chain·radial·trail·spread·homing·bomb·cart) ---- */
@@ -894,7 +896,7 @@ export class GameScene {
     this.ctx = this.canvas.getContext('2d', { alpha: false }) as CanvasRenderingContext2D;
     this.audio = new AudioUnlock(cfg.audio);
     this.atlas = new SpriteAtlas(cfg);
-    // engine.json artFrame 순서(캐릭터6·적10·엘리트2·보스4)가 ART_ID와 맞는지 ArtAtlas가 검증
+    // engine.json artFrame 순서(캐릭터6·적18·엘리트2·보스4)가 ART_ID와 맞는지 ArtAtlas가 검증
     this.artAtlas = new ArtAtlas([
       ...cfg.game.characters.map((c) => c.artFrame),
       ...cfg.game.enemies.map((e) => e.artFrame),
@@ -2795,12 +2797,37 @@ export class GameScene {
 
   private buildCodexEnemies(): HTMLElement {
     const g = this.cfg.game;
-    const grid = document.createElement('div');
-    grid.className = 'codex-list codex-grid-enemies';
-    const addCard = (kind: 'normal' | 'elite' | 'boss', name: string, artFrame: string, desc: string, known: boolean): void => {
+    const wrap = document.createElement('div');
+    wrap.className = 'codex-enemy-sections';
+
+    // PR #114: 일반 적은 맵별 전용 — 스테이지별로 소제목 섹션을 나눈다(spawnWeightMul > 0인 적이 그 맵의 적).
+    const addSection = (stageId: string, headingClass: string, title: string,
+      found: number, total: number): HTMLElement => {
+      const section = document.createElement('section');
+      section.className = 'codex-enemy-section';
+      section.dataset.stage = stageId;
+      const head = document.createElement('h3');
+      head.className = 'codex-subhead is-stage ' + headingClass;
+      const titleEl = document.createElement('span');
+      titleEl.className = 'codex-subhead-title';
+      titleEl.textContent = title;
+      const countEl = document.createElement('span');
+      countEl.className = 'codex-subhead-count';
+      countEl.textContent = '발견 ' + found + '/' + total + '종';
+      head.append(titleEl, countEl);
+      const grid = document.createElement('div');
+      grid.className = 'codex-list codex-grid-enemies';
+      section.append(head, grid);
+      wrap.appendChild(section);
+      return grid;
+    };
+
+    const addCard = (grid: HTMLElement, kind: 'normal' | 'elite' | 'boss', name: string,
+      artFrame: string, desc: string, known: boolean, stageId: string): void => {
       const card = document.createElement('article');
       card.className = 'codex-card codex-monster-card is-' + kind + (known ? '' : ' is-unknown');
       card.dataset.kind = kind;
+      card.dataset.stage = stageId;
       card.dataset.artFrame = artFrame;
       card.dataset.discovered = known ? 'true' : 'false';
       card.appendChild(known ? this.buildCodexAtlasImg(artFrame) : this.createCodexUnknownMonster());
@@ -2832,42 +2859,87 @@ export class GameScene {
       const m = Math.floor(sec / 60); const s = sec % 60;
       return s === 0 ? m + '분' : m + '분 ' + s + '초';
     };
-    for (const e of g.enemies) {
-      const at = timeLabel(e.unlockSec);
-      let desc: string;
+    const tun = g.tuning;
+    const normalDesc = (e: typeof g.enemies[number], at: string): string => {
       if (e.id === 'crumpled_letter') {
-        desc = at + '부터 모든 근무지에 등장하는 기본 적. 가볍고 빠르게 다가옵니다.';
+        return at + '부터 시간 우체국 본관에만 등장하는 기본 적. 가볍고 빠르게 다가옵니다.';
       } else if (e.id === 'torn_photo') {
-        desc = at + '부터 등장. 좌우로 지그재그 접근하며, 조선 한양에서 비중이 높습니다.';
+        return at + '부터 시간 우체국 본관에만 등장. 좌우로 지그재그 접근합니다.';
       } else if (e.id === 'ink_blob') {
-        desc = at + '부터 등장. 느리지만 체력이 높고, 처치하면 감속 웅덩이를 남깁니다. 서부 황야에서 비중이 높습니다.';
+        return at + '부터 시간 우체국 본관에만 등장. 느리지만 체력이 높고, 처치하면 플레이어를 느리게 하는 감속 웅덩이를 남깁니다.';
       } else if (e.id === 'spam_flyer') {
-        desc = at + '부터 등장. 멀리서 탄을 발사하며, 서부 황야에서 비중이 높습니다.';
+        return at + '부터 시간 우체국 본관에만 등장. 멀리서 탄을 발사합니다.';
       } else if (e.id === 'sealed_wax') {
-        desc = at + '부터 등장. 중거리에서 끈적한 봉인 왁스 탄을 발사하며, 맞으면 '
-          + g.tuning.sealedWaxSlowSec + '초 동안 이동 속도가 '
-          + Math.round(g.tuning.sealedWaxSlowFactor * 100) + '% 느려집니다.';
+        return at + '부터 시간 우체국 본관에만 등장. 중거리에서 끈적한 봉인 왁스 탄을 발사하며, 맞으면 '
+          + tun.sealedWaxSlowSec + '초 동안 이동 속도가 '
+          + Math.round(tun.sealedWaxSlowFactor * 100) + '% 느려집니다.';
       } else if (e.id === 'expired_stamp') {
-        desc = at + '부터 등장. 가냘프지만 빠른 유령으로, 추격 중 '
-          + g.tuning.expiredStampBurstPeriodSec + '초마다 잠시 순간 가속해 파고듭니다. 조선 한양에서 비중이 높습니다.';
+        return at + '부터 시간 우체국 본관에만 등장. 가냘프지만 빠른 유령으로, 추격 중 '
+          + tun.expiredStampBurstPeriodSec + '초마다 잠시 순간 가속해 파고듭니다.';
       } else if (e.id === 'runaway_cart') {
-        desc = at + '부터 등장. 가까이 오면 잠깐 멈칫하며 경고한 뒤 직선으로 고속 돌진하는 분류 카트입니다. 조선 한양에서 비중이 높습니다.';
+        return at + '부터 시간 우체국 본관에만 등장. 가까이 오면 잠깐 멈칫하며 경고한 뒤 직선으로 고속 돌진하는 분류 카트입니다.';
       } else if (e.id === 'overdue_notice') {
-        desc = at + '부터 등장. 박쥐 날개로 날아다니며 멀리서 붉은 도장 탄 '
-          + g.tuning.overdueFanShots + '발을 부채꼴로 발사하는 연체 독촉장입니다.';
+        return at + '부터 시간 우체국 본관에만 등장. 박쥐 날개로 날아다니며 멀리서 붉은 도장 탄 '
+          + tun.overdueFanShots + '발을 부채꼴로 발사하는 연체 독촉장입니다.';
       } else if (e.id === 'shredder_mite') {
-        desc = at + '부터 등장. 톱니 입으로 종이를 물어뜯는 느리고 단단한 중장갑 탱커형으로, 넉백에 잘 밀리지 않고 쓰러질 때 종이 파편을 사방으로 뿜습니다. 서부 황야에서 비중이 높습니다.';
+        return at + '부터 시간 우체국 본관에만 등장. 톱니 입으로 종이를 물어뜯는 느리고 단단한 중장갑 탱커형으로, 넉백에 잘 밀리지 않고 쓰러질 때 종이 파편을 사방으로 뿜습니다.';
       } else if (e.id === 'broken_hourglass') {
-        desc = at + '부터 등장. 주기적으로 시간을 왜곡해 빨라지며, 쓰러지면 반경 '
-          + g.tuning.brokenHourglassWaveRadiusPx + 'px 안의 다른 일반 적을 '
-          + g.tuning.brokenHourglassWaveSlowSec + '초 동안 멈춥니다. 서부 황야에서 비중이 높습니다.';
-      } else {
-        desc = at + '부터 등장하는 적.';
+        return at + '부터 시간 우체국 본관에만 등장. 주기적으로 시간을 왜곡해 빨라지며, 쓰러지면 반경 '
+          + tun.brokenHourglassWaveRadiusPx + 'px 안의 다른 일반 적을 '
+          + tun.brokenHourglassWaveSlowSec + '초 동안 멈춥니다.';
+      } else if (e.id === 'janggye_scroll') {
+        return at + '부터 조선 한양 거리에만 등장하는 기본 적. 가볍고 빠르며, 두루마리를 펄럭이며 초당 '
+          + tun.janggyeScrollSwayFreqHz + '회 좌우 사인파로 흔들며 다가옵니다.';
+      } else if (e.id === 'meokmul_dokkaebi') {
+        return at + '부터 조선 한양 거리에만 등장. 체력·피해가 중간인 근접형으로, 넉백에 잘 밀리지 않으며 쓰러지면 먹물 웅덩이(플레이어 이동 속도 '
+          + Math.round(tun.inkPuddleSlowFactor * 100) + '% 감소)를 남깁니다.';
+      } else if (e.id === 'runaway_pabalma') {
+        return at + '부터 조선 한양 거리에만 등장. 빠른 파발마로, '
+          + tun.runawayPabalmaTriggerDistPx + 'px 안에 들면 '
+          + tun.runawayPabalmaTelegraphSec + '초 경고 링을 보인 뒤 직선으로 돌진합니다(속도 '
+          + tun.runawayPabalmaDashSpeedMul + '배, 쿨타임 ' + tun.runawayPabalmaCooldownSec + '초).';
+      } else if (e.id === 'beacon_ember') {
+        return at + '부터 조선 한양 거리에만 등장. 멀리서 붉은 불씨 탄을 '
+          + tun.beaconEmberShots + '발 부채꼴로 발사하는 원거리 견제형입니다.';
+      } else if (e.id === 'wanted_poster') {
+        return at + '부터 서부 황야에만 등장하는 기본 적. 빠르게 다가오며, 펄럭이며 초당 '
+          + tun.wantedPosterSwayFreqHz + '회 좌우 사인파로 흔들립니다.';
+      } else if (e.id === 'tumble_mail') {
+        return at + '부터 서부 황야에만 등장. '
+          + tun.tumbleMailBurstPeriodSec + '초마다 ' + tun.tumbleMailBurstSec
+          + '초 동안 ' + tun.tumbleMailBurstSpeedMul + '배로 가속하며 잔상을 남기고 굴러옵니다.';
+      } else if (e.id === 'cactus_parcel') {
+        return at + '부터 서부 황야에만 등장. 높은 체력의 중장갑형으로 넉백에 잘 밀리지 않고, 쓰러질 때 가시 파편 '
+          + tun.cactusSpineCount + '개를 사방으로 발사합니다.';
+      } else if (e.id === 'steam_loco_mob') {
+        return at + '부터 서부 황야에만 등장하는 후반 강적. '
+          + tun.steamLocoMobTriggerDistPx + 'px 안에 들면 ' + tun.steamLocoMobTelegraphSec
+          + '초 증기 경고 후 직선으로 돌진합니다(속도 ' + tun.steamLocoMobDashSpeedMul + '배, 쿨타임 '
+          + tun.steamLocoMobCooldownSec + '초).';
       }
-      addCard('normal', e.name, e.artFrame, desc, this.isDiscovered('enemies', e.id));
+      return at + '부터 등장하는 적.';
+    };
+
+    // 일반 적 18종: 맵별(본관 10 · 조선 한양 4 · 서부 황야 4) 전용 섹션으로 구분
+    for (const stage of STAGES) {
+      const list: typeof g.enemies = [];
+      for (let i = 0; i < g.enemies.length; i++) {
+        if ((stage.spawnWeightMul[i] ?? 0) > 0) list.push(g.enemies[i]);
+      }
+      const found = list.filter((e) => this.isDiscovered('enemies', e.id)).length;
+      const grid = addSection(stage.id, 'is-stage-' + stage.id,
+        stage.name + ' · 일반 적 ' + list.length + '종', found, list.length);
+      for (const e of list) {
+        addCard(grid, 'normal', e.name, e.artFrame, normalDesc(e, timeLabel(e.unlockSec)),
+          this.isDiscovered('enemies', e.id), stage.id);
+      }
     }
 
+    // 엘리트 · 보스: 모든 근무지 공통
     const eliteNames = ['반송된 소포', '녹슨 우체통'];
+    const eliteFound = g.eliteArtFrames.filter((f) => this.isDiscovered('elites', f)).length;
+    const eliteGrid = addSection('elite', 'is-elite-group',
+      '엘리트 · 모든 근무지 ' + g.eliteArtFrames.length + '종', eliteFound, g.eliteArtFrames.length);
     for (let i = 0; i < g.eliteArtFrames.length; i++) {
       const name = eliteNames[i] ?? '엘리트';
       const desc = i === 0
@@ -2875,11 +2947,15 @@ export class GameScene {
           + '초마다 등장하는 엘리트. 처치하면 소포 상자가 나옵니다. 조선 한양은 '
           + hanyangEliteFirst + '초부터 등장합니다.'
         : '모든 근무지에서 반송된 소포와 번갈아 등장하는 엘리트. 처치하면 소포 상자가 나옵니다.';
-      addCard('elite', name, g.eliteArtFrames[i], desc, this.isDiscovered('elites', g.eliteArtFrames[i]));
+      addCard(eliteGrid, 'elite', name, g.eliteArtFrames[i], desc,
+        this.isDiscovered('elites', g.eliteArtFrames[i]), 'elite');
     }
 
     const phase1 = Math.round(g.tuning.bossPhase1HpRatio * 100);
     const phase2 = Math.round(g.tuning.bossPhase2HpRatio * 100);
+    const bossFound = g.bosses.filter((b) => this.isDiscovered('bosses', b.id)).length;
+    const bossGrid = addSection('boss', 'is-boss-group',
+      '보스 · 모든 근무지 ' + g.bosses.length + '종', bossFound, g.bosses.length);
     for (const b of g.bosses) {
       const at = timeLabel(b.spawnSec);
       let desc: string;
@@ -2897,9 +2973,9 @@ export class GameScene {
       } else {
         desc = '모든 근무지에서 ' + at + '에 등장하는 보스.';
       }
-      addCard('boss', b.name, b.artFrame, desc, this.isDiscovered('bosses', b.id));
+      addCard(bossGrid, 'boss', b.name, b.artFrame, desc, this.isDiscovered('bosses', b.id), 'boss');
     }
-    return grid;
+    return wrap;
   }
 
   private buildCodexCharacters(): HTMLElement {
@@ -5466,22 +5542,34 @@ export class GameScene {
     }
     const minutes = this.gameTime / 60;
     const stage = this.stage();
-    // 해금된 종류별 spawnWeight 누적 가중 추첨 (engine.json 표 × 스테이지 구성 배율)
+    // PR #114: 맵별 일반 적 완전 분리 — spawnWeightMul <= 0인 적은 해금 시각과 무관하게 스폰 후보에서 제외한다.
+    // (본관은 본관 10종만, 한양은 한양 4종, 서부는 서부 4종만 나온다)
+    // 강제 종류(스테이지 시간대 이벤트)도 그 맵에 없는 적이면 무시하고 정상 추첨으로 돌린다.
+    const forcedKind = forceKind !== undefined && forceKind >= 0 && forceKind < g.enemies.length
+      && (stage.spawnWeightMul[forceKind] ?? 1) > 0 ? forceKind : -1;
     let totalWeight = 0;
     for (let i = 0; i < g.enemies.length; i++) {
-      if (this.gameTime >= g.enemies[i].unlockSec) {
-        totalWeight += g.enemies[i].spawnWeight * (stage.spawnWeightMul[i] ?? 1);
-      }
+      const mul = stage.spawnWeightMul[i] ?? 1;
+      if (mul <= 0 || this.gameTime < g.enemies[i].unlockSec) continue;
+      totalWeight += g.enemies[i].spawnWeight * mul;
     }
-    let kind = forceKind !== undefined ? forceKind : 0;
-    let roll = this.nextRand() * totalWeight;
-    if (forceKind === undefined) {
+    let kind = 0;
+    if (forcedKind >= 0) {
+      kind = forcedKind;
+    } else {
+      // 스테이지는 unlockSec 0인 적을 최소 1종 양수 배율로 보장한다(Stages.ts 검증) — 방어적으로 0이면 스폰 생략
+      if (totalWeight <= 0) return -1;
+      let roll = this.nextRand() * totalWeight;
+      let picked = -1;
       for (let i = 0; i < g.enemies.length; i++) {
-        if (this.gameTime < g.enemies[i].unlockSec) continue;
-        roll -= g.enemies[i].spawnWeight * (stage.spawnWeightMul[i] ?? 1);
-        kind = i;
+        const mul = stage.spawnWeightMul[i] ?? 1;
+        if (mul <= 0 || this.gameTime < g.enemies[i].unlockSec) continue;
+        picked = i;
+        roll -= g.enemies[i].spawnWeight * mul;
         if (roll < 0) break;
       }
+      if (picked < 0) return -1;
+      kind = picked;
     }
     const def = g.enemies[kind];
     // 스폰 링은 현재 논리 화면(짧은 변 1440)의 모서리보다 항상 밖에 둔다 —
@@ -5872,12 +5960,15 @@ export class GameScene {
     en.hp[id] -= dmg;
     en.hitFlash[id] = this.cfg.enemy.hitFlashSec;
     // 보스 넉백 배율 (engine.json tuning, 기본 0 = 넉백 없음) + 우편 저울 패시브(적 넉백 거리)
-    // 문서 세단기 괴물(일반 적)은 묵직해서 일반 넉백의 30%만 받는다(70% 저항)
+    // 문서 세단기 괴물·먹물 도깨비·가시 선인장 소포(일반 적)는 묵직해서 넉백을 일부만 받는다
     let kbMul = (en.boss[id] >= 0 ? this.cfg.game.tuning.bossKnockbackMultiplier : 1)
       * this.knockbackPassiveMul;
-    if (en.boss[id] < 0 && en.elite[id] === 0
-      && this.cfg.game.enemies[en.kind[id]]?.id === 'shredder_mite') {
-      kbMul *= this.cfg.game.tuning.shredderKnockbackMul;
+    if (en.boss[id] < 0 && en.elite[id] === 0) {
+      const kbTun = this.cfg.game.tuning;
+      const kbId = this.cfg.game.enemies[en.kind[id]]?.id;
+      if (kbId === 'shredder_mite') kbMul *= kbTun.shredderKnockbackMul;
+      else if (kbId === 'meokmul_dokkaebi') kbMul *= kbTun.meokmulKnockbackMul;
+      else if (kbId === 'cactus_parcel') kbMul *= kbTun.cactusParcelKnockbackMul;
     }
     en.x[id] += knockX * kbMul; en.y[id] += knockY * kbMul;
     this.dmgNums.spawn(en.x[id], en.y[id] + this.cfg.projectile.damageNumberOffsetY,
@@ -5900,9 +5991,10 @@ export class GameScene {
       this.orbitHitCd[id] = 0; // 궤도 재타격 쿨타임·테이프 창·대시 잉크 쿨이 슬롯 재사용된 새 적에게 남지 않게
       this.tapeStick[id] = 0;
       this.dashInkHitCd[id] = 0;
-      // PR-A: 잉크 괴물 사망 시 감속 웅덩이 (피해 없음, 동시 상한 유지)
+      const deadId = this.cfg.game.enemies[deadKind]?.id;
+      // PR-A: 잉크 괴물·먹물 도깨비 사망 시 감속 웅덩이 (피해 없음, 동시 상한 유지)
       if (bossIdx < 0 && !wasElite
-        && this.cfg.game.enemies[deadKind]?.id === 'ink_blob') {
+        && (deadId === 'ink_blob' || deadId === 'meokmul_dokkaebi')) {
         for (let i = 0; i < this.inkTtl.length; i++) {
           if (this.inkTtl[i] <= 0) {
             this.inkX[i] = ex; this.inkY[i] = ey;
@@ -5912,13 +6004,15 @@ export class GameScene {
         }
       }
       // 문서 세단기 괴물(일반 적): 처치 시 짧은 사거리의 종이 파편을 사방으로 뿜는다
-      if (bossIdx < 0 && !wasElite
-        && this.cfg.game.enemies[deadKind]?.id === 'shredder_mite') {
+      if (bossIdx < 0 && !wasElite && deadId === 'shredder_mite') {
         this.spawnShredderFragments(ex, ey);
       }
+      // 가시 선인장 소포(일반 적): 처치 시 마른 가시 파편을 사방으로 발사한다
+      if (bossIdx < 0 && !wasElite && deadId === 'cactus_parcel') {
+        this.spawnCactusSpines(ex, ey);
+      }
       // 깨진 모래시계 정령(일반 적): 처치 시 시간 정지 파동 — 반경 내 다른 일반 적을 강하게 묶는다
-      if (bossIdx < 0 && !wasElite
-        && this.cfg.game.enemies[deadKind]?.id === 'broken_hourglass') {
+      if (bossIdx < 0 && !wasElite && deadId === 'broken_hourglass') {
         this.applyHourglassDeathWave(ex, ey);
       }
       if (bossIdx >= 0) this.onBossDeath(bossIdx, ex, ey);
@@ -5999,6 +6093,30 @@ export class GameScene {
       const sp = 90 + this.nextRand() * 90;
       this.particles.spawn(x, y, Math.cos(pa) * sp, Math.sin(pa) * sp,
         0.3 + this.nextRand() * 0.25, 4);
+    }
+  }
+
+  /** 가시 선인장 소포 사망: 마른 가시 파편을 사방으로 쏜다(일반 적 전용) */
+  private spawnCactusSpines(x: number, y: number): void {
+    const t = this.cfg.game.tuning;
+    const n = Math.max(1, Math.round(t.cactusSpineCount));
+    const baseA = this.nextRand() * Math.PI * 2;
+    for (let k = 0; k < n; k++) {
+      const a = baseA + (k / n) * Math.PI * 2;
+      const pid = this.projectiles.spawn(x, y,
+        Math.cos(a) * t.cactusSpineSpeed, Math.sin(a) * t.cactusSpineSpeed,
+        t.cactusSpineRadius, t.cactusSpineTtlSec);
+      if (pid >= 0) {
+        // 발사자(선인장 소포)는 이미 죽었으므로 targetId=-1 (피해·처치 귀속 없음)
+        this.assignHostileShot(pid, t.cactusSpineDamage, -1, -1, HOSTILE_SHOT_THORN);
+      }
+    }
+    // 흙먼지가 가볍게 튀는 연출
+    for (let k = 0; k < 6; k++) {
+      const pa = this.nextRand() * Math.PI * 2;
+      const sp = 80 + this.nextRand() * 90;
+      this.particles.spawn(x, y, Math.cos(pa) * sp, Math.sin(pa) * sp,
+        0.3 + this.nextRand() * 0.25, 5);
     }
   }
 
@@ -10380,9 +10498,9 @@ export class GameScene {
         const def = g.enemies[en.kind[i]];
         const isNormal = en.boss[i] < 0 && en.elite[i] === 0;
         let moveMul = 1;
-        // 일반 몹 고유 기믹: 주기적 순간 가속(만료 우표·깨진 모래시계)과 돌진 속도(폭주 분류 카트)
+        // 일반 몹 고유 기믹: 주기적 순간 가속(만료 우표·깨진 모래시계·회전초 우편 뭉치)과 돌진 속도(폭주 분류 카트·폭주 파발마·증기 기관차 몹)
         let gimmickSpeedMul = 1;
-        let cartDash = false;
+        let chargeDash = false;
         if (en.boss[i] >= 0) {
           // 보스: 예고 중 정지, 돌진 중 고정 속도, 그 외 추격
           if (this.bossState === 1 || this.bossState === 3) moveMul = 0;
@@ -10393,34 +10511,47 @@ export class GameScene {
             continue;
           }
         }
-        // 폭주 분류 카트: 사거리 안에 들면 0.45초 예고(정지) → 0.55초 직선 돌진(2.6배) → 3.2초 쿨타임
-        if (isNormal && def.id === 'runaway_cart') {
+        // 돌진형 3종(폭주 분류 카트·폭주 파발마·증기 기관차 몹): 사거리 안에 들면 예고(정지) → 직선 돌진(배율) → 쿨타임
+        if (isNormal) {
           const ct = g.tuning;
-          if (en.aiState[i] === 0) {
-            if (en.aiTimer[i] > 0) en.aiTimer[i] = Math.max(0, en.aiTimer[i] - dt);
-            if (dist <= ct.runawayCartTriggerDistPx && dist > 1 && en.aiTimer[i] <= 0) {
-              en.aiState[i] = 1;
-              en.aiTimer[i] = ct.runawayCartTelegraphSec;
-              en.vx[i] = 0; en.vy[i] = 0;
-            }
+          let trigger = 0; let tele = 0; let dash = 0; let dashMul = 0; let cooldown = 0;
+          if (def.id === 'runaway_cart') {
+            trigger = ct.runawayCartTriggerDistPx; tele = ct.runawayCartTelegraphSec;
+            dash = ct.runawayCartDashSec; dashMul = ct.runawayCartDashSpeedMul; cooldown = ct.runawayCartCooldownSec;
+          } else if (def.id === 'runaway_pabalma') {
+            trigger = ct.runawayPabalmaTriggerDistPx; tele = ct.runawayPabalmaTelegraphSec;
+            dash = ct.runawayPabalmaDashSec; dashMul = ct.runawayPabalmaDashSpeedMul; cooldown = ct.runawayPabalmaCooldownSec;
+          } else if (def.id === 'steam_loco_mob') {
+            trigger = ct.steamLocoMobTriggerDistPx; tele = ct.steamLocoMobTelegraphSec;
+            dash = ct.steamLocoMobDashSec; dashMul = ct.steamLocoMobDashSpeedMul; cooldown = ct.steamLocoMobCooldownSec;
           }
-          if (en.aiState[i] === 1) {
-            en.aiTimer[i] -= dt;
-            moveMul = 0;
-            if (en.aiTimer[i] <= 0) {
-              en.aiState[i] = 2;
-              en.aiTimer[i] = ct.runawayCartDashSec;
-              en.aiDirX[i] = dist > 0.01 ? dx / dist : 1;
-              en.aiDirY[i] = dist > 0.01 ? dy / dist : 0;
+          if (trigger > 0) {
+            if (en.aiState[i] === 0) {
+              if (en.aiTimer[i] > 0) en.aiTimer[i] = Math.max(0, en.aiTimer[i] - dt);
+              if (dist <= trigger && dist > 1 && en.aiTimer[i] <= 0) {
+                en.aiState[i] = 1;
+                en.aiTimer[i] = tele;
+                en.vx[i] = 0; en.vy[i] = 0;
+              }
             }
-          }
-          if (en.aiState[i] === 2) {
-            en.aiTimer[i] -= dt;
-            cartDash = true;
-            gimmickSpeedMul = ct.runawayCartDashSpeedMul;
-            if (en.aiTimer[i] <= 0) {
-              en.aiState[i] = 0;
-              en.aiTimer[i] = ct.runawayCartCooldownSec;
+            if (en.aiState[i] === 1) {
+              en.aiTimer[i] -= dt;
+              moveMul = 0;
+              if (en.aiTimer[i] <= 0) {
+                en.aiState[i] = 2;
+                en.aiTimer[i] = dash;
+                en.aiDirX[i] = dist > 0.01 ? dx / dist : 1;
+                en.aiDirY[i] = dist > 0.01 ? dy / dist : 0;
+              }
+            }
+            if (en.aiState[i] === 2) {
+              en.aiTimer[i] -= dt;
+              chargeDash = true;
+              gimmickSpeedMul = dashMul;
+              if (en.aiTimer[i] <= 0) {
+                en.aiState[i] = 0;
+                en.aiTimer[i] = cooldown;
+              }
             }
           }
         }
@@ -10435,6 +10566,12 @@ export class GameScene {
           const period = g.tuning.brokenHourglassPeriodSec;
           const phase = ((this.gameTime + this.enemyPhase[i]) % period + period) % period;
           if (phase < g.tuning.brokenHourglassBurstSec) gimmickSpeedMul = g.tuning.brokenHourglassBurstSpeedMul;
+        }
+        // 회전초 우편 뭉치: 3.2초마다 0.8초 동안 1.85배 가속하며 굴러온다 (개체 위상으로 타이밍 분산)
+        if (isNormal && def.id === 'tumble_mail') {
+          const period = g.tuning.tumbleMailBurstPeriodSec;
+          const phase = ((this.gameTime + this.enemyPhase[i]) % period + period) % period;
+          if (phase < g.tuning.tumbleMailBurstSec) gimmickSpeedMul = g.tuning.tumbleMailBurstSpeedMul;
         }
         if (def.rangedRange > 0 && dist < def.rangedRange) {
           moveMul = g.tuning.rangedMoveMultiplier;
@@ -10465,6 +10602,20 @@ export class GameScene {
                     i, en.generation[i], HOSTILE_SHOT_STAMP);
                 }
               }
+            } else if (isNormal && def.id === 'beacon_ember') {
+              // 봉수 불씨: 붉은 불씨 탄 3발을 부채꼴로 발사 (탄당 피해는 def.damage 기준 배율)
+              const shots = Math.round(g.tuning.beaconEmberShots);
+              const mid = (shots - 1) * 0.5;
+              const baseA = Math.atan2(dy, dx);
+              for (let k = 0; k < shots; k++) {
+                const a = baseA + (k - mid) * g.tuning.beaconEmberStepRad;
+                const pid = this.projectiles.spawn(en.x[i], en.y[i],
+                  Math.cos(a) * projSpeed, Math.sin(a) * projSpeed, projRadius, projTtl);
+                if (pid >= 0) {
+                  this.assignHostileShot(pid, en.damage[i] * g.tuning.beaconEmberShotDamageMul,
+                    i, en.generation[i], HOSTILE_SHOT_EMBER);
+                }
+              }
             } else {
               const pid = this.projectiles.spawn(en.x[i], en.y[i],
                 dx / dist * projSpeed,
@@ -10476,7 +10627,7 @@ export class GameScene {
             }
           }
         }
-        if (cartDash) {
+        if (chargeDash) {
           // 돌진은 예고 끝에 고정한 방향으로만 직진한다
           en.vx[i] = en.aiDirX[i] * en.speed[i] * gimmickSpeedMul * slowMul * envSpd;
           en.vy[i] = en.aiDirY[i] * en.speed[i] * gimmickSpeedMul * slowMul * envSpd;
@@ -10489,6 +10640,16 @@ export class GameScene {
             const sway = Math.sin(this.gameTime * g.tuning.tornPhotoZigzagFreqHz
               * Math.PI * 2 + this.enemyPhase[i])
               * en.speed[i] * g.tuning.tornPhotoZigzagSpeedRatio * slowMul * envSpd;
+            en.vx[i] += -dy / dist * sway;
+            en.vy[i] += dx / dist * sway;
+          }
+          // PR #114: 장계 두루마리·현상수배지도 진행 방향 수직 사인파로 흔들리며 접근
+          if (isNormal && (def.id === 'janggye_scroll' || def.id === 'wanted_poster')) {
+            const isJanggye = def.id === 'janggye_scroll';
+            const ratio = isJanggye ? g.tuning.janggyeScrollSwayRatio : g.tuning.wantedPosterSwayRatio;
+            const freqHz = isJanggye ? g.tuning.janggyeScrollSwayFreqHz : g.tuning.wantedPosterSwayFreqHz;
+            const sway = Math.sin(this.gameTime * freqHz * Math.PI * 2 + this.enemyPhase[i])
+              * en.speed[i] * ratio * slowMul * envSpd;
             en.vx[i] += -dy / dist * sway;
             en.vy[i] += dx / dist * sway;
           }
@@ -10617,6 +10778,15 @@ export class GameScene {
         const wob = Math.cos(wPh) * wt2.overdueWobbleAmpPx * wt2.overdueWobbleFreqHz * Math.PI * 2 * dt;
         pr.x[p] += -pr.vy[p] / pspd * wob;
         pr.y[p] += pr.vx[p] / pspd * wob;
+      }
+      // PR #114 봉수 불씨의 붉은 불씨 탄: 비행 중 가볍게 일렁이는 부유 흔들림
+      if (pr.hostile[p] === 1 && pr.hostileKind[p] === HOSTILE_SHOT_EMBER) {
+        const wt3 = g.tuning;
+        const pspd3 = Math.hypot(pr.vx[p], pr.vy[p]) || 1;
+        const wPh3 = this.gameTime * wt3.beaconEmberWobbleFreqHz * Math.PI * 2 + p * 1.3;
+        const wob3 = Math.cos(wPh3) * wt3.beaconEmberWobbleAmpPx * wt3.beaconEmberWobbleFreqHz * Math.PI * 2 * dt;
+        pr.x[p] += -pr.vy[p] / pspd3 * wob3;
+        pr.y[p] += pr.vx[p] / pspd3 * wob3;
       }
       pr.ttl[p] -= dt;
       if (pr.ttl[p] <= 0) { pr.release(p); continue; }
@@ -11357,8 +11527,10 @@ export class GameScene {
         if (cx < -height || cx > lw + height || cy < -height || cy > lh + height) continue;
         const isNormalEnemy = en.boss[i] < 0 && en.elite[i] === 0;
         const gimmickDef = isNormalEnemy ? this.cfg.game.enemies[en.kind[i]] : null;
-        // 폭주 분류 카트 예고 중에는 제자리에서 덜컹거린다
-        if (gimmickDef && gimmickDef.id === 'runaway_cart' && en.aiState[i] === 1) {
+        // 돌진형 3종(폭주 분류 카트·폭주 파발마·증기 기관차 몹)은 예고 중 제자리에서 덜컹거린다
+        if (gimmickDef && en.aiState[i] === 1
+          && (gimmickDef.id === 'runaway_cart' || gimmickDef.id === 'runaway_pabalma'
+            || gimmickDef.id === 'steam_loco_mob')) {
           cx += Math.sin(this.gameTime * 70) * 3.5;
           cy += Math.cos(this.gameTime * 63) * 2.5;
         }
@@ -11736,15 +11908,19 @@ export class GameScene {
     const tun = this.cfg.game.tuning;
     const t = this.gameTime;
     const baseR = height * 0.46;
-    if (defId === 'runaway_cart') {
+    if (defId === 'runaway_cart' || defId === 'runaway_pabalma' || defId === 'steam_loco_mob') {
+      const isPabalma = defId === 'runaway_pabalma';
+      const isLoco = defId === 'steam_loco_mob';
+      const teleSec = isPabalma ? tun.runawayPabalmaTelegraphSec
+        : isLoco ? tun.steamLocoMobTelegraphSec : tun.runawayCartTelegraphSec;
       if (aiState === 1) {
-        // 돌진 예고: 노랑→빨강으로 좁혀드는 점선 경고 링
-        const total = Math.max(0.001, tun.runawayCartTelegraphSec);
+        // 돌진 예고: 좁혀드는 점선 경고 링 (카트=노랑→빨강, 파발마=주황→빨강, 기관차=증기 흰색→빨강)
+        const total = Math.max(0.001, teleSec);
         const k = Math.min(1, Math.max(0, 1 - aiTimer / total));
         const r = baseR * (1.55 - 0.45 * k);
         ctx.save();
         ctx.globalAlpha = 0.55 + 0.35 * Math.abs(Math.sin(t * 26));
-        ctx.strokeStyle = k < 0.55 ? '#FACC15' : '#DC2626';
+        ctx.strokeStyle = k < 0.55 ? (isPabalma ? '#FB923C' : isLoco ? '#E5E7EB' : '#FACC15') : '#DC2626';
         ctx.lineWidth = 4.5;
         ctx.setLineDash([10, 7]);
         ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.stroke();
@@ -11754,11 +11930,26 @@ export class GameScene {
         ctx.lineWidth = 3;
         ctx.beginPath(); ctx.arc(cx, cy, baseR * 0.9, 0, Math.PI * 2); ctx.stroke();
         ctx.restore();
+        if (isLoco) {
+          // 증기 기관차: 예고 중 몸 주변에 하얀 증기가 모락모락
+          ctx.save();
+          ctx.globalAlpha = 0.5;
+          ctx.fillStyle = '#F8FAFC';
+          const puff = Math.min(1, 1 - aiTimer / total);
+          for (let k2 = 0; k2 < 3; k2++) {
+            const pr2 = baseR * (0.55 + 0.35 * k2) * (0.7 + 0.5 * puff);
+            ctx.beginPath();
+            ctx.arc(cx + (k2 - 1) * baseR * 0.5, cy - baseR * (0.75 + 0.25 * k2) - puff * baseR * 0.3,
+              pr2 * 0.42, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          ctx.restore();
+        }
       } else if (aiState === 2) {
         // 돌진 중: 진행 반대 방향으로 속도선 3줄
         ctx.save();
         ctx.globalAlpha = 0.55;
-        ctx.strokeStyle = '#F59E0B';
+        ctx.strokeStyle = isPabalma ? '#EA580C' : isLoco ? '#E2E8F0' : '#F59E0B';
         ctx.lineWidth = 3;
         for (let k = -1; k <= 1; k++) {
           const ox = -dirY * k * baseR * 0.6;
@@ -11804,6 +11995,33 @@ export class GameScene {
         ctx.setLineDash([6, 8]);
         ctx.lineDashOffset = -t * 40;
         ctx.beginPath(); ctx.arc(cx, cy, baseR * 1.2, 0, Math.PI * 2); ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.restore();
+      }
+      return;
+    }
+    if (defId === 'tumble_mail') {
+      const period = tun.tumbleMailBurstPeriodSec;
+      const ph = ((t + phase) % period + period) % period;
+      if (ph < tun.tumbleMailBurstSec) {
+        // 가속 굴러오기: 진행 반대쪽으로 흙먼지 잔상 3겹 + 구르는 회전 호
+        const spd = Math.hypot(vx, vy) || 1;
+        const nx = vx / spd; const ny = vy / spd;
+        ctx.save();
+        ctx.fillStyle = '#D6B98C';
+        for (let k = 1; k <= 3; k++) {
+          const off = baseR * 0.55 * k;
+          ctx.globalAlpha = 0.34 - k * 0.08;
+          ctx.beginPath();
+          ctx.ellipse(cx - nx * off, cy - ny * off, baseR * 0.55, baseR * 0.34, 0, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.globalAlpha = 0.7;
+        ctx.strokeStyle = '#B58A55';
+        ctx.lineWidth = 3;
+        ctx.setLineDash([7, 7]);
+        ctx.lineDashOffset = -t * 60;
+        ctx.beginPath(); ctx.arc(cx, cy, baseR * 1.15, 0, Math.PI * 2); ctx.stroke();
         ctx.setLineDash([]);
         ctx.restore();
       }

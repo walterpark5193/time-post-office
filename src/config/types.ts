@@ -172,9 +172,9 @@ export interface EngineColors {
   player: string;
   playerBag: string;
   playerAccent: string;
-  /** 일반 적 10종 기본 채색 (engine.json game.enemies 순서) */
+  /** 일반 적 18종 기본 채색 (engine.json game.enemies 순서 — 본관 10·한양 4·서부 4) */
   enemies: string[];
-  /** 일반 적 10종 포인트 채색 */
+  /** 일반 적 18종 포인트 채색 */
   enemyAccents: string[];
   enemyFlashFill: string;
   enemyFlashAccent: string;
@@ -793,6 +793,27 @@ export interface GameTuningConfig {
   /** 깨진 모래시계 정령: 시간 왜곡 가속(주기·지속 초·배율) · 사망 시 주변 정지 파동(반경·감속·지속 초) */
   brokenHourglassPeriodSec: number; brokenHourglassBurstSec: number; brokenHourglassBurstSpeedMul: number;
   brokenHourglassWaveRadiusPx: number; brokenHourglassWaveSlowFactor: number; brokenHourglassWaveSlowSec: number;
+  /** PR #114 신규 일반 적 8종(한양 4·서부 4) 고유 기믹 */
+  /** 장계 두루마리: 좌우 사인파 흔들림(진행 수직 속도 비율·주기 Hz) */
+  janggyeScrollSwayRatio: number; janggyeScrollSwayFreqHz: number;
+  /** 먹물 도깨비: 넉백 저항 배율(사망 시 먹물 웅덩이는 inkPuddle* 재사용) */
+  meokmulKnockbackMul: number;
+  /** 폭주 파발마: 접근 시 예고 후 직선 돌진(발동 거리·예고 초·돌진 초·속도 배율·쿨타임 초) */
+  runawayPabalmaTriggerDistPx: number; runawayPabalmaTelegraphSec: number; runawayPabalmaDashSec: number;
+  runawayPabalmaDashSpeedMul: number; runawayPabalmaCooldownSec: number;
+  /** 봉수 불씨: 붉은 불씨 탄 부채꼴(발 수·간격 rad·탄당 피해 배율·부유 진폭 px·부유 주기 Hz) */
+  beaconEmberShots: number; beaconEmberStepRad: number; beaconEmberShotDamageMul: number;
+  beaconEmberWobbleAmpPx: number; beaconEmberWobbleFreqHz: number;
+  /** 현상수배지: 좌우 사인파 흔들림(진행 수직 속도 비율·주기 Hz) */
+  wantedPosterSwayRatio: number; wantedPosterSwayFreqHz: number;
+  /** 회전초 우편 뭉치: 주기적 가속 굴러오기(주기 초·지속 초·속도 배율) */
+  tumbleMailBurstPeriodSec: number; tumbleMailBurstSec: number; tumbleMailBurstSpeedMul: number;
+  /** 가시 선인장 소포: 넉백 저항 배율·사망 시 가시 파편(발 수·피해·속도·반지름·수명 초) */
+  cactusParcelKnockbackMul: number; cactusSpineCount: number; cactusSpineDamage: number;
+  cactusSpineSpeed: number; cactusSpineRadius: number; cactusSpineTtlSec: number;
+  /** 증기 기관차 몹: 접근 시 증기 경고 후 직선 돌진(발동 거리·예고 초·돌진 초·속도 배율·쿨타임 초) */
+  steamLocoMobTriggerDistPx: number; steamLocoMobTelegraphSec: number; steamLocoMobDashSec: number;
+  steamLocoMobDashSpeedMul: number; steamLocoMobCooldownSec: number;
   /** PR-C 보스 페이즈: HP 비율 경계·패턴 간격 배율·부채꼴 2연발 간격 */
   bossPhase1HpRatio: number; bossPhase2HpRatio: number;
   bossPhase1IntervalMul: number; bossPhase2IntervalMul: number;
@@ -807,7 +828,7 @@ export interface GameTuningConfig {
 export type SpawnEventForm = 'line' | 'sides' | 'cross' | 'ring' | 'cluster';
 export interface SpawnEventDef {
   atSec: number; form: SpawnEventForm;
-  /** engine.json enemies 인덱스 (편지0·사진1·잉크2·스팸3) */
+  /** engine.json enemies 인덱스 — 해당 스테이지에 배치된(spawnWeightMul > 0) 적이어야 한다 (Stages.ts 검증) */
   kind: number; count: number; label: string;
   /** 스폰 직후 이동속도 배율 (기습용, 기본 1) */
   speedMul?: number;
