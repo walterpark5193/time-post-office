@@ -2963,12 +2963,12 @@ body.touch-ui #btn-parcel-open { bottom: calc(92px + env(safe-area-inset-bottom,
   background-color: var(--paper-lo);
   border: 1px solid var(--rule);
 }
-.evo-part-name { font-size: 11px; font-weight: 700; color: var(--ink); white-space: nowrap; }
+.evo-part-name { font-size: var(--fs-caption); font-weight: 700; color: var(--ink); white-space: nowrap; }
 .evo-part-lv { font-size: 10px; font-weight: 700; color: var(--ink-3); white-space: nowrap; font-variant-numeric: tabular-nums; }
-.evo-op { font-size: 11px; font-weight: 800; color: var(--ink-3); flex: 0 0 auto; }
+.evo-op { font-size: var(--fs-caption); font-weight: 800; color: var(--ink-3); flex: 0 0 auto; }
 .evo-badge {
   flex: 0 0 auto;
-  font-size: 10px;
+  font-size: var(--fs-caption);
   font-weight: 800;
   letter-spacing: 0.06em;
   padding: 2px 6px;
@@ -2983,6 +2983,21 @@ body.touch-ui #btn-parcel-open { bottom: calc(92px + env(safe-area-inset-bottom,
 .evo-part.is-missing .evo-ico { opacity: 0.4; filter: grayscale(1); }
 .evo-part.is-missing .evo-part-name { color: var(--ink-3); }
 .evo-row.is-locked .evo-badge { border-color: var(--rule); color: var(--ink-3); }
+/* 미보유 무기 (아직 못 얻은 무기) — 흐림 없이 배지·글자색으로만 구분 */
+.evo-row.is-unowned .evo-part.is-weapon .evo-part-name { color: var(--ink-2); }
+.evo-row.is-unowned .evo-part.is-result .evo-part-name { color: var(--ink-2); }
+.evo-row.is-unowned .evo-badge { border-color: var(--rule); color: var(--ink-3); }
+/* 구분 라벨 — 보유 무기 조합식 아래 「미보유 무기 조합식」 */
+.pb-sublabel {
+  margin-top: 2px;
+  padding: 6px 2px 2px;
+  border-top: 1px dashed var(--rule);
+  font-size: var(--fs-caption);
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  line-height: 1.3;
+  color: var(--ink-2);
+}
 /* 대응 패시브 보유 */
 .evo-row.is-ready { border-bottom-color: rgba(44, 90, 96, 0.45); }
 .evo-row.is-ready .evo-part.is-passive .evo-ico { border-color: var(--teal); }
@@ -3012,7 +3027,7 @@ body.touch-ui #btn-parcel-open { bottom: calc(92px + env(safe-area-inset-bottom,
   .dmg-total { font-size: 14px; }
   .dmg-nums { min-width: 56px; }
   .evo-ico { --icon-size: 18px; width: 20px; height: 20px; }
-  .evo-part-name { font-size: 10.5px; }
+  .evo-part-name { font-size: var(--fs-caption); }
   .pb-sub { font-size: 10px; }
 }
 
@@ -4362,7 +4377,7 @@ body[data-app-mode="game"] #start-overlay[data-menu-screen="journal"] .menu-back
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  font-size: 11px;
+  font-size: var(--fs-caption);
   line-height: 1.35;
   color: var(--ink);
   padding: 3px 5px;
@@ -4372,6 +4387,17 @@ body[data-app-mode="game"] #start-overlay[data-menu-screen="journal"] .menu-back
   background-color: rgba(176, 47, 30, 0.1);
   box-shadow: inset 2px 0 0 var(--red);
 }
+.lr-row.is-locked .lr-parts { color: var(--ink-2); }
+.lr-sep {
+  margin-top: 2px;
+  padding-top: 6px;
+  border-top: 1px dashed var(--rule);
+  font-size: var(--fs-caption);
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  line-height: 1.3;
+  color: var(--ink-2);
+}
 .lr-parts {
   display: inline-flex;
   align-items: center;
@@ -4380,7 +4406,7 @@ body[data-app-mode="game"] #start-overlay[data-menu-screen="journal"] .menu-back
   min-width: 0;
 }
 .lr-tag {
-  font-size: 10px;
+  font-size: var(--fs-caption);
   font-weight: 800;
   padding: 1px 5px;
   border-radius: 1px;
@@ -4391,6 +4417,8 @@ body[data-app-mode="game"] #start-overlay[data-menu-screen="journal"] .menu-back
 .lr-tag.is-fusion { border-color: var(--red); color: var(--red); }
 .lr-tag.is-ready { background-color: var(--teal); border-color: var(--teal); color: #fff; }
 .lr-tag.is-done { background-color: var(--amber); border-color: var(--amber); color: #fff; }
+.lr-tag.is-match { border-color: var(--red); color: var(--red); }
+.lr-tag.is-locked { border-color: var(--rule); color: var(--ink-3); background-color: transparent; }
 /* ── 야간 할증 모드 (스테이지 난이도 토글 · HUD 칩) ────────────────────── */
 .night-surcharge-box {
   margin-top: 8px;
