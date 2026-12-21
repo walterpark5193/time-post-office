@@ -755,6 +755,23 @@ export interface GameTuningConfig {
   /** PR-A 적 행동: 잉크 괴물 사망 웅덩이(피해 없음, 플레이어 감속만) */
   inkPuddleRadiusPx: number; inkPuddleTtlSec: number;
   inkPuddleSlowFactor: number; inkPuddleMaxActive: number;
+  /** 일반 몹 고유 기믹 6종 */
+  /** 봉인 왁스 정령: 왁스 탄 피격 시 플레이어 이동 둔화(지속 초·감속 비율) */
+  sealedWaxSlowSec: number; sealedWaxSlowFactor: number;
+  /** 만료 우표 유령: 주기적 순간 가속(주기 초·지속 초·속도 배율) */
+  expiredStampBurstPeriodSec: number; expiredStampBurstSec: number; expiredStampBurstSpeedMul: number;
+  /** 폭주 분류 카트: 접근 시 예고 후 직선 돌진(발동 거리·예고 초·돌진 초·속도 배율·쿨타임 초) */
+  runawayCartTriggerDistPx: number; runawayCartTelegraphSec: number; runawayCartDashSec: number;
+  runawayCartDashSpeedMul: number; runawayCartCooldownSec: number;
+  /** 연체 독촉장: 부채꼴 도장 탄(발 수·간격 rad·탄당 피해 배율·부유 진폭 px·부유 주기 Hz) */
+  overdueFanShots: number; overdueFanStepRad: number; overdueShotDamageMul: number;
+  overdueWobbleAmpPx: number; overdueWobbleFreqHz: number;
+  /** 문서 세단기 괴물: 넉백 저항 배율·사망 시 종이 파편(발 수·피해·속도·반지름·수명 초) */
+  shredderKnockbackMul: number; shredderFragmentCount: number; shredderFragmentDamage: number;
+  shredderFragmentSpeed: number; shredderFragmentRadius: number; shredderFragmentTtlSec: number;
+  /** 깨진 모래시계 정령: 시간 왜곡 가속(주기·지속 초·배율) · 사망 시 주변 정지 파동(반경·감속·지속 초) */
+  brokenHourglassPeriodSec: number; brokenHourglassBurstSec: number; brokenHourglassBurstSpeedMul: number;
+  brokenHourglassWaveRadiusPx: number; brokenHourglassWaveSlowFactor: number; brokenHourglassWaveSlowSec: number;
   /** PR-C 보스 페이즈: HP 비율 경계·패턴 간격 배율·부채꼴 2연발 간격 */
   bossPhase1HpRatio: number; bossPhase2HpRatio: number;
   bossPhase1IntervalMul: number; bossPhase2IntervalMul: number;

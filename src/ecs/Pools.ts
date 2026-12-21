@@ -34,6 +34,11 @@ export class EnemyPool {
   readonly art: Uint8Array;
   /** 슬롯 재사용 세대 — 유도 투사체가 옛 목표를 쫓지 않도록 */
   readonly generation: Int32Array;
+  /** 일반 몹 고유 기믹 AI 상태(0=추격/대기, 1=돌진 예고, 2=직선 돌진) · 남은 타이머(초) · 돌진 방향 단위벡터 */
+  readonly aiState: Uint8Array;
+  readonly aiTimer: Float32Array;
+  readonly aiDirX: Float32Array;
+  readonly aiDirY: Float32Array;
   private readonly freeStack: Int16Array;
   freeTop: number;
   constructor(cap: number, policy: PoolExhaustionPolicy) {
@@ -61,6 +66,10 @@ export class EnemyPool {
     this.boss = new Int8Array(cap).fill(-1);
     this.art = new Uint8Array(cap);
     this.generation = new Int32Array(cap);
+    this.aiState = new Uint8Array(cap);
+    this.aiTimer = new Float32Array(cap);
+    this.aiDirX = new Float32Array(cap);
+    this.aiDirY = new Float32Array(cap);
     this.freeStack = new Int16Array(cap);
     this.freeTop = cap;
     for (let i = 0; i < cap; i++) this.freeStack[i] = cap - 1 - i;
@@ -90,6 +99,10 @@ export class EnemyPool {
     this.boss[id] = -1;
     this.art[id] = 0;
     this.generation[id]++;
+    this.aiState[id] = 0;
+    this.aiTimer[id] = 0;
+    this.aiDirX[id] = 0;
+    this.aiDirY[id] = 0;
     this.count++;
     return id;
   }
@@ -97,12 +110,21 @@ export class EnemyPool {
   release(id: number): void {
     if (this.active[id] === 0) return;
     this.active[id] = 0;
+    // 슬롯 재사용 시 이전 적의 기믹 상태가 남지 않게 즉시 비운다
+    this.aiState[id] = 0;
+    this.aiTimer[id] = 0;
+    this.aiDirX[id] = 0;
+    this.aiDirY[id] = 0;
     this.freeStack[this.freeTop++] = id;
     this.count--;
   }
 
   clear() {
     this.active.fill(0);
+    this.aiState.fill(0);
+    this.aiTimer.fill(0);
+    this.aiDirX.fill(0);
+    this.aiDirY.fill(0);
     this.count = 0;
     this.freeTop = this.cap;
     for (let i = 0; i < this.cap; i++) this.freeStack[i] = this.cap - 1 - i;
@@ -136,6 +158,8 @@ export class ProjectilePool {
   readonly blastRadius: Float32Array;
   readonly knockback: Float32Array;
   readonly hostile: Uint8Array;
+  /** 적대 탄환 종류(hostile=1일 때): 0=일반, 1=봉인 왁스 탄(피격 시 감속), 2=연체 독촉장 도장 탄(부유), 3=세단기 종이 파편 */
+  readonly hostileKind: Uint8Array;
   readonly seq: Int32Array;
   /** 발사한 무기 인덱스 (−1 = 무기 투사체 아님: 적 탄환·환경 탄) — 렌더링 전용 */
   readonly weaponIdx: Int8Array;
@@ -165,6 +189,7 @@ export class ProjectilePool {
     this.blastRadius = new Float32Array(cap);
     this.knockback = new Float32Array(cap);
     this.hostile = new Uint8Array(cap);
+    this.hostileKind = new Uint8Array(cap);
     this.seq = new Int32Array(cap);
     this.weaponIdx = new Int8Array(cap).fill(-1);
     this.evolved = new Uint8Array(cap);
@@ -193,6 +218,7 @@ export class ProjectilePool {
     this.blastRadius[id] = 0;
     this.knockback[id] = 0;
     this.hostile[id] = 0;
+    this.hostileKind[id] = 0;
     this.seq[id] = this.nextSeq++;
     this.weaponIdx[id] = -1;
     this.evolved[id] = 0;
@@ -229,6 +255,8 @@ export class ProjectilePool {
     this.active.fill(0);
     this.weaponIdx.fill(-1);
     this.evolved.fill(0);
+    this.hostile.fill(0);
+    this.hostileKind.fill(0);
     this.count = 0;
     this.freeTop = this.cap;
     for (let i = 0; i < this.cap; i++) this.freeStack[i] = this.cap - 1 - i;

@@ -27,6 +27,79 @@ export const MAX_EFFECTS = 64;
 
 const TAU = Math.PI * 2;
 
+/* ---------------- 일반 몹 고유 기믹: 적대 탄환 렌더 ---------------- */
+/** ProjectilePool.hostileKind 와 같은 번호 (GameScene 상수와 짝) */
+export const ENEMY_SHOT_WAX = 1;
+export const ENEMY_SHOT_STAMP = 2;
+export const ENEMY_SHOT_PAPER = 3;
+
+/**
+ * 고유 기믹 적대 탄환을 종류별로 그린다(렌더 전용 — 판정·수치 무관).
+ * 1 = 봉인 왁스 탄(황금빛 왁스 덩어리), 2 = 연체 독촉장 도장 탄(붉은 원형 도장), 3 = 세단기 종이 파편.
+ */
+export function drawEnemyShot(ctx: CanvasRenderingContext2D, sx: number, sy: number,
+  kind: number, radius: number, vx: number, vy: number, t: number): void {
+  if (kind === ENEMY_SHOT_WAX) {
+    const ang = Math.atan2(vy, vx);
+    ctx.save();
+    ctx.translate(sx, sy);
+    ctx.rotate(ang);
+    // 뒤로 늘어지는 끈적한 꼬리
+    ctx.globalAlpha = 0.5;
+    ctx.fillStyle = '#B45309';
+    ctx.beginPath(); ctx.ellipse(-radius * 1.1, 0, radius * 1.9, radius * 0.62, 0, 0, TAU); ctx.fill();
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = '#D97706';
+    ctx.strokeStyle = '#211A14';
+    ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(0, 0, radius * 1.3, 0, TAU); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#FDE68A';
+    ctx.beginPath(); ctx.arc(-radius * 0.3, -radius * 0.34, radius * 0.46, 0, TAU); ctx.fill();
+    ctx.restore();
+    return;
+  }
+  if (kind === ENEMY_SHOT_STAMP) {
+    ctx.save();
+    ctx.translate(sx, sy);
+    ctx.rotate(Math.sin(t * 9 + sx * 0.05) * 0.25);
+    ctx.globalAlpha = 0.3;
+    ctx.fillStyle = '#B02F1E';
+    ctx.beginPath(); ctx.arc(0, 0, radius * 2.05, 0, TAU); ctx.fill();
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = '#B91C1C';
+    ctx.strokeStyle = '#211A14';
+    ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(0, 0, radius * 1.34, 0, TAU); ctx.fill(); ctx.stroke();
+    ctx.strokeStyle = '#FDE68A';
+    ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(0, 0, radius * 0.78, 0, TAU); ctx.stroke();
+    ctx.fillStyle = '#FDE68A';
+    ctx.fillRect(-radius * 0.34, -radius * 0.34, radius * 0.68, radius * 0.68);
+    ctx.restore();
+    return;
+  }
+  // 종이 파편: 밝은 미색 종이 조각이 회전하며 날아간다 — 밝은 바닥에서도 보이게 진한 테·그림자
+  ctx.save();
+  ctx.translate(sx, sy);
+  ctx.rotate(t * 14 + sx * 0.08);
+  ctx.globalAlpha = 0.25;
+  ctx.fillStyle = '#211A14';
+  ctx.beginPath(); ctx.ellipse(radius * 0.25, radius * 0.45, radius * 1.35, radius * 0.75, 0, 0, TAU); ctx.fill();
+  ctx.globalAlpha = 1;
+  ctx.fillStyle = '#FFFDF5';
+  ctx.strokeStyle = '#211A14';
+  ctx.lineWidth = 2.2;
+  ctx.fillRect(-radius * 1.1, -radius * 0.58, radius * 2.2, radius * 1.16);
+  ctx.strokeRect(-radius * 1.1, -radius * 0.58, radius * 2.2, radius * 1.16);
+  ctx.strokeStyle = '#9A7A3A';
+  ctx.lineWidth = 1.3;
+  ctx.beginPath();
+  ctx.moveTo(-radius * 0.72, -radius * 0.22); ctx.lineTo(radius * 0.6, -radius * 0.22);
+  ctx.moveTo(-radius * 0.72, radius * 0.22); ctx.lineTo(radius * 0.35, radius * 0.22);
+  ctx.stroke();
+  ctx.restore();
+}
+
 /** 시드 기반 결정론적 난수 — 같은 이펙트는 매 프레임 같은 모양으로 그려진다 */
 function hash01(seed: number, i: number): number {
   let h = Math.imul((seed * 65536) | 0, 0x9e3779b1) ^ Math.imul(i + 1, 0x85ebca6b);

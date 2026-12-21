@@ -27,7 +27,8 @@ import { ExpStampSheet, expStampKindForEnemy, expStampKindForExp } from '../rend
 import {
   EffectPool, EFFECT_BLADE, EFFECT_HOURGLASS, EFFECT_INK, EFFECT_STAMP, EFFECT_STEAM, EFFECT_BELL,
   drawInkZone, drawLaserBeam, drawLightningBeam, drawInkWhipBeam,
-  drawTapeZone, drawWaxZone, drawTimeTrain, drawWave2Projectile
+  drawTapeZone, drawWaxZone, drawTimeTrain, drawWave2Projectile, drawEnemyShot,
+  ENEMY_SHOT_WAX, ENEMY_SHOT_STAMP, ENEMY_SHOT_PAPER
 } from '../render/WeaponEffects';
 import {
   FIELD_ITEM_MAGNET, FIELD_ITEM_HEAL, FIELD_ITEM_HOURGLASS, FIELD_ITEM_BOMB, drawFieldItem
@@ -155,6 +156,10 @@ const ROUTE_LINK_AREA_UNIT_PX2 = 9000;
 const ROUTE_LINK_MAX_AREA_FACTOR = 1.5;
 /** 반송 도장 방패(intercept) — 이 반경(px) 안의 적 투사체만 지운다 */
 const INTERCEPT_RANGE_PX = 480;
+/* ---- 일반 몹 고유 기믹: 적대 탄환 종류(ProjectilePool.hostileKind) — 값은 WeaponEffects 와 공유 ---- */
+const HOSTILE_SHOT_WAX = ENEMY_SHOT_WAX; // 봉인 왁스 정령의 끈적한 왁스 탄 — 피격 시 플레이어 둔화
+const HOSTILE_SHOT_STAMP = ENEMY_SHOT_STAMP; // 연체 독촉장의 붉은 도장 탄 — 비행 중 부유 흔들림
+const HOSTILE_SHOT_PAPER = ENEMY_SHOT_PAPER; // 문서 세단기 괴물 사망 시 종이 파편
 /** 견습 집배원(summon) — 레벨 보너스(4·7레벨) 1당 공격 사거리 배율 (+25%: 480 → 600 → 720) */
 const SUMMON_BONUS_RANGE_PER_LEVEL = 0.25;
 /* ---- 무기 확장 2차 7종 (기존 행동 변형: chain·radial·trail·spread·homing·bomb·cart) ---- */
@@ -265,6 +270,9 @@ export class GameScene {
   /** PR-A: 잉크 웅덩이 (피해 없음, 플레이어 감속만, 동시 상한 tuning) */
   private readonly inkX: Float32Array; private readonly inkY: Float32Array;
   private readonly inkTtl: Float32Array;
+  /** 봉인 왁스 정령 탄 피격 둔화 — 남은 시간(초)과 감속 비율 (0이면 효과 없음) */
+  private waxSlowTimer = 0;
+  private waxSlowFactor = 0;
   private readonly enemyMoving: Uint8Array;
   private readonly numAtlas: BitmapNumberAtlas;
   /** 투사체형 무기의 캔버스 투사체를 스킬 아이콘으로 그리는 시트 (렌더 전용) */
@@ -2670,17 +2678,23 @@ export class GameScene {
       } else if (e.id === 'spam_flyer') {
         desc = at + '부터 등장. 멀리서 탄을 발사하며, 서부 황야에서 비중이 높습니다.';
       } else if (e.id === 'sealed_wax') {
-        desc = at + '부터 등장. 중거리에서 끈적한 봉인 왁스를 발사합니다.';
+        desc = at + '부터 등장. 중거리에서 끈적한 봉인 왁스 탄을 발사하며, 맞으면 '
+          + g.tuning.sealedWaxSlowSec + '초 동안 이동 속도가 '
+          + Math.round(g.tuning.sealedWaxSlowFactor * 100) + '% 느려집니다.';
       } else if (e.id === 'expired_stamp') {
-        desc = at + '부터 등장. 가냘프지만 매우 빠른 속도로 파고드는 유령입니다. 조선 한양에서 비중이 높습니다.';
+        desc = at + '부터 등장. 가냘프지만 빠른 유령으로, 추격 중 '
+          + g.tuning.expiredStampBurstPeriodSec + '초마다 잠시 순간 가속해 파고듭니다. 조선 한양에서 비중이 높습니다.';
       } else if (e.id === 'runaway_cart') {
-        desc = at + '부터 등장. 편지를 가득 싣고 빠르게 돌진하는 분류 카트입니다. 조선 한양에서 비중이 높습니다.';
+        desc = at + '부터 등장. 가까이 오면 잠깐 멈칫하며 경고한 뒤 직선으로 고속 돌진하는 분류 카트입니다. 조선 한양에서 비중이 높습니다.';
       } else if (e.id === 'overdue_notice') {
-        desc = at + '부터 등장. 박쥐 날개로 날아다니며 멀리서 붉은 도장을 발사하는 연체 독촉장입니다.';
+        desc = at + '부터 등장. 박쥐 날개로 날아다니며 멀리서 붉은 도장 탄 '
+          + g.tuning.overdueFanShots + '발을 부채꼴로 발사하는 연체 독촉장입니다.';
       } else if (e.id === 'shredder_mite') {
-        desc = at + '부터 등장. 톱니 입으로 종이를 물어뜯는 느리고 단단한 중장갑 탱커형입니다. 서부 황야에서 비중이 높습니다.';
+        desc = at + '부터 등장. 톱니 입으로 종이를 물어뜯는 느리고 단단한 중장갑 탱커형으로, 넉백에 잘 밀리지 않고 쓰러질 때 종이 파편을 사방으로 뿜습니다. 서부 황야에서 비중이 높습니다.';
       } else if (e.id === 'broken_hourglass') {
-        desc = at + '부터 등장. 금 간 유리 몸체에 빛나는 모래 눈을 가진 후반 정예급 일반 몹입니다. 서부 황야에서 비중이 높습니다.';
+        desc = at + '부터 등장. 주기적으로 시간을 왜곡해 빨라지며, 쓰러지면 반경 '
+          + g.tuning.brokenHourglassWaveRadiusPx + 'px 안의 다른 일반 적을 '
+          + g.tuning.brokenHourglassWaveSlowSec + '초 동안 멈춥니다. 서부 황야에서 비중이 높습니다.';
       } else {
         desc = at + '부터 등장하는 적.';
       }
@@ -3156,6 +3170,7 @@ export class GameScene {
     this.px = 0; this.py = 0; this.faceX = 1; this.faceY = 0;
     this.gameTime = 0; this.level = 1; this.exp = 0; this.kills = 0;
     this.pendingLevels = 0; this.over = false; this.iframe = 0;
+    this.waxSlowTimer = 0; this.waxSlowFactor = 0;
     // 「이어서 배달」 자동 저장 기준·이번 판 지급 누계를 새 런으로 되돌린다
     this.checkpointAtSec = 0; this.checkpointMinute = 0;
     this.runStampsGained = 0; this.letterFragmentsGained = 0;
@@ -5659,8 +5674,13 @@ export class GameScene {
     en.hp[id] -= dmg;
     en.hitFlash[id] = this.cfg.enemy.hitFlashSec;
     // 보스 넉백 배율 (engine.json tuning, 기본 0 = 넉백 없음) + 우편 저울 패시브(적 넉백 거리)
-    const kbMul = (en.boss[id] >= 0 ? this.cfg.game.tuning.bossKnockbackMultiplier : 1)
+    // 문서 세단기 괴물(일반 적)은 묵직해서 일반 넉백의 30%만 받는다(70% 저항)
+    let kbMul = (en.boss[id] >= 0 ? this.cfg.game.tuning.bossKnockbackMultiplier : 1)
       * this.knockbackPassiveMul;
+    if (en.boss[id] < 0 && en.elite[id] === 0
+      && this.cfg.game.enemies[en.kind[id]]?.id === 'shredder_mite') {
+      kbMul *= this.cfg.game.tuning.shredderKnockbackMul;
+    }
     en.x[id] += knockX * kbMul; en.y[id] += knockY * kbMul;
     this.dmgNums.spawn(en.x[id], en.y[id] + this.cfg.projectile.damageNumberOffsetY,
       Math.max(1, Math.round(dmg)), isCrit);
@@ -5692,6 +5712,16 @@ export class GameScene {
             break;
           }
         }
+      }
+      // 문서 세단기 괴물(일반 적): 처치 시 짧은 사거리의 종이 파편을 사방으로 뿜는다
+      if (bossIdx < 0 && !wasElite
+        && this.cfg.game.enemies[deadKind]?.id === 'shredder_mite') {
+        this.spawnShredderFragments(ex, ey);
+      }
+      // 깨진 모래시계 정령(일반 적): 처치 시 시간 정지 파동 — 반경 내 다른 일반 적을 강하게 묶는다
+      if (bossIdx < 0 && !wasElite
+        && this.cfg.game.enemies[deadKind]?.id === 'broken_hourglass') {
+        this.applyHourglassDeathWave(ex, ey);
       }
       if (bossIdx >= 0) this.onBossDeath(bossIdx, ex, ey);
       else if (wasElite) this.dropChest(ex, ey);
@@ -5738,6 +5768,59 @@ export class GameScene {
       this.tryDropFieldItem(ex, ey, bossIdx >= 0 ? 2 : wasElite ? 1 : 0);
     }
     return dealt;
+  }
+
+  /** 적대 탄환을 적이 쏜 탄으로 지정한다(종류는 ProjectilePool.hostileKind) */
+  private assignHostileShot(pid: number, damage: number, enemyId: number, gen: number, kind: number): void {
+    const pr = this.projectiles;
+    pr.hostile[pid] = 1;
+    pr.damage[pid] = damage;
+    pr.targetId[pid] = enemyId;
+    pr.targetGen[pid] = gen;
+    pr.hostileKind[pid] = kind;
+  }
+
+  /** 문서 세단기 괴물 사망: 짧은 사거리의 종이 파편을 사방으로 느리게 뿜는다(일반 적 전용) */
+  private spawnShredderFragments(x: number, y: number): void {
+    const t = this.cfg.game.tuning;
+    const n = Math.max(1, Math.round(t.shredderFragmentCount));
+    const baseA = this.nextRand() * Math.PI * 2;
+    for (let k = 0; k < n; k++) {
+      const a = baseA + (k / n) * Math.PI * 2;
+      const pid = this.projectiles.spawn(x, y,
+        Math.cos(a) * t.shredderFragmentSpeed, Math.sin(a) * t.shredderFragmentSpeed,
+        t.shredderFragmentRadius, t.shredderFragmentTtlSec);
+      if (pid >= 0) {
+        // 발사자(세단기)는 이미 죽었으므로 targetId=-1 (피해·처치 귀속 없음)
+        this.assignHostileShot(pid, t.shredderFragmentDamage, -1, -1, HOSTILE_SHOT_PAPER);
+      }
+    }
+    // 찢긴 종이 가루가 가볍게 튀는 연출
+    for (let k = 0; k < 6; k++) {
+      const pa = this.nextRand() * Math.PI * 2;
+      const sp = 90 + this.nextRand() * 90;
+      this.particles.spawn(x, y, Math.cos(pa) * sp, Math.sin(pa) * sp,
+        0.3 + this.nextRand() * 0.25, 4);
+    }
+  }
+
+  /** 깨진 모래시계 정령 사망: 반경 내 다른 일반 적을 강하게 묶고 모래빛 원형 파동을 낸다 */
+  private applyHourglassDeathWave(x: number, y: number): void {
+    const t = this.cfg.game.tuning;
+    const r = t.brokenHourglassWaveRadiusPx;
+    const r2 = r * r;
+    const en = this.enemies;
+    for (let j = 0; j < en.cap; j++) {
+      if (en.active[j] === 0) continue;
+      // 다른 일반 적만 — 보스·엘리트는 대상이 아니다
+      if (en.boss[j] >= 0 || en.elite[j] === 1) continue;
+      const dx = en.x[j] - x; const dy = en.y[j] - y;
+      if (dx * dx + dy * dy > r2) continue;
+      en.slowFactor[j] = Math.max(en.slowFactor[j], t.brokenHourglassWaveSlowFactor);
+      en.slowTimer[j] = Math.max(en.slowTimer[j], t.brokenHourglassWaveSlowSec);
+    }
+    // 모래빛 원형 파동 — 기존 황금 모래시계 이펙트를 파동 반경에 맞춰 재사용(시드 결정론)
+    this.effects.spawn(EFFECT_HOURGLASS, x, y, r, 0.9, false, (x * 0.013 + y * 0.007 + this.gameTime * 0.37) % 1);
   }
 
   /** 엘리자베스 고유 규칙(증기 반격): 받은 피해 비율을 공격한 적(또는 반경 내 근접 적)에게 고정 피해로 반사 */
@@ -9927,6 +10010,10 @@ export class GameScene {
       this.checkStageUnlock(true);
     }
     if (this.iframe > 0) this.iframe -= dt;
+    if (this.waxSlowTimer > 0) {
+      this.waxSlowTimer = Math.max(0, this.waxSlowTimer - dt);
+      if (this.waxSlowTimer === 0) this.waxSlowFactor = 0;
+    }
     if (this.ruleThornsTimer > 0) this.ruleThornsTimer = Math.max(0, this.ruleThornsTimer - dt);
     if (this.ruleHighlightTimer > 0) this.ruleHighlightTimer = Math.max(0, this.ruleHighlightTimer - dt);
     // 긴급 회피 타이머: 무적·쿨타임은 고정 스텝에서만 흐른다 (일시정지·팝업 중 정지)
@@ -9954,9 +10041,10 @@ export class GameScene {
       const ir = g.tuning.inkPuddleRadiusPx;
       if (idx * idx + idy * idy <= ir * ir) inkSlow = 1 - g.tuning.inkPuddleSlowFactor;
     }
-    // 수취인 지정 소포 운반 중에는 이동이 조금 느려진다 (engine.json carrySpeedMul)
+    // 수취인 지정 소포 운반 중에는 이동이 조금 느려지고, 봉인 왁스 탄에 맞으면 잠시 둔화된다
     const carrySlow = this.parcelCarried ? g.addresseeParcel.carrySpeedMul : 1;
-    const speed = this.cfg.player.speed * this.speedMul * inkSlow * carrySlow;
+    const waxSlow = this.waxSlowTimer > 0 ? 1 - this.waxSlowFactor : 1;
+    const speed = this.cfg.player.speed * this.speedMul * inkSlow * waxSlow * carrySlow;
     if (this.dashSec > 0) {
       // 대시 중: 대시 방향으로만 이동하고 입력에 의한 방향 전환은 잠근다 (경계 처리는 일반 이동과 같다)
       const dashCfg = this.cfg.game.dash;
@@ -10092,7 +10180,11 @@ export class GameScene {
         const dy = this.py - en.y[i];
         const dist = Math.hypot(dx, dy);
         const def = g.enemies[en.kind[i]];
+        const isNormal = en.boss[i] < 0 && en.elite[i] === 0;
         let moveMul = 1;
+        // 일반 몹 고유 기믹: 주기적 순간 가속(만료 우표·깨진 모래시계)과 돌진 속도(폭주 분류 카트)
+        let gimmickSpeedMul = 1;
+        let cartDash = false;
         if (en.boss[i] >= 0) {
           // 보스: 예고 중 정지, 돌진 중 고정 속도, 그 외 추격
           if (this.bossState === 1 || this.bossState === 3) moveMul = 0;
@@ -10103,28 +10195,99 @@ export class GameScene {
             continue;
           }
         }
+        // 폭주 분류 카트: 사거리 안에 들면 0.45초 예고(정지) → 0.55초 직선 돌진(2.6배) → 3.2초 쿨타임
+        if (isNormal && def.id === 'runaway_cart') {
+          const ct = g.tuning;
+          if (en.aiState[i] === 0) {
+            if (en.aiTimer[i] > 0) en.aiTimer[i] = Math.max(0, en.aiTimer[i] - dt);
+            if (dist <= ct.runawayCartTriggerDistPx && dist > 1 && en.aiTimer[i] <= 0) {
+              en.aiState[i] = 1;
+              en.aiTimer[i] = ct.runawayCartTelegraphSec;
+              en.vx[i] = 0; en.vy[i] = 0;
+            }
+          }
+          if (en.aiState[i] === 1) {
+            en.aiTimer[i] -= dt;
+            moveMul = 0;
+            if (en.aiTimer[i] <= 0) {
+              en.aiState[i] = 2;
+              en.aiTimer[i] = ct.runawayCartDashSec;
+              en.aiDirX[i] = dist > 0.01 ? dx / dist : 1;
+              en.aiDirY[i] = dist > 0.01 ? dy / dist : 0;
+            }
+          }
+          if (en.aiState[i] === 2) {
+            en.aiTimer[i] -= dt;
+            cartDash = true;
+            gimmickSpeedMul = ct.runawayCartDashSpeedMul;
+            if (en.aiTimer[i] <= 0) {
+              en.aiState[i] = 0;
+              en.aiTimer[i] = ct.runawayCartCooldownSec;
+            }
+          }
+        }
+        // 만료 우표 유령: 3.5초마다 0.7초 동안 1.9배 순간 가속 (개체 위상으로 타이밍 분산)
+        if (isNormal && def.id === 'expired_stamp') {
+          const period = g.tuning.expiredStampBurstPeriodSec;
+          const phase = ((this.gameTime + this.enemyPhase[i]) % period + period) % period;
+          if (phase < g.tuning.expiredStampBurstSec) gimmickSpeedMul = g.tuning.expiredStampBurstSpeedMul;
+        }
+        // 깨진 모래시계 정령: 4초마다 1초 동안 1.65배 시간 왜곡 가속
+        if (isNormal && def.id === 'broken_hourglass') {
+          const period = g.tuning.brokenHourglassPeriodSec;
+          const phase = ((this.gameTime + this.enemyPhase[i]) % period + period) % period;
+          if (phase < g.tuning.brokenHourglassBurstSec) gimmickSpeedMul = g.tuning.brokenHourglassBurstSpeedMul;
+        }
         if (def.rangedRange > 0 && dist < def.rangedRange) {
           moveMul = g.tuning.rangedMoveMultiplier;
           en.rangedCd[i] -= dt;
           if (en.rangedCd[i] <= 0 && dist > 1) {
             en.rangedCd[i] = def.rangedCooldownSec;
-            const pid = this.projectiles.spawn(en.x[i], en.y[i],
-              dx / dist * g.tuning.rangedProjectileSpeed,
-              dy / dist * g.tuning.rangedProjectileSpeed,
-              g.tuning.rangedProjectileRadius, g.tuning.rangedProjectileTtlSec);
-            if (pid >= 0) {
-              this.projectiles.hostile[pid] = 1;
-              this.projectiles.damage[pid] = en.damage[i];
-              this.projectiles.targetId[pid] = i;
-              this.projectiles.targetGen[pid] = en.generation[i];
+            const projSpeed = g.tuning.rangedProjectileSpeed;
+            const projRadius = g.tuning.rangedProjectileRadius;
+            const projTtl = g.tuning.rangedProjectileTtlSec;
+            if (isNormal && def.id === 'sealed_wax') {
+              // 봉인 왁스 정령: 끈적한 왁스 탄(hostileKind=1) — 피격 시 플레이어 둔화
+              const pid = this.projectiles.spawn(en.x[i], en.y[i],
+                dx / dist * projSpeed, dy / dist * projSpeed, projRadius, projTtl);
+              if (pid >= 0) {
+                this.assignHostileShot(pid, en.damage[i], i, en.generation[i], HOSTILE_SHOT_WAX);
+              }
+            } else if (isNormal && def.id === 'overdue_notice') {
+              // 연체 독촉장: 붉은 도장 탄 3발을 부채꼴로 발사 (탄당 피해는 def.damage 기준 배율)
+              const shots = Math.round(g.tuning.overdueFanShots);
+              const mid = (shots - 1) * 0.5;
+              const baseA = Math.atan2(dy, dx);
+              for (let k = 0; k < shots; k++) {
+                const a = baseA + (k - mid) * g.tuning.overdueFanStepRad;
+                const pid = this.projectiles.spawn(en.x[i], en.y[i],
+                  Math.cos(a) * projSpeed, Math.sin(a) * projSpeed, projRadius, projTtl);
+                if (pid >= 0) {
+                  this.assignHostileShot(pid, en.damage[i] * g.tuning.overdueShotDamageMul,
+                    i, en.generation[i], HOSTILE_SHOT_STAMP);
+                }
+              }
+            } else {
+              const pid = this.projectiles.spawn(en.x[i], en.y[i],
+                dx / dist * projSpeed,
+                dy / dist * projSpeed,
+                projRadius, projTtl);
+              if (pid >= 0) {
+                this.assignHostileShot(pid, en.damage[i], i, en.generation[i], 0);
+              }
             }
           }
         }
-        if (dist > 0.01) {
-          en.vx[i] = dx / dist * en.speed[i] * slowMul * moveMul * envSpd;
-          en.vy[i] = dy / dist * en.speed[i] * slowMul * moveMul * envSpd;
+        if (cartDash) {
+          // 돌진은 예고 끝에 고정한 방향으로만 직진한다
+          en.vx[i] = en.aiDirX[i] * en.speed[i] * gimmickSpeedMul * slowMul * envSpd;
+          en.vy[i] = en.aiDirY[i] * en.speed[i] * gimmickSpeedMul * slowMul * envSpd;
+        } else if (dist > 0.01) {
+          const moveSpd = en.speed[i] * slowMul * moveMul * envSpd * gimmickSpeedMul;
+          en.vx[i] = dx / dist * moveSpd;
+          en.vy[i] = dy / dist * moveSpd;
           // PR-A: 찢어진 사진은 진행 방향 수직 사인파로 지그재그 접근
-          if (def.id === 'torn_photo' && en.boss[i] < 0 && en.elite[i] === 0) {
+          if (def.id === 'torn_photo' && isNormal) {
             const sway = Math.sin(this.gameTime * g.tuning.tornPhotoZigzagFreqHz
               * Math.PI * 2 + this.enemyPhase[i])
               * en.speed[i] * g.tuning.tornPhotoZigzagSpeedRatio * slowMul * envSpd;
@@ -10248,6 +10411,15 @@ export class GameScene {
       }
       pr.x[p] += (pr.vx[p] + this.envDirX * (pr.hostile[p] === 1 ? 0 : this.envWindProjectilePx)) * dt;
       pr.y[p] += (pr.vy[p] + this.envDirY * (pr.hostile[p] === 1 ? 0 : this.envWindProjectilePx)) * dt;
+      // 연체 독촉장 도장 탄: 비행 중 가벼운 좌우 부유 흔들림(누적 표류 없이 진폭 고정)
+      if (pr.hostile[p] === 1 && pr.hostileKind[p] === HOSTILE_SHOT_STAMP) {
+        const wt2 = g.tuning;
+        const pspd = Math.hypot(pr.vx[p], pr.vy[p]) || 1;
+        const wPh = this.gameTime * wt2.overdueWobbleFreqHz * Math.PI * 2 + p * 1.7;
+        const wob = Math.cos(wPh) * wt2.overdueWobbleAmpPx * wt2.overdueWobbleFreqHz * Math.PI * 2 * dt;
+        pr.x[p] += -pr.vy[p] / pspd * wob;
+        pr.y[p] += pr.vx[p] / pspd * wob;
+      }
       pr.ttl[p] -= dt;
       if (pr.ttl[p] <= 0) { pr.release(p); continue; }
 
@@ -10275,12 +10447,20 @@ export class GameScene {
         if (dx * dx + dy * dy <= minD * minD) {
           const blocked = this.nextRand() < this.blockChance;
           const hostileDamage = pr.damage[p];
+          const hostileKind = pr.hostileKind[p];
           const srcId = pr.targetId[p];
           const srcGen = pr.targetGen[p];
           const attacker = (srcId >= 0 && srcId < en.cap && en.active[srcId] === 1
             && en.generation[srcId] === srcGen) ? srcId : -1;
           pr.release(p);
           if (!blocked) {
+            const canBeHit = !this.invincible && this.iframe <= 0 && this.dashInvuln <= 0;
+            // 봉인 왁스 탄: 실제로 맞으면 1.5초 동안 30% 둔화 (무적 시간 중 피격은 갱신하지 않는다)
+            if (hostileKind === HOSTILE_SHOT_WAX && canBeHit) {
+              const wt = g.tuning;
+              this.waxSlowTimer = Math.max(this.waxSlowTimer, wt.sealedWaxSlowSec);
+              this.waxSlowFactor = Math.max(this.waxSlowFactor, wt.sealedWaxSlowFactor);
+            }
             this.damagePlayer(hostileDamage, attacker);
             if (this.over) return;
           }
@@ -10974,9 +11154,16 @@ export class GameScene {
         const height = en.boss[i] >= 0 ? tuning.bossSpriteHeightPx
           : en.elite[i] === 1 ? tuning.eliteSpriteHeightPx
           : tuning.enemySpriteHeightPx;
-        const cx = en.x[i] - camX;
-        const cy = en.y[i] - camY;
+        let cx = en.x[i] - camX;
+        let cy = en.y[i] - camY;
         if (cx < -height || cx > lw + height || cy < -height || cy > lh + height) continue;
+        const isNormalEnemy = en.boss[i] < 0 && en.elite[i] === 0;
+        const gimmickDef = isNormalEnemy ? this.cfg.game.enemies[en.kind[i]] : null;
+        // 폭주 분류 카트 예고 중에는 제자리에서 덜컹거린다
+        if (gimmickDef && gimmickDef.id === 'runaway_cart' && en.aiState[i] === 1) {
+          cx += Math.sin(this.gameTime * 70) * 3.5;
+          cy += Math.cos(this.gameTime * 63) * 2.5;
+        }
         ctx.fillStyle = 'rgba(42, 31, 29, 0.18)';
         ctx.beginPath();
         ctx.ellipse(cx, cy + height * 0.42, height * 0.32, height * 0.1, 0, 0, Math.PI * 2);
@@ -10991,6 +11178,12 @@ export class GameScene {
         else if (speedSq < 9) this.enemyMoving[i] = 0;
         this.artAtlas.draw(ctx, en.art[i], this.poses.enemy(i, this.enemyMoving[i] === 1), cx, cy, height,
           this.enemyFaceLeft[i] === 1, en.hitFlash[i] > 0, lw, lh);
+        // 일반 몹 고유 기믹 연출(경고 링·가속 잔상·시간 왜곡 링 — 렌더 전용)
+        if (gimmickDef) {
+          this.drawEnemyGimmickCue(ctx, cx, cy, height, gimmickDef.id,
+            en.aiState[i], en.aiTimer[i], en.aiDirX[i], en.aiDirY[i],
+            en.vx[i], en.vy[i], this.enemyPhase[i]);
+        }
       }
     } else {
       // 아트 로드 전 플레이스홀더 폴백
@@ -11090,6 +11283,20 @@ export class GameScene {
         drawAddresseePostbox(ctx, gx, gy, ap.recipientRadius, this.gameTime,
           ap.floatAmpPx, ap.sparkleCount);
       }
+    }
+    // 봉인 왁스 둔화: 플레이어 발밑에 끈적한 황금빛 왁스 테 (남은 시간만큼 진해진다)
+    if (this.waxSlowTimer > 0 && this.started && !this.over) {
+      const ax = this.px - camX; const ay = this.py - camY + 22;
+      const dur = Math.max(0.01, tuning.sealedWaxSlowSec);
+      const ratio = Math.min(1, this.waxSlowTimer / dur);
+      ctx.save();
+      ctx.globalAlpha = 0.35 + 0.4 * ratio;
+      ctx.strokeStyle = '#D97706';
+      ctx.lineWidth = 4;
+      ctx.setLineDash([9, 6]);
+      ctx.beginPath(); ctx.ellipse(ax, ay, 32, 13, 0, 0, Math.PI * 2); ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.restore();
     }
     if (this.invincible) {
       ctx.strokeStyle = 'rgba(250, 204, 21, 0.8)';
@@ -11205,6 +11412,12 @@ export class GameScene {
           pr.vx[i], pr.vy[i], pr.evolved[i] === 1, pr.radius[i]);
         continue;
       }
+      // 고유 기믹 적대 탄환(왁스 탄·도장 탄·종이 파편) — 종류별 도형으로 그린다
+      if (pr.hostile[i] === 1 && pr.hostileKind[i] !== 0) {
+        drawEnemyShot(ctx, pr.x[i] - camX, pr.y[i] - camY, pr.hostileKind[i],
+          pr.radius[i], pr.vx[i], pr.vy[i], this.gameTime);
+        continue;
+      }
       if (pr.radius[i] > 18) {
         // 아이콘 로드 전 폴백: 우편 마차를 큰 사각형으로 표시
         const sx = pr.x[i] - camX; const sy = pr.y[i] - camY;
@@ -11316,6 +11529,87 @@ export class GameScene {
     this.updateFeverHud();
     this.updateDashHud();
     this.updateRuleChipHud();
+  }
+
+  /** 일반 몹 고유 기믹의 캔버스 연출 (렌더 전용 — 시뮬레이션·판정에 관여하지 않는다) */
+  private drawEnemyGimmickCue(ctx: CanvasRenderingContext2D, cx: number, cy: number,
+    height: number, defId: string, aiState: number, aiTimer: number,
+    dirX: number, dirY: number, vx: number, vy: number, phase: number): void {
+    const tun = this.cfg.game.tuning;
+    const t = this.gameTime;
+    const baseR = height * 0.46;
+    if (defId === 'runaway_cart') {
+      if (aiState === 1) {
+        // 돌진 예고: 노랑→빨강으로 좁혀드는 점선 경고 링
+        const total = Math.max(0.001, tun.runawayCartTelegraphSec);
+        const k = Math.min(1, Math.max(0, 1 - aiTimer / total));
+        const r = baseR * (1.55 - 0.45 * k);
+        ctx.save();
+        ctx.globalAlpha = 0.55 + 0.35 * Math.abs(Math.sin(t * 26));
+        ctx.strokeStyle = k < 0.55 ? '#FACC15' : '#DC2626';
+        ctx.lineWidth = 4.5;
+        ctx.setLineDash([10, 7]);
+        ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.globalAlpha = 0.85;
+        ctx.strokeStyle = '#DC2626';
+        ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.arc(cx, cy, baseR * 0.9, 0, Math.PI * 2); ctx.stroke();
+        ctx.restore();
+      } else if (aiState === 2) {
+        // 돌진 중: 진행 반대 방향으로 속도선 3줄
+        ctx.save();
+        ctx.globalAlpha = 0.55;
+        ctx.strokeStyle = '#F59E0B';
+        ctx.lineWidth = 3;
+        for (let k = -1; k <= 1; k++) {
+          const ox = -dirY * k * baseR * 0.6;
+          const oy = dirX * k * baseR * 0.6;
+          ctx.beginPath();
+          ctx.moveTo(cx - dirX * baseR * 1.1 + ox, cy - dirY * baseR * 1.1 + oy);
+          ctx.lineTo(cx - dirX * baseR * 2.2 + ox, cy - dirY * baseR * 2.2 + oy);
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+      return;
+    }
+    if (defId === 'expired_stamp') {
+      const period = tun.expiredStampBurstPeriodSec;
+      const ph = ((t + phase) % period + period) % period;
+      if (ph < tun.expiredStampBurstSec) {
+        // 순간 가속: 진행 반대쪽으로 노란 잔상 3겹이 퍼진다
+        const spd = Math.hypot(vx, vy) || 1;
+        const nx = vx / spd; const ny = vy / spd;
+        ctx.save();
+        ctx.fillStyle = '#FDE68A';
+        for (let k = 1; k <= 3; k++) {
+          const off = baseR * 0.5 * k;
+          ctx.globalAlpha = 0.32 - k * 0.08;
+          ctx.beginPath();
+          ctx.ellipse(cx - nx * off, cy - ny * off, baseR * 0.52, baseR * 0.3, 0, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
+      }
+      return;
+    }
+    if (defId === 'broken_hourglass') {
+      const period = tun.brokenHourglassPeriodSec;
+      const ph = ((t + phase) % period + period) % period;
+      if (ph < tun.brokenHourglassBurstSec) {
+        // 시간 왜곡 가속: 황금 모래빛 회전 링
+        ctx.save();
+        ctx.globalAlpha = 0.75;
+        ctx.strokeStyle = '#F59E0B';
+        ctx.lineWidth = 3.5;
+        ctx.setLineDash([6, 8]);
+        ctx.lineDashOffset = -t * 40;
+        ctx.beginPath(); ctx.arc(cx, cy, baseR * 1.2, 0, Math.PI * 2); ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.restore();
+      }
+    }
   }
 
   private drawSprite(ctx: CanvasRenderingContext2D, camX: number, camY: number,

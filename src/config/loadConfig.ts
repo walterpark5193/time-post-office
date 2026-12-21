@@ -266,6 +266,28 @@ export function validateEngineConfig(raw: unknown): EngineConfig {
       (tuning.spawnDebtCutMaxRatio as number) > 1) {
     fail('game.tuning.spawnDebtCutMaxRatio', '0 초과 1 이하');
   }
+  // 일반 몹 고유 기믹 6종: 0 이하인 지속시간·주기·배율을 거부한다
+  for (const k of ['sealedWaxSlowSec', 'sealedWaxSlowFactor',
+    'expiredStampBurstPeriodSec', 'expiredStampBurstSec', 'expiredStampBurstSpeedMul',
+    'runawayCartTriggerDistPx', 'runawayCartTelegraphSec', 'runawayCartDashSec',
+    'runawayCartDashSpeedMul', 'runawayCartCooldownSec',
+    'overdueFanShots', 'overdueFanStepRad', 'overdueShotDamageMul',
+    'overdueWobbleAmpPx', 'overdueWobbleFreqHz',
+    'shredderKnockbackMul', 'shredderFragmentCount', 'shredderFragmentDamage',
+    'shredderFragmentSpeed', 'shredderFragmentRadius', 'shredderFragmentTtlSec',
+    'brokenHourglassPeriodSec', 'brokenHourglassBurstSec', 'brokenHourglassBurstSpeedMul',
+    'brokenHourglassWaveRadiusPx', 'brokenHourglassWaveSlowFactor', 'brokenHourglassWaveSlowSec']) {
+    if ((tuning[k] as number) <= 0) fail('game.tuning.' + k, '0 초과 (양수)');
+  }
+  for (const k of ['sealedWaxSlowFactor', 'shredderKnockbackMul', 'brokenHourglassWaveSlowFactor']) {
+    if ((tuning[k] as number) > 1) fail('game.tuning.' + k, '0 초과 1 이하');
+  }
+  if (!Number.isInteger(tuning.overdueFanShots) || (tuning.overdueFanShots as number) < 1) {
+    fail('game.tuning.overdueFanShots', '1 이상 정수');
+  }
+  if (!Number.isInteger(tuning.shredderFragmentCount) || (tuning.shredderFragmentCount as number) < 1) {
+    fail('game.tuning.shredderFragmentCount', '1 이상 정수');
+  }
   // 스테이지 스폰 이벤트 (PR-B Minor 이관분)
   const stageEvents = section(game, 'stageEvents');
   for (const stageId of Object.keys(stageEvents)) {
