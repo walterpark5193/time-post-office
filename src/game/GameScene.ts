@@ -70,7 +70,7 @@ import {
  * - 무기/패시브/적 수치는 전부 engine.json game 섹션 데이터 테이블.
  * - 진화: 무기 Lv.8 + 대응 패시브 Lv.1 이상 + 소포 상자(엘리트·보스 드롭).
  * - 보스: 3:30 분류기 골렘 / 7:00 반송왕 / 10:00 보관소 감시자 / 13:00 망각의 사서(최종). 메타: 기념 우표·캐릭터 해금(SaveManager v3).
- * - 아트: atlas-v2 48프레임(캐릭터 6×4포즈·적 8종/엘리트 2종/보스 4종×2포즈) + 좌우 반전. 포즈 선택은
+ * - 아트: atlas-v2 56프레임(캐릭터 6×4포즈·적 10종/엘리트 2종/보스 4종×2포즈) + 좌우 반전. 포즈 선택은
  *   렌더 계층 타이머(PoseAnim)만 사용하고 시뮬레이션 수치는 건드리지 않는다.
  *   로드 전에는 플레이스홀더 폴백.
  * - 스테이지 3종(본관/조선 한양/서부 황야): 배경 색감·바닥 패턴·BGM만 다르고
@@ -880,7 +880,7 @@ export class GameScene {
     this.ctx = this.canvas.getContext('2d', { alpha: false }) as CanvasRenderingContext2D;
     this.audio = new AudioUnlock(cfg.audio);
     this.atlas = new SpriteAtlas(cfg);
-    // engine.json artFrame 순서(캐릭터6·적8·엘리트2·보스4)가 ART_ID와 맞는지 ArtAtlas가 검증
+    // engine.json artFrame 순서(캐릭터6·적10·엘리트2·보스4)가 ART_ID와 맞는지 ArtAtlas가 검증
     this.artAtlas = new ArtAtlas([
       ...cfg.game.characters.map((c) => c.artFrame),
       ...cfg.game.enemies.map((e) => e.artFrame),
@@ -2669,14 +2669,18 @@ export class GameScene {
         desc = at + '부터 등장. 느리지만 체력이 높고, 처치하면 감속 웅덩이를 남깁니다. 서부 황야에서 비중이 높습니다.';
       } else if (e.id === 'spam_flyer') {
         desc = at + '부터 등장. 멀리서 탄을 발사하며, 서부 황야에서 비중이 높습니다.';
-      } else if (e.id === 'returned_parcel') {
-        desc = at + '부터 등장. 구겨진 편지보다 단단하고 빠르게 밀고 들어오는 돌격형입니다.';
-      } else if (e.id === 'rusty_mailbox') {
-        desc = at + '부터 등장. 가장 느리지만 체력이 아주 높은 탱커형입니다. 서부 황야에서 비중이 높습니다.';
       } else if (e.id === 'sealed_wax') {
         desc = at + '부터 등장. 중거리에서 끈적한 봉인 왁스를 발사합니다.';
       } else if (e.id === 'expired_stamp') {
         desc = at + '부터 등장. 가냘프지만 매우 빠른 속도로 파고드는 유령입니다. 조선 한양에서 비중이 높습니다.';
+      } else if (e.id === 'runaway_cart') {
+        desc = at + '부터 등장. 편지를 가득 싣고 빠르게 돌진하는 분류 카트입니다. 조선 한양에서 비중이 높습니다.';
+      } else if (e.id === 'overdue_notice') {
+        desc = at + '부터 등장. 박쥐 날개로 날아다니며 멀리서 붉은 도장을 발사하는 연체 독촉장입니다.';
+      } else if (e.id === 'shredder_mite') {
+        desc = at + '부터 등장. 톱니 입으로 종이를 물어뜯는 느리고 단단한 중장갑 탱커형입니다. 서부 황야에서 비중이 높습니다.';
+      } else if (e.id === 'broken_hourglass') {
+        desc = at + '부터 등장. 금 간 유리 몸체에 빛나는 모래 눈을 가진 후반 정예급 일반 몹입니다. 서부 황야에서 비중이 높습니다.';
       } else {
         desc = at + '부터 등장하는 적.';
       }

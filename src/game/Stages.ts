@@ -29,7 +29,7 @@ export interface StageDef {
   /** 해금 조건: 이 스테이지에서 unlockReachSec 도달 시 해금 (null이면 기본 개방) */
   unlockAfterStageId: string | null;
   unlockReachSec: number;
-  /** 적 8종(편지·사진·잉크·스팸·반송 소포·녹슨 우체통·봉인 왁스·만료 우표) 스폰 가중 배율 — engine.json spawnWeight에 곱한다 */
+  /** 적 10종(편지·사진·잉크·스팸·봉인 왁스·만료 우표·폭주 분류 카트·연체 독촉장·문서 세단기·깨진 모래시계) 스폰 가중 배율 — engine.json spawnWeight에 곱한다 */
   spawnWeightMul: readonly number[];
   enemySpeedMul: number;
   enemyHpMul: number;
@@ -55,7 +55,7 @@ export const STAGES: readonly StageDef[] = [
     bgmScale: [1, 1.125, 1.25, 1.5, 1.6667, 1.5, 1.25, 1.125],
     unlockAfterStageId: null,
     unlockReachSec: 0,
-    spawnWeightMul: [1, 1, 1, 1, 1, 1, 1, 1],
+    spawnWeightMul: [1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
     enemySpeedMul: 1,
     enemyHpMul: 1,
     spawnIntervalMul: 1,
@@ -75,8 +75,8 @@ export const STAGES: readonly StageDef[] = [
     bgmScale: [1, 1.125, 1.3333, 1.5, 1.7778, 1.5, 1.3333, 1.125],
     unlockAfterStageId: 'hq',
     unlockReachSec: 600,
-    // 한양(속도형): 찢어진 사진·만료 우표 유령(고속) 비중 ↑, 녹슨 우체통(탱커) 비중 ↓
-    spawnWeightMul: [0.7, 1.8, 1, 0.8, 1.0, 0.6, 1.0, 1.5],
+    // 한양(속도형): 찢어진 사진·만료 우표 유령·폭주 분류 카트(고속) 비중 ↑, 문서 세단기 괴물(중장갑) 비중 ↓
+    spawnWeightMul: [0.7, 1.8, 1, 0.8, 1.0, 1.5, 1.6, 1.0, 0.6, 1.0],
     enemySpeedMul: 1.12,
     enemyHpMul: 1,
     spawnIntervalMul: 0.95,
@@ -100,8 +100,8 @@ export const STAGES: readonly StageDef[] = [
     // 기본 1.0보다 낮춰 둔다. 황야는 물량형 스테이지라 스폰 간격(0.85)·HP(1.15)가 이미
     // 빡빡해서, 해금 전 3분을 상대적으로 가볍게 두어 초반 진입 장벽을 낮추려는 의도다.
     // (해금 후에는 1.6·1.9로 물량이 본격화) 수치는 현행 유지 — 밸런스 무변경.
-    // 서부 황야(물량·HP형): 잉크 괴물·스팸 전단지·반송 소포·녹슨 우체통 비중 ↑, 만료 우표 유령 비중 ↓
-    spawnWeightMul: [0.8, 0.7, 1.6, 1.9, 1.4, 1.9, 1.2, 0.8],
+    // 서부 황야(물량·HP형): 잉크 괴물·스팸 전단지·문서 세단기 괴물·깨진 모래시계 정령 비중 ↑, 만료 우표 유령 비중 ↓
+    spawnWeightMul: [0.8, 0.7, 1.6, 1.9, 1.2, 0.8, 1.0, 1.2, 1.7, 1.4],
     enemySpeedMul: 1,
     enemyHpMul: 1.15,
     spawnIntervalMul: 0.85,
