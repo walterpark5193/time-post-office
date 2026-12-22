@@ -171,6 +171,38 @@ export function legendLockReason(id: string, levelOf: (id: string) => number): s
   return ok ? null : LEGEND_LOCK_REASON;
 }
 
+/**
+ * 일반 노드 공개 여부 (PR #120 — 미공개 노드는 `?` / `???`로 가린다).
+ *   · 계열 첫 노드(index 0)는 항상 공개 — 처음 살 수 있는 노드.
+ *   · 그 외에는 아래 중 하나라도 참이면 공개한다.
+ *       1. 이미 찍었음 (levelOf(id) >= 1)
+ *       2. 선행 조건 충족 (skillNodeLockReason === null)
+ *       3. 바로 앞 노드를 1단계 이상 찍었음 — "찍은 노드와 다음 레벨 스킬까지" 미리 보여 준다.
+ */
+export function isSkillNodeRevealed(id: string, levelOf: (id: string) => number): boolean {
+  const slot = skillNodeSlot(id);
+  if (slot === null) return true;
+  if (slot.index === 0) return true;
+  if (levelOf(id) >= 1) return true;
+  if (skillNodeLockReason(id, levelOf) === null) return true;
+  return levelOf(slot.branch.nodeIds[slot.index - 1]) >= 1;
+}
+
+/**
+ * 전설 노드 공개 여부 (PR #120 — 미공개 전설은 `?` / `???`로 가린다).
+ *   · 아래 중 하나라도 참이면 공개한다.
+ *       1. 이미 획득 (levelOf(id) >= 1)
+ *       2. 선행 조건 충족 (legendLockReason === null)
+ *       3. 계열의 4번째 일반 노드(nodeIds[3])를 1단계 이상 찍었음.
+ */
+export function isLegendRevealed(id: string, levelOf: (id: string) => number): boolean {
+  const branch = SKILL_TREE.find((b) => b.legend.id === id);
+  if (!branch) return true;
+  if (levelOf(id) >= 1) return true;
+  if (legendLockReason(id, levelOf) === null) return true;
+  return levelOf(branch.nodeIds[3]) >= 1;
+}
+
 /** 트리 노드(일반·전설 공통) 구매 비용 배열 — buyUpgrade 경로를 그대로 쓴다 */
 export function skillCosts(id: string, upgradeById: ReadonlyMap<string, MetaUpgradeDef>): number[] {
   const legend = legendDef(id);

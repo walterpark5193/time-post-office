@@ -2653,6 +2653,56 @@ body.touch-ui #btn-parcel-open { bottom: calc(92px + env(safe-area-inset-bottom,
   box-shadow: none;
 }
 
+/* 미공개 노드 (PR #120) — 찍은 노드와 바로 다음 노드까지만 공개. 그 너머는 도감 `?` 마스킹과
+ * 같은 감성으로 아이콘 `?` 박스 · 이름 `???` · 효과·비용·레벨을 가린다. */
+.skill-node.is-obscured {
+  opacity: 0.72;
+  cursor: not-allowed;
+  border-style: dashed;
+  border-color: var(--rule-strong);
+  background-color: var(--paper-lo);
+}
+.skill-node.is-obscured:hover {
+  background-color: var(--paper-hi);
+  border-color: var(--rule-strong);
+}
+.skill-node.is-legend.is-obscured {
+  border-style: dashed;
+  border-color: var(--brass);
+  opacity: 0.72;
+}
+.skill-node.is-legend.is-obscured:hover {
+  border-color: var(--brass);
+  background-color: #f7efd9;
+}
+.skill-node-icon-hidden {
+  flex: 0 0 auto;
+  width: 48px;
+  height: 48px;
+  display: grid;
+  place-items: center;
+  border-radius: 2px;
+  border: 1px dashed var(--rule-strong);
+  background-color: var(--paper-lo);
+  font-size: 22px;
+  font-weight: 900;
+  line-height: 1;
+  color: var(--ink-3);
+}
+.skill-node.is-obscured .upgrade-name,
+.skill-node.is-legend.is-obscured .upgrade-name {
+  color: var(--ink-3);
+  letter-spacing: 0.12em;
+}
+.skill-node.is-obscured .upgrade-desc { color: var(--ink-3); }
+.skill-node.is-obscured .upgrade-foot { justify-content: flex-end; }
+.skill-node.is-obscured .upgrade-cost.is-obscured {
+  color: var(--ink-3);
+  border-color: var(--rule);
+  background-color: transparent;
+  letter-spacing: 0.04em;
+}
+
 /* 노드 연결선 — 잠김이면 먹 점선, 열리면 계열 색 실선 + 화살촉. 전설로 가는 선은 황동. */
 .skill-link {
   position: relative;
@@ -2699,6 +2749,7 @@ body.touch-ui #btn-parcel-open { bottom: calc(92px + env(safe-area-inset-bottom,
   #character-select { grid-template-columns: repeat(2, 1fr); gap: 8px; }
   #meta-upgrades { grid-template-columns: minmax(0, 1fr); gap: 12px; }
   .skill-node .meta-icon { --icon-size: 40px; }
+  .skill-node-icon-hidden { width: 40px; height: 40px; font-size: 18px; }
   .upgrade-card { padding: 8px 9px 9px; gap: 5px; }
   .meta-icon { --icon-size: 40px; border-radius: 2px; }
   .upgrade-top { gap: 7px; }
@@ -2810,6 +2861,7 @@ body.touch-ui #btn-parcel-open { bottom: calc(92px + env(safe-area-inset-bottom,
 @media (max-width: 360px) {
   #meta-upgrades { gap: 10px; }
   .skill-node .meta-icon { --icon-size: 36px; }
+  .skill-node-icon-hidden { width: 36px; height: 36px; font-size: 16px; }
   .meta-icon { --icon-size: 34px; border-radius: 2px; }
   .upgrade-top { gap: 5px; }
   .upgrade-name { font-size: 12px; }
