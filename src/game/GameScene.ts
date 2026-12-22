@@ -5320,7 +5320,7 @@ export class GameScene {
       return;
     }
     this.banishLeft--;
-    // 숙련 의뢰: 카드 제외 사용 횟수 (레코 — 선별 근무)
+    // 숙련 의뢰: 카드 제외 사용 횟수 (레코 — 이건 내 취향이 아니다)
     this.masteryRun.banishesUsed++;
     // 제외 목록에는 인덱스가 아니라 engine.json 장비 id 로 남긴다
     const banishedKey = this.banishKeyForCard(target.id);
@@ -5359,7 +5359,7 @@ export class GameScene {
     }
     const lv = this.cfg.game.levelUp;
     this.skipLeft--;
-    // 숙련 의뢰: 건너뛰기 사용 횟수 (레코 — 선별 근무)
+    // 숙련 의뢰: 건너뛰기 사용 횟수 (레코 — 이건 내 취향이 아니다)
     this.masteryRun.skipsUsed++;
     this.pendingLevels = Math.max(0, this.pendingLevels - 1);
     const skipGranted = this.addRunStamps(lv.skipStampReward);
@@ -6272,7 +6272,7 @@ export class GameScene {
     if (this.invincible || this.iframe > 0 || this.dashInvuln > 0 || this.over) return;
     const dmg = Math.max(Math.ceil(raw * this.cfg.game.tuning.playerDamageFloorRatio), raw - this.armor);
     this.hp -= dmg;
-    // 숙련 의뢰: 실제로 피해가 들어간 횟수 (제시 — 한 발의 정밀)
+    // 숙련 의뢰: 실제로 피해가 들어간 횟수 (제시 — 한 대만 맞으면 끝)
     this.masteryRun.hitsTaken++;
     this.startShake(5.25, 0.22);
     this.iframe = this.cfg.game.playerIframeSec;
@@ -7100,7 +7100,7 @@ export class GameScene {
     const x = this.deliveryX; const y = this.deliveryY;
     // 배달 일지: 긴급 배달 완료 누적 (특급 배송왕 업적 즉시 판정)
     this.journalRun.deliveries++;
-    // 숙련 의뢰: 긴급 배달 완료 횟수 (엘리자베스 — 우산 들고 급행)
+    // 숙련 의뢰: 긴급 배달 완료 횟수 (엘리자베스 — 나 잡아 봐라, 급행 배달)
     this.masteryRun.missionsCleared++;
     this.grantAchievements();
     this.clearDeliveryMission();
@@ -7450,7 +7450,7 @@ export class GameScene {
     this.parcelCarryTimer = 0;
     this.hideParcelIndicator();
     this.hideParcelRecipientTag();
-    // 숙련 의뢰: 뜯지 않고 배달한 횟수 (민준 — 뜯지 않는 배달)
+    // 숙련 의뢰: 뜯지 않고 배달한 횟수 (민준 — 뜯지 마시오, 배달 중)
     this.masteryRun.parcelsDelivered++;
     // 1) 미배달 편지 조각 +1 (모이면 편지 완성)
     const res = this.collectLetterFragment();
@@ -7613,7 +7613,7 @@ export class GameScene {
     this.parcelCarryTimer = 0;
     this.hideParcelIndicator();
     this.hideParcelRecipientTag();
-    // 숙련 의뢰: 뜯어보기 횟수 (뜯으면 '뜯지 않는 배달' 조건은 이번 판에서 깨진다)
+    // 숙련 의뢰: 뜯어보기 횟수 (뜯으면 '뜯지 마시오, 배달 중' 조건은 이번 판에서 깨진다)
     this.masteryRun.parcelsOpened++;
     let healed = 0;
     if (this.hp > 0) {

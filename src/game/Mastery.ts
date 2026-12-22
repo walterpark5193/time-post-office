@@ -112,22 +112,22 @@ function clock(sec: number): string {
 
 /**
  * 배달원별 1개 — 각 캐릭터의 콘셉트(시작 무기·고유 특성)에 맞춘 행동 제약.
- *   1) 민준   : 택배 상자·자석 — 소포를 뜯지 않고 끝까지 배달하는 기본기
- *   2) 한결   : 붓·이동 속도   — 붓 하나로 버티는 최소 편성(무기 2정 이하)
- *   3) 제시   : 리볼버·치명타  — 한 대도 맞지 않는 정밀 회피
- *   4) 엘리자베스 : 증기 우산·방어 — 우산을 들고 지점을 뚫는 긴급 배달
- *   5) 레코   : 잔상 검·근접    — 고른 것만 남기는 선별(카드 제외·건너뛰기)로 버티기
- *   6) 노바   : 홀로그램 드론   — 드론 하나만 쓰는 단독 근무
+ *   1) 민준   : 택배 상자·자석 — 『뜯지 마시오, 배달 중』 소포를 뜯지 않고 끝까지 배달하는 기본기
+ *   2) 한결   : 붓·이동 속도   — 『두 자루는 사치다』 붓 한 자루로 버티는 최소 편성(무기 2정 이하)
+ *   3) 제시   : 리볼버·치명타  — 『한 대만 맞으면 끝』 한 대만 맞아도 끝나는 정밀 회피
+ *   4) 엘리자베스 : 증기 우산·방어 — 『나 잡아 봐라, 급행 배달』 우산을 들고 지점을 뚫는 긴급 배달
+ *   5) 레코   : 잔상 검·근접    — 『이건 내 취향이 아니다』 고를 건 고르는 선별(카드 제외·건너뛰기)로 버티기
+ *   6) 노바   : 홀로그램 드론   — 『드론과 단 둘이』 드론 하나만 쓰는 단독 근무
  * 순서·문구는 목록 표시 순서와 같다(배달원 선택 순서).
  */
 export const MASTERY_CONTRACTS: readonly MasteryDef[] = [
   {
     id: 'minjun_parcel3',
     characterId: 'minjun',
-    name: '뜯지 않는 배달',
-    cond: '수취인 지정 소포 3통을 뜯어보지 않고 배달',
+    name: '뜯지 마시오, 배달 중',
+    cond: '수취인 지정 소포 3통을 뜯지 않고 배달 — 한 통이라도 뜯으면 그 판은 실패',
     target: '소포 3통 · 뜯어보기 0회',
-    title: '뜯지 않는 배달부',
+    title: '봉인 지킴이',
     done: (s) => s.parcelsDelivered >= 3 && s.parcelsOpened === 0,
     progress: (s) => '소포 ' + Math.min(3, s.parcelsDelivered) + '/3통 · 뜯어보기 '
       + s.parcelsOpened + '회',
@@ -137,10 +137,10 @@ export const MASTERY_CONTRACTS: readonly MasteryDef[] = [
   {
     id: 'hangyeol_two_weapons',
     characterId: 'hangyeol',
-    name: '붓 하나로',
-    cond: '무기를 2정 이하로 유지하며 4분 버티기',
+    name: '두 자루는 사치다',
+    cond: '무기를 2정 이하로 유지하며 4분 버티기 — 붓 한 자루로 끝까지',
     target: '무기 2정 이하 · ' + clock(SURVIVE_240),
-    title: '붓 하나 명인',
+    title: '일필휘지',
     done: (s) => s.elapsedSec >= SURVIVE_240 && s.maxWeapons >= 1 && s.maxWeapons <= 2,
     progress: (s) => clock(s.elapsedSec) + ' / ' + clock(SURVIVE_240) +
       ' · 무기 ' + s.weapons + '정(최대 ' + s.maxWeapons + '정)',
@@ -150,10 +150,10 @@ export const MASTERY_CONTRACTS: readonly MasteryDef[] = [
   {
     id: 'jesse_no_hit',
     characterId: 'jesse',
-    name: '한 발의 정밀',
-    cond: '한 대도 맞지 않고 2분 30초 버티기',
+    name: '한 대만 맞으면 끝',
+    cond: '피격 0회로 2분 30초 버티기 — 한 대만 맞아도 실패',
     target: '피격 0회 · ' + clock(SURVIVE_150),
-    title: '무결 배달원',
+    title: '무결점 배달부',
     done: (s) => s.elapsedSec >= SURVIVE_150 && s.hitsTaken === 0,
     progress: (s) => clock(s.elapsedSec) + ' / ' + clock(SURVIVE_150) +
       ' · 피격 ' + s.hitsTaken + '회',
@@ -163,10 +163,10 @@ export const MASTERY_CONTRACTS: readonly MasteryDef[] = [
   {
     id: 'elizabeth_mission3',
     characterId: 'elizabeth',
-    name: '우산 들고 급행',
-    cond: '긴급 배달 3회 완료',
+    name: '나 잡아 봐라, 급행 배달',
+    cond: '긴급 배달 3회 완료 — 우체통이 울리면 우산 들고 달려간다',
     target: '긴급 배달 3회',
-    title: '증기 급행 배달부',
+    title: '증기 급행 대장',
     done: (s) => s.missionsCleared >= 3,
     progress: (s) => '긴급 배달 ' + Math.min(3, s.missionsCleared) + '/3회',
     ratio: (s) => ratio(s.missionsCleared, 3),
@@ -174,10 +174,10 @@ export const MASTERY_CONTRACTS: readonly MasteryDef[] = [
   {
     id: 'reco_selective',
     characterId: 'reco',
-    name: '선별 근무',
-    cond: '카드 제외 3회·건너뛰기 3회를 모두 쓰고 4분 버티기',
+    name: '이건 내 취향이 아니다',
+    cond: '카드 제외 3회·건너뛰기 3회를 모두 쓰고 4분 버티기 — 고를 건 고른다',
     target: '제외 3회 · 건너뛰기 3회 · ' + clock(SURVIVE_240),
-    title: '선별의 기록자',
+    title: '깐깐한 선별관',
     done: (s) => s.elapsedSec >= SURVIVE_240 && s.banishesUsed >= 3 && s.skipsUsed >= 3,
     progress: (s) => clock(s.elapsedSec) + ' / ' + clock(SURVIVE_240) +
       ' · 제외 ' + Math.min(3, s.banishesUsed) + '/3 · 건너뛰기 ' + Math.min(3, s.skipsUsed) + '/3',
@@ -187,10 +187,10 @@ export const MASTERY_CONTRACTS: readonly MasteryDef[] = [
   {
     id: 'nova_drone_only',
     characterId: 'nova',
-    name: '드론 단독 근무',
-    cond: '홀로그램 드론 하나만 쓰고 4분 버티기',
+    name: '드론과 단 둘이',
+    cond: '홀로그램 드론 하나만 쓰고 4분 버티기 — 다른 무기는 정중히 사양',
     target: '무기 1정 · ' + clock(SURVIVE_240),
-    title: '단독 근무자',
+    title: '외톨이 근무왕',
     done: (s) => s.elapsedSec >= SURVIVE_240 && s.maxWeapons === 1,
     progress: (s) => clock(s.elapsedSec) + ' / ' + clock(SURVIVE_240) +
       ' · 무기 ' + s.weapons + '정(최대 ' + s.maxWeapons + '정)',
