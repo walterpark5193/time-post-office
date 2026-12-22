@@ -64,7 +64,7 @@ import {
 import {
   SKILL_TREE, LEGEND_COST, LEGEND_MAX_LEVEL, LEGEND_GOLDEN_ID, LEGEND_REVIVE_ID, LEGEND_MAGNET_ID,
   GOLDEN_STAMP_CHANCE, GOLDEN_STAMP_MULT, REVIVE_HP_RATIO, REVIVE_IFRAME_SEC, ALL_SEEING_MAGNET_MULT,
-  skillNodeLockReason, legendLockReason,
+  skillNodeLockReason, legendLockReason, isSkillNodeRevealed, isLegendRevealed,
 } from './SkillTree';
 
 /**
@@ -3215,9 +3215,11 @@ export class GameScene {
         const lockReason = skillNodeLockReason(id, levelOf);
         const locked = lockReason !== null;
         const maxed = lv >= maxLv;
+        // PR #120 — 찍은 노드와 바로 다음 노드까지만 공개하고 그 너머는 `?` / `???`로 가린다
+        const obscured = !isSkillNodeRevealed(id, levelOf);
         const card = this.buildSkillNodeCard({
           id, name: up.name, desc: up.desc, lv, maxLv, costs: up.costs,
-          legend: false, locked, lockReason, acquired: false, maxed,
+          legend: false, locked, lockReason, acquired: false, maxed, obscured,
           nextCost: maxed ? null : up.costs[lv],
         });
         card.dataset.skillBranch = branch.id;
@@ -3246,7 +3248,7 @@ export class GameScene {
       const legendCard = this.buildSkillNodeCard({
         id: lg.id, name: lg.name, desc: lg.desc, lv: lgLv, maxLv: LEGEND_MAX_LEVEL, costs: [lg.cost],
         legend: true, locked: lgLock !== null, lockReason: lgLock, acquired: lgAcquired,
-        maxed: lgAcquired, nextCost: lgAcquired ? null : lg.cost,
+        maxed: lgAcquired, obscured: !isLegendRevealed(lg.id, levelOf), nextCost: lgAcquired ? null : lg.cost,
       });
       legendCard.dataset.skillBranch = branch.id;
       legendCard.dataset.skillKind = 'legend';
@@ -3261,19 +3263,80 @@ export class GameScene {
   private buildSkillNodeCard(o: {
     id: string; name: string; desc: string; lv: number; maxLv: number; costs: number[];
     legend: boolean; locked: boolean; lockReason: string | null; acquired: boolean; maxed: boolean;
-    nextCost: number | null;
+    obscured: boolean; nextCost: number | null;
   }): HTMLButtonElement {
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'char-btn upgrade-card skill-node'
       + (o.legend ? ' is-legend' : '')
-      + (o.locked ? ' is-locked' : '')
+      + (o.obscured ? ' is-obscured' : '')
+      + (!o.obscured && o.locked ? ' is-locked' : '')
       + (o.acquired ? ' is-acquired' : '')
       + (o.maxed ? ' maxed' : '');
     btn.dataset.upgradeId = o.id;
-    btn.dataset.locked = o.locked ? 'true' : 'false';
+    btn.dataset.locked = o.locked || o.obscured ? 'true' : 'false';
+    btn.dataset.obscured = o.obscured ? 'true' : 'false';
     btn.dataset.acquired = o.acquired ? 'true' : 'false';
-    if (o.locked) btn.setAttribute('aria-disabled', 'true');
+    if (o.locked || o.obscured) btn.setAttribute('aria-disabled', 'true');
+
+    // PR #120 — 아직 열리지 않은 노드: 도감 미발견 `?` 마스킹과 같은 감성으로
+    // 이름·아이콘·효과·비용·레벨을 가리고, 잠김 안내만 남긴다. 스크린리더에도 실제 이름/효과를 노출하지 않는다.
+    if (o.obscured) {
+      btn.setAttribute('aria-label', (o.legend ? '미공개 전설' : '미공개 강화') + ' — 앞 노드를 먼저 강화하세요');
+
+      const badges = document.createElement('div');
+      badges.className = 'skill-node-badges';
+      if (o.legend) {
+        const b = document.createElement('span');
+        b.className = 'skill-legend-badge';
+        b.textContent = '전설';
+        badges.appendChild(b);
+      }
+      const lockBadge = document.createElement('span');
+      lockBadge.className = 'skill-lock-badge';
+      lockBadge.textContent = '잠김';
+      badges.appendChild(lockBadge);
+      btn.appendChild(badges);
+      btn.classList.add('has-badges');
+
+      const top = document.createElement('div');
+      top.className = 'upgrade-top';
+      const hiddenIcon = document.createElement('span');
+      hiddenIcon.className = 'skill-node-icon-hidden';
+      hiddenIcon.setAttribute('aria-hidden', 'true');
+      hiddenIcon.textContent = '?';
+      top.appendChild(hiddenIcon);
+
+      const body = document.createElement('div');
+      body.className = 'upgrade-body';
+      const name = document.createElement('div');
+      name.className = 'char-name upgrade-name is-obscured';
+      name.textContent = '???';
+      const sub = document.createElement('div');
+      sub.className = 'char-sub upgrade-desc';
+      sub.textContent = o.legend ? '아직 열리지 않은 전설입니다.' : '아직 열리지 않은 강화입니다.';
+      body.appendChild(name);
+      body.appendChild(sub);
+      const note = document.createElement('div');
+      note.className = 'char-sub skill-lock-note';
+      note.textContent = o.legend ? '계열 앞 노드 해금 시 공개' : '앞 노드 해금 시 공개';
+      body.appendChild(note);
+      top.appendChild(body);
+      btn.appendChild(top);
+
+      const foot = document.createElement('div');
+      foot.className = 'upgrade-foot';
+      const cost = document.createElement('span');
+      cost.className = 'upgrade-cost is-obscured';
+      cost.textContent = '미공개';
+      foot.appendChild(cost);
+      btn.appendChild(foot);
+
+      btn.addEventListener('click', () => {
+        showToast('아직 공개되지 않은 강화입니다 — 앞 노드를 먼저 강화하세요');
+      });
+      return btn;
+    }
 
     const kindPrefix = o.legend ? '전설 ' : '';
     const stateText = o.acquired ? '획득'
