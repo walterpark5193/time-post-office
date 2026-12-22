@@ -57,28 +57,40 @@ export class BitmapNumberAtlas {
     this.cellSrcH = sh;
 
     this.canvas.width = sw * 11;
-    this.canvas.height = sh * 2;
+    this.canvas.height = sh * 3;
     const g = this.canvas.getContext('2d') as CanvasRenderingContext2D;
     g.setTransform(s, 0, 0, s, 0, 0);
-    g.clearRect(0, 0, this.glyphW * 11, this.glyphH * 2);
+    g.clearRect(0, 0, this.glyphW * 11, this.glyphH * 3);
 
     const chars = '0123456789!';
     g.textAlign = 'center';
     g.textBaseline = 'middle';
     g.lineJoin = 'round';
 
-    for (let row = 0; row < 2; row++) {
+    // 0행 일반(크림) · 1행 치명타(노랑 + !) · 2행 황금 소인(금빛 그라데이션 + !, 약간 큼) — PR #119
+    for (let row = 0; row < 3; row++) {
       const isCrit = row === 1;
-      g.font = isCrit
-        ? '800 19.5px TpoPretendard, -apple-system, sans-serif'
-        : '700 18px TpoPretendard, -apple-system, sans-serif';
+      const isGolden = row === 2;
+      g.font = isGolden
+        ? '900 21px TpoPretendard, -apple-system, sans-serif'
+        : isCrit
+          ? '800 19.5px TpoPretendard, -apple-system, sans-serif'
+          : '700 18px TpoPretendard, -apple-system, sans-serif';
+      let goldenFill: CanvasGradient | string = '#FFFBEB';
+      if (isGolden) {
+        const grad = g.createLinearGradient(0, row * this.glyphH, 0, row * this.glyphH + this.glyphH);
+        grad.addColorStop(0, '#FFF7C2');
+        grad.addColorStop(0.5, '#FFD54A');
+        grad.addColorStop(1, '#FF9F1C');
+        goldenFill = grad;
+      }
       for (let i = 0; i < chars.length; i++) {
         const cx = i * this.glyphW + (this.glyphW >> 1);
         const cy = row * this.glyphH + (this.glyphH >> 1) + 1.5;
-        g.lineWidth = 4.5;
-        g.strokeStyle = this.outlineColor;
+        g.lineWidth = isGolden ? 5.5 : 4.5;
+        g.strokeStyle = isGolden ? '#6B3A00' : this.outlineColor;
         g.strokeText(chars[i], cx, cy);
-        g.fillStyle = isCrit ? '#FACC15' : '#FFFBEB';
+        g.fillStyle = isGolden ? goldenFill : isCrit ? '#FACC15' : '#FFFBEB';
         g.fillText(chars[i], cx, cy);
       }
     }
@@ -98,7 +110,8 @@ export class BitmapNumberAtlas {
     }
   }
 
-  drawInt(ctx: CanvasRenderingContext2D, value: number, centerX: number, centerY: number, isCrit: boolean): void {
+  drawInt(ctx: CanvasRenderingContext2D, value: number, centerX: number, centerY: number, isCrit: boolean,
+    isGolden = false): void {
     let v = value | 0;
     if (v < 0) v = -v;
     let len = 0;
@@ -110,11 +123,12 @@ export class BitmapNumberAtlas {
         v = (v / 10) | 0;
       }
     }
-    const totalGlyphs = isCrit ? len + 1 : len;
+    const showBang = isCrit || isGolden;
+    const totalGlyphs = showBang ? len + 1 : len;
     const totalW = totalGlyphs * this.advance;
     let drawX = Math.round(centerX - totalW * 0.5);
     const drawY = Math.round(centerY - (this.glyphH >> 1));
-    const sy = isCrit ? this.cellSrcH : 0;
+    const sy = (isGolden ? 2 : isCrit ? 1 : 0) * this.cellSrcH;
     const src = this.source;
     const csw = this.cellSrcW;
     const csh = this.cellSrcH;
@@ -126,7 +140,7 @@ export class BitmapNumberAtlas {
       ctx.drawImage(src, d * csw, sy, csw, csh, drawX | 0, drawY | 0, gw, gh);
       drawX += this.advance;
     }
-    if (isCrit) {
+    if (showBang) {
       ctx.drawImage(src, 10 * csw, sy, csw, csh, drawX | 0, drawY | 0, gw, gh);
     }
   }
