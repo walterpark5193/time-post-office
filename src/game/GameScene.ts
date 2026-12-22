@@ -58,7 +58,8 @@ import {
 } from './Journal';
 import { LETTERS, nextIncompleteLetter, type LetterDef } from './Letters';
 import {
-  createMasteryRunState, masteryForCharacter, type MasteryDef, type MasteryRunState,
+  createMasteryRunState, masteryForCharacter, masteryPerkForCharacter, type MasteryDef, type MasteryPerk,
+  type MasteryRunState,
 } from './Mastery';
 
 /**
@@ -1880,6 +1881,24 @@ export class GameScene {
       } else {
         rule.textContent = '???'; // 잠긴 배달원은 기존 ??? 가림 유지 (아이콘 없음)
       }
+      // 숙련 의뢰를 완료한 배달원은 칭호 뱃지와 전용 퍼크를 카드에 상시 표시한다 (잠긴 배달원은 ??? 가림)
+      const masteredDef = masteryForCharacter(ch.id);
+      let titleEl: HTMLElement | null = null;
+      if (masteredDef !== null && this.save.data.mastery.completed[masteredDef.id]) {
+        titleEl = document.createElement('div');
+        titleEl.className = 'char-title' + (unlocked ? '' : ' obscured');
+        if (unlocked) {
+          const badge = document.createElement('span');
+          badge.className = 'char-title-badge';
+          badge.textContent = '칭호 「' + masteredDef.title + '」';
+          const perkEl = document.createElement('span');
+          perkEl.className = 'char-title-perk';
+          perkEl.textContent = masteredDef.perk.label;
+          titleEl.append(badge, perkEl);
+        } else {
+          titleEl.textContent = '???';
+        }
+      }
       // 선호 무기 목록은 화면에 표시하지 않는다 (동현 님 2026-12-21 피드백).
       // 레벨업 후보 풀을 정하는 preferredWeaponIds 로직은 그대로 유지한다.
       const cost = document.createElement('div'); cost.className = 'char-cost';
@@ -1890,7 +1909,9 @@ export class GameScene {
         btn.setAttribute('aria-label', '잠긴 배달원 · 해금: 기념 우표 ' + ch.unlockCost + '개');
       }
       btn.appendChild(portrait); btn.appendChild(era); btn.appendChild(name); btn.appendChild(sub);
-      btn.appendChild(trait); btn.appendChild(rule); btn.appendChild(cost);
+      btn.appendChild(trait); btn.appendChild(rule);
+      if (titleEl) btn.appendChild(titleEl);
+      btn.appendChild(cost);
       btn.addEventListener('click', () => {
         if (this.save.isUnlocked(ch.id)) {
           // 선택 강조 스타일 + 하단 요약으로 충분히 알 수 있어 토스트는 띄우지 않는다
@@ -2203,7 +2224,8 @@ export class GameScene {
    * 숙련 의뢰 판정 — 이번 판 배달원의 의뢰 하나만 본다(0.5초 주기).
    * 조건을 채우면 메타 세이브(mastery.completed)에 즉시 저장하고 토스트 1회만 띄운다.
    * 이미 완료한 의뢰·다른 배달원의 의뢰는 알리지 않는다(중복 달성 알림 방지).
-   * 보상은 칭호뿐이라 우표·영구 강화 수치를 건드리지 않는다.
+   * 보상은 완료 1회뿐 — 기념 우표 rewardStamps(50) 지급 + 칭호 + 전용 퍼크 즉시 적용.
+   * 완료 기록이 생기면 다시 판정되지 않으므로 우표는 중복 지급되지 않는다.
    */
   private checkMastery(): void {
     if (!this.started || this.over) return;
@@ -2216,9 +2238,14 @@ export class GameScene {
     this.masteryRun.elapsedSec = this.gameTime;
     if (!def.done(this.masteryRun)) return;
     this.save.data.mastery.completed[def.id] = new Date().toISOString();
+    // 완료 1회 보상: 기념 우표 +50 (업적과 같은 addRunStamps 경로 → 이번 판 획득 합계에도 잡힌다)
+    const grantedStamps = this.addRunStamps(def.rewardStamps);
     this.save.save();
     this.runNewMastery.push(def);
-    showToast('숙련 의뢰 달성! ' + def.name + ' · 칭호 「' + def.title + '」', 2);
+    showToast('숙련 의뢰 달성! ' + def.name + ' · 칭호 「' + def.title + '」' +
+      (grantedStamps > 0 ? ' · 기념 우표 +' + grantedStamps : ''), 2);
+    // 배달원 전용 퍼크를 판 도중에 완료해도 즉시 적용한다
+    this.recomputeStats();
     this.hudCache = '';
   }
 
@@ -3058,6 +3085,25 @@ export class GameScene {
       else rule.textContent = '???';
       wrap.append(top, desc, trait, rule);
 
+      // 숙련 의뢰를 완료한 배달원은 도감 카드에도 칭호 배지와 전용 퍼크를 표시한다
+      const masterDef = masteryForCharacter(ch.id);
+      if (masterDef !== null && this.save.data.mastery.completed[masterDef.id]) {
+        const titleEl = document.createElement('div');
+        titleEl.className = 'codex-char-title' + (unlocked ? '' : ' obscured');
+        if (unlocked) {
+          const badge = document.createElement('span');
+          badge.className = 'codex-title-badge';
+          badge.textContent = '칭호 「' + masterDef.title + '」';
+          const perkEl = document.createElement('span');
+          perkEl.className = 'codex-title-perk';
+          perkEl.textContent = masterDef.perk.label;
+          titleEl.append(badge, perkEl);
+        } else {
+          titleEl.textContent = '???';
+        }
+        wrap.append(titleEl);
+      }
+
       if (unlocked) {
         const weaponRow = document.createElement('div');
         weaponRow.className = 'codex-char-weapon';
@@ -3739,9 +3785,13 @@ export class GameScene {
         ? owned * this.ruleJesseDmgPerWeapon : 0;
     }
     // 배달원 고유 특성 보너스 (engine.json characters[].trait) — 메타 강화·패시브·제시 규칙과 합산
-    const tr = this.cfg.game.characters[this.selectedCharacterIdx()].trait;
+    const curChar = this.cfg.game.characters[this.selectedCharacterIdx()];
+    const tr = curChar.trait;
+    // 숙련 의뢰 완료 퍼크 — 그 배달원으로 출전할 때만 고유 특성(tr.*)과 같은 식에 합산한다
+    const perk = masteryPerkForCharacter(curChar.id, this.save.data.mastery.completed);
+    const pk = (stat: MasteryPerk['stat']): number => (perk !== null && perk.stat === stat ? perk.amount : 0);
     const dm = this.dailyRunActive ? this.dailyMod : null;
-    this.dmgMul = 1 + p[0].perLevel * lv[0] + this.metaBonus('attack') + (tr.attack ?? 0)
+    this.dmgMul = 1 + p[0].perLevel * lv[0] + this.metaBonus('attack') + (tr.attack ?? 0) + pk('attack')
       + this.ruleJesseActiveBonus + (dm ? dm.playerDmgBonus : 0);
     // 연속 처치 피버: 발동 중이면 이동 속도 +20% · 무기 쿨타임 ×0.80 (노바는 피버 중 추가 -15%)
     const fever = this.cfg.game.fever;
@@ -3749,17 +3799,17 @@ export class GameScene {
     const feverCdMul = feverOn
       ? fever.cooldownMul * (this.activeRuleKind === RULE_OVERCLOCK_FEVER ? 1 - this.ruleNovaExtraHaste : 1)
       : 1;
-    this.speedMul = (1 + p[1].perLevel * lv[1] + this.metaBonus('speed') + (tr.speed ?? 0)
+    this.speedMul = (1 + p[1].perLevel * lv[1] + this.metaBonus('speed') + (tr.speed ?? 0) + pk('speed')
       + (dm ? dm.playerSpeedBonus : 0)) *
       (feverOn ? 1 + fever.speedBonus : 1);
     this.cdMul = Math.max(this.cfg.game.tuning.minCooldownMultiplier,
-      (1 - p[2].perLevel * lv[2] - this.metaBonus('haste') - (tr.haste ?? 0)) *
+      (1 - p[2].perLevel * lv[2] - this.metaBonus('haste') - (tr.haste ?? 0) - pk('haste')) *
       feverCdMul * (dm ? dm.playerCdMul : 1));
     this.critChance = this.cfg.projectile.critChance + p[3].perLevel * lv[3] + this.metaBonus('crit') + (tr.crit ?? 0)
-      + (dm ? dm.critBonus : 0);
-    this.armor = p[4].perLevel * lv[4] + this.metaBonus('armor') + (tr.armor ?? 0);
+      + pk('crit') + (dm ? dm.critBonus : 0);
+    this.armor = p[4].perLevel * lv[4] + this.metaBonus('armor') + (tr.armor ?? 0) + pk('armor');
     this.magnetRadius = this.cfg.game.baseMagnetRadius *
-      (1 + p[5].perLevel * lv[5] + this.metaBonus('magnet') + (tr.magnet ?? 0)) *
+      (1 + p[5].perLevel * lv[5] + this.metaBonus('magnet') + (tr.magnet ?? 0) + pk('magnet')) *
       this.envMagnetActive;
     this.regenPerSec = this.cfg.game.tuning.regenPerLevel * lv[6] + this.metaBonus('regen');
     this.blockChance = p[7].perLevel * lv[7];
@@ -3782,7 +3832,7 @@ export class GameScene {
     this.expPassiveMul = 1 + expP + this.metaBonus('exp') + (dm ? dm.expBonus : 0);
     this.critMul = this.cfg.projectile.critMultiplier + critP + this.metaBonus('crit_damage');
     const newMax = Math.round(this.cfg.player.maxHp *
-      (1 + p[6].perLevel * lv[6] + this.metaBonus('vitality') + (tr.vitality ?? 0))
+      (1 + p[6].perLevel * lv[6] + this.metaBonus('vitality') + (tr.vitality ?? 0) + pk('vitality'))
       * (dm ? dm.maxHpMul : 1));
     if (newMax > this.maxHp && this.maxHp > 0) this.hp += newMax - this.maxHp;
     this.maxHp = newMax;
@@ -13260,9 +13310,9 @@ export class GameScene {
     for (const letter of this.runNewLetters) {
       addRow('편지 완성', '「' + letter.title + '」 — 우체국 도감 > 편지에서 읽어 보세요', 'is-letter');
     }
-    // 숙련 의뢰 달성 — 보상은 칭호뿐이라 문구에 함께 적는다
+    // 숙련 의뢰 달성 — 보상(칭호 + 기념 우표 +50)을 문구에 함께 적는다
     for (const def of this.runNewMastery) {
-      addRow('숙련 의뢰', def.name + ' · 칭호 「' + def.title + '」', 'is-mastery');
+      addRow('숙련 의뢰', def.name + ' · 칭호 「' + def.title + '」 · 기념 우표 +' + def.rewardStamps, 'is-mastery');
     }
 
     section.append(head, list);
