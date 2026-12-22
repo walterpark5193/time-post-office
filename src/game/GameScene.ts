@@ -1,5 +1,5 @@
 import type {
-  CharacterDef, EngineConfig, EvolutionDef, FusionDef, SaveDiscovered, StageEnvDef, ViewportMetrics, WeaponDef
+  CharacterDef, EngineConfig, EvolutionDef, FusionDef, MetaUpgradeDef, SaveDiscovered, StageEnvDef, ViewportMetrics, WeaponDef
 } from '../config/types';
 import { SaveManager } from '../save/SaveManager';
 import {
@@ -62,9 +62,15 @@ import {
   type MasteryRunState,
 } from './Mastery';
 import {
-  SKILL_TREE, LEGEND_COST, LEGEND_MAX_LEVEL, LEGEND_GOLDEN_ID, LEGEND_REVIVE_ID, LEGEND_MAGNET_ID,
+  SKILL_TREE, LEGEND_COST, LEGEND_MAX_LEVEL,
+  LEGEND_GOLDEN_ID, LEGEND_REVIVE_ID, LEGEND_MAGNET_ID, LEGEND_FARSIGHT_ID, LEGEND_DASH_ID, LEGEND_SORTER_ID,
   GOLDEN_STAMP_CHANCE, GOLDEN_STAMP_MULT, REVIVE_HP_RATIO, REVIVE_IFRAME_SEC, ALL_SEEING_MAGNET_MULT,
+  FARSIGHT_CRIT_CHANCE, FARSIGHT_CRIT_DMG, ENDLESS_DASH_CD_MUL, ENDLESS_DASH_INVULN_SEC,
+  GRAND_SORTER_AREA_MUL, GRAND_SORTER_KB_MUL,
+  SHARP_SCISSORS_SLOW_SEC, RED_MARK_RADIUS_PX, CRIT_BOOM_RADIUS_PX, SHOCK_ABSORB_SLOW_FACTOR, SHOCK_ABSORB_SLOW_SEC,
   skillNodeLockReason, legendLockReason, isSkillNodeRevealed, isLegendRevealed,
+  isLegendId, legendDef, skillNodeSlot, branchNodeIds,
+  type SkillBranchDef, type SkillNodeTier,
 } from './SkillTree';
 
 /**
@@ -588,6 +594,11 @@ export class GameScene {
   private feverHudKey = -1;
   /** 피버 경험치 배율의 소수 잔량 — 프레임마다 반올림해 버리지 않고 다음 획득에 더한다 */
   private feverExpCarry = 0;
+  // 스킬 트리 방사형 휠 UI 상태 (PR #121)
+  /** 상세 카드에서 보고 있는 노드 id (구매 후에도 유지) */
+  private selectedSkillId: string | null = null;
+  /** 모바일 계열 선택 칩 — 현재 펼쳐 보는 계열 index */
+  private wheelMobileBranchIdx = 0;
   // 보스 상태
   private bossEnemyId = -1; private bossDefIdx = -1; private bossMaxHp = 1;
   private readonly bossSpawned: Uint8Array;
@@ -1299,6 +1310,8 @@ export class GameScene {
     // 회전·리사이즈 뒤에는 HUD 높이가 달라질 수 있어 배너 top·표시기 인셋을 다시 계산한다
     this.timeStopBannerTopDirty = true;
     this.deliveryBannerTopSet = false;
+    // 스킬 트리 방사형 휠도 컨테이너 폭에 맞춰 좌표를 다시 계산한다 (화면이 열려 있을 때만)
+    this.layoutSkillWheel();
     this.hideBossIndicator();
     this.hideDeliveryIndicator();
     this.hideParcelIndicator();
@@ -3165,291 +3178,588 @@ export class GameScene {
   }
 
   /**
-   * 영구 강화 화면 — 스킬 트리(3계열 × 일반 노드 4 + 전설 1) 렌더 (PR #119).
-   *   · 데스크톱: 3계열 가로 3열, 각 열에 노드 4개 → 전설 노드 순으로 세로 배치 + 연결선
-   *   · 좁은 화면: 계열 3개를 1열로 세로 스택(가로 스크롤 없음)
-   *   · 잠긴 노드는 흐리게 + 잠김 뱃지 + 사유 한 줄, 클릭하면 토스트로 사유 안내
+   * 영구 강화 화면 — 스킬 트리 방사형 휠 (6계열 × 일반 7 + 전설 1 = 48노드, PR #121).
+   *   · 데스크톱: 허브(기념 우표 잔액) 중심으로 6계열이 60° 간격으로 뻗는다 — 줄기 3 + 두 갈래 × 2 + 바깥 축의 전설.
+   *   · 모바일(≤960px): 계열 선택 칩 6개 + 고른 계열의 방사형 부채꼴(같은 7노드 + 전설).
+   *   · 노드 클릭 → 하단 상세 카드(아이콘·이름·Lv·설명·레벨 게이지·비용·[강화] 버튼).
+   *   · 미공개 노드는 `?` / `???` 마스킹(PR #120 계승) — 이름·설명·비용·아이콘을 DOM 어디에도 노출하지 않는다.
    */
   private renderMetaUpgrades(): void {
     const wrap = document.getElementById('meta-upgrades');
     if (!wrap) return;
     this.clampMetaUpgradesWithRefund();
-    wrap.textContent = '';
-    wrap.classList.add('skill-tree');
-    wrap.setAttribute('role', 'group');
-    wrap.setAttribute('aria-label', '스킬 트리 — 3계열 12노드 + 전설 3종');
-    const upgradeById = new Map(this.cfg.game.meta.upgrades.map((u) => [u.id, u] as const));
+    // 선택 유지 — 노드가 남아 있으면 그대로 둔다 (모바일 칩은 사용자가 고른 계열을 유지)
+    if (this.selectedSkillId !== null) {
+      const sel = this.findSkillNode(this.selectedSkillId);
+      if (!sel) this.selectedSkillId = null;
+    }
+    if (this.wheelMobileBranchIdx < 0 || this.wheelMobileBranchIdx >= SKILL_TREE.length) {
+      this.wheelMobileBranchIdx = 0;
+    }
     const levelOf = (id: string): number => this.save.upgradeLevel(id);
+    const upgradeById = new Map(this.cfg.game.meta.upgrades.map((u) => [u.id, u] as const));
+
+    wrap.textContent = '';
+    wrap.className = 'skill-tree skill-wheel';
+    wrap.setAttribute('role', 'group');
+    wrap.setAttribute('aria-label', '스킬 트리 — 6계열 42노드 + 전설 6종');
+
+    // 1) 모바일 계열 선택 칩 (CSS 로 ≤960px 에서만 표시)
+    const chips = document.createElement('div');
+    chips.className = 'wheel-chips';
+    chips.setAttribute('role', 'tablist');
+    chips.setAttribute('aria-label', '계열 선택');
+    SKILL_TREE.forEach((branch, idx) => {
+      const active = idx === this.wheelMobileBranchIdx;
+      const chip = document.createElement('button');
+      chip.type = 'button';
+      chip.className = 'wheel-chip' + (active ? ' is-active' : '');
+      chip.dataset.branchChip = branch.id;
+      chip.style.setProperty('--branch-color', branch.color);
+      chip.setAttribute('role', 'tab');
+      chip.setAttribute('aria-selected', active ? 'true' : 'false');
+      const ids = branchNodeIds(branch);
+      const owned = ids.filter((id) => levelOf(id) > 0).length;
+      const dot = document.createElement('span');
+      dot.className = 'wheel-chip-dot';
+      dot.setAttribute('aria-hidden', 'true');
+      const nm = document.createElement('span');
+      nm.className = 'wheel-chip-name';
+      nm.textContent = branch.shortName;
+      const cnt = document.createElement('span');
+      cnt.className = 'wheel-chip-count';
+      cnt.textContent = owned + '/' + ids.length;
+      chip.append(dot, nm, cnt);
+      chip.setAttribute('aria-label', branch.name + ' — 강화 노드 ' + owned + '/' + ids.length);
+      chip.addEventListener('click', () => {
+        this.wheelMobileBranchIdx = idx;
+        // 다른 계열로 옮기면 그 계열에 없는 선택 노드는 해제한다 (상세 카드도 빈 상태로)
+        if (this.selectedSkillId !== null) {
+          const sel = this.findSkillNode(this.selectedSkillId);
+          if (sel && sel.branch.id !== branch.id) this.selectedSkillId = null;
+        }
+        this.renderMetaUpgrades();
+      });
+      chips.appendChild(chip);
+    });
+    wrap.appendChild(chips);
+
+    // 2) 스테이지 — 허브 + 연결선 SVG + 노드 48개 + 계열 이름표
+    const stage = document.createElement('div');
+    stage.className = 'wheel-stage';
+    stage.dataset.wheelBranch = SKILL_TREE[this.wheelMobileBranchIdx].id;
+    const svgNS = 'http://www.w3.org/2000/svg';
+    const svg = document.createElementNS(svgNS, 'svg');
+    svg.setAttribute('class', 'wheel-links');
+    svg.setAttribute('aria-hidden', 'true');
+    stage.appendChild(svg);
+
+    const stamps = this.save.data.commemorativeStamps;
+    const hub = document.createElement('div');
+    hub.className = 'wheel-hub';
+    hub.dataset.balance = String(stamps);
+    hub.setAttribute('role', 'status');
+    hub.setAttribute('aria-label', '기념 우표 잔액 ' + stamps + '개');
+    const hubK = document.createElement('span');
+    hubK.className = 'wheel-hub-label';
+    hubK.textContent = '기념 우표';
+    const hubV = document.createElement('b');
+    hubV.className = 'wheel-hub-value';
+    hubV.textContent = String(stamps);
+    hub.append(hubK, hubV);
+    stage.appendChild(hub);
 
     for (const branch of SKILL_TREE) {
-      const col = document.createElement('section');
-      col.className = 'skill-branch';
-      col.dataset.branch = branch.id;
-      col.style.setProperty('--branch-color', branch.color);
-      col.setAttribute('aria-label', branch.name);
+      // 계열 이름표
+      const tag = document.createElement('div');
+      tag.className = 'wheel-branch-tag';
+      tag.dataset.branchTag = branch.id;
+      tag.style.setProperty('--branch-color', branch.color);
+      tag.textContent = branch.name;
+      stage.appendChild(tag);
 
-      const head = document.createElement('div');
-      head.className = 'skill-branch-head';
-      const mark = document.createElement('span');
-      mark.className = 'skill-branch-mark';
-      mark.setAttribute('aria-hidden', 'true');
-      const headBody = document.createElement('div');
-      headBody.className = 'skill-branch-head-body';
-      const h3 = document.createElement('h3');
-      h3.className = 'skill-branch-name';
-      h3.textContent = branch.name;
-      const p = document.createElement('p');
-      p.className = 'skill-branch-desc';
-      p.textContent = branch.desc;
-      headBody.append(h3, p);
-      head.append(mark, headBody);
+      // 줄기 3 → 갈래 A 2 → 갈래 B 2 → 전설 1
+      const items: Array<{ id: string; tier: SkillNodeTier | 'L'; kind: 'node' | 'legend' }> = [
+        { id: branch.trunk[0], tier: 'T1', kind: 'node' },
+        { id: branch.trunk[1], tier: 'T2', kind: 'node' },
+        { id: branch.trunk[2], tier: 'T3', kind: 'node' },
+        { id: branch.armA[0], tier: 'A1', kind: 'node' },
+        { id: branch.armA[1], tier: 'A2', kind: 'node' },
+        { id: branch.armB[0], tier: 'B1', kind: 'node' },
+        { id: branch.armB[1], tier: 'B2', kind: 'node' },
+        { id: branch.legend.id, tier: 'L', kind: 'legend' },
+      ];
+      for (const item of items) {
+        stage.appendChild(this.buildSkillWheelNode(branch, item.id, item.tier, item.kind, upgradeById, levelOf));
+      }
 
-      const chain = document.createElement('div');
-      chain.className = 'skill-chain';
-
-      branch.nodeIds.forEach((id, index) => {
-        const up = upgradeById.get(id);
-        if (!up) return;
-        const maxLv = up.costs.length;
-        const lv = Math.min(levelOf(id), maxLv);
-        const lockReason = skillNodeLockReason(id, levelOf);
-        const locked = lockReason !== null;
-        const maxed = lv >= maxLv;
-        // PR #120 — 찍은 노드와 바로 다음 노드까지만 공개하고 그 너머는 `?` / `???`로 가린다
-        const obscured = !isSkillNodeRevealed(id, levelOf);
-        const card = this.buildSkillNodeCard({
-          id, name: up.name, desc: up.desc, lv, maxLv, costs: up.costs,
-          legend: false, locked, lockReason, acquired: false, maxed, obscured,
-          nextCost: maxed ? null : up.costs[lv],
-        });
-        card.dataset.skillBranch = branch.id;
-        card.dataset.skillKind = 'node';
-        card.dataset.skillIndex = String(index);
-        chain.appendChild(card);
-
-        // 연결선 — 다음 노드(마지막이면 전설)가 열렸을 때 계열 색으로 채운다
-        const nextId = index < branch.nodeIds.length - 1 ? branch.nodeIds[index + 1] : branch.legend.id;
-        const isLegendLink = nextId === branch.legend.id;
-        const nextOpen = isLegendLink
-          ? legendLockReason(nextId, levelOf) === null
-          : skillNodeLockReason(nextId, levelOf) === null;
-        const link = document.createElement('div');
-        link.className = 'skill-link' + (nextOpen ? ' is-open' : '') + (isLegendLink ? ' is-legend-link' : '');
-        link.dataset.linkFrom = id;
-        link.dataset.linkTo = nextId;
-        link.setAttribute('aria-hidden', 'true');
-        chain.appendChild(link);
-      });
-
-      const lg = branch.legend;
-      const lgLv = Math.min(levelOf(lg.id), LEGEND_MAX_LEVEL);
-      const lgLock = legendLockReason(lg.id, levelOf);
-      const lgAcquired = lgLv >= LEGEND_MAX_LEVEL;
-      const legendCard = this.buildSkillNodeCard({
-        id: lg.id, name: lg.name, desc: lg.desc, lv: lgLv, maxLv: LEGEND_MAX_LEVEL, costs: [lg.cost],
-        legend: true, locked: lgLock !== null, lockReason: lgLock, acquired: lgAcquired,
-        maxed: lgAcquired, obscured: !isLegendRevealed(lg.id, levelOf), nextCost: lgAcquired ? null : lg.cost,
-      });
-      legendCard.dataset.skillBranch = branch.id;
-      legendCard.dataset.skillKind = 'legend';
-      chain.appendChild(legendCard);
-
-      col.append(head, chain);
-      wrap.appendChild(col);
+      // 연결선 — 허브→T1→T2→T3→{A1→A2, B1→B2} + T3→전설(황동)
+      const edges: Array<[string, string, boolean]> = [
+        ['__hub__', branch.trunk[0], false],
+        [branch.trunk[0], branch.trunk[1], false],
+        [branch.trunk[1], branch.trunk[2], false],
+        [branch.trunk[2], branch.armA[0], false],
+        [branch.armA[0], branch.armA[1], false],
+        [branch.trunk[2], branch.armB[0], false],
+        [branch.armB[0], branch.armB[1], false],
+        [branch.trunk[2], branch.legend.id, true],
+      ];
+      for (const [from, to, legendEdge] of edges) {
+        const toLegend = isLegendId(to);
+        const revealed = toLegend ? isLegendRevealed(to, levelOf) : isSkillNodeRevealed(to, levelOf);
+        const locked = revealed
+          && (toLegend ? legendLockReason(to, levelOf) : skillNodeLockReason(to, levelOf)) !== null;
+        const state = !revealed ? 'obscured' : locked ? 'locked' : (legendEdge ? 'legend-open' : 'open');
+        const line = document.createElementNS(svgNS, 'line');
+        line.setAttribute('class', 'wheel-link'
+          + (state === 'open' ? ' is-open' : '')
+          + (state === 'legend-open' ? ' is-open is-legend-link' : '')
+          + (state === 'locked' ? ' is-locked' : '')
+          + (state === 'obscured' ? ' is-obscured' : '')
+          + (legendEdge ? ' is-legend-link' : ''));
+        line.dataset.linkFrom = from;
+        line.dataset.linkTo = to;
+        line.dataset.linkState = state;
+        line.dataset.linkBranch = branch.id;
+        line.style.setProperty('--link-color', legendEdge ? 'var(--brass)' : branch.color);
+        svg.appendChild(line);
+      }
     }
+
+    // 3) 스테이지 본체를 붙이고, 하단 상세 카드 자리를 만든다 (선택에 따라 내용만 바뀐다)
+    wrap.appendChild(stage);
+    const detail = document.createElement('div');
+    detail.className = 'wheel-detail';
+    detail.id = 'wheel-detail';
+    detail.dataset.detailState = 'empty';
+    wrap.appendChild(detail);
+
+    this.layoutSkillWheel();
+    this.renderSkillDetailCard();
   }
 
-  /** 스킬 트리 노드(일반·전설 공통) 카드 1장을 만든다 — 잠금 검사와 구매를 클릭 시점 상태로 수행 */
-  private buildSkillNodeCard(o: {
-    id: string; name: string; desc: string; lv: number; maxLv: number; costs: number[];
-    legend: boolean; locked: boolean; lockReason: string | null; acquired: boolean; maxed: boolean;
-    obscured: boolean; nextCost: number | null;
-  }): HTMLButtonElement {
+  /** 방사형 휠 노드 버튼 1개 — 상태(찍음·해금·잠김·미공개·전설)와 클릭 동작을 담는다 */
+  private buildSkillWheelNode(
+    branch: SkillBranchDef,
+    id: string,
+    tier: SkillNodeTier | 'L',
+    kind: 'node' | 'legend',
+    upgradeById: ReadonlyMap<string, MetaUpgradeDef>,
+    levelOf: (id: string) => number,
+  ): HTMLButtonElement {
+    const legend = kind === 'legend';
+    let name: string;
+    let costs: number[];
+    if (legend) {
+      name = branch.legend.name;
+      costs = [branch.legend.cost];
+    } else {
+      const up = upgradeById.get(id);
+      name = up?.name ?? id;
+      costs = up?.costs ?? [];
+    }
+    const maxLv = legend ? LEGEND_MAX_LEVEL : costs.length;
+    const lv = Math.min(levelOf(id), maxLv);
+    const obscured = legend ? !isLegendRevealed(id, levelOf) : !isSkillNodeRevealed(id, levelOf);
+    const lockReason = obscured ? null : (legend ? legendLockReason(id, levelOf) : skillNodeLockReason(id, levelOf));
+    const locked = lockReason !== null;
+    const acquired = legend && lv >= LEGEND_MAX_LEVEL;
+    const maxed = lv >= maxLv;
+    const selected = this.selectedSkillId === id;
+
     const btn = document.createElement('button');
     btn.type = 'button';
-    btn.className = 'char-btn upgrade-card skill-node'
-      + (o.legend ? ' is-legend' : '')
-      + (o.obscured ? ' is-obscured' : '')
-      + (!o.obscured && o.locked ? ' is-locked' : '')
-      + (o.acquired ? ' is-acquired' : '')
-      + (o.maxed ? ' maxed' : '');
-    btn.dataset.upgradeId = o.id;
-    btn.dataset.locked = o.locked || o.obscured ? 'true' : 'false';
-    btn.dataset.obscured = o.obscured ? 'true' : 'false';
-    btn.dataset.acquired = o.acquired ? 'true' : 'false';
-    if (o.locked || o.obscured) btn.setAttribute('aria-disabled', 'true');
+    btn.className = 'wheel-node'
+      + (legend ? ' is-legend' : '')
+      + (obscured ? ' is-obscured' : '')
+      + (!obscured && locked ? ' is-locked' : '')
+      + (lv >= 1 ? ' is-owned' : '')
+      + (!obscured && !locked && lv < 1 ? ' is-available' : '')
+      + (acquired ? ' is-acquired' : '')
+      + (maxed ? ' is-maxed' : '')
+      + (selected ? ' is-selected' : '');
+    btn.dataset.skillId = id;
+    btn.dataset.skillBranch = branch.id;
+    btn.dataset.skillKind = kind;
+    btn.dataset.skillTier = tier;
+    btn.dataset.obscured = obscured ? 'true' : 'false';
+    btn.dataset.locked = obscured || locked ? 'true' : 'false';
+    btn.dataset.acquired = acquired ? 'true' : 'false';
+    btn.dataset.maxed = maxed ? 'true' : 'false';
+    btn.dataset.selected = selected ? 'true' : 'false';
+    btn.dataset.level = String(lv);
+    btn.dataset.maxLevel = String(maxLv);
+    btn.style.setProperty('--branch-color', legend ? 'var(--brass)' : branch.color);
 
-    // PR #120 — 아직 열리지 않은 노드: 도감 미발견 `?` 마스킹과 같은 감성으로
-    // 이름·아이콘·효과·비용·레벨을 가리고, 잠김 안내만 남긴다. 스크린리더에도 실제 이름/효과를 노출하지 않는다.
-    if (o.obscured) {
-      btn.setAttribute('aria-label', (o.legend ? '미공개 전설' : '미공개 강화') + ' — 앞 노드를 먼저 강화하세요');
+    // 접근성: 미공개 노드는 이름·효과·비용을 aria-label 에도 노출하지 않는다
+    if (obscured) {
+      btn.setAttribute('aria-label', (legend ? '미공개 전설' : '미공개 강화') + ' — 앞 노드를 먼저 강화하세요');
+    } else {
+      const desc = legend ? branch.legend.desc : (upgradeById.get(id)?.desc ?? '');
+      const kindPrefix = legend ? '전설 ' : '';
+      const stateText = acquired ? '획득'
+        : locked ? '잠김 — ' + (lockReason ?? '')
+        : maxed ? '최대 단계'
+        : '기념 우표 ' + (costs[lv] ?? 0) + '개';
+      btn.setAttribute('aria-label',
+        kindPrefix + name + ', ' + desc + ', ' + lv + '/' + maxLv + '단계 — ' + stateText);
+    }
 
-      const badges = document.createElement('div');
-      badges.className = 'skill-node-badges';
-      if (o.legend) {
-        const b = document.createElement('span');
-        b.className = 'skill-legend-badge';
-        b.textContent = '전설';
-        badges.appendChild(b);
-      }
-      const lockBadge = document.createElement('span');
-      lockBadge.className = 'skill-lock-badge';
-      lockBadge.textContent = '잠김';
-      badges.appendChild(lockBadge);
-      btn.appendChild(badges);
-      btn.classList.add('has-badges');
+    const ring = document.createElement('span');
+    ring.className = 'wheel-ring';
+    if (obscured) {
+      const q = document.createElement('span');
+      q.className = 'wheel-q';
+      q.setAttribute('aria-hidden', 'true');
+      q.textContent = '?';
+      ring.appendChild(q);
+    } else {
+      const icon = createMetaIcon(id);
+      if (icon) ring.appendChild(icon);
+    }
+    const lvBadge = document.createElement('span');
+    lvBadge.className = 'wheel-lv';
+    lvBadge.textContent = obscured ? '?' : acquired ? '획득' : lv + '/' + maxLv;
+    ring.appendChild(lvBadge);
+    if (legend) {
+      const lt = document.createElement('span');
+      lt.className = 'wheel-legend-tag';
+      lt.textContent = '전설';
+      ring.appendChild(lt);
+    }
+    const nm = document.createElement('span');
+    nm.className = 'wheel-name';
+    nm.textContent = obscured ? '???' : name;
+    btn.append(ring, nm);
 
-      const top = document.createElement('div');
-      top.className = 'upgrade-top';
-      const hiddenIcon = document.createElement('span');
-      hiddenIcon.className = 'skill-node-icon-hidden';
-      hiddenIcon.setAttribute('aria-hidden', 'true');
-      hiddenIcon.textContent = '?';
-      top.appendChild(hiddenIcon);
-
-      const body = document.createElement('div');
-      body.className = 'upgrade-body';
-      const name = document.createElement('div');
-      name.className = 'char-name upgrade-name is-obscured';
-      name.textContent = '???';
-      const sub = document.createElement('div');
-      sub.className = 'char-sub upgrade-desc';
-      sub.textContent = o.legend ? '아직 열리지 않은 전설입니다.' : '아직 열리지 않은 강화입니다.';
-      body.appendChild(name);
-      body.appendChild(sub);
-      const note = document.createElement('div');
-      note.className = 'char-sub skill-lock-note';
-      note.textContent = o.legend ? '계열 앞 노드 해금 시 공개' : '앞 노드 해금 시 공개';
-      body.appendChild(note);
-      top.appendChild(body);
-      btn.appendChild(top);
-
-      const foot = document.createElement('div');
-      foot.className = 'upgrade-foot';
-      const cost = document.createElement('span');
-      cost.className = 'upgrade-cost is-obscured';
-      cost.textContent = '미공개';
-      foot.appendChild(cost);
-      btn.appendChild(foot);
-
-      btn.addEventListener('click', () => {
+    btn.addEventListener('click', () => {
+      if (btn.dataset.obscured === 'true') {
         showToast('아직 공개되지 않은 강화입니다 — 앞 노드를 먼저 강화하세요');
-      });
-      return btn;
-    }
+        return;
+      }
+      this.selectedSkillId = id;
+      this.syncSkillWheelSelection();
+      const curLv = this.save.upgradeLevel(id);
+      const reason = legend ? legendLockReason(id, (x) => this.save.upgradeLevel(x))
+        : skillNodeLockReason(id, (x) => this.save.upgradeLevel(x));
+      if (curLv >= maxLv) {
+        showToast(legend ? '전설 「' + name + '」 — 이미 획득한 전설입니다' : name + ' 최대 단계입니다');
+      } else if (reason !== null) {
+        showToast((legend ? '전설 「' + name + '」' : name) + ' 잠김 — ' + reason);
+      }
+    });
+    return btn;
+  }
 
-    const kindPrefix = o.legend ? '전설 ' : '';
-    const stateText = o.acquired ? '획득'
-      : o.locked ? '잠김 — ' + (o.lockReason ?? '')
-      : o.maxed ? '최대 단계'
-      : '기념 우표 ' + (o.nextCost ?? 0) + '개';
-    btn.setAttribute('aria-label',
-      kindPrefix + o.name + ', ' + o.desc + ', ' + o.lv + '/' + o.maxLv + '단계 — ' + stateText);
+  /** 선택 변경 — 노드 속성만 갱신하고 상세 카드를 다시 그린다 (휠 전체 재렌더 없음) */
+  private syncSkillWheelSelection(): void {
+    const wrap = document.getElementById('meta-upgrades');
+    if (!wrap) return;
+    wrap.querySelectorAll<HTMLButtonElement>('.wheel-node').forEach((el) => {
+      const on = el.dataset.skillId === this.selectedSkillId;
+      el.dataset.selected = on ? 'true' : 'false';
+      el.classList.toggle('is-selected', on);
+    });
+    this.renderSkillDetailCard();
+  }
 
-    // 뱃지 줄 — 전설(황금 테두리 카드) · 잠김 · 획득
-    const badges = document.createElement('div');
-    badges.className = 'skill-node-badges';
-    if (o.legend) {
-      const b = document.createElement('span');
-      b.className = 'skill-legend-badge';
-      b.textContent = '전설';
-      badges.appendChild(b);
+  /** 선택된 스킬 노드의 정의 — 일반(engine.json)이면 costs, 전설이면 상수 1단계 */
+  private findSkillNode(id: string): {
+    branch: SkillBranchDef; legend: boolean; name: string; desc: string; costs: number[]; maxLv: number;
+  } | null {
+    const lg = legendDef(id);
+    if (lg !== null) {
+      const branch = SKILL_TREE.find((b) => b.legend.id === id);
+      if (!branch) return null;
+      return { branch, legend: true, name: lg.name, desc: lg.desc, costs: [lg.cost], maxLv: LEGEND_MAX_LEVEL };
     }
-    if (o.locked) {
-      const b = document.createElement('span');
-      b.className = 'skill-lock-badge';
-      b.textContent = '잠김';
-      badges.appendChild(b);
-    }
-    if (o.acquired) {
-      const b = document.createElement('span');
-      b.className = 'skill-acquired-badge';
-      b.textContent = '획득';
-      badges.appendChild(b);
-    }
-    if (badges.childElementCount > 0) {
-      btn.appendChild(badges);
-      btn.classList.add('has-badges');
-    }
+    const slot = skillNodeSlot(id);
+    if (slot === null) return null;
+    const up = this.cfg.game.meta.upgrades.find((u) => u.id === id);
+    if (!up) return null;
+    return { branch: slot.branch, legend: false, name: up.name, desc: up.desc, costs: up.costs, maxLv: up.costs.length };
+  }
 
-    // 1) 아이콘 + 2) 이름·효과 설명
+  /** 하단 상세 카드 — 선택 노드의 아이콘·이름·Lv·설명·레벨 게이지·비용·[강화] 버튼 */
+  private renderSkillDetailCard(): void {
+    const detail = document.getElementById('wheel-detail');
+    if (!detail) return;
+    detail.textContent = '';
+    const id = this.selectedSkillId;
+    const ref = id !== null ? this.findSkillNode(id) : null;
+    const drawEmpty = (): void => {
+      detail.dataset.detailState = 'empty';
+      delete detail.dataset.detailId;
+      const empty = document.createElement('div');
+      empty.className = 'wd-empty';
+      empty.textContent = '노드를 눌러 강화 내용을 확인하세요';
+      detail.appendChild(empty);
+    };
+    if (ref === null || id === null) { drawEmpty(); return; }
+    const levelOf = (x: string): number => this.save.upgradeLevel(x);
+    const { branch, legend, name, desc, costs, maxLv } = ref;
+    const lv = Math.min(levelOf(id), maxLv);
+    const obscured = legend ? !isLegendRevealed(id, levelOf) : !isSkillNodeRevealed(id, levelOf);
+    if (obscured) { drawEmpty(); return; } // 방어: 미공개 노드는 상세 카드에서도 이름·효과를 노출하지 않는다
+    const lockReason = legend ? legendLockReason(id, levelOf) : skillNodeLockReason(id, levelOf);
+    const locked = lockReason !== null;
+    const acquired = legend && lv >= LEGEND_MAX_LEVEL;
+    const maxed = lv >= maxLv;
+    const state = acquired ? 'acquired' : maxed ? 'maxed' : locked ? 'locked' : 'available';
+    detail.dataset.detailId = id;
+    detail.dataset.detailState = state;
+    detail.style.setProperty('--branch-color', legend ? 'var(--brass)' : branch.color);
+
     const top = document.createElement('div');
-    top.className = 'upgrade-top';
-    const icon = createMetaIcon(o.id);
-    if (icon) top.appendChild(icon);
+    top.className = 'wd-top';
+    const iconWrap = document.createElement('span');
+    iconWrap.className = 'wd-icon';
+    const icon = createMetaIcon(id);
+    if (icon) iconWrap.appendChild(icon);
+    top.appendChild(iconWrap);
+
     const body = document.createElement('div');
-    body.className = 'upgrade-body';
-    const name = document.createElement('div');
-    name.className = 'char-name upgrade-name';
-    name.textContent = o.name;
-    const sub = document.createElement('div');
-    sub.className = 'char-sub upgrade-desc';
-    appendHighlightedText(sub, o.desc);
-    body.appendChild(name);
-    body.appendChild(sub);
-    // 잠긴 노드 사유 한 줄 (예: 앞 노드 3단계 필요 / 계열 4노드 3단계 필요)
-    if (o.locked && o.lockReason !== null) {
+    body.className = 'wd-body';
+    const head = document.createElement('div');
+    head.className = 'wd-head';
+    const nm = document.createElement('span');
+    nm.className = 'wd-name';
+    nm.textContent = name;
+    const br = document.createElement('span');
+    br.className = 'wd-branch';
+    br.textContent = branch.name;
+    head.append(nm, br);
+    if (legend) {
+      const lt = document.createElement('span');
+      lt.className = 'wd-legend-tag';
+      lt.textContent = '전설';
+      head.appendChild(lt);
+    }
+    const lvEl = document.createElement('span');
+    lvEl.className = 'wd-lv';
+    lvEl.textContent = 'Lv.' + lv + '/' + maxLv;
+    head.appendChild(lvEl);
+    body.appendChild(head);
+
+    const descEl = document.createElement('div');
+    descEl.className = 'wd-desc';
+    appendHighlightedText(descEl, desc);
+    body.appendChild(descEl);
+
+    const gauge = document.createElement('div');
+    gauge.className = 'wd-gauge';
+    gauge.setAttribute('role', 'img');
+    gauge.setAttribute('aria-label', '레벨 ' + lv + ' / ' + maxLv);
+    for (let i = 0; i < maxLv; i++) {
+      const box = document.createElement('span');
+      box.className = 'level-box' + (i < lv ? ' on' : '');
+      gauge.appendChild(box);
+    }
+    body.appendChild(gauge);
+
+    if (locked && lockReason !== null) {
       const note = document.createElement('div');
-      note.className = 'char-sub skill-lock-note';
-      note.textContent = o.lockReason;
+      note.className = 'wd-note';
+      note.textContent = lockReason;
       body.appendChild(note);
     }
     top.appendChild(body);
 
-    // 3) 단계 수만큼의 레벨 게이지 (전설은 1칸)
-    const gauge = document.createElement('div');
-    gauge.className = 'upgrade-level-gauge';
-    gauge.setAttribute('role', 'img');
-    gauge.setAttribute('aria-label', '레벨 ' + o.lv + ' / ' + o.maxLv);
-    for (let i = 0; i < o.maxLv; i++) {
-      const box = document.createElement('span');
-      box.className = 'level-box' + (i < o.lv ? ' on' : '');
-      gauge.appendChild(box);
+    const action = document.createElement('div');
+    action.className = 'wd-action';
+    const cost = document.createElement('span');
+    cost.className = 'wd-cost';
+    cost.textContent = acquired ? '획득' : maxed ? '최대 단계' : locked ? '잠김' : '기념 우표 ' + (costs[lv] ?? 0) + '개';
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'btn wd-btn' + (legend ? ' is-legend-btn' : '');
+    btn.dataset.detailBuy = id;
+    btn.textContent = acquired ? '획득 완료' : maxed ? '최대 단계' : locked ? '강화 불가' : '강화';
+    if (locked || maxed) {
+      btn.disabled = true;
+      btn.setAttribute('aria-disabled', 'true');
+    }
+    btn.setAttribute('aria-label',
+      acquired ? '전설 ' + name + ' 획득 완료'
+        : maxed ? name + ' 최대 단계'
+        : locked ? name + ' 강화 불가 — ' + (lockReason ?? '')
+        : (legend ? '전설 ' : '') + name + ' 강화 — 기념 우표 ' + (costs[lv] ?? 0) + '개');
+    btn.addEventListener('click', () => this.buySelectedSkill());
+    action.append(cost, btn);
+    top.appendChild(action);
+
+    detail.appendChild(top);
+  }
+
+  /** 상세 카드의 [강화] — 기존 구매 경로(save.buyUpgrade)를 그대로 쓴다 */
+  private buySelectedSkill(): void {
+    const id = this.selectedSkillId;
+    if (id === null) return;
+    const ref = this.findSkillNode(id);
+    if (ref === null) return;
+    const levelOf = (x: string): number => this.save.upgradeLevel(x);
+    const curLv = this.save.upgradeLevel(id);
+    if (curLv >= ref.maxLv) {
+      showToast(ref.legend ? '전설 「' + ref.name + '」 — 이미 획득한 전설입니다' : ref.name + ' 최대 단계입니다');
+      return;
+    }
+    const reason = ref.legend ? legendLockReason(id, levelOf) : skillNodeLockReason(id, levelOf);
+    if (reason !== null) {
+      showToast((ref.legend ? '전설 「' + ref.name + '」' : ref.name) + ' 잠김 — ' + reason);
+      return;
+    }
+    const costArr = ref.costs;
+    if (this.save.buyUpgrade(id, costArr)) {
+      showToast(ref.legend
+        ? '전설 「' + ref.name + '」 획득!'
+        : ref.name + ' ' + this.save.upgradeLevel(id) + '레벨 달성!');
+      this.renderCharacterSelect();
+      this.resetRun();
+    } else {
+      showToast('기념 우표가 부족합니다 (' + this.save.data.commemorativeStamps + '/'
+        + (costArr[curLv] ?? 0) + ')');
+    }
+  }
+
+  /**
+   * 방사형 휠 배치 — 컨테이너 폭에 맞춰 노드·연결선·허브·계열 이름표 좌표를 다시 계산한다.
+   * 데스크톱은 6계열 60° 원형(기준 폭 1188px 비율 스케일), 모바일은 고른 계열 1개의 위쪽 부채꼴.
+   * 글자 크기는 스케일하지 않고 고정(가독성) — 반지름만 폭에 비례한다.
+   */
+  private layoutSkillWheel(): void {
+    const wrap = document.getElementById('meta-upgrades');
+    if (!wrap) return;
+    const stage = wrap.querySelector<HTMLElement>('.wheel-stage');
+    const svg = wrap.querySelector<SVGSVGElement>('.wheel-links');
+    const hub = wrap.querySelector<HTMLElement>('.wheel-hub');
+    if (!stage || !svg || !hub) return;
+    // wrap 은 안쪽 스크롤 컨테이너(padding-right 2px 포함) — 패딩을 뺀 내용 상자가 스테이지 폭이다
+    const wrapCs = getComputedStyle(wrap);
+    const W = Math.floor(wrap.clientWidth - parseFloat(wrapCs.paddingLeft || '0') - parseFloat(wrapCs.paddingRight || '0'));
+    if (W <= 0) return;
+    const mobile = typeof window.matchMedia === 'function' && window.matchMedia('(max-width: 960px)').matches;
+    const branchId = stage.dataset.wheelBranch || SKILL_TREE[0].id;
+    stage.dataset.layout = mobile ? 'mobile' : 'desktop';
+
+    const pos = new Map<string, { x: number; y: number }>();
+    const tags = new Map<string, { x: number; y: number }>();
+    const cx = W / 2;
+    let cy = 0;
+    let H = 0;
+    const polar = (ox: number, oy: number, deg: number, r: number): { x: number; y: number } => {
+      const rad = deg * Math.PI / 180;
+      return { x: ox + Math.cos(rad) * r, y: oy + Math.sin(rad) * r };
+    };
+
+    if (mobile) {
+      // 고른 계열 1개를 위쪽(−90°) 부채꼴로 크게 — 허브는 아래 중앙
+      const m = Math.min(1, W / 348);
+      const trunkR = [84 * m, 158 * m, 232 * m];
+      const armR = [294 * m, 374 * m];
+      const legendR = 360 * m;
+      const armOff = 20;
+      const branch = SKILL_TREE.find((b) => b.id === branchId) ?? SKILL_TREE[0];
+      cy = legendR + 38;
+      H = cy + 38;
+      const a = -90;
+      pos.set(branch.trunk[0], polar(cx, cy, a, trunkR[0]));
+      pos.set(branch.trunk[1], polar(cx, cy, a, trunkR[1]));
+      pos.set(branch.trunk[2], polar(cx, cy, a, trunkR[2]));
+      pos.set(branch.armA[0], polar(cx, cy, a - armOff, armR[0]));
+      pos.set(branch.armA[1], polar(cx, cy, a - armOff, armR[1]));
+      pos.set(branch.armB[0], polar(cx, cy, a + armOff, armR[0]));
+      pos.set(branch.armB[1], polar(cx, cy, a + armOff, armR[1]));
+      pos.set(branch.legend.id, polar(cx, cy, a, legendR));
+    } else {
+      // 6계열 60° 원형 — 기준 폭 1188px 의 반지름을 폭 비율로 스케일
+      const k = W / 1188;
+      const YS = 1;
+      const trunkR = [109 * k, 211 * k, 313 * k];
+      const armR = [395 * k, 497 * k];
+      const legendR = 505 * k;
+      const tagR = 409 * k;
+      const armOff = 15;
+      const polarD = (deg: number, r: number): { x: number; y: number } => {
+        const p = polar(0, 0, deg, r);
+        return { x: p.x, y: p.y * YS };
+      };
+      const rel = new Map<string, { x: number; y: number }>();
+      const relTags = new Map<string, { x: number; y: number }>();
+      for (const branch of SKILL_TREE) {
+        const a = branch.angleDeg;
+        rel.set(branch.trunk[0], polarD(a, trunkR[0]));
+        rel.set(branch.trunk[1], polarD(a, trunkR[1]));
+        rel.set(branch.trunk[2], polarD(a, trunkR[2]));
+        rel.set(branch.armA[0], polarD(a - armOff, armR[0]));
+        rel.set(branch.armA[1], polarD(a - armOff, armR[1]));
+        rel.set(branch.armB[0], polarD(a + armOff, armR[0]));
+        rel.set(branch.armB[1], polarD(a + armOff, armR[1]));
+        rel.set(branch.legend.id, polarD(a, legendR));
+        relTags.set(branch.id, polarD(a, tagR));
+      }
+      let yMin = Infinity; let yMax = -Infinity;
+      for (const branch of SKILL_TREE) {
+        const ids = branchNodeIds(branch);
+        ids.forEach((id, i) => {
+          const p = rel.get(id)!;
+          const isLegend = i === ids.length - 1;
+          yMin = Math.min(yMin, p.y - (isLegend ? 36 : 24));
+          yMax = Math.max(yMax, p.y + 47);
+        });
+        const t = relTags.get(branch.id)!;
+        yMin = Math.min(yMin, t.y - 10);
+        yMax = Math.max(yMax, t.y + 10);
+      }
+      const pad = 8;
+      cy = -yMin + pad;
+      H = yMax - yMin + pad * 2;
+      for (const [id, p] of rel) pos.set(id, { x: cx + p.x, y: cy + p.y });
+      for (const [id, t] of relTags) tags.set(id, { x: cx + t.x, y: cy + t.y });
     }
 
-    // 4) Lv 표시 + 비용 배지 (획득·최대 단계 또는 기념 우표 N개)
-    const foot = document.createElement('div');
-    foot.className = 'upgrade-foot';
-    const lvText = document.createElement('span');
-    lvText.className = 'upgrade-lv';
-    lvText.textContent = 'Lv.' + o.lv + '/' + o.maxLv;
-    const cost = document.createElement('span');
-    cost.className = 'upgrade-cost'
-      + (o.acquired || o.maxed ? ' is-max' : '')
-      + (o.acquired ? ' is-acquired' : '');
-    cost.textContent = o.acquired ? '획득' : o.maxed ? '최대 단계' : '기념 우표 ' + (o.nextCost ?? 0) + '개';
-    foot.appendChild(lvText);
-    foot.appendChild(cost);
+    const hPx = Math.ceil(H);
+    // 폭은 CSS 100% 로 두고(정수 px 지정 시 서브픽셀 잔차로 2px 스크롤 오버플로) 높이만 지정한다
+    stage.style.height = hPx + 'px';
+    svg.setAttribute('width', String(W));
+    svg.setAttribute('height', String(hPx));
+    svg.setAttribute('viewBox', '0 0 ' + W + ' ' + hPx);
+    hub.style.left = cx.toFixed(1) + 'px';
+    hub.style.top = cy.toFixed(1) + 'px';
 
-    btn.appendChild(top);
-    btn.appendChild(gauge);
-    btn.appendChild(foot);
-
-    btn.addEventListener('click', () => {
-      const curLv = Math.min(this.save.upgradeLevel(o.id), o.maxLv);
-      if (this.save.upgradeLevel(o.id) >= o.maxLv) {
-        showToast(o.legend ? '전설 「' + o.name + '」 — 이미 획득한 전설입니다' : o.name + ' 최대 단계입니다');
-        return;
-      }
-      // 잠금 검사 — 구매 경로(save.buyUpgrade) 앞에 둔다
-      const reason = o.legend
-        ? legendLockReason(o.id, (id) => this.save.upgradeLevel(id))
-        : skillNodeLockReason(o.id, (id) => this.save.upgradeLevel(id));
-      if (reason !== null) {
-        showToast((o.legend ? '전설 「' + o.name + '」' : o.name) + ' 잠김 — ' + reason);
-        return;
-      }
-      const costArr = o.legend ? [LEGEND_COST] : o.costs;
-      if (this.save.buyUpgrade(o.id, costArr)) {
-        showToast(o.legend ? '전설 「' + o.name + '」 획득!' : o.name + ' ' + this.save.upgradeLevel(o.id) + '레벨 달성!');
-        this.renderCharacterSelect();
-        this.resetRun();
-      } else {
-        showToast('기념 우표가 부족합니다 (' + this.save.data.commemorativeStamps +
-          '/' + costArr[curLv] + ')');
+    wrap.querySelectorAll<HTMLButtonElement>('.wheel-node').forEach((el) => {
+      const id = el.dataset.skillId ?? '';
+      const br = el.dataset.skillBranch ?? '';
+      const show = !mobile || br === branchId;
+      el.hidden = !show;
+      const p = pos.get(id);
+      if (!p) return;
+      el.style.left = p.x.toFixed(1) + 'px';
+      el.style.top = p.y.toFixed(1) + 'px';
+    });
+    wrap.querySelectorAll<HTMLElement>('.wheel-branch-tag').forEach((el) => {
+      const br = el.dataset.branchTag ?? '';
+      el.hidden = mobile;
+      const t = tags.get(br);
+      if (t) {
+        el.style.left = t.x.toFixed(1) + 'px';
+        el.style.top = t.y.toFixed(1) + 'px';
       }
     });
-    return btn;
+    const centerOf = (id: string): { x: number; y: number } | undefined =>
+      id === '__hub__' ? { x: cx, y: cy } : pos.get(id);
+    svg.querySelectorAll<SVGLineElement>('line.wheel-link').forEach((ln) => {
+      const br = ln.dataset.linkBranch ?? '';
+      const show = !mobile || br === branchId;
+      ln.style.display = show ? '' : 'none';
+      if (!show) return;
+      const a = centerOf(ln.dataset.linkFrom ?? '');
+      const b = centerOf(ln.dataset.linkTo ?? '');
+      if (!a || !b) return;
+      ln.setAttribute('x1', a.x.toFixed(1));
+      ln.setAttribute('y1', a.y.toFixed(1));
+      ln.setAttribute('x2', b.x.toFixed(1));
+      ln.setAttribute('y2', b.y.toFixed(1));
+    });
   }
 
   private createDebugUi(): void {
@@ -4026,22 +4336,29 @@ export class GameScene {
     const perk = masteryPerkForCharacter(curChar.id, this.save.data.mastery.completed);
     const pk = (stat: MasteryPerk['stat']): number => (perk !== null && perk.stat === stat ? perk.amount : 0);
     const dm = this.dailyRunActive ? this.dailyMod : null;
-    this.dmgMul = 1 + p[0].perLevel * lv[0] + this.metaBonus('attack') + (tr.attack ?? 0) + pk('attack')
-      + this.ruleJesseActiveBonus + (dm ? dm.playerDmgBonus : 0);
     // 연속 처치 피버: 발동 중이면 이동 속도 +20% · 무기 쿨타임 ×0.80 (노바는 피버 중 추가 -15%)
     const fever = this.cfg.game.fever;
     const feverOn = this.feverActiveSec > 0;
     const feverCdMul = feverOn
       ? fever.cooldownMul * (this.activeRuleKind === RULE_OVERCLOCK_FEVER ? 1 - this.ruleNovaExtraHaste : 1)
       : 1;
-    this.speedMul = (1 + p[1].perLevel * lv[1] + this.metaBonus('speed') + (tr.speed ?? 0) + pk('speed')
+    this.dmgMul = 1 + p[0].perLevel * lv[0] + this.metaBonus('attack') + (tr.attack ?? 0) + pk('attack')
+      + this.ruleJesseActiveBonus + (dm ? dm.playerDmgBonus : 0);
+    // 신규 노드 「야간 특급」: 피버 중 공격력 추가 배율 (PR #121)
+    if (feverOn) this.dmgMul *= 1 + this.metaBonus('night_express');
+    this.speedMul = (1 + p[1].perLevel * lv[1] + this.metaBonus('speed')
+      + this.metaBonus('nimble_steps') + this.metaBonus('wind_ride') + (tr.speed ?? 0) + pk('speed')
       + (dm ? dm.playerSpeedBonus : 0)) *
-      (feverOn ? 1 + fever.speedBonus : 1);
+      (feverOn ? 1 + fever.speedBonus + this.metaBonus('sprint') : 1);
     this.cdMul = Math.max(this.cfg.game.tuning.minCooldownMultiplier,
       (1 - p[2].perLevel * lv[2] - this.metaBonus('haste') - (tr.haste ?? 0) - pk('haste')) *
       feverCdMul * (dm ? dm.playerCdMul : 1));
     this.critChance = this.cfg.projectile.critChance + p[3].perLevel * lv[3] + this.metaBonus('crit') + (tr.crit ?? 0)
       + pk('crit') + (dm ? dm.critBonus : 0);
+    // 신규 노드 「황금 눈」: 피버 중 치명타 확률 추가 (PR #121)
+    if (feverOn) this.critChance += this.metaBonus('golden_eye');
+    // 신규 전설 「필살의 인주」: 치명타 확률 +12%p (PR #121)
+    if (this.save.upgradeLevel(LEGEND_FARSIGHT_ID) > 0) this.critChance += FARSIGHT_CRIT_CHANCE;
     this.armor = p[4].perLevel * lv[4] + this.metaBonus('armor') + (tr.armor ?? 0) + pk('armor');
     this.magnetRadius = this.cfg.game.baseMagnetRadius *
       (1 + p[5].perLevel * lv[5] + this.metaBonus('magnet') + (tr.magnet ?? 0) + pk('magnet')) *
@@ -4049,7 +4366,8 @@ export class GameScene {
     // 전설 「전지적 자석」 — 기존 자석 범위 식 전체에 ×3 을 곱한다 (PR #119)
     if (this.save.upgradeLevel(LEGEND_MAGNET_ID) > 0) this.magnetRadius *= ALL_SEEING_MAGNET_MULT;
     this.regenPerSec = this.cfg.game.tuning.regenPerLevel * lv[6] + this.metaBonus('regen');
-    this.blockChance = p[7].perLevel * lv[7];
+    // 신규 노드 「우산 챙기기」: 적 탄환 차단 확률 가산 (PR #121)
+    this.blockChance = p[7].perLevel * lv[7] + this.metaBonus('umbrella');
     // 무기 확장 1차 패시브 4종 — 기존 0~7 인덱스 코드는 그대로 두고 id 로 찾아 적용
     // (분류함=모든 무기 범위, 우편 저울=적 넉백 거리, 우표 묶음=경험치 획득량, 도장 인주=치명타 피해)
     let areaP = 0; let knockP = 0; let expP = 0; let critP = 0;
@@ -4064,10 +4382,21 @@ export class GameScene {
         default: break;
       }
     }
-    this.areaPassiveMul = 1 + areaP + this.metaBonus('area');
-    this.knockbackPassiveMul = 1 + knockP + this.metaBonus('knockback');
+    // 신규 노드 「확성기」·「전령 나팔」·「분류 로봇」 / 「무거운 도장」 → 범위·밀어내기 가산 (PR #121)
+    this.areaPassiveMul = 1 + areaP + this.metaBonus('area')
+      + this.metaBonus('loudspeaker') + this.metaBonus('horn') + this.metaBonus('sorter_bot');
+    this.knockbackPassiveMul = 1 + knockP + this.metaBonus('knockback')
+      + this.metaBonus('heavy_stamp') + this.metaBonus('sorter_bot');
+    // 신규 전설 「천하 분류대」: 범위 ×1.25 · 밀어내기 ×1.3 (PR #121)
+    if (this.save.upgradeLevel(LEGEND_SORTER_ID) > 0) {
+      this.areaPassiveMul *= GRAND_SORTER_AREA_MUL;
+      this.knockbackPassiveMul *= GRAND_SORTER_KB_MUL;
+    }
     this.expPassiveMul = 1 + expP + this.metaBonus('exp') + (dm ? dm.expBonus : 0);
-    this.critMul = this.cfg.projectile.critMultiplier + critP + this.metaBonus('crit_damage');
+    this.critMul = this.cfg.projectile.critMultiplier + critP + this.metaBonus('crit_damage')
+      + this.metaBonus('weak_spot');
+    // 신규 전설 「필살의 인주」: 치명타 피해 +50%p (PR #121)
+    if (this.save.upgradeLevel(LEGEND_FARSIGHT_ID) > 0) this.critMul += FARSIGHT_CRIT_DMG;
     const newMax = Math.round(this.cfg.player.maxHp *
       (1 + p[6].perLevel * lv[6] + this.metaBonus('vitality') + (tr.vitality ?? 0) + pk('vitality'))
       * (dm ? dm.maxHpMul : 1));
@@ -4156,6 +4485,8 @@ export class GameScene {
         ? meta.clearStamps + (librarianBonus ? meta.librarianBonusStamps : 0)
         : Math.floor(this.gameTime / 60) * meta.deathStampsPerMinute;
       if (this.nightSurcharge && award > 0) award = Math.round(award * NIGHT_STAMP_MUL);
+      // 신규 노드 「명예 우표」: 클리어·사망 정산 기념 우표 가산 (PR #121)
+      if (award > 0) award = Math.round(award * (1 + this.metaBonus('honor_stamp')));
       // 일일 특급 배달 정산(레코드 저장 + 첫 클리어 +50) — 연장 근무 경로와 함께 정확히 1회
       award += this.settleDailyClear(clearedFinal);
       const d = this.save.data;
@@ -4697,9 +5028,11 @@ export class GameScene {
     this.metaAwarded = true;
     // 일일 특급 배달이면 클리어 정산(레코드 저장 + 첫 클리어 +50)을 연장 진입 시 정확히 1회 반영한다
     // (야간 할증 ×1.6 은 기존 클리어 보상에만 적용, 일일 첫 클리어 +50 은 고정 가산)
+    // 신규 노드 「명예 우표」: 클리어 정산 기념 우표 가산 (PR #121)
     const award = Math.round(
       (meta.clearStamps + (librarianBonus ? meta.librarianBonusStamps : 0))
       * (this.nightSurcharge ? NIGHT_STAMP_MUL : 1)
+      * (1 + this.metaBonus('honor_stamp'))
     ) + this.settleDailyClear(true);
     this.overtimeAwardStamps = award;
     d.totalRuns++;
@@ -4747,7 +5080,9 @@ export class GameScene {
   /* ---------------- 경험치 / 레벨업 ---------------- */
 
   private expNeeded(): number {
-    return this.cfg.game.expBase + this.level * this.cfg.game.expPerLevel;
+    // 신규 노드 「우표 수집가」: 레벨업 필요 경험치 감소 (PR #121)
+    const base = this.cfg.game.expBase + this.level * this.cfg.game.expPerLevel;
+    return Math.max(1, Math.round(base * (1 - this.metaBonus('stamp_collector'))));
   }
 
   private gainExp(amount: number): void {
@@ -6269,8 +6604,12 @@ export class GameScene {
     forceCrit: boolean, weaponIdx: number, flat = false): number {
     const en = this.enemies;
     if (en.active[id] === 0) return 0;
+    // 정예·보스 여부 — 신규 노드 「특급 소포」·「우선 배달」 조건 (PR #121)
+    const isHeavy = en.boss[id] >= 0 || en.elite[id] === 1;
     // flat: 공격력 배율·치명타를 타지 않는 고정 피해 (특급 소인 폭탄 전용)
-    const isCrit = !flat && (forceCrit || this.nextRand() < this.critChance);
+    // 신규 노드 「우선 배달」: 정예·보스 상대 치명타 확률 가산 (PR #121)
+    const critChanceEff = this.critChance + (isHeavy ? this.metaBonus('priority_delivery') : 0);
+    const isCrit = !flat && (forceCrit || this.nextRand() < critChanceEff);
     // 전설 「황금 소인」: 치명타가 터진 공격의 20%가 한 번 더 터져 피해 2배 (치명타 피해에 곱연산)
     const isGolden = isCrit && this.save.upgradeLevel(LEGEND_GOLDEN_ID) > 0
       && this.nextRand() < GOLDEN_STAMP_CHANCE;
@@ -6279,8 +6618,10 @@ export class GameScene {
       this.startShake(isGolden ? 4 : 3, 0.15);
       this.critShakeCooldown = 0.28;
     }
-    const dmg = flat ? rawDamage
+    let dmg = flat ? rawDamage
       : rawDamage * this.dmgMul * (isCrit ? this.critMul : 1) * (isGolden ? GOLDEN_STAMP_MULT : 1);
+    // 신규 노드 「특급 소포」: 정예·보스에게 주는 피해 가산 (PR #121)
+    if (!flat && isHeavy) dmg *= 1 + this.metaBonus('heavy_parcel');
     // 무기별 누적 피해 — 실제로 HP에서 줄어든 양(과잉 피해 제외). 핫패스에서는 숫자 누적만 한다.
     const dealtRaw = dmg < en.hp[id] ? dmg : en.hp[id];
     const dealt = dealtRaw > 0 ? dealtRaw : 0;
@@ -6292,6 +6633,26 @@ export class GameScene {
     }
     en.hp[id] -= dmg;
     en.hitFlash[id] = this.cfg.enemy.hitFlashSec;
+    // 신규 노드 「예리한 가위」: 치명타 시 둔화 · 「붉은 낙인」: 치명타 시 주변 전염 (PR #121)
+    if (isCrit && !flat) {
+      const slow = Math.min(0.9, this.metaBonus('sharp_scissors'));
+      if (slow > 0) {
+        en.slowFactor[id] = Math.max(en.slowFactor[id], slow);
+        en.slowTimer[id] = Math.max(en.slowTimer[id], SHARP_SCISSORS_SLOW_SEC);
+      }
+      const markRatio = this.metaBonus('red_mark');
+      if (markRatio > 0) {
+        this.critSplash(en.x[id], en.y[id], RED_MARK_RADIUS_PX, dmg * markRatio, id);
+      }
+    }
+    // 신규 노드 「충격 완화」: 넉백된 적을 확률로 둔화 (PR #121)
+    if (!flat && (knockX !== 0 || knockY !== 0)) {
+      const absorbChance = this.metaBonus('shock_absorb');
+      if (absorbChance > 0 && this.nextRand() < absorbChance) {
+        en.slowFactor[id] = Math.max(en.slowFactor[id], SHOCK_ABSORB_SLOW_FACTOR);
+        en.slowTimer[id] = Math.max(en.slowTimer[id], SHOCK_ABSORB_SLOW_SEC);
+      }
+    }
     // 보스 넉백 배율 (engine.json tuning, 기본 0 = 넉백 없음) + 우편 저울 패시브(적 넉백 거리)
     // 문서 세단기 괴물·먹물 도깨비·가시 선인장 소포(일반 적)는 묵직해서 넉백을 일부만 받는다
     let kbMul = (en.boss[id] >= 0 ? this.cfg.game.tuning.bossKnockbackMultiplier : 1)
@@ -6334,6 +6695,11 @@ export class GameScene {
       const bossIdx = en.boss[id];
       const deadKind = en.kind[id];
       en.release(id);
+      // 신규 노드 「치명 폭발」: 치명타로 적을 처치하면 주변에 폭발 (PR #121)
+      if (isCrit && !flat) {
+        const boomRatio = this.metaBonus('crit_boom');
+        if (boomRatio > 0) this.critSplash(ex, ey, CRIT_BOOM_RADIUS_PX, dmg * boomRatio, -1);
+      }
       this.orbitHitCd[id] = 0; // 궤도 재타격 쿨타임·테이프 창·대시 잉크 쿨이 슬롯 재사용된 새 적에게 남지 않게
       this.tapeStick[id] = 0;
       this.dashInkHitCd[id] = 0;
@@ -6372,6 +6738,11 @@ export class GameScene {
       if (bossIdx >= 0) this.onBossDeath(bossIdx, ex, ey);
       else if (wasElite) this.dropChest(ex, ey);
       this.kills++;
+      // 신규 노드 「황금 우표」: 정예·보스 처치 시 기념 우표 지급 (PR #121)
+      if (wasElite || bossIdx >= 0) {
+        const goldStamps = Math.floor(this.metaBonus('golden_stamp'));
+        if (goldStamps > 0) this.addRunStamps(goldStamps);
+      }
       // 배달 일지: 한 판 처치 수 — 500체 업적(백전노장 집배원)만 즉시 확인한다
       this.journalRun.kills = this.kills;
       let achievementToasted = false;
@@ -6414,6 +6785,39 @@ export class GameScene {
       this.tryDropFieldItem(ex, ey, bossIdx >= 0 ? 2 : wasElite ? 1 : 0);
     }
     return dealt;
+  }
+
+  /**
+   * 신규 노드 「붉은 낙인」·「치명 폭발」: 원형 반경 안의 다른 적에게 고정 피해(치명타·배율 없음)를 준다.
+   * 적 공간 해시(이번 프레임 위치)를 순회하고, 이미 처치된 칸은 건너뛴다. (PR #121)
+   */
+  private critSplash(cx: number, cy: number, radius: number, flatDamage: number, excludeId: number): void {
+    if (flatDamage <= 0) return;
+    const en = this.enemies;
+    const grid = this.enemyGrid;
+    const shift = grid.cellShift;
+    const range = Math.max(1, Math.ceil(radius / this.cfg.grid.cellSize));
+    const baseCx = Math.floor(cx) >> shift;
+    const baseCy = Math.floor(cy) >> shift;
+    const rSq = radius * radius;
+    for (let oy = -range; oy <= range; oy++) {
+      const cyCell = baseCy + oy;
+      for (let ox = -range; ox <= range; ox++) {
+        const cxCell = baseCx + ox;
+        let j = grid.getHead(cxCell, cyCell);
+        while (j !== -1) {
+          const next = grid.nextNode[j];
+          if (j !== excludeId && en.active[j] === 1
+            && grid.entityCellX[j] === cxCell && grid.entityCellY[j] === cyCell) {
+            const dx = en.x[j] - cx; const dy = en.y[j] - cy;
+            if (dx * dx + dy * dy <= rSq) {
+              this.damageEnemy(j, flatDamage, 0, 0, false, -1, true);
+            }
+          }
+          j = next;
+        }
+      }
+    }
   }
 
   /** 적대 탄환을 적이 쏜 탄으로 지정한다(종류는 ProjectilePool.hostileKind) */
@@ -6576,7 +6980,8 @@ export class GameScene {
     // 숙련 의뢰: 실제로 피해가 들어간 횟수 (제시 — 한 대만 맞으면 끝)
     this.masteryRun.hitsTaken++;
     this.startShake(5.25, 0.22);
-    this.iframe = this.cfg.game.playerIframeSec;
+    // 신규 노드 「강철 우편함」: 피격 후 무적 시간 가산 (PR #121)
+    this.iframe = this.cfg.game.playerIframeSec + this.metaBonus('iron_box');
     this.poses.noteHit(); // 렌더 전용: 피격 포즈(Pose4)
     const ht = this.cfg.game.tuning;
     this.audio.playTone(ht.playerHitToneHz, ht.playerHitToneSec, ht.playerHitToneGain, 'sawtooth');
@@ -6617,7 +7022,10 @@ export class GameScene {
 
   /** 현재 배달원 규칙(한결 -20%)·일일 변형(초고속 특급 -25%)이 반영된 실제 대시 쿨타임(초) */
   private effectiveDashCooldownSec(): number {
-    return this.cfg.game.dash.cooldownSec * this.ruleDashCdMul
+    // 신규 노드 「급한 발걸음」·전설 「무한 질주」: 대시 쿨타임 배율 (PR #121)
+    const metaMul = Math.max(0.1, 1 - this.metaBonus('quick_pace'))
+      * (this.save.upgradeLevel(LEGEND_DASH_ID) > 0 ? ENDLESS_DASH_CD_MUL : 1);
+    return this.cfg.game.dash.cooldownSec * this.ruleDashCdMul * metaMul
       * (this.dailyRunActive && this.dailyMod ? this.dailyMod.dashCdMul : 1);
   }
 
@@ -6707,7 +7115,10 @@ export class GameScene {
     this.faceX = dx; this.faceY = dy;
     this.dashSec = d.durationSec;
     this.dashCd = this.effectiveDashCooldownSec(); // 쿨타임은 발동 순간부터 센다 (한결 -20%)
-    if (d.invulnSec > this.dashInvuln) this.dashInvuln = d.invulnSec;
+    // 신규 노드 「긴급 회피」·전설 「무한 질주」: 대시 무적 시간 가산 (PR #121)
+    const dashInvuln = d.invulnSec + this.metaBonus('emergency_dodge')
+      + (this.save.upgradeLevel(LEGEND_DASH_ID) > 0 ? ENDLESS_DASH_INVULN_SEC : 0);
+    if (dashInvuln > this.dashInvuln) this.dashInvuln = dashInvuln;
     // 한결 고유 규칙(먹빛 보법): 출발점 잉크 자국 + 대시 경로 분할 생성 예약
     if (this.activeRuleKind === RULE_DASH_INK && this.ruleDashInkDmg > 0) {
       this.ruleHangyeolDashes++;
@@ -6809,6 +7220,8 @@ export class GameScene {
   /** 확률을 직접 받는 필드 드롭 공통 경로 — 파괴 오브젝트의 종류별 드롭 확률도 여기로 들어온다 */
   private tryDropFieldItemChance(x: number, y: number, chance: number): void {
     const fi = this.cfg.game.fieldItems;
+    // 신규 노드 「행운의 우표」: 필드 드롭 확률 가산 (PR #121)
+    if (chance > 0) chance *= 1 + this.metaBonus('lucky_stamp');
     if (chance <= 0 || this.nextRand() >= chance) return;
     const w = fi.weights;
     const total = w.magnet + w.heal + w.hourglass + w.bomb;
@@ -6836,13 +7249,17 @@ export class GameScene {
     // 배달 일지: 필드 아이템 획득 누적 (시공간 수집가 업적 즉시 판정)
     this.journalRun.fieldItems++;
     this.grantAchievements();
+    // 신규 노드 「알뜰 우표」: 필드 아이템 지속·회복 효과 가산 (PR #121)
+    const thrifty = 1 + this.metaBonus('thrifty_stamp');
     if (kind === FIELD_ITEM_MAGNET) {
       // 맵 전체의 모든 활성 경험치 우표를 강하게 끌어와 흡수하는 전역 자석 모드
-      this.magnetAllSec = Math.max(this.magnetAllSec, fi.magnetAllSec);
+      this.magnetAllSec = Math.max(this.magnetAllSec, fi.magnetAllSec * thrifty);
       this.audio.playTone(fi.magnetToneHz, fi.pickupToneSec, fi.pickupToneGain, 'triangle');
       showToast('대형 자석 우표! 경험치 우표가 모두 끌려옵니다');
     } else if (kind === FIELD_ITEM_HEAL) {
-      const heal = Math.max(fi.healAmount, this.maxHp * fi.healRatio);
+      // 신규 노드 「비상식량」: 회복 소포 회복량 가산 (PR #121)
+      const heal = Math.max(fi.healAmount, this.maxHp * fi.healRatio)
+        * (1 + this.metaBonus('emergency_ration')) * thrifty;
       const before = this.hp;
       this.hp = Math.min(this.maxHp, this.hp + heal);
       const actual = Math.round(this.hp - before);
@@ -6850,9 +7267,9 @@ export class GameScene {
       showToast(actual > 0 ? '회복 소포! 체력 +' + actual : '회복 소포 — 체력이 이미 가득 찼습니다');
       this.hudCache = ''; this.updateHud(true);
     } else if (kind === FIELD_ITEM_HOURGLASS) {
-      this.timeStopSec = Math.max(this.timeStopSec, fi.timeStopSec);
+      this.timeStopSec = Math.max(this.timeStopSec, fi.timeStopSec * thrifty);
       this.audio.playTone(fi.hourglassToneHz, fi.pickupToneSec, fi.pickupToneGain, 'triangle');
-      showToast('황금 모래시계! ' + fi.timeStopSec.toFixed(1) + '초 동안 시간이 멈춥니다');
+      showToast('황금 모래시계! ' + this.timeStopSec.toFixed(1) + '초 동안 시간이 멈춥니다');
     } else if (kind === FIELD_ITEM_BOMB) {
       this.applyFieldBomb();
     }
@@ -7119,15 +7536,25 @@ export class GameScene {
   private addFeverCharge(tier: 0 | 1 | 2): void {
     const f = this.cfg.game.fever;
     if (this.feverActiveSec > 0) return; // 발동 중에는 충전하지 않는다 (10초 뒤 0에서 다시 시작)
-    const gain = tier === 2 ? f.bossGain : tier === 1 ? f.eliteGain : f.killGain;
+    // 신규 노드 「피버 메신저」: 게이지 획득량 가산 (PR #121)
+    const gain = (tier === 2 ? f.bossGain : tier === 1 ? f.eliteGain : f.killGain)
+      * (1 + this.metaBonus('fever_charge'));
     this.feverDecayTimer = f.decayDelaySec;
     this.feverGauge = Math.min(f.maxGauge, this.feverGauge + gain);
     if (this.feverGauge >= f.maxGauge) this.startFever();
   }
 
+  /** 신규 노드 「회복 우표」: 체력 50% 이하일 때 초당 재생 가산 (PR #121) */
+  private effectiveRegenPerSec(): number {
+    const low = this.hp > 0 && this.hp <= this.maxHp * 0.5 ? this.metaBonus('heal_stamp') : 0;
+    return this.regenPerSec + low;
+  }
+
   /** 현재 배달원 규칙(노바 +2초)이 반영된 피버 지속 시간(초) */
   private effectiveFeverDurationSec(): number {
-    return this.cfg.game.fever.durationSec + this.ruleNovaDurBonusSec;
+    // 신규 노드 「연장 근무」: 피버 지속 시간 가산 (PR #121)
+    return this.cfg.game.fever.durationSec + this.ruleNovaDurBonusSec
+      + this.metaBonus('fever_duration');
   }
 
   /** 특급 피버 발동: 이동·공격 속도는 recomputeStats가, 획득 경험치는 경험치 획득 경로가 배율을 본다. */
@@ -10753,8 +11180,9 @@ export class GameScene {
     for (let i = 0; i < this.dashTrailTtl.length; i++) {
       if (this.dashTrailTtl[i] > 0) this.dashTrailTtl[i] = Math.max(0, this.dashTrailTtl[i] - dt);
     }
-    if (this.regenPerSec > 0 && this.hp > 0) {
-      this.hp = Math.min(this.maxHp, this.hp + this.regenPerSec * dt);
+    const regenPerSec = this.effectiveRegenPerSec();
+    if (regenPerSec > 0 && this.hp > 0) {
+      this.hp = Math.min(this.maxHp, this.hp + regenPerSec * dt);
     }
 
     // 연속 처치 피버: 지속 시간·게이지 감쇠 (시간 정지 중에는 둘 다 멈춘다)
@@ -10780,7 +11208,9 @@ export class GameScene {
       // 대시 중: 대시 방향으로만 이동하고 입력에 의한 방향 전환은 잠근다 (경계 처리는 일반 이동과 같다)
       const dashCfg = this.cfg.game.dash;
       this.dashSec = Math.max(0, this.dashSec - dt);
-      const dashSpeed = this.cfg.player.speed * this.speedMul * dashCfg.speedMul * carrySlow;
+      // 신규 노드 「잔상 달리기」: 대시 이동 속도 가산 (PR #121)
+      const dashSpeed = this.cfg.player.speed * this.speedMul * dashCfg.speedMul
+        * (1 + this.metaBonus('afterimage_run')) * carrySlow;
       this.px += this.dashDirX * dashSpeed * dt;
       this.py += this.dashDirY * dashSpeed * dt;
       this.dashTrailTimer -= dt;
