@@ -1,12 +1,15 @@
 /**
  * [MODULE: src/game/Stages.ts]
- * MVP 스테이지 3종 정의 (기획 v1.1 확정: 시간 우체국 본관 / 조선 한양 / 서부 황야).
+ * 스테이지 5종 정의 (기획 v1.1 확정: 시간 우체국 본관 / 조선 한양 / 서부 황야 / 대항해 항구 / 미래 궤도 우체국).
  * - 배경 색감·바닥 패턴·BGM 음계와 적 구성(맵별 전용 일반 적)이 스테이지별로 다르다.
  * - PR #114: 일반 적 18종을 맵별로 완전 분리 — 본관 10종(hq 전용) · 조선 한양 4종 · 서부 황야 4종.
+ * - PR #116: 대항해 항구 4종(18..21) · 미래 궤도 우체국 4종(22..25)을 더해 일반 적 26종으로 확장 —
  *   각 맵의 전용 적은 spawnWeightMul > 0, 다른 맵의 적은 0이라 스폰 추첨에서 절대 나오지 않는다.
  * - 해금 A안(Walter 확정 2026-12-13): 본관 10분 도달 → 한양, 한양 10분 도달 → 황야.
+ *   PR #116에서 같은 규칙으로 황야 10분 도달 → 항구, 항구 10분 도달 → 궤도로 이어진다.
  * - 차등 방향: 한양=속도형(빠른 추격·돌진 위주, 이동속도 상향, 엘리트 앞당김),
- *   황야=물량·HP형(중장갑·고체력 위주, HP·스폰 간격 상향). 보스·엘리트는 모든 근무지 공통.
+ *   황야=물량·HP형(중장갑·고체력 위주, HP·스폰 간격 상향),
+ *   항구=한 단계 위 종합형(속도·HP·물량 소폭 상향), 궤도=최상위 무대(전 항목 상향 + 엘리트 앞당김). 보스·엘리트는 모든 근무지 공통.
  */
 
 import engineConfig from '../config/engine.json';
@@ -14,7 +17,7 @@ import type { SpawnEventDef } from '../config/types';
 
 export type { SpawnEventDef, SpawnEventForm } from '../config/types';
 
-export type StagePattern = 'post' | 'hanok' | 'desert';
+export type StagePattern = 'post' | 'hanok' | 'desert' | 'harbor' | 'orbit';
 
 export interface StageDef {
   id: string;
@@ -32,10 +35,12 @@ export interface StageDef {
   unlockAfterStageId: string | null;
   unlockReachSec: number;
   /**
-   * 적 18종 스폰 가중 배율 — engine.json game.enemies 순서대로 곱한다 (spawnWeightMul[i] <= 0인 적은 스폰 제외).
+   * 적 26종 스폰 가중 배율 — engine.json game.enemies 순서대로 곱한다 (spawnWeightMul[i] <= 0인 적은 스폰 제외).
    * 0..9 본관 10종(구겨진 편지·찢어진 사진·잉크 괴물·스팸 전단지·봉인 왁스 정령·만료 우표 유령·폭주 분류 카트·연체 독촉장·문서 세단기 괴물·깨진 모래시계 정령),
    * 10..13 조선 한양 4종(장계 두루마리·먹물 도깨비·폭주 파발마·봉수 불씨),
-   * 14..17 서부 황야 4종(현상수배지·회전초 우편 뭉치·가시 선인장 소포·증기 기관차 몹).
+   * 14..17 서부 황야 4종(현상수배지·회전초 우편 뭉치·가시 선인장 소포·증기 기관차 몹),
+   * 18..21 대항해 항구 4종(유리병 편지·따개비 소포·나침반 꽃게·항해 신호탄),
+   * 22..25 미래 궤도 우체국 4종(데이터 패킷·광고 드론·검역 봇·시간 균열체).
    */
   spawnWeightMul: readonly number[];
   enemySpeedMul: number;
@@ -62,8 +67,8 @@ export const STAGES: readonly StageDef[] = [
     bgmScale: [1, 1.125, 1.25, 1.5, 1.6667, 1.5, 1.25, 1.125],
     unlockAfterStageId: null,
     unlockReachSec: 0,
-    // 본관 전용 10종 만 양수 — 한양·서부 신규 8종(10..17)은 0(스폰 제외)
-    spawnWeightMul: [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0],
+    // 본관 전용 10종 만 양수 — 다른 맵 전용 16종(10..25)은 0(스폰 제외)
+    spawnWeightMul: [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
     enemySpeedMul: 1,
     enemyHpMul: 1,
     spawnIntervalMul: 1,
@@ -83,8 +88,8 @@ export const STAGES: readonly StageDef[] = [
     bgmScale: [1, 1.125, 1.3333, 1.5, 1.7778, 1.5, 1.3333, 1.125],
     unlockAfterStageId: 'hq',
     unlockReachSec: 600,
-    // 한양 전용 4종만 스폰(본관 10종·서부 4종은 0) — 속도형: 장계 두루마리(빠른 추격)·폭주 파발마(돌진) ↑, 봉수 불씨(원거리) ↓
-    spawnWeightMul: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1.5, 1.0, 1.3, 0.8, 0, 0, 0, 0],
+    // 한양 전용 4종만 스폰(다른 맵 22종은 0) — 속도형: 장계 두루마리(빠른 추격)·폭주 파발마(돌진) ↑, 봉수 불씨(원거리) ↓
+    spawnWeightMul: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1.5, 1.0, 1.3, 0.8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
     enemySpeedMul: 1.12,
     enemyHpMul: 1,
     spawnIntervalMul: 0.95,
@@ -104,13 +109,55 @@ export const STAGES: readonly StageDef[] = [
     bgmScale: [1, 1.1892, 1.3348, 1.4983, 1.7818, 1.4983, 1.3348, 1.1892],
     unlockAfterStageId: 'hanyang',
     unlockReachSec: 600,
-    // 서부 황야 전용 4종만 스폰(본관 10종·한양 4종은 0) — 물량·HP형: 가시 선인장 소포·현상수배지·회전초 우편 뭉치 ↑, 증기 기관차 몹 ↓
-    spawnWeightMul: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1.3, 1.2, 1.5, 0.9],
+    // 서부 황야 전용 4종만 스폰(다른 맵 22종은 0) — 물량·HP형: 가시 선인장 소포·현상수배지·회전초 우편 뭉치 ↑, 증기 기관차 몹 ↓
+    spawnWeightMul: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1.3, 1.2, 1.5, 0.9, 0, 0, 0, 0, 0, 0, 0, 0],
     enemySpeedMul: 1,
     enemyHpMul: 1.15,
     spawnIntervalMul: 0.85,
     eliteFirstMul: 1,
     events: (engineConfig.game.stageEvents.west ?? []) as readonly SpawnEventDef[],
+  },
+  {
+    id: 'harbor',
+    name: '대항해 항구',
+    era: '상급 ★★★★ · 항구',
+    desc: '짭짤한 바닷바람과 나침반 소리가 울리는 대항해 시대 항구 부두입니다.',
+    floor: '#DFEAEB',
+    tileLine: '#C3D3D6',
+    accent: 'rgba(34, 92, 110, 0.16)',
+    pattern: 'harbor',
+    bgmRootHz: 196.0, // G3
+    bgmScale: [1, 1.1225, 1.3348, 1.4983, 1.6818, 1.4983, 1.3348, 1.1225],
+    unlockAfterStageId: 'west',
+    unlockReachSec: 600,
+    // 대항해 항구 전용 4종만 스폰(다른 맵 22종은 0) — 한 단계 위 종합형: 유리병 편지(빠른 추격)·나침반 꽃게(돌진) ↑, 항해 신호탄(원거리)·따개비 소포 ↓
+    spawnWeightMul: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1.4, 1.0, 1.3, 0.85, 0, 0, 0, 0],
+    enemySpeedMul: 1.08,
+    enemyHpMul: 1.25,
+    spawnIntervalMul: 0.85,
+    eliteFirstMul: 0.9,
+    events: (engineConfig.game.stageEvents.harbor ?? []) as readonly SpawnEventDef[],
+  },
+  {
+    id: 'orbit',
+    name: '미래 궤도 우체국',
+    era: '최상 ★★★★★ · 미래',
+    desc: '무중력 레일과 데이터 패킷이 오가는 최상위 궤도 우편 정거장입니다.',
+    floor: '#E3E7F0',
+    tileLine: '#C7CFDF',
+    accent: 'rgba(67, 76, 138, 0.15)',
+    pattern: 'orbit',
+    bgmRootHz: 329.63, // E4
+    bgmScale: [1, 1.1892, 1.3348, 1.5874, 1.7818, 1.5874, 1.3348, 1.1892],
+    unlockAfterStageId: 'harbor',
+    unlockReachSec: 600,
+    // 미래 궤도 우체국 전용 4종만 스폰(다른 맵 22종은 0) — 최상위 무대: 데이터 패킷·광고 드론·시간 균열체 ↑, 검역 봇(중장갑) ↓
+    spawnWeightMul: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1.5, 1.1, 0.9, 1.2],
+    enemySpeedMul: 1.15,
+    enemyHpMul: 1.35,
+    spawnIntervalMul: 0.80,
+    eliteFirstMul: 0.8,
+    events: (engineConfig.game.stageEvents.orbit ?? []) as readonly SpawnEventDef[],
   },
 ];
 
@@ -145,7 +192,7 @@ STAGES.forEach((stage) => {
     }
   });
 });
-// 일반 적 18종은 정확히 한 스테이지에만 배치된다 (맵별 완전 분리)
+// 일반 적 26종은 정확히 한 스테이지에만 배치된다 (맵별 완전 분리)
 engineConfig.game.enemies.forEach((e, i) => {
   const owners = STAGES.filter((s) => (s.spawnWeightMul[i] ?? 0) > 0).length;
   if (owners !== 1) {

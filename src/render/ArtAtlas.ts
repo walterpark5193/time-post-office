@@ -4,10 +4,10 @@ import { ART_POSE } from './PoseAnim';
 
 /* =========================================================================
    [MODULE: src/render/ArtAtlas.ts]
-   실제 아트 아틀라스 v2 — 캐릭터 6종×4포즈 + 적(일반 18종·엘리트 2종·보스 4종)×2포즈 = 72프레임
-   (2048×2304, 셀 256×256, 8열×9행, 256색 팔레트 + 알파).
-   - 일반 적 18종 = 본관(시간 우체국 본관) 10종 + 조선 한양 4종 + 서부 황야 4종, 맵별 전용 스폰.
-     8행(y=1792)=조선 한양 4종, 9행(y=2048)=서부 황야 4종.
+   실제 아트 아틀라스 v2 — 캐릭터 6종×4포즈 + 적(일반 26종·엘리트 2종·보스 4종)×2포즈 = 88프레임
+   (2048×2816, 셀 256×256, 8열×11행, 256색 팔레트 + 알파).
+   - 일반 적 26종 = 본관(시간 우체국 본관) 10종 + 조선 한양 4종 + 서부 황야 4종 + 대항해 항구 4종 + 미래 궤도 우체국 4종, 맵별 전용 스폰.
+     8행(y=1792)=조선 한양 4종, 9행(y=2048)=서부 황야 4종, 10행(y=2304)=대항해 항구 4종(PR #116), 11행(y=2560)=미래 궤도 우체국 4종(PR #116).
    - 프레임 좌표·셀 원점은 atlas-v2.json 단일 출처 (아트 합성 산출물 그대로).
    - 렌더는 trim이 아니라 **셀(256×256) 기준**이다:
        배율 = 표시 높이 ÷ 해당 개체 Pose1 trim 높이
@@ -22,13 +22,13 @@ import { ART_POSE } from './PoseAnim';
 
 // id 순서 = engine.json characters/enemies/bosses 순서와 일치해야 한다.
 // 엘리트는 전용 아트 2종을 eliteCount 패리티로 번갈아 쓴다 (GameScene).
-// 일반 적 18종은 모두 고유 아트를 쓰고, 엘리트 2종(반송된 소포·녹슨 우체통)도 자기 전용 프레임만 쓴다.
+// 일반 적 26종은 모두 고유 아트를 쓰고, 엘리트 2종(반송된 소포·녹슨 우체통)도 자기 전용 프레임만 쓴다.
 export const ART_ID = {
   CHARACTER_BASE: 0, // 0..5 민준/한결/제시/엘리자베스/레코/노바
-  ENEMY_BASE: 6,     // 6..23 본관 10종 + 조선 한양 4종(janggye_scroll..beacon_ember) + 서부 황야 4종(wanted_poster..steam_loco_mob)
-  ELITE_BASE: 24,    // 24..25 반송된 소포/녹슨 우체통
-  BOSS_BASE: 26,     // 26..29 분류기 골렘/반송왕/보관소 감시자/망각의 사서
-  COUNT: 30
+  ENEMY_BASE: 6,     // 6..31 본관 10종 + 조선 한양 4종 + 서부 황야 4종 + 대항해 항구 4종(bottle_mail..cannon_beacon) + 미래 궤도 우체국 4종(data_packet..chrono_glitch)
+  ELITE_BASE: 32,    // 32..33 반송된 소포/녹슨 우체통
+  BOSS_BASE: 34,     // 34..37 분류기 골렘/반송왕/보관소 감시자/망각의 사서
+  COUNT: 38
 };
 
 const CELL = 256;
@@ -93,6 +93,24 @@ const OBJECT_FRAMES: readonly (readonly [string, string, string, string])[] = [
     'enemy23-cactus-parcel', 'enemy23-cactus-parcel'],
   ['enemy24-steam-loco-mob', 'enemy24-steam-loco-mob-move',
     'enemy24-steam-loco-mob', 'enemy24-steam-loco-mob'],
+  // PR #116 — 대항해 항구 전용 4종(10행 y=2304)
+  ['enemy25-bottle-mail', 'enemy25-bottle-mail-move',
+    'enemy25-bottle-mail', 'enemy25-bottle-mail'],
+  ['enemy26-barnacle-parcel', 'enemy26-barnacle-parcel-move',
+    'enemy26-barnacle-parcel', 'enemy26-barnacle-parcel'],
+  ['enemy27-compass-crab', 'enemy27-compass-crab-move',
+    'enemy27-compass-crab', 'enemy27-compass-crab'],
+  ['enemy28-cannon-beacon', 'enemy28-cannon-beacon-move',
+    'enemy28-cannon-beacon', 'enemy28-cannon-beacon'],
+  // PR #116 — 미래 궤도 우체국 전용 4종(11행 y=2560)
+  ['enemy29-data-packet', 'enemy29-data-packet-move',
+    'enemy29-data-packet', 'enemy29-data-packet'],
+  ['enemy30-spam-drone', 'enemy30-spam-drone-move',
+    'enemy30-spam-drone', 'enemy30-spam-drone'],
+  ['enemy31-quarantine-bot', 'enemy31-quarantine-bot-move',
+    'enemy31-quarantine-bot', 'enemy31-quarantine-bot'],
+  ['enemy32-chrono-glitch', 'enemy32-chrono-glitch-move',
+    'enemy32-chrono-glitch', 'enemy32-chrono-glitch'],
   ['enemy5-returned-parcel', 'enemy5-returned-parcel-move',
     'enemy5-returned-parcel', 'enemy5-returned-parcel'],
   ['enemy6-rusty-mailbox', 'enemy6-rusty-mailbox-move',
@@ -107,8 +125,8 @@ const OBJECT_FRAMES: readonly (readonly [string, string, string, string])[] = [
     'enemy8-librarian-of-oblivion', 'enemy8-librarian-of-oblivion']
 ];
 
-/** 아틀라스가 정확히 덮어야 하는 고유 프레임 수 — 캐릭터 24 + 일반 적 36 + 엘리트 4 + 보스 8 = 72 */
-const UNIQUE_FRAME_COUNT = 72;
+/** 아틀라스가 정확히 덮어야 하는 고유 프레임 수 — 캐릭터 24 + 일반 적 52 + 엘리트 4 + 보스 8 = 88 */
+const UNIQUE_FRAME_COUNT = 88;
 
 interface AtlasFrame {
   x: number; y: number; w: number; h: number;

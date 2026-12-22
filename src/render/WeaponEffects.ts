@@ -34,11 +34,14 @@ export const ENEMY_SHOT_STAMP = 2;
 export const ENEMY_SHOT_PAPER = 3;
 export const ENEMY_SHOT_EMBER = 4;
 export const ENEMY_SHOT_THORN = 5;
+export const ENEMY_SHOT_CANNON = 6;
+export const ENEMY_SHOT_LASER = 7;
 
 /**
  * 고유 기믹 적대 탄환을 종류별로 그린다(렌더 전용 — 판정·수치 무관).
  * 1 = 봉인 왁스 탄(황금빛 왁스 덩어리), 2 = 연체 독촉장 도장 탄(붉은 원형 도장), 3 = 세단기 종이 파편,
- * 4 = 봉수 불씨의 붉은 불씨 탄, 5 = 가시 선인장 소포의 가시 파편.
+ * 4 = 봉수 불씨의 붉은 불씨 탄, 5 = 가시 선인장 소포의 가시 파편,
+ * 6 = 항해 신호탄의 놋쇠 포탄(PR #116), 7 = 광고 드론의 신호 레이저 탄(PR #116).
  */
 export function drawEnemyShot(ctx: CanvasRenderingContext2D, sx: number, sy: number,
   kind: number, radius: number, vx: number, vy: number, t: number): void {
@@ -134,6 +137,58 @@ export function drawEnemyShot(ctx: CanvasRenderingContext2D, sx: number, sy: num
     ctx.strokeStyle = '#6B7F3A';
     ctx.lineWidth = 1.4;
     ctx.beginPath(); ctx.moveTo(-radius * 1.0, 0); ctx.lineTo(radius * 1.2, 0); ctx.stroke();
+    ctx.restore();
+    return;
+  }
+  if (kind === ENEMY_SHOT_CANNON) {
+    const ang = Math.atan2(vy, vx);
+    ctx.save();
+    ctx.translate(sx, sy);
+    ctx.rotate(ang);
+    // 뒤로 퍼지는 연기 꼬리
+    ctx.globalAlpha = 0.3;
+    ctx.fillStyle = '#94A3B8';
+    ctx.beginPath(); ctx.ellipse(-radius * 1.3, 0, radius * 2.0, radius * 0.85, 0, 0, TAU); ctx.fill();
+    ctx.globalAlpha = 0.55;
+    ctx.fillStyle = '#CBD5E1';
+    ctx.beginPath(); ctx.ellipse(-radius * 0.85, radius * 0.18, radius * 1.3, radius * 0.55, 0, 0, TAU); ctx.fill();
+    ctx.globalAlpha = 1;
+    // 놋쇠 포탄 본체
+    ctx.fillStyle = '#3F3A36';
+    ctx.strokeStyle = '#211A14';
+    ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(0, 0, radius * 1.32, 0, TAU); ctx.fill(); ctx.stroke();
+    ctx.strokeStyle = '#D9B36A';
+    ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(0, 0, radius * 0.92, 0, TAU); ctx.stroke();
+    ctx.fillStyle = '#FDE68A';
+    ctx.beginPath(); ctx.arc(-radius * 0.34, -radius * 0.36, radius * 0.4, 0, TAU); ctx.fill();
+    // 도화선 불똥
+    const spark = 0.6 + 0.4 * Math.sin(t * 22 + sx * 0.06);
+    ctx.fillStyle = '#F97316';
+    ctx.beginPath(); ctx.arc(radius * 1.45, -radius * 0.2 * spark, radius * 0.34, 0, TAU); ctx.fill();
+    ctx.restore();
+    return;
+  }
+  if (kind === ENEMY_SHOT_LASER) {
+    const ang = Math.atan2(vy, vx);
+    ctx.save();
+    ctx.translate(sx, sy);
+    ctx.rotate(ang);
+    // 보랏빛 신호 레이저 — 길쭉한 빛살과 잔광
+    ctx.globalAlpha = 0.28;
+    ctx.fillStyle = '#A78BFA';
+    ctx.beginPath(); ctx.ellipse(-radius * 1.0, 0, radius * 2.7, radius * 0.85, 0, 0, TAU); ctx.fill();
+    ctx.globalAlpha = 0.65;
+    ctx.fillStyle = '#7C3AED';
+    ctx.beginPath(); ctx.ellipse(0, 0, radius * 2.0, radius * 0.55, 0, 0, TAU); ctx.fill();
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = '#EDE9FE';
+    ctx.strokeStyle = '#4C1D95';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath(); ctx.ellipse(0, 0, radius * 1.6, radius * 0.42, 0, 0, TAU); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#22D3EE';
+    ctx.beginPath(); ctx.arc(radius * 1.25, 0, radius * 0.3, 0, TAU); ctx.fill();
     ctx.restore();
     return;
   }

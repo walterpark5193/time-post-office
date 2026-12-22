@@ -29,7 +29,8 @@ import {
   EffectPool, EFFECT_BLADE, EFFECT_HOURGLASS, EFFECT_INK, EFFECT_STAMP, EFFECT_STEAM, EFFECT_BELL,
   drawInkZone, drawLaserBeam, drawLightningBeam, drawInkWhipBeam,
   drawTapeZone, drawWaxZone, drawTimeTrain, drawWave2Projectile, drawEnemyShot,
-  ENEMY_SHOT_WAX, ENEMY_SHOT_STAMP, ENEMY_SHOT_PAPER, ENEMY_SHOT_EMBER, ENEMY_SHOT_THORN
+  ENEMY_SHOT_WAX, ENEMY_SHOT_STAMP, ENEMY_SHOT_PAPER, ENEMY_SHOT_EMBER, ENEMY_SHOT_THORN,
+  ENEMY_SHOT_CANNON, ENEMY_SHOT_LASER
 } from '../render/WeaponEffects';
 import {
   FIELD_ITEM_MAGNET, FIELD_ITEM_HEAL, FIELD_ITEM_HOURGLASS, FIELD_ITEM_BOMB, drawFieldItem
@@ -166,6 +167,8 @@ const HOSTILE_SHOT_STAMP = ENEMY_SHOT_STAMP; // 연체 독촉장의 붉은 도�
 const HOSTILE_SHOT_PAPER = ENEMY_SHOT_PAPER; // 문서 세단기 괴물 사망 시 종이 파편
 const HOSTILE_SHOT_EMBER = ENEMY_SHOT_EMBER; // 봉수 불씨의 붉은 불씨 탄 — 비행 중 부유 흔들림
 const HOSTILE_SHOT_THORN = ENEMY_SHOT_THORN; // 가시 선인장 소포 사망 시 가시 파편
+const HOSTILE_SHOT_CANNON = ENEMY_SHOT_CANNON; // 항해 신호탄의 놋쇠 포탄 — 비행 중 부유 흔들림 (PR #116)
+const HOSTILE_SHOT_LASER = ENEMY_SHOT_LASER; // 광고 드론의 보랏빛 신호 레이저 (PR #116)
 /** 견습 집배원(summon) — 레벨 보너스(4·7레벨) 1당 공격 사거리 배율 (+25%: 480 → 600 → 720) */
 const SUMMON_BONUS_RANGE_PER_LEVEL = 0.25;
 /* ---- 무기 확장 2차 7종 (기존 행동 변형: chain·radial·trail·spread·homing·bomb·cart) ---- */
@@ -905,7 +908,7 @@ export class GameScene {
     this.ctx = this.canvas.getContext('2d', { alpha: false }) as CanvasRenderingContext2D;
     this.audio = new AudioUnlock(cfg.audio);
     this.atlas = new SpriteAtlas(cfg);
-    // engine.json artFrame 순서(캐릭터6·적18·엘리트2·보스4)가 ART_ID와 맞는지 ArtAtlas가 검증
+    // engine.json artFrame 순서(캐릭터6·적26·엘리트2·보스4)가 ART_ID와 맞는지 ArtAtlas가 검증
     this.artAtlas = new ArtAtlas([
       ...cfg.game.characters.map((c) => c.artFrame),
       ...cfg.game.enemies.map((e) => e.artFrame),
@@ -2861,8 +2864,9 @@ export class GameScene {
       grid.appendChild(card);
     };
 
-    const hanyang = STAGES.find((s) => s.id === 'hanyang');
-    const hanyangEliteFirst = Math.round(g.spawn.eliteFirstSec * (hanyang ? hanyang.eliteFirstMul : 1));
+    const fastEliteText = STAGES.filter((s) => s.eliteFirstMul !== 1)
+      .map((s) => s.name + ' ' + Math.round(g.spawn.eliteFirstSec * s.eliteFirstMul) + '초')
+      .join(' · ');
     // 등장 시각 라벨: 0/60/180초 → '0분/1분/3분', 150초 → '2분 30초'
     const timeLabel = (sec: number): string => {
       const m = Math.floor(sec / 60); const s = sec % 60;
@@ -2925,11 +2929,41 @@ export class GameScene {
           + tun.steamLocoMobTriggerDistPx + 'px 안에 들면 ' + tun.steamLocoMobTelegraphSec
           + '초 증기 경고 후 직선으로 돌진합니다(속도 ' + tun.steamLocoMobDashSpeedMul + '배, 쿨타임 '
           + tun.steamLocoMobCooldownSec + '초).';
+      } else if (e.id === 'bottle_mail') {
+        return at + '부터 대항해 항구에만 등장하는 기본 적. 유리병을 타고 빠르게 다가오며, 초당 '
+          + tun.bottleMailSwayFreqHz + '회 좌우 사인파(해류 드리프트)로 흔들립니다.';
+      } else if (e.id === 'barnacle_parcel') {
+        return at + '부터 대항해 항구에만 등장. 두꺼운 껍질의 중장갑형으로 넉백에 잘 밀리지 않고, 쓰러지면 미끄러운 물보라 웅덩이(플레이어 이동 속도 '
+          + Math.round(tun.inkPuddleSlowFactor * 100) + '% 감소)를 남깁니다.';
+      } else if (e.id === 'compass_crab') {
+        return at + '부터 대항해 항구에만 등장. '
+          + tun.compassCrabTriggerDistPx + 'px 안에 들면 ' + tun.compassCrabTelegraphSec
+          + '초 옆걸음 경고 링을 보인 뒤 직선으로 돌진합니다(속도 '
+          + tun.compassCrabDashSpeedMul + '배, 쿨타임 ' + tun.compassCrabCooldownSec + '초).';
+      } else if (e.id === 'cannon_beacon') {
+        return at + '부터 대항해 항구에만 등장. 멀리서 놋쇠 포탄을 '
+          + tun.cannonBeaconShots + '발 부채꼴로 발사하는 원거리 견제형입니다.';
+      } else if (e.id === 'data_packet') {
+        return at + '부터 미래 궤도 우체국에만 등장하는 기본 적. 직선으로 빠르게 추격하며, '
+          + tun.dataPacketBurstPeriodSec + '초마다 ' + tun.dataPacketBurstSec
+          + '초 동안 ' + tun.dataPacketBurstSpeedMul + '배로 글리치 가속합니다.';
+      } else if (e.id === 'spam_drone') {
+        return at + '부터 미래 궤도 우체국에만 등장. 좌우로 흔들며 날아다니고(초당 '
+          + tun.spamDroneSwayFreqHz + '회 사인파), 멀리서 보랏빛 신호 레이저를 발사합니다.';
+      } else if (e.id === 'quarantine_bot') {
+        return at + '부터 미래 궤도 우체국에만 등장. 넉백에 잘 밀리지 않는 중장갑형으로, 쓰러질 때 충격파로 반경 '
+          + tun.quarantineShockRadiusPx + 'px 안의 다른 일반 적을 밀쳐냅니다.';
+      } else if (e.id === 'chrono_glitch') {
+        return at + '부터 미래 궤도 우체국에만 등장. ' + tun.chronoGlitchPeriodSec
+          + '초 주기로 ' + tun.chronoGlitchBurstSec + '초 동안 ' + tun.chronoGlitchAccelSpeedMul
+          + '배 가속과 ' + tun.chronoGlitchDecelSpeedMul + '배 감속을 오가며, 쓰러지면 반경 '
+          + tun.chronoGlitchWaveRadiusPx + 'px 안의 다른 일반 적을 '
+          + tun.chronoGlitchWaveSlowSec + '초 동안 멈춥니다.';
       }
       return at + '부터 등장하는 적.';
     };
 
-    // 일반 적 18종: 맵별(본관 10 · 조선 한양 4 · 서부 황야 4) 전용 섹션으로 구분
+    // 일반 적 26종: 맵별(본관 10 · 조선 한양 4 · 서부 황야 4 · 대항해 항구 4 · 미래 궤도 우체국 4) 전용 섹션으로 구분
     for (const stage of STAGES) {
       const list: typeof g.enemies = [];
       for (let i = 0; i < g.enemies.length; i++) {
@@ -2953,8 +2987,8 @@ export class GameScene {
       const name = eliteNames[i] ?? '엘리트';
       const desc = i === 0
         ? '모든 근무지에서 ' + g.spawn.eliteFirstSec + '초부터 ' + g.spawn.eliteIntervalSec
-          + '초마다 등장하는 엘리트. 처치하면 소포 상자가 나옵니다. 조선 한양은 '
-          + hanyangEliteFirst + '초부터 등장합니다.'
+          + '초마다 등장하는 엘리트. 처치하면 소포 상자가 나옵니다.'
+          + (fastEliteText ? ' ' + fastEliteText + '부터 등장합니다.' : '')
         : '모든 근무지에서 반송된 소포와 번갈아 등장하는 엘리트. 처치하면 소포 상자가 나옵니다.';
       addCard(eliteGrid, 'elite', name, g.eliteArtFrames[i], desc,
         this.isDiscovered('elites', g.eliteArtFrames[i]), 'elite');
@@ -5978,6 +6012,8 @@ export class GameScene {
       if (kbId === 'shredder_mite') kbMul *= kbTun.shredderKnockbackMul;
       else if (kbId === 'meokmul_dokkaebi') kbMul *= kbTun.meokmulKnockbackMul;
       else if (kbId === 'cactus_parcel') kbMul *= kbTun.cactusParcelKnockbackMul;
+      else if (kbId === 'barnacle_parcel') kbMul *= kbTun.barnacleKnockbackMul;
+      else if (kbId === 'quarantine_bot') kbMul *= kbTun.quarantineBotKnockbackMul;
     }
     en.x[id] += knockX * kbMul; en.y[id] += knockY * kbMul;
     this.dmgNums.spawn(en.x[id], en.y[id] + this.cfg.projectile.damageNumberOffsetY,
@@ -6003,7 +6039,7 @@ export class GameScene {
       const deadId = this.cfg.game.enemies[deadKind]?.id;
       // PR-A: 잉크 괴물·먹물 도깨비 사망 시 감속 웅덩이 (피해 없음, 동시 상한 유지)
       if (bossIdx < 0 && !wasElite
-        && (deadId === 'ink_blob' || deadId === 'meokmul_dokkaebi')) {
+        && (deadId === 'ink_blob' || deadId === 'meokmul_dokkaebi' || deadId === 'barnacle_parcel')) {
         for (let i = 0; i < this.inkTtl.length; i++) {
           if (this.inkTtl[i] <= 0) {
             this.inkX[i] = ex; this.inkY[i] = ey;
@@ -6023,6 +6059,14 @@ export class GameScene {
       // 깨진 모래시계 정령(일반 적): 처치 시 시간 정지 파동 — 반경 내 다른 일반 적을 강하게 묶는다
       if (bossIdx < 0 && !wasElite && deadId === 'broken_hourglass') {
         this.applyHourglassDeathWave(ex, ey);
+      }
+      // 검역 봇(일반 적): 처치 시 충격파 — 반경 내 다른 일반 적을 밀쳐낸다 (PR #116)
+      if (bossIdx < 0 && !wasElite && deadId === 'quarantine_bot') {
+        this.applyQuarantineShockWave(ex, ey);
+      }
+      // 시간 균열체(일반 적): 처치 시 시간 정지 파동 — 반경 내 다른 일반 적을 짧게 멈춘다 (PR #116)
+      if (bossIdx < 0 && !wasElite && deadId === 'chrono_glitch') {
+        this.applyChronoGlitchDeathWave(ex, ey);
       }
       if (bossIdx >= 0) this.onBossDeath(bossIdx, ex, ey);
       else if (wasElite) this.dropChest(ex, ey);
@@ -6146,6 +6190,53 @@ export class GameScene {
     }
     // 모래빛 원형 파동 — 기존 황금 모래시계 이펙트를 파동 반경에 맞춰 재사용(시드 결정론)
     this.effects.spawn(EFFECT_HOURGLASS, x, y, r, 0.9, false, (x * 0.013 + y * 0.007 + this.gameTime * 0.37) % 1);
+  }
+
+  /** 검역 봇 사망(PR #116): 충격파로 반경 내 다른 일반 적을 바깥쪽으로 밀쳐낸다 — 보스·엘리트는 대상이 아니다 */
+  private applyQuarantineShockWave(x: number, y: number): void {
+    const t = this.cfg.game.tuning;
+    const r = t.quarantineShockRadiusPx;
+    const r2 = r * r;
+    const en = this.enemies;
+    for (let j = 0; j < en.cap; j++) {
+      if (en.active[j] === 0) continue;
+      if (en.boss[j] >= 0 || en.elite[j] === 1) continue;
+      const dx = en.x[j] - x; const dy = en.y[j] - y;
+      const d2 = dx * dx + dy * dy;
+      if (d2 > r2) continue;
+      const d = Math.sqrt(d2);
+      const k = 1 - d / r; // 가까울수록 강하게
+      if (d > 0.01) {
+        en.x[j] += dx / d * t.quarantineShockKnockPx * k;
+        en.y[j] += dy / d * t.quarantineShockKnockPx * k;
+      }
+    }
+    // 청록 충격파 링 — 기존 증기 이펙트를 반경에 맞춰 재사용(시드 결정론)
+    this.effects.spawn(EFFECT_STEAM, x, y, r, 0.55, false, (x * 0.011 + y * 0.009 + this.gameTime * 0.41) % 1);
+    // 밀려난 먼지·전기 불꽃 연출
+    for (let k = 0; k < 7; k++) {
+      const pa = (k / 7) * Math.PI * 2 + this.nextRand() * 0.4;
+      const sp = 90 + this.nextRand() * 80;
+      this.particles.spawn(x, y, Math.cos(pa) * sp, Math.sin(pa) * sp,
+        0.3 + this.nextRand() * 0.2, 2);
+    }
+  }
+
+  /** 시간 균열체 사망(PR #116): 반경 내 다른 일반 적을 짧게 멈추는 시간 파동 — 보스·엘리트는 대상이 아니다 */
+  private applyChronoGlitchDeathWave(x: number, y: number): void {
+    const t = this.cfg.game.tuning;
+    const r = t.chronoGlitchWaveRadiusPx;
+    const r2 = r * r;
+    const en = this.enemies;
+    for (let j = 0; j < en.cap; j++) {
+      if (en.active[j] === 0) continue;
+      if (en.boss[j] >= 0 || en.elite[j] === 1) continue;
+      const dx = en.x[j] - x; const dy = en.y[j] - y;
+      if (dx * dx + dy * dy > r2) continue;
+      en.slowFactor[j] = Math.max(en.slowFactor[j], t.chronoGlitchWaveSlowFactor);
+      en.slowTimer[j] = Math.max(en.slowTimer[j], t.chronoGlitchWaveSlowSec);
+    }
+    this.effects.spawn(EFFECT_HOURGLASS, x, y, r, 0.9, false, (x * 0.017 + y * 0.005 + this.gameTime * 0.31) % 1);
   }
 
   /** 엘리자베스 고유 규칙(증기 반격): 받은 피해 비율을 공격한 적(또는 반경 내 근접 적)에게 고정 피해로 반사 */
@@ -10533,6 +10624,9 @@ export class GameScene {
           } else if (def.id === 'steam_loco_mob') {
             trigger = ct.steamLocoMobTriggerDistPx; tele = ct.steamLocoMobTelegraphSec;
             dash = ct.steamLocoMobDashSec; dashMul = ct.steamLocoMobDashSpeedMul; cooldown = ct.steamLocoMobCooldownSec;
+          } else if (def.id === 'compass_crab') {
+            trigger = ct.compassCrabTriggerDistPx; tele = ct.compassCrabTelegraphSec;
+            dash = ct.compassCrabDashSec; dashMul = ct.compassCrabDashSpeedMul; cooldown = ct.compassCrabCooldownSec;
           }
           if (trigger > 0) {
             if (en.aiState[i] === 0) {
@@ -10582,6 +10676,19 @@ export class GameScene {
           const phase = ((this.gameTime + this.enemyPhase[i]) % period + period) % period;
           if (phase < g.tuning.tumbleMailBurstSec) gimmickSpeedMul = g.tuning.tumbleMailBurstSpeedMul;
         }
+        // 데이터 패킷(PR #116): 3초마다 0.6초 동안 2배 글리치 가속
+        if (isNormal && def.id === 'data_packet') {
+          const period = g.tuning.dataPacketBurstPeriodSec;
+          const phase = ((this.gameTime + this.enemyPhase[i]) % period + period) % period;
+          if (phase < g.tuning.dataPacketBurstSec) gimmickSpeedMul = g.tuning.dataPacketBurstSpeedMul;
+        }
+        // 시간 균열체(PR #116): 3.6초 주기 중 1초 가속, 나머지 구간 감속 — 속도를 계속 변조한다
+        if (isNormal && def.id === 'chrono_glitch') {
+          const period = g.tuning.chronoGlitchPeriodSec;
+          const phase = ((this.gameTime + this.enemyPhase[i]) % period + period) % period;
+          gimmickSpeedMul = phase < g.tuning.chronoGlitchBurstSec
+            ? g.tuning.chronoGlitchAccelSpeedMul : g.tuning.chronoGlitchDecelSpeedMul;
+        }
         if (def.rangedRange > 0 && dist < def.rangedRange) {
           moveMul = g.tuning.rangedMoveMultiplier;
           en.rangedCd[i] -= dt;
@@ -10625,6 +10732,28 @@ export class GameScene {
                     i, en.generation[i], HOSTILE_SHOT_EMBER);
                 }
               }
+            } else if (isNormal && def.id === 'cannon_beacon') {
+              // 항해 신호탄(PR #116): 놋쇠 포탄 3발을 부채꼴로 발사 (탄당 피해는 def.damage 기준 배율)
+              const shots = Math.round(g.tuning.cannonBeaconShots);
+              const mid = (shots - 1) * 0.5;
+              const baseA = Math.atan2(dy, dx);
+              for (let k = 0; k < shots; k++) {
+                const a = baseA + (k - mid) * g.tuning.cannonBeaconStepRad;
+                const pid = this.projectiles.spawn(en.x[i], en.y[i],
+                  Math.cos(a) * projSpeed, Math.sin(a) * projSpeed, projRadius, projTtl);
+                if (pid >= 0) {
+                  this.assignHostileShot(pid, en.damage[i] * g.tuning.cannonBeaconShotDamageMul,
+                    i, en.generation[i], HOSTILE_SHOT_CANNON);
+                }
+              }
+            } else if (isNormal && def.id === 'spam_drone') {
+              // 광고 드론(PR #116): 보랏빛 신호 레이저 1발을 직선 발사
+              const pid = this.projectiles.spawn(en.x[i], en.y[i],
+                dx / dist * projSpeed, dy / dist * projSpeed, projRadius, projTtl);
+              if (pid >= 0) {
+                this.assignHostileShot(pid, en.damage[i] * g.tuning.spamDroneShotDamageMul,
+                  i, en.generation[i], HOSTILE_SHOT_LASER);
+              }
             } else {
               const pid = this.projectiles.spawn(en.x[i], en.y[i],
                 dx / dist * projSpeed,
@@ -10657,6 +10786,16 @@ export class GameScene {
             const isJanggye = def.id === 'janggye_scroll';
             const ratio = isJanggye ? g.tuning.janggyeScrollSwayRatio : g.tuning.wantedPosterSwayRatio;
             const freqHz = isJanggye ? g.tuning.janggyeScrollSwayFreqHz : g.tuning.wantedPosterSwayFreqHz;
+            const sway = Math.sin(this.gameTime * freqHz * Math.PI * 2 + this.enemyPhase[i])
+              * en.speed[i] * ratio * slowMul * envSpd;
+            en.vx[i] += -dy / dist * sway;
+            en.vy[i] += dx / dist * sway;
+          }
+          // PR #116: 유리병 편지(해류 드리프트)·광고 드론(비행 흔들림) — 진행 방향 수직 사인파
+          if (isNormal && (def.id === 'bottle_mail' || def.id === 'spam_drone')) {
+            const isBottle = def.id === 'bottle_mail';
+            const ratio = isBottle ? g.tuning.bottleMailSwayRatio : g.tuning.spamDroneSwayRatio;
+            const freqHz = isBottle ? g.tuning.bottleMailSwayFreqHz : g.tuning.spamDroneSwayFreqHz;
             const sway = Math.sin(this.gameTime * freqHz * Math.PI * 2 + this.enemyPhase[i])
               * en.speed[i] * ratio * slowMul * envSpd;
             en.vx[i] += -dy / dist * sway;
@@ -10796,6 +10935,15 @@ export class GameScene {
         const wob3 = Math.cos(wPh3) * wt3.beaconEmberWobbleAmpPx * wt3.beaconEmberWobbleFreqHz * Math.PI * 2 * dt;
         pr.x[p] += -pr.vy[p] / pspd3 * wob3;
         pr.y[p] += pr.vx[p] / pspd3 * wob3;
+      }
+      // PR #116 항해 신호탄의 놋쇠 포탄: 비행 중 가볍게 흔들리는 포탄 궤적
+      if (pr.hostile[p] === 1 && pr.hostileKind[p] === HOSTILE_SHOT_CANNON) {
+        const wt4 = g.tuning;
+        const pspd4 = Math.hypot(pr.vx[p], pr.vy[p]) || 1;
+        const wPh4 = this.gameTime * wt4.cannonBeaconWobbleFreqHz * Math.PI * 2 + p * 1.1;
+        const wob4 = Math.cos(wPh4) * wt4.cannonBeaconWobbleAmpPx * wt4.cannonBeaconWobbleFreqHz * Math.PI * 2 * dt;
+        pr.x[p] += -pr.vy[p] / pspd4 * wob4;
+        pr.y[p] += pr.vx[p] / pspd4 * wob4;
       }
       pr.ttl[p] -= dt;
       if (pr.ttl[p] <= 0) { pr.release(p); continue; }
@@ -11133,7 +11281,7 @@ export class GameScene {
           g.arc(45 + i * 42, baseY, 21, Math.PI, 0);
         }
       }
-    } else {
+    } else if (stage.pattern === 'desert') {
       // 모래 물결 + 선인장 실루엣 획
       g.moveTo(18, 132);
       g.quadraticCurveTo(66, 108, 114, 132);
@@ -11143,6 +11291,43 @@ export class GameScene {
       g.lineTo(126, 48);
       g.moveTo(144, 72); g.lineTo(162, 72);
       g.lineTo(162, 57);
+    } else if (stage.pattern === 'harbor') {
+      // 물결 2줄 + 나침반 원·바늘 + 닻 획 (PR #116)
+      g.moveTo(18, 118);
+      g.quadraticCurveTo(48, 100, 78, 118);
+      g.quadraticCurveTo(108, 136, 138, 118);
+      g.quadraticCurveTo(162, 103, 180, 116);
+      g.moveTo(30, 150);
+      g.quadraticCurveTo(60, 132, 90, 150);
+      g.quadraticCurveTo(120, 168, 150, 150);
+      g.moveTo(144, 58); g.arc(126, 58, 18, 0, Math.PI * 2);
+      g.moveTo(126, 44); g.lineTo(126, 72);
+      g.moveTo(118, 52); g.lineTo(134, 52);
+      g.moveTo(42, 42); g.lineTo(42, 74);
+      g.moveTo(32, 54); g.lineTo(52, 54);
+      g.arc(42, 74, 14, 0.15 * Math.PI, 0.85 * Math.PI);
+    } else if (stage.pattern === 'orbit') {
+      // 궤도(orbit): 육각형 2개 + 회로선·노드 획 (PR #116)
+      for (let i = 0; i < 6; i++) {
+        const a = Math.PI / 6 + i * Math.PI / 3;
+        const hx = 68 + Math.cos(a) * 30;
+        const hy = 74 + Math.sin(a) * 30;
+        if (i === 0) g.moveTo(hx, hy); else g.lineTo(hx, hy);
+      }
+      g.closePath();
+      for (let i = 0; i < 6; i++) {
+        const a = Math.PI / 6 + i * Math.PI / 3;
+        const hx = 146 + Math.cos(a) * 22;
+        const hy = 142 + Math.sin(a) * 22;
+        if (i === 0) g.moveTo(hx, hy); else g.lineTo(hx, hy);
+      }
+      g.closePath();
+      g.moveTo(98, 74); g.lineTo(132, 74); g.lineTo(146, 88);
+      g.moveTo(146, 120); g.lineTo(146, 100);
+      g.moveTo(68, 104); g.lineTo(68, 138); g.lineTo(112, 138);
+      g.moveTo(112, 138); g.arc(112, 138, 3, 0, Math.PI * 2);
+      g.moveTo(132, 74); g.arc(132, 74, 3, 0, Math.PI * 2);
+      g.moveTo(68, 138); g.arc(68, 138, 3, 0, Math.PI * 2);
     }
     g.stroke();
     return this.ctx.createPattern(c, 'repeat');
@@ -11567,10 +11752,10 @@ export class GameScene {
         if (cx < -height || cx > lw + height || cy < -height || cy > lh + height) continue;
         const isNormalEnemy = en.boss[i] < 0 && en.elite[i] === 0;
         const gimmickDef = isNormalEnemy ? this.cfg.game.enemies[en.kind[i]] : null;
-        // 돌진형 3종(폭주 분류 카트·폭주 파발마·증기 기관차 몹)은 예고 중 제자리에서 덜컹거린다
+        // 돌진형 4종(폭주 분류 카트·폭주 파발마·증기 기관차 몹·나침반 꽃게)은 예고 중 제자리에서 덜컹거린다
         if (gimmickDef && en.aiState[i] === 1
           && (gimmickDef.id === 'runaway_cart' || gimmickDef.id === 'runaway_pabalma'
-            || gimmickDef.id === 'steam_loco_mob')) {
+            || gimmickDef.id === 'steam_loco_mob' || gimmickDef.id === 'compass_crab')) {
           cx += Math.sin(this.gameTime * 70) * 3.5;
           cy += Math.cos(this.gameTime * 63) * 2.5;
         }
@@ -11948,11 +12133,14 @@ export class GameScene {
     const tun = this.cfg.game.tuning;
     const t = this.gameTime;
     const baseR = height * 0.46;
-    if (defId === 'runaway_cart' || defId === 'runaway_pabalma' || defId === 'steam_loco_mob') {
+    if (defId === 'runaway_cart' || defId === 'runaway_pabalma' || defId === 'steam_loco_mob'
+      || defId === 'compass_crab') {
       const isPabalma = defId === 'runaway_pabalma';
       const isLoco = defId === 'steam_loco_mob';
+      const isCrab = defId === 'compass_crab';
       const teleSec = isPabalma ? tun.runawayPabalmaTelegraphSec
-        : isLoco ? tun.steamLocoMobTelegraphSec : tun.runawayCartTelegraphSec;
+        : isLoco ? tun.steamLocoMobTelegraphSec
+          : isCrab ? tun.compassCrabTelegraphSec : tun.runawayCartTelegraphSec;
       if (aiState === 1) {
         // 돌진 예고: 좁혀드는 점선 경고 링 (카트=노랑→빨강, 파발마=주황→빨강, 기관차=증기 흰색→빨강)
         const total = Math.max(0.001, teleSec);
@@ -11960,7 +12148,7 @@ export class GameScene {
         const r = baseR * (1.55 - 0.45 * k);
         ctx.save();
         ctx.globalAlpha = 0.55 + 0.35 * Math.abs(Math.sin(t * 26));
-        ctx.strokeStyle = k < 0.55 ? (isPabalma ? '#FB923C' : isLoco ? '#E5E7EB' : '#FACC15') : '#DC2626';
+        ctx.strokeStyle = k < 0.55 ? (isPabalma ? '#FB923C' : isLoco ? '#E5E7EB' : isCrab ? '#5EEAD4' : '#FACC15') : '#DC2626';
         ctx.lineWidth = 4.5;
         ctx.setLineDash([10, 7]);
         ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.stroke();
@@ -11989,7 +12177,7 @@ export class GameScene {
         // 돌진 중: 진행 반대 방향으로 속도선 3줄
         ctx.save();
         ctx.globalAlpha = 0.55;
-        ctx.strokeStyle = isPabalma ? '#EA580C' : isLoco ? '#E2E8F0' : '#F59E0B';
+        ctx.strokeStyle = isPabalma ? '#EA580C' : isLoco ? '#E2E8F0' : isCrab ? '#14B8A6' : '#F59E0B';
         ctx.lineWidth = 3;
         for (let k = -1; k <= 1; k++) {
           const ox = -dirY * k * baseR * 0.6;
@@ -12065,6 +12253,52 @@ export class GameScene {
         ctx.setLineDash([]);
         ctx.restore();
       }
+      return;
+    }
+    if (defId === 'data_packet') {
+      const period = tun.dataPacketBurstPeriodSec;
+      const ph = ((t + phase) % period + period) % period;
+      if (ph < tun.dataPacketBurstSec) {
+        // 글리치 가속: 진행 반대쪽으로 청록 픽셀 잔상이 흩어진다
+        const spd = Math.hypot(vx, vy) || 1;
+        const nx = vx / spd; const ny = vy / spd;
+        ctx.save();
+        ctx.fillStyle = '#67E8F9';
+        for (let k = 1; k <= 4; k++) {
+          const off = baseR * 0.5 * k;
+          ctx.globalAlpha = 0.36 - k * 0.07;
+          ctx.fillRect(cx - nx * off - baseR * 0.16, cy - ny * off - baseR * 0.16, baseR * 0.32, baseR * 0.32);
+        }
+        ctx.restore();
+      }
+      return;
+    }
+    if (defId === 'chrono_glitch') {
+      const period = tun.chronoGlitchPeriodSec;
+      const ph = ((t + phase) % period + period) % period;
+      const accel = ph < tun.chronoGlitchBurstSec;
+      // 가속=보랏빛 회전 링, 감속=옅은 청회 점선 링 (속도 변조를 색으로 구분)
+      ctx.save();
+      ctx.globalAlpha = accel ? 0.8 : 0.45;
+      ctx.strokeStyle = accel ? '#7C3AED' : '#94A3B8';
+      ctx.lineWidth = accel ? 3.5 : 2.2;
+      ctx.setLineDash(accel ? [6, 8] : [3, 9]);
+      ctx.lineDashOffset = accel ? -t * 60 : t * 22;
+      ctx.beginPath(); ctx.arc(cx, cy, baseR * (accel ? 1.22 : 1.1), 0, Math.PI * 2); ctx.stroke();
+      ctx.setLineDash([]);
+      if (accel) {
+        // 가속 중 진행 반대쪽으로 연보라 잔상 2겹
+        const spd = Math.hypot(vx, vy) || 1;
+        const nx = vx / spd; const ny = vy / spd;
+        ctx.fillStyle = '#C4B5FD';
+        for (let k = 1; k <= 2; k++) {
+          ctx.globalAlpha = 0.3 - k * 0.08;
+          ctx.beginPath();
+          ctx.ellipse(cx - nx * baseR * 0.6 * k, cy - ny * baseR * 0.6 * k, baseR * 0.5, baseR * 0.3, 0, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+      ctx.restore();
     }
   }
 

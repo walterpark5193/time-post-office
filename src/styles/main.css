@@ -3528,6 +3528,8 @@ body[data-app-mode="game"] #start-overlay[data-menu-screen="journal"] [data-scre
 .codex-subhead.is-stage-hq { border-bottom-color: var(--rule-strong); color: var(--ink); }
 .codex-subhead.is-stage-hanyang { border-bottom-color: rgba(44, 90, 96, 0.55); color: var(--teal); }
 .codex-subhead.is-stage-west { border-bottom-color: rgba(122, 82, 16, 0.55); color: #7a5210; }
+.codex-subhead.is-stage-harbor { border-bottom-color: rgba(34, 92, 110, 0.55); color: #1f586b; }
+.codex-subhead.is-stage-orbit { border-bottom-color: rgba(67, 76, 138, 0.55); color: #3c4382; }
 .codex-subhead.is-elite-group { border-bottom-color: rgba(154, 122, 58, 0.6); color: var(--ink); }
 .codex-subhead.is-boss-group { border-bottom-color: rgba(176, 47, 30, 0.5); color: var(--red); }
 .codex-card.is-fusion {
