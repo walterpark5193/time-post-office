@@ -5,8 +5,9 @@
  * 설계 원칙 (Hark·Muse 합의 + Walter 승인 스펙)
  *   · 누적형(그라인드) 금지 — "총 N마리 처치" 같은 누적 카운터가 아니라, 한 판의
  *     플레이 방식(무기 편성·회피·배달 동선·성장 경로)에 제약을 거는 조건만 쓴다.
- *   · 보상은 비수치 — 기념 우표·영구 스탯을 주지 않고 칭호와 도감(배달 일지) 기록만 남긴다.
- *     그래서 이 모듈은 저장되는 값도 "완료한 의뢰 id · 시각"뿐이다.
+ *   · 보상은 칭호 · 기념 우표 50(1회) · 그 배달원으로 출전할 때만 붙는 전용 영구 퍼크.
+ *     퍼크는 완료 기록(mastery.completed[id])에서 파생되는 계산값이라 따로 저장하지 않는다.
+ *     그래서 이 모듈이 저장하는 값은 "완료한 의뢰 id · 시각"뿐이다(기존 세이브와 그대로 호환).
  *   · 목표 수치는 engine.json 의 밸런스 수치가 아니라 **의뢰 콘텐츠**다. 밸런스를 건드리지
  *     않기 위해 engine.json 을 열지 않고 이 파일의 상수로 둔다(수치를 바꾸면 의뢰만 바뀐다).
  *   · 이 파일은 DOM·엔진 상태에 의존하지 않는다(순수 계산 + 정의 + 저장 정제).
@@ -70,7 +71,22 @@ export function createMasteryRunState(): MasteryRunState {
   };
 }
 
-/** 의뢰 하나의 정의 — 판정·진행 표기·보상 칭호를 함께 갖는다. */
+/**
+ * 숙련 의뢰 완료로 해금되는 배달원 전용 영구 퍼크.
+ * stat 이름은 engine.json characters[].trait 와 같은 축을 쓴다 — recomputeStats() 에서
+ * 고유 특성(tr.*)과 같은 식에 그대로 합산한다(attack=dmgMul · speed=speedMul ·
+ * haste=cdMul 에서 빼는 값 · crit=critChance · armor=armor · magnet=magnetRadius ·
+ * vitality=maxHp).
+ */
+export interface MasteryPerk {
+  stat: 'attack' | 'speed' | 'haste' | 'crit' | 'armor' | 'magnet' | 'vitality';
+  /** 비율(또는 방어력이면 그대로의 값) — 예: 0.20 = +20% */
+  amount: number;
+  /** 화면에 그대로 보여 주는 한 줄 라벨 (예: '자석 범위 +20%') */
+  label: string;
+}
+
+/** 의뢰 하나의 정의 — 판정·진행 표기·보상(칭호·기념 우표·퍼크)을 함께 갖는다. */
 export interface MasteryDef {
   /** 저장 키 (SaveMastery.completed 의 키) */
   id: string;
@@ -82,8 +98,12 @@ export interface MasteryDef {
   cond: string;
   /** 목표 요약 (진행 바 옆) */
   target: string;
-  /** 보상 칭호 — 수치 보상 없이 이 칭호만 남는다 */
+  /** 보상 칭호 — 배달원 카드·도감·의뢰 목록에 상시 표시 */
   title: string;
+  /** 완료 1회 보상 기념 우표 (6종 모두 50 — 완료 기록이 있으면 재지급 없음) */
+  rewardStamps: number;
+  /** 완료 보상으로 해금되는 그 배달원 전용 영구 퍼크 (그 배달원으로 출전할 때만 적용) */
+  perk: MasteryPerk;
   /** 이번 판 상태로 목표 달성인가 */
   done: (s: MasteryRunState) => boolean;
   /** 이번 판 진행 표기 (예: '소포 2/3통 · 뜯어보기 0회') */
@@ -128,6 +148,8 @@ export const MASTERY_CONTRACTS: readonly MasteryDef[] = [
     cond: '수취인 지정 소포 3통을 뜯지 않고 배달 — 한 통이라도 뜯으면 그 판은 실패',
     target: '소포 3통 · 뜯어보기 0회',
     title: '봉인 지킴이',
+    rewardStamps: 50,
+    perk: { stat: 'magnet', amount: 0.20, label: '자석 범위 +20%' },
     done: (s) => s.parcelsDelivered >= 3 && s.parcelsOpened === 0,
     progress: (s) => '소포 ' + Math.min(3, s.parcelsDelivered) + '/3통 · 뜯어보기 '
       + s.parcelsOpened + '회',
@@ -141,6 +163,8 @@ export const MASTERY_CONTRACTS: readonly MasteryDef[] = [
     cond: '무기를 2정 이하로 유지하며 4분 버티기 — 붓 한 자루로 끝까지',
     target: '무기 2정 이하 · ' + clock(SURVIVE_240),
     title: '일필휘지',
+    rewardStamps: 50,
+    perk: { stat: 'speed', amount: 0.05, label: '이동 속도 +5%' },
     done: (s) => s.elapsedSec >= SURVIVE_240 && s.maxWeapons >= 1 && s.maxWeapons <= 2,
     progress: (s) => clock(s.elapsedSec) + ' / ' + clock(SURVIVE_240) +
       ' · 무기 ' + s.weapons + '정(최대 ' + s.maxWeapons + '정)',
@@ -154,6 +178,8 @@ export const MASTERY_CONTRACTS: readonly MasteryDef[] = [
     cond: '피격 0회로 2분 30초 버티기 — 한 대만 맞아도 실패',
     target: '피격 0회 · ' + clock(SURVIVE_150),
     title: '무결점 배달부',
+    rewardStamps: 50,
+    perk: { stat: 'crit', amount: 0.04, label: '치명타 확률 +4%' },
     done: (s) => s.elapsedSec >= SURVIVE_150 && s.hitsTaken === 0,
     progress: (s) => clock(s.elapsedSec) + ' / ' + clock(SURVIVE_150) +
       ' · 피격 ' + s.hitsTaken + '회',
@@ -167,6 +193,8 @@ export const MASTERY_CONTRACTS: readonly MasteryDef[] = [
     cond: '긴급 배달 3회 완료 — 우체통이 울리면 우산 들고 달려간다',
     target: '긴급 배달 3회',
     title: '증기 급행 대장',
+    rewardStamps: 50,
+    perk: { stat: 'vitality', amount: 0.15, label: '최대 체력 +15%' },
     done: (s) => s.missionsCleared >= 3,
     progress: (s) => '긴급 배달 ' + Math.min(3, s.missionsCleared) + '/3회',
     ratio: (s) => ratio(s.missionsCleared, 3),
@@ -178,6 +206,8 @@ export const MASTERY_CONTRACTS: readonly MasteryDef[] = [
     cond: '카드 제외 3회·건너뛰기 3회를 모두 쓰고 4분 버티기 — 고를 건 고른다',
     target: '제외 3회 · 건너뛰기 3회 · ' + clock(SURVIVE_240),
     title: '깐깐한 선별관',
+    rewardStamps: 50,
+    perk: { stat: 'attack', amount: 0.05, label: '공격력 +5%' },
     done: (s) => s.elapsedSec >= SURVIVE_240 && s.banishesUsed >= 3 && s.skipsUsed >= 3,
     progress: (s) => clock(s.elapsedSec) + ' / ' + clock(SURVIVE_240) +
       ' · 제외 ' + Math.min(3, s.banishesUsed) + '/3 · 건너뛰기 ' + Math.min(3, s.skipsUsed) + '/3',
@@ -191,6 +221,8 @@ export const MASTERY_CONTRACTS: readonly MasteryDef[] = [
     cond: '홀로그램 드론 하나만 쓰고 4분 버티기 — 다른 무기는 정중히 사양',
     target: '무기 1정 · ' + clock(SURVIVE_240),
     title: '외톨이 근무왕',
+    rewardStamps: 50,
+    perk: { stat: 'haste', amount: 0.04, label: '공격 쿨타임 -4%' },
     done: (s) => s.elapsedSec >= SURVIVE_240 && s.maxWeapons === 1,
     progress: (s) => clock(s.elapsedSec) + ' / ' + clock(SURVIVE_240) +
       ' · 무기 ' + s.weapons + '정(최대 ' + s.maxWeapons + '정)',
@@ -202,6 +234,19 @@ export const MASTERY_CONTRACTS: readonly MasteryDef[] = [
 /** 배달원 id → 그 배달원의 숙련 의뢰 (없으면 null) */
 export function masteryForCharacter(characterId: string): MasteryDef | null {
   return MASTERY_CONTRACTS.find((d) => d.characterId === characterId) ?? null;
+}
+
+/**
+ * 그 배달원의 숙련 의뢰를 완료했으면 전용 퍼크를, 아직이면 null 을 돌려준다.
+ * completed 는 저장된 mastery.completed (의뢰 id → 완료 시각) 그대로.
+ */
+export function masteryPerkForCharacter(
+  characterId: string,
+  completed: Record<string, string>,
+): MasteryPerk | null {
+  const def = masteryForCharacter(characterId);
+  if (!def || !completed[def.id]) return null;
+  return def.perk;
 }
 
 /** 배달원 순서(engine.json characters)대로 의뢰 목록을 돌려준다 — 목록 표시 순서용 */

@@ -38,7 +38,7 @@ export function renderJournal(body: HTMLElement, tab: JournalTab, data: SaveData
     const contractList = orderedContracts(CONFIG.game.characters.map((c) => c.id));
     const done = contractList.filter((d) => !!data.mastery.completed[d.id]).length;
     intro.textContent = '숙련 의뢰 ' + done + '/' + contractList.length +
-      ' 완료 — 배달원마다 한 판 안에서 지켜야 하는 행동 제약입니다. 보상은 기념 우표가 아닌 칭호뿐입니다.';
+      ' 완료 — 배달원마다 한 판 안에서 지켜야 하는 행동 제약입니다. 완료 보상: 칭호 · 기념 우표 +50 · 배달원 전용 영구 퍼크.';
     for (const def of contractList) {
       list.append(buildMasteryCard(def, !!data.mastery.completed[def.id],
         data.mastery.completed[def.id]));
@@ -73,8 +73,9 @@ function characterName(characterId: string): string {
 }
 
 /**
- * 숙련 의뢰 카드 — 배달원 · 의뢰명 · 조건 · 완료 여부 · 보상 칭호.
+ * 숙련 의뢰 카드 — 배달원 · 의뢰명 · 조건 · 완료 여부 · 보상(칭호·기념 우표 +50·전용 퍼크).
  * 업적 카드와 같은 장부 모양(journal-ach)을 그대로 쓰고, class 만 mastery 로 구분한다.
+ * 보상 3종은 완료/미완료 카드 모두에 보인다(완료 시 칭호에 '획득' 을 붙인다).
  */
 function buildMasteryCard(def: MasteryDef, completed: boolean, completedAtIso: string | undefined): HTMLElement {
   const card = document.createElement('article');
@@ -112,11 +113,21 @@ function buildMasteryCard(def: MasteryDef, completed: boolean, completedAtIso: s
   fill.className = 'journal-ach-fill';
   fill.style.width = completed ? '100%' : '0%';
   bar.append(fill);
-  const reward = document.createElement('span');
-  reward.className = 'journal-ach-reward journal-mastery-title';
-  reward.textContent = '칭호 ' + (completed ? '「' + def.title + '」 획득' : '「' + def.title + '」');
-  foot.append(who, bar, reward);
-  card.append(head, foot);
+  foot.append(who, bar);
+  // 보상 줄 — 칭호 · 기념 우표 +50 · 배달원 전용 퍼크 (보상이 늘어난 만큼 별도 줄로 내린다)
+  const rewards = document.createElement('div');
+  rewards.className = 'journal-mastery-rewards';
+  const titleReward = document.createElement('span');
+  titleReward.className = 'journal-ach-reward journal-mastery-title';
+  titleReward.textContent = '칭호 ' + (completed ? '「' + def.title + '」 획득' : '「' + def.title + '」');
+  const stampReward = document.createElement('span');
+  stampReward.className = 'journal-ach-reward journal-mastery-stamp';
+  stampReward.textContent = '기념 우표 +' + def.rewardStamps;
+  const perkReward = document.createElement('span');
+  perkReward.className = 'journal-ach-reward journal-mastery-perk';
+  perkReward.textContent = def.perk.label;
+  rewards.append(titleReward, stampReward, perkReward);
+  card.append(head, foot, rewards);
 
   if (completedAtIso) {
     const at = new Date(completedAtIso);
