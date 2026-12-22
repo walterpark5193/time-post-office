@@ -1,8 +1,8 @@
 {
   "image": "meta-icons.png",
   "cell": 128,
-  "cols": 4,
-  "rows": 4,
+  "cols": 8,
+  "rows": 6,
   "frames": {
     "attack": {
       "col": 0,
@@ -63,6 +63,138 @@
     "legend_magnet": {
       "col": 2,
       "row": 3
+    },
+    "fever_charge": {
+      "col": 4,
+      "row": 0
+    },
+    "fever_duration": {
+      "col": 5,
+      "row": 0
+    },
+    "night_express": {
+      "col": 6,
+      "row": 0
+    },
+    "heavy_parcel": {
+      "col": 7,
+      "row": 0
+    },
+    "priority_delivery": {
+      "col": 4,
+      "row": 1
+    },
+    "weak_spot": {
+      "col": 5,
+      "row": 1
+    },
+    "sharp_scissors": {
+      "col": 6,
+      "row": 1
+    },
+    "red_mark": {
+      "col": 7,
+      "row": 1
+    },
+    "golden_eye": {
+      "col": 4,
+      "row": 2
+    },
+    "crit_boom": {
+      "col": 5,
+      "row": 2
+    },
+    "umbrella": {
+      "col": 6,
+      "row": 2
+    },
+    "emergency_ration": {
+      "col": 7,
+      "row": 2
+    },
+    "iron_box": {
+      "col": 3,
+      "row": 3
+    },
+    "heal_stamp": {
+      "col": 4,
+      "row": 3
+    },
+    "nimble_steps": {
+      "col": 5,
+      "row": 3
+    },
+    "quick_pace": {
+      "col": 6,
+      "row": 3
+    },
+    "emergency_dodge": {
+      "col": 7,
+      "row": 3
+    },
+    "afterimage_run": {
+      "col": 0,
+      "row": 4
+    },
+    "sprint": {
+      "col": 1,
+      "row": 4
+    },
+    "wind_ride": {
+      "col": 2,
+      "row": 4
+    },
+    "honor_stamp": {
+      "col": 3,
+      "row": 4
+    },
+    "lucky_stamp": {
+      "col": 4,
+      "row": 4
+    },
+    "thrifty_stamp": {
+      "col": 5,
+      "row": 4
+    },
+    "golden_stamp": {
+      "col": 6,
+      "row": 4
+    },
+    "stamp_collector": {
+      "col": 7,
+      "row": 4
+    },
+    "heavy_stamp": {
+      "col": 0,
+      "row": 5
+    },
+    "loudspeaker": {
+      "col": 1,
+      "row": 5
+    },
+    "horn": {
+      "col": 2,
+      "row": 5
+    },
+    "shock_absorb": {
+      "col": 3,
+      "row": 5
+    },
+    "sorter_bot": {
+      "col": 4,
+      "row": 5
+    },
+    "legend_farsight": {
+      "col": 5,
+      "row": 5
+    },
+    "legend_dash": {
+      "col": 6,
+      "row": 5
+    },
+    "legend_sorter": {
+      "col": 7,
+      "row": 5
     }
   }
 }

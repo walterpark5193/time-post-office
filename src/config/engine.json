@@ -3983,6 +3983,216 @@
           "desc": "치명타 피해 +8%p/단계 (기본 1.5배 → 최대 1.9배)",
           "perLevel": 0.08,
           "costs": [45, 90, 160, 250, 360]
+        },
+        {
+          "id": "fever_charge",
+          "name": "피버 메신저",
+          "desc": "특급 피버 게이지 획득 +10%/단계",
+          "perLevel": 0.1,
+          "costs": [70, 115, 180, 270]
+        },
+        {
+          "id": "fever_duration",
+          "name": "연장 근무",
+          "desc": "특급 피버 지속 시간 +0.5초/단계",
+          "perLevel": 0.5,
+          "costs": [60, 100, 160, 240]
+        },
+        {
+          "id": "night_express",
+          "name": "야간 특급",
+          "desc": "피버 중 공격력 +5%/단계",
+          "perLevel": 0.05,
+          "costs": [90, 150, 240, 360]
+        },
+        {
+          "id": "heavy_parcel",
+          "name": "특급 소포",
+          "desc": "정예·보스에게 주는 피해 +6%/단계",
+          "perLevel": 0.06,
+          "costs": [60, 100, 160, 240]
+        },
+        {
+          "id": "priority_delivery",
+          "name": "우선 배달",
+          "desc": "정예·보스 상대 치명타 확률 +3%/단계",
+          "perLevel": 0.03,
+          "costs": [90, 150, 240, 360]
+        },
+        {
+          "id": "weak_spot",
+          "name": "약점 간파",
+          "desc": "치명타 피해 +6%p/단계",
+          "perLevel": 0.06,
+          "costs": [70, 120, 190, 290]
+        },
+        {
+          "id": "sharp_scissors",
+          "name": "예리한 가위",
+          "desc": "치명타 시 적을 20%/단계 둔화 (1.2초)",
+          "perLevel": 0.2,
+          "costs": [60, 100, 160]
+        },
+        {
+          "id": "red_mark",
+          "name": "붉은 낙인",
+          "desc": "치명타 시 주변 적에게 치명타 피해의 20%/단계 전염",
+          "perLevel": 0.2,
+          "costs": [90, 160, 280]
+        },
+        {
+          "id": "golden_eye",
+          "name": "황금 눈",
+          "desc": "피버 중 치명타 확률 +3%/단계",
+          "perLevel": 0.03,
+          "costs": [60, 100, 160, 240]
+        },
+        {
+          "id": "crit_boom",
+          "name": "치명 폭발",
+          "desc": "치명타로 적 처치 시 주변에 그 피해의 40%/단계 폭발",
+          "perLevel": 0.4,
+          "costs": [90, 160, 280]
+        },
+        {
+          "id": "umbrella",
+          "name": "우산 챙기기",
+          "desc": "적 탄환 차단 확률 +4%/단계",
+          "perLevel": 0.04,
+          "costs": [55, 95, 150, 230]
+        },
+        {
+          "id": "emergency_ration",
+          "name": "비상식량",
+          "desc": "회복 소포 회복량 +12%/단계",
+          "perLevel": 0.12,
+          "costs": [85, 150, 250]
+        },
+        {
+          "id": "iron_box",
+          "name": "강철 우편함",
+          "desc": "피격 후 무적 시간 +0.1초/단계",
+          "perLevel": 0.1,
+          "costs": [60, 100, 160]
+        },
+        {
+          "id": "heal_stamp",
+          "name": "회복 우표",
+          "desc": "체력 50% 이하일 때 초당 체력 재생 +0.5/단계",
+          "perLevel": 0.5,
+          "costs": [90, 160, 270]
+        },
+        {
+          "id": "nimble_steps",
+          "name": "민첩한 발놀림",
+          "desc": "이동 속도 +2%/단계",
+          "perLevel": 0.02,
+          "costs": [55, 90, 140, 210]
+        },
+        {
+          "id": "quick_pace",
+          "name": "급한 발걸음",
+          "desc": "대시 쿨타임 -4%/단계",
+          "perLevel": 0.04,
+          "costs": [70, 115, 180, 270]
+        },
+        {
+          "id": "emergency_dodge",
+          "name": "긴급 회피",
+          "desc": "대시 무적 시간 +0.08초/단계",
+          "perLevel": 0.08,
+          "costs": [60, 100, 160]
+        },
+        {
+          "id": "afterimage_run",
+          "name": "잔상 달리기",
+          "desc": "대시 이동 속도 +12%/단계",
+          "perLevel": 0.12,
+          "costs": [90, 160, 270]
+        },
+        {
+          "id": "sprint",
+          "name": "전력 질주",
+          "desc": "피버 중 이동 속도 +4%/단계",
+          "perLevel": 0.04,
+          "costs": [60, 100, 160]
+        },
+        {
+          "id": "wind_ride",
+          "name": "바람 타기",
+          "desc": "이동 속도 +3%/단계",
+          "perLevel": 0.03,
+          "costs": [90, 160, 270]
+        },
+        {
+          "id": "honor_stamp",
+          "name": "명예 우표",
+          "desc": "클리어·사망 정산 기념 우표 +10%/단계",
+          "perLevel": 0.1,
+          "costs": [70, 120, 190]
+        },
+        {
+          "id": "lucky_stamp",
+          "name": "행운의 우표",
+          "desc": "필드 아이템 드롭 확률 +10%/단계",
+          "perLevel": 0.1,
+          "costs": [55, 95, 150, 230]
+        },
+        {
+          "id": "thrifty_stamp",
+          "name": "알뜰 우표",
+          "desc": "필드 아이템 지속·회복 효과 +15%/단계",
+          "perLevel": 0.15,
+          "costs": [85, 150, 250]
+        },
+        {
+          "id": "golden_stamp",
+          "name": "황금 우표",
+          "desc": "정예·보스 처치 시 기념 우표 +1/단계",
+          "perLevel": 1,
+          "costs": [60, 100, 160]
+        },
+        {
+          "id": "stamp_collector",
+          "name": "우표 수집가",
+          "desc": "레벨업 필요 경험치 -4%/단계",
+          "perLevel": 0.04,
+          "costs": [90, 160, 270]
+        },
+        {
+          "id": "heavy_stamp",
+          "name": "무거운 도장",
+          "desc": "적 밀어내기 거리 +8%/단계",
+          "perLevel": 0.08,
+          "costs": [70, 120, 190]
+        },
+        {
+          "id": "loudspeaker",
+          "name": "확성기",
+          "desc": "모든 무기 공격 범위 +6%/단계",
+          "perLevel": 0.06,
+          "costs": [60, 100, 160]
+        },
+        {
+          "id": "horn",
+          "name": "전령 나팔",
+          "desc": "모든 무기 공격 범위 +8%/단계",
+          "perLevel": 0.08,
+          "costs": [90, 160, 270]
+        },
+        {
+          "id": "shock_absorb",
+          "name": "충격 완화",
+          "desc": "넉백된 적을 25%/단계 확률로 1.2초간 35% 둔화",
+          "perLevel": 0.25,
+          "costs": [60, 100, 160]
+        },
+        {
+          "id": "sorter_bot",
+          "name": "분류 로봇",
+          "desc": "공격 범위 +5%/단계 · 적 밀어내기 +5%/단계",
+          "perLevel": 0.05,
+          "costs": [90, 160, 270]
         }
       ]
     },
