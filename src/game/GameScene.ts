@@ -61,6 +61,11 @@ import {
   createMasteryRunState, masteryForCharacter, masteryPerkForCharacter, type MasteryDef, type MasteryPerk,
   type MasteryRunState,
 } from './Mastery';
+import {
+  SKILL_TREE, LEGEND_COST, LEGEND_MAX_LEVEL, LEGEND_GOLDEN_ID, LEGEND_REVIVE_ID, LEGEND_MAGNET_ID,
+  GOLDEN_STAMP_CHANCE, GOLDEN_STAMP_MULT, REVIVE_HP_RATIO, REVIVE_IFRAME_SEC, ALL_SEEING_MAGNET_MULT,
+  skillNodeLockReason, legendLockReason,
+} from './SkillTree';
 
 /**
  * [MODULE: src/game/GameScene.ts] 2단계 진화·보스·메타 (1단계 플레이 코어 위에 확장)
@@ -308,6 +313,8 @@ export class GameScene {
   private px = 0; private py = 0;
   private hp = 0; private maxHp = 0;
   private iframe = 0;
+  /** 전설 「회생 우표」 이번 판 사용 여부 — resetRun 에서 false, 발동 시 true (PR #119) */
+  private reviveUsed = false;
   private faceX = 1; private faceY = 0;
   // 긴급 회피(대시) — engine.json game.dash. 쿨타임은 발동 순간부터 흐른다
   /** 남은 대시 지속 시간(초) · 남은 쿨타임(초) · 남은 무적 시간(초) */
@@ -1730,6 +1737,15 @@ export class GameScene {
       const detail = (e as CustomEvent<{ screen?: string }>).detail;
       if (detail?.screen === 'title') this.refreshResumeButton();
       if (detail?.screen === 'stage') this.renderDailyChallengeCard();
+      // 스킬 트리 화면에 들어올 때마다 다시 그린다 — 판을 마친 뒤 기념 우표 잔액·해금 상태가 바뀌었을 수 있다
+      if (detail?.screen === 'upgrades') {
+        const pill = document.getElementById('meta-stamps');
+        if (pill) {
+          pill.textContent = '기념 우표 ' + this.save.data.commemorativeStamps + '개 · 클리어 ' +
+            this.save.data.totalClears + '회';
+        }
+        this.renderMetaUpgrades();
+      }
     });
     this.refreshResumeButton();
     // 디버그 버튼/패널은 ?debug=1일 때만 생성한다 (일반 플레이에는 DOM 자체가 없음)
@@ -3148,75 +3164,229 @@ export class GameScene {
     if (refund > 0) { this.save.addStamps(refund); this.save.save(); }
   }
 
+  /**
+   * 영구 강화 화면 — 스킬 트리(3계열 × 일반 노드 4 + 전설 1) 렌더 (PR #119).
+   *   · 데스크톱: 3계열 가로 3열, 각 열에 노드 4개 → 전설 노드 순으로 세로 배치 + 연결선
+   *   · 좁은 화면: 계열 3개를 1열로 세로 스택(가로 스크롤 없음)
+   *   · 잠긴 노드는 흐리게 + 잠김 뱃지 + 사유 한 줄, 클릭하면 토스트로 사유 안내
+   */
   private renderMetaUpgrades(): void {
     const wrap = document.getElementById('meta-upgrades');
     if (!wrap) return;
     this.clampMetaUpgradesWithRefund();
     wrap.textContent = '';
-    for (const up of this.cfg.game.meta.upgrades) {
-      const lv = Math.min(this.save.upgradeLevel(up.id), up.costs.length);
-      const maxLv = up.costs.length;
-      const maxed = lv >= maxLv;
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = 'char-btn upgrade-card' + (maxed ? ' maxed' : '');
-      btn.dataset.upgradeId = up.id;
-      btn.setAttribute('aria-label',
-        up.name + ', ' + up.desc + ', ' + lv + '/' + maxLv + '단계, ' +
-        (maxed ? '최대 단계' : '기념 우표 ' + up.costs[lv] + '개'));
+    wrap.classList.add('skill-tree');
+    wrap.setAttribute('role', 'group');
+    wrap.setAttribute('aria-label', '스킬 트리 — 3계열 12노드 + 전설 3종');
+    const upgradeById = new Map(this.cfg.game.meta.upgrades.map((u) => [u.id, u] as const));
+    const levelOf = (id: string): number => this.save.upgradeLevel(id);
 
-      // 1) 아이콘 이미지(48px · 모바일 40px) + 2) 이름·한 줄 효과 설명
-      const top = document.createElement('div');
-      top.className = 'upgrade-top';
-      const icon = createMetaIcon(up.id);
-      if (icon) top.appendChild(icon);
-      const body = document.createElement('div');
-      body.className = 'upgrade-body';
-      const name = document.createElement('div'); name.className = 'char-name upgrade-name';
-      name.textContent = up.name;
-      const sub = document.createElement('div'); sub.className = 'char-sub upgrade-desc';
-      appendHighlightedText(sub, up.desc);
-      body.appendChild(name); body.appendChild(sub);
-      top.appendChild(body);
+    for (const branch of SKILL_TREE) {
+      const col = document.createElement('section');
+      col.className = 'skill-branch';
+      col.dataset.branch = branch.id;
+      col.style.setProperty('--branch-color', branch.color);
+      col.setAttribute('aria-label', branch.name);
 
-      // 3) 최대 단계 수만큼의 네모박스 레벨 게이지 (달성 칸 = 금색/앰버 채움, 미달성 = 다크 슬레이트 테두리)
-      const gauge = document.createElement('div');
-      gauge.className = 'upgrade-level-gauge';
-      gauge.setAttribute('role', 'img');
-      gauge.setAttribute('aria-label', '레벨 ' + lv + ' / ' + maxLv);
-      for (let i = 0; i < maxLv; i++) {
-        const box = document.createElement('span');
-        box.className = 'level-box' + (i < lv ? ' on' : '');
-        gauge.appendChild(box);
-      }
+      const head = document.createElement('div');
+      head.className = 'skill-branch-head';
+      const mark = document.createElement('span');
+      mark.className = 'skill-branch-mark';
+      mark.setAttribute('aria-hidden', 'true');
+      const headBody = document.createElement('div');
+      headBody.className = 'skill-branch-head-body';
+      const h3 = document.createElement('h3');
+      h3.className = 'skill-branch-name';
+      h3.textContent = branch.name;
+      const p = document.createElement('p');
+      p.className = 'skill-branch-desc';
+      p.textContent = branch.desc;
+      headBody.append(h3, p);
+      head.append(mark, headBody);
 
-      // 4) 강화 비용 배지 (기념 우표 N개 또는 최대 단계)
-      const foot = document.createElement('div');
-      foot.className = 'upgrade-foot';
-      const lvText = document.createElement('span');
-      lvText.className = 'upgrade-lv';
-      lvText.textContent = 'Lv.' + lv + '/' + maxLv;
-      const cost = document.createElement('span');
-      cost.className = 'upgrade-cost' + (maxed ? ' is-max' : '');
-      cost.textContent = maxed ? '최대 단계' : '기념 우표 ' + up.costs[lv] + '개';
-      foot.appendChild(lvText); foot.appendChild(cost);
+      const chain = document.createElement('div');
+      chain.className = 'skill-chain';
 
-      btn.appendChild(top);
-      btn.appendChild(gauge);
-      btn.appendChild(foot);
-      btn.addEventListener('click', () => {
-        if (maxed) { showToast(up.name + ' 최대 단계입니다'); return; }
-        if (this.save.buyUpgrade(up.id, up.costs)) {
-          showToast(up.name + ' ' + this.save.upgradeLevel(up.id) + '레벨 달성!');
-          this.renderCharacterSelect();
-          this.resetRun();
-        } else {
-          showToast('기념 우표가 부족합니다 (' + this.save.data.commemorativeStamps +
-            '/' + up.costs[lv] + ')');
-        }
+      branch.nodeIds.forEach((id, index) => {
+        const up = upgradeById.get(id);
+        if (!up) return;
+        const maxLv = up.costs.length;
+        const lv = Math.min(levelOf(id), maxLv);
+        const lockReason = skillNodeLockReason(id, levelOf);
+        const locked = lockReason !== null;
+        const maxed = lv >= maxLv;
+        const card = this.buildSkillNodeCard({
+          id, name: up.name, desc: up.desc, lv, maxLv, costs: up.costs,
+          legend: false, locked, lockReason, acquired: false, maxed,
+          nextCost: maxed ? null : up.costs[lv],
+        });
+        card.dataset.skillBranch = branch.id;
+        card.dataset.skillKind = 'node';
+        card.dataset.skillIndex = String(index);
+        chain.appendChild(card);
+
+        // 연결선 — 다음 노드(마지막이면 전설)가 열렸을 때 계열 색으로 채운다
+        const nextId = index < branch.nodeIds.length - 1 ? branch.nodeIds[index + 1] : branch.legend.id;
+        const isLegendLink = nextId === branch.legend.id;
+        const nextOpen = isLegendLink
+          ? legendLockReason(nextId, levelOf) === null
+          : skillNodeLockReason(nextId, levelOf) === null;
+        const link = document.createElement('div');
+        link.className = 'skill-link' + (nextOpen ? ' is-open' : '') + (isLegendLink ? ' is-legend-link' : '');
+        link.dataset.linkFrom = id;
+        link.dataset.linkTo = nextId;
+        link.setAttribute('aria-hidden', 'true');
+        chain.appendChild(link);
       });
-      wrap.appendChild(btn);
+
+      const lg = branch.legend;
+      const lgLv = Math.min(levelOf(lg.id), LEGEND_MAX_LEVEL);
+      const lgLock = legendLockReason(lg.id, levelOf);
+      const lgAcquired = lgLv >= LEGEND_MAX_LEVEL;
+      const legendCard = this.buildSkillNodeCard({
+        id: lg.id, name: lg.name, desc: lg.desc, lv: lgLv, maxLv: LEGEND_MAX_LEVEL, costs: [lg.cost],
+        legend: true, locked: lgLock !== null, lockReason: lgLock, acquired: lgAcquired,
+        maxed: lgAcquired, nextCost: lgAcquired ? null : lg.cost,
+      });
+      legendCard.dataset.skillBranch = branch.id;
+      legendCard.dataset.skillKind = 'legend';
+      chain.appendChild(legendCard);
+
+      col.append(head, chain);
+      wrap.appendChild(col);
     }
+  }
+
+  /** 스킬 트리 노드(일반·전설 공통) 카드 1장을 만든다 — 잠금 검사와 구매를 클릭 시점 상태로 수행 */
+  private buildSkillNodeCard(o: {
+    id: string; name: string; desc: string; lv: number; maxLv: number; costs: number[];
+    legend: boolean; locked: boolean; lockReason: string | null; acquired: boolean; maxed: boolean;
+    nextCost: number | null;
+  }): HTMLButtonElement {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'char-btn upgrade-card skill-node'
+      + (o.legend ? ' is-legend' : '')
+      + (o.locked ? ' is-locked' : '')
+      + (o.acquired ? ' is-acquired' : '')
+      + (o.maxed ? ' maxed' : '');
+    btn.dataset.upgradeId = o.id;
+    btn.dataset.locked = o.locked ? 'true' : 'false';
+    btn.dataset.acquired = o.acquired ? 'true' : 'false';
+    if (o.locked) btn.setAttribute('aria-disabled', 'true');
+
+    const kindPrefix = o.legend ? '전설 ' : '';
+    const stateText = o.acquired ? '획득'
+      : o.locked ? '잠김 — ' + (o.lockReason ?? '')
+      : o.maxed ? '최대 단계'
+      : '기념 우표 ' + (o.nextCost ?? 0) + '개';
+    btn.setAttribute('aria-label',
+      kindPrefix + o.name + ', ' + o.desc + ', ' + o.lv + '/' + o.maxLv + '단계 — ' + stateText);
+
+    // 뱃지 줄 — 전설(황금 테두리 카드) · 잠김 · 획득
+    const badges = document.createElement('div');
+    badges.className = 'skill-node-badges';
+    if (o.legend) {
+      const b = document.createElement('span');
+      b.className = 'skill-legend-badge';
+      b.textContent = '전설';
+      badges.appendChild(b);
+    }
+    if (o.locked) {
+      const b = document.createElement('span');
+      b.className = 'skill-lock-badge';
+      b.textContent = '잠김';
+      badges.appendChild(b);
+    }
+    if (o.acquired) {
+      const b = document.createElement('span');
+      b.className = 'skill-acquired-badge';
+      b.textContent = '획득';
+      badges.appendChild(b);
+    }
+    if (badges.childElementCount > 0) {
+      btn.appendChild(badges);
+      btn.classList.add('has-badges');
+    }
+
+    // 1) 아이콘 + 2) 이름·효과 설명
+    const top = document.createElement('div');
+    top.className = 'upgrade-top';
+    const icon = createMetaIcon(o.id);
+    if (icon) top.appendChild(icon);
+    const body = document.createElement('div');
+    body.className = 'upgrade-body';
+    const name = document.createElement('div');
+    name.className = 'char-name upgrade-name';
+    name.textContent = o.name;
+    const sub = document.createElement('div');
+    sub.className = 'char-sub upgrade-desc';
+    appendHighlightedText(sub, o.desc);
+    body.appendChild(name);
+    body.appendChild(sub);
+    // 잠긴 노드 사유 한 줄 (예: 앞 노드 3단계 필요 / 계열 4노드 3단계 필요)
+    if (o.locked && o.lockReason !== null) {
+      const note = document.createElement('div');
+      note.className = 'char-sub skill-lock-note';
+      note.textContent = o.lockReason;
+      body.appendChild(note);
+    }
+    top.appendChild(body);
+
+    // 3) 단계 수만큼의 레벨 게이지 (전설은 1칸)
+    const gauge = document.createElement('div');
+    gauge.className = 'upgrade-level-gauge';
+    gauge.setAttribute('role', 'img');
+    gauge.setAttribute('aria-label', '레벨 ' + o.lv + ' / ' + o.maxLv);
+    for (let i = 0; i < o.maxLv; i++) {
+      const box = document.createElement('span');
+      box.className = 'level-box' + (i < o.lv ? ' on' : '');
+      gauge.appendChild(box);
+    }
+
+    // 4) Lv 표시 + 비용 배지 (획득·최대 단계 또는 기념 우표 N개)
+    const foot = document.createElement('div');
+    foot.className = 'upgrade-foot';
+    const lvText = document.createElement('span');
+    lvText.className = 'upgrade-lv';
+    lvText.textContent = 'Lv.' + o.lv + '/' + o.maxLv;
+    const cost = document.createElement('span');
+    cost.className = 'upgrade-cost'
+      + (o.acquired || o.maxed ? ' is-max' : '')
+      + (o.acquired ? ' is-acquired' : '');
+    cost.textContent = o.acquired ? '획득' : o.maxed ? '최대 단계' : '기념 우표 ' + (o.nextCost ?? 0) + '개';
+    foot.appendChild(lvText);
+    foot.appendChild(cost);
+
+    btn.appendChild(top);
+    btn.appendChild(gauge);
+    btn.appendChild(foot);
+
+    btn.addEventListener('click', () => {
+      const curLv = Math.min(this.save.upgradeLevel(o.id), o.maxLv);
+      if (this.save.upgradeLevel(o.id) >= o.maxLv) {
+        showToast(o.legend ? '전설 「' + o.name + '」 — 이미 획득한 전설입니다' : o.name + ' 최대 단계입니다');
+        return;
+      }
+      // 잠금 검사 — 구매 경로(save.buyUpgrade) 앞에 둔다
+      const reason = o.legend
+        ? legendLockReason(o.id, (id) => this.save.upgradeLevel(id))
+        : skillNodeLockReason(o.id, (id) => this.save.upgradeLevel(id));
+      if (reason !== null) {
+        showToast((o.legend ? '전설 「' + o.name + '」' : o.name) + ' 잠김 — ' + reason);
+        return;
+      }
+      const costArr = o.legend ? [LEGEND_COST] : o.costs;
+      if (this.save.buyUpgrade(o.id, costArr)) {
+        showToast(o.legend ? '전설 「' + o.name + '」 획득!' : o.name + ' ' + this.save.upgradeLevel(o.id) + '레벨 달성!');
+        this.renderCharacterSelect();
+        this.resetRun();
+      } else {
+        showToast('기념 우표가 부족합니다 (' + this.save.data.commemorativeStamps +
+          '/' + costArr[curLv] + ')');
+      }
+    });
+    return btn;
   }
 
   private createDebugUi(): void {
@@ -3504,6 +3674,8 @@ export class GameScene {
     this.px = 0; this.py = 0; this.faceX = 1; this.faceY = 0;
     this.gameTime = 0; this.level = 1; this.exp = 0; this.kills = 0;
     this.pendingLevels = 0; this.over = false; this.iframe = 0;
+    // 전설 「회생 우표」 이번 판 사용 여부도 새 런에서 초기화한다
+    this.reviveUsed = false;
     this.waxSlowTimer = 0; this.waxSlowFactor = 0;
     // 「이어서 배달」 자동 저장 기준·이번 판 지급 누계를 새 런으로 되돌린다
     this.checkpointAtSec = 0; this.checkpointMinute = 0;
@@ -3811,6 +3983,8 @@ export class GameScene {
     this.magnetRadius = this.cfg.game.baseMagnetRadius *
       (1 + p[5].perLevel * lv[5] + this.metaBonus('magnet') + (tr.magnet ?? 0) + pk('magnet')) *
       this.envMagnetActive;
+    // 전설 「전지적 자석」 — 기존 자석 범위 식 전체에 ×3 을 곱한다 (PR #119)
+    if (this.save.upgradeLevel(LEGEND_MAGNET_ID) > 0) this.magnetRadius *= ALL_SEEING_MAGNET_MULT;
     this.regenPerSec = this.cfg.game.tuning.regenPerLevel * lv[6] + this.metaBonus('regen');
     this.blockChance = p[7].perLevel * lv[7];
     // 무기 확장 1차 패시브 4종 — 기존 0~7 인덱스 코드는 그대로 두고 id 로 찾아 적용
@@ -6034,13 +6208,16 @@ export class GameScene {
     if (en.active[id] === 0) return 0;
     // flat: 공격력 배율·치명타를 타지 않는 고정 피해 (특급 소인 폭탄 전용)
     const isCrit = !flat && (forceCrit || this.nextRand() < this.critChance);
+    // 전설 「황금 소인」: 치명타가 터진 공격의 20%가 한 번 더 터져 피해 2배 (치명타 피해에 곱연산)
+    const isGolden = isCrit && this.save.upgradeLevel(LEGEND_GOLDEN_ID) > 0
+      && this.nextRand() < GOLDEN_STAMP_CHANCE;
     if (isCrit && this.critShakeCooldown <= 0) {
       // 잦은 연타로 화면이 계속 떨리지 않도록 짧은 쿨다운을 둔 약한 흔들림
-      this.startShake(3, 0.15);
+      this.startShake(isGolden ? 4 : 3, 0.15);
       this.critShakeCooldown = 0.28;
     }
     const dmg = flat ? rawDamage
-      : rawDamage * this.dmgMul * (isCrit ? this.critMul : 1);
+      : rawDamage * this.dmgMul * (isCrit ? this.critMul : 1) * (isGolden ? GOLDEN_STAMP_MULT : 1);
     // 무기별 누적 피해 — 실제로 HP에서 줄어든 양(과잉 피해 제외). 핫패스에서는 숫자 누적만 한다.
     const dealtRaw = dmg < en.hp[id] ? dmg : en.hp[id];
     const dealt = dealtRaw > 0 ? dealtRaw : 0;
@@ -6067,7 +6244,7 @@ export class GameScene {
     }
     en.x[id] += knockX * kbMul; en.y[id] += knockY * kbMul;
     this.dmgNums.spawn(en.x[id], en.y[id] + this.cfg.projectile.damageNumberOffsetY,
-      Math.max(1, Math.round(dmg)), isCrit);
+      Math.max(1, Math.round(dmg)), isCrit, isGolden);
     const ptCfg = this.cfg.particle;
     for (let k = 0; k < this.cfg.game.tuning.hitParticleCount; k++) {
       this.particles.spawn(en.x[id], en.y[id],
@@ -6075,6 +6252,17 @@ export class GameScene {
         (this.nextRand() - 0.5) * ptCfg.speedSpread,
         ptCfg.lifeMinSec + this.nextRand() * (ptCfg.lifeMaxSec - ptCfg.lifeMinSec),
         (this.nextRand() * this.cfg.colors.particles.length) | 0);
+    }
+    // 황금 소인 연출 — 황금빛(팔레트 3번 #FDE047) 입자를 몇 개 더 튀긴다
+    if (isGolden) {
+      const goldColor = Math.min(3, this.cfg.colors.particles.length - 1);
+      for (let k = 0; k < 5; k++) {
+        this.particles.spawn(en.x[id], en.y[id],
+          (this.nextRand() - 0.5) * ptCfg.speedSpread * 1.4,
+          (this.nextRand() - 0.5) * ptCfg.speedSpread * 1.4,
+          ptCfg.lifeMinSec + this.nextRand() * (ptCfg.lifeMaxSec - ptCfg.lifeMinSec),
+          goldColor);
+      }
     }
     if (en.hp[id] <= 0) {
       const ex = en.x[id]; const ey = en.y[id];
@@ -6335,6 +6523,17 @@ export class GameScene {
       this.reflectThornsDamage(dmg * this.ruleThornsReflectRatio, attackerId);
     }
     if (this.hp <= 0) {
+      // 전설 「회생 우표」: 한 판 1회 — 체력 0이 될 때 최대 체력 50%로 되살아나고 2초 무적
+      // (복구한 런은 resetRun 이 reviveUsed 를 false 로 되돌리므로 미사용 상태로 시작한다 — 의도된 동작)
+      if (this.save.upgradeLevel(LEGEND_REVIVE_ID) > 0 && !this.reviveUsed) {
+        this.reviveUsed = true;
+        this.hp = Math.round(this.maxHp * REVIVE_HP_RATIO);
+        this.iframe = REVIVE_IFRAME_SEC;
+        this.startShake(4, 0.25);
+        showToast('회생 우표 발동!', 1);
+        this.hudCache = '';
+        return;
+      }
       this.hp = 0;
       this.endRun(false);
     }
@@ -6755,14 +6954,17 @@ export class GameScene {
     if (ds.active[id] === 0) return;
     const dc = this.cfg.game.destructibles;
     const isCrit = !flat && (forceCrit || this.nextRand() < this.critChance);
+    // 전설 「황금 소인」 — 파괴 오브젝트에도 적과 같은 규칙(치명타 뒤 20% 확률·피해 2배)을 적용한다
+    const isGolden = isCrit && this.save.upgradeLevel(LEGEND_GOLDEN_ID) > 0
+      && this.nextRand() < GOLDEN_STAMP_CHANCE;
     const dmg = flat ? rawDamage
-      : rawDamage * this.dmgMul * (isCrit ? this.critMul : 1);
+      : rawDamage * this.dmgMul * (isCrit ? this.critMul : 1) * (isGolden ? GOLDEN_STAMP_MULT : 1);
     // 파괴물 피해는 무기 딜량 리포트에 넣지 않는다 (적 대상 DPS만 집계)
     void weaponIdx;
     ds.hp[id] -= dmg;
     ds.hitFlash[id] = dc.hitFlashSec;
     this.dmgNums.spawn(ds.x[id], ds.y[id] + this.cfg.projectile.damageNumberOffsetY,
-      Math.max(1, Math.round(dmg)), isCrit);
+      Math.max(1, Math.round(dmg)), isCrit, isGolden);
     const ptCfg = this.cfg.particle;
     for (let k = 0; k < this.cfg.game.tuning.hitParticleCount; k++) {
       this.particles.spawn(ds.x[id], ds.y[id],
@@ -12138,7 +12340,7 @@ export class GameScene {
         if (dn.active[i] === 0) continue;
         const sx = dn.x[i] - camX; const sy = dn.y[i] - camY;
         if (sx > -45 && sx < lw + 45 && sy > -30 && sy < lh + 30) {
-          this.numAtlas.drawInt(ctx, dn.value[i], sx, sy, dn.isCrit[i] === 1);
+          this.numAtlas.drawInt(ctx, dn.value[i], sx, sy, dn.isCrit[i] === 1, dn.isGolden[i] === 1);
         }
       }
     }

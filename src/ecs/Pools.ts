@@ -456,6 +456,8 @@ export class DamageNumberPool {
   readonly life: Float32Array;
   readonly value: Int32Array;
   readonly isCrit: Uint8Array;
+  /** 황금 소인(전설)으로 한 번 더 터진 피해 숫자 — 렌더 전용(황금 열) */
+  readonly isGolden: Uint8Array;
   private readonly freeStack: Int16Array;
   freeTop: number;
   private readonly fifoPrev: Int16Array;
@@ -475,6 +477,7 @@ export class DamageNumberPool {
     this.life = new Float32Array(cap);
     this.value = new Int32Array(cap);
     this.isCrit = new Uint8Array(cap);
+    this.isGolden = new Uint8Array(cap);
     this.freeStack = new Int16Array(cap);
     this.freeTop = cap;
     this.fifoPrev = new Int16Array(cap);
@@ -503,7 +506,7 @@ export class DamageNumberPool {
     this.fifoNext[id] = -1;
   }
 
-  spawn(x: number, y: number, value: number, isCrit: boolean): number {
+  spawn(x: number, y: number, value: number, isCrit: boolean, isGolden = false): number {
     if (this.freeTop === 0) {
       if (this.policy === 'recycleOldest' && this.fifoHead !== -1) {
         this.release(this.fifoHead);
@@ -519,6 +522,7 @@ export class DamageNumberPool {
     this.life[id] = this.defaultLife;
     this.value[id] = value;
     this.isCrit[id] = isCrit ? 1 : 0;
+    this.isGolden[id] = isGolden ? 1 : 0;
     this.fifoPushTail(id);
     this.count++;
     return id;
@@ -534,6 +538,7 @@ export class DamageNumberPool {
 
   clear() {
     this.active.fill(0);
+    this.isGolden.fill(0);
     this.fifoPrev.fill(-1);
     this.fifoNext.fill(-1);
     this.fifoHead = -1;

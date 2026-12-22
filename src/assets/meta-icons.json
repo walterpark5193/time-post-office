@@ -2,7 +2,7 @@
   "image": "meta-icons.png",
   "cell": 128,
   "cols": 4,
-  "rows": 3,
+  "rows": 4,
   "frames": {
     "attack": {
       "col": 0,
@@ -51,6 +51,18 @@
     "crit_damage": {
       "col": 3,
       "row": 2
+    },
+    "legend_golden": {
+      "col": 0,
+      "row": 3
+    },
+    "legend_revive": {
+      "col": 1,
+      "row": 3
+    },
+    "legend_magnet": {
+      "col": 2,
+      "row": 3
     }
   }
 }

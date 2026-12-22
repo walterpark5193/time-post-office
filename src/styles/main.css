@@ -2211,11 +2211,13 @@ body.touch-ui #btn-parcel-open { bottom: calc(92px + env(safe-area-inset-bottom,
 }
 #meta-upgrades {
   display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  gap: 10px;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+  align-items: start;
+  text-align: left;
 }
 @media (min-width: 860px) {
-  #meta-upgrades { grid-template-columns: repeat(4, 1fr); }
+  #meta-upgrades { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
 }
 
 /* 인쇄된 카드 — 크림 종이 + 먹 헤어라인. 선택은 청록 이중 테두리 + 빨간 '선택' 도장. */
@@ -2509,6 +2511,179 @@ body.touch-ui #btn-parcel-open { bottom: calc(92px + env(safe-area-inset-bottom,
   box-shadow: none;
 }
 
+/* ── 스킬 트리 (영구 강화 개편 · PR #119) ─────────────────────────────
+ * 3계열(배달=인주 빨강 · 생존=청록 · 우표=황동) × (일반 노드 4 + 전설 1).
+ * 노드 사이 세로 연결선은 다음 노드(또는 전설)가 열렸을 때 계열 색으로 채운다.
+ */
+.skill-branch {
+  --branch-color: var(--red);
+  --branch-ink: var(--red-dark);
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.skill-branch[data-branch="delivery"] { --branch-color: #b02f1e; --branch-ink: #8c2416; }
+.skill-branch[data-branch="survival"] { --branch-color: #2c5a60; --branch-ink: #214a50; }
+.skill-branch[data-branch="stamp"] { --branch-color: #9a7a3a; --branch-ink: #6b5120; }
+
+.skill-branch-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 5px 2px 7px;
+  margin-bottom: 6px;
+  border-bottom: 2px solid var(--branch-color);
+}
+.skill-branch-mark {
+  flex: 0 0 auto;
+  width: 8px;
+  height: 8px;
+  margin-top: 6px;
+  background-color: var(--branch-color);
+  transform: rotate(45deg);
+}
+.skill-branch-head-body { min-width: 0; }
+.skill-branch-name {
+  margin: 0;
+  font-family: var(--font-sans);
+  font-size: var(--fs-section);
+  font-weight: 800;
+  line-height: 1.25;
+  letter-spacing: 0.02em;
+  color: var(--branch-ink);
+}
+.skill-branch-desc {
+  margin: 2px 0 0;
+  font-size: var(--fs-small);
+  line-height: 1.4;
+  color: var(--ink-2);
+  word-break: keep-all;
+}
+
+.skill-chain { display: flex; flex-direction: column; align-items: stretch; min-width: 0; }
+.skill-node {
+  position: relative;
+  width: 100%;
+  gap: 5px;
+  padding: 8px 9px 9px;
+  min-width: 0;
+}
+.skill-node .meta-icon { --icon-size: 44px; }
+/* 오른쪽 위 뱃지(전설·잠김·획득)와 이름이 겹치지 않게 이름 자리 비움 */
+.skill-node.has-badges .upgrade-name { padding-right: 40px; }
+.skill-node.is-legend.has-badges .upgrade-name { padding-right: 68px; }
+
+/* 배지 줄 — 카드 오른쪽 위 (전설 · 잠김 · 획득) */
+.skill-node-badges {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 3px;
+}
+.skill-legend-badge,
+.skill-lock-badge,
+.skill-acquired-badge {
+  display: inline-block;
+  padding: 1px 5px 2px;
+  border-radius: 1px;
+  font-size: 10px;
+  font-weight: 800;
+  line-height: 1.3;
+  letter-spacing: 0.06em;
+  white-space: nowrap;
+}
+.skill-legend-badge {
+  background-color: var(--brass);
+  border: 1px solid #7a5d25;
+  color: var(--cream);
+}
+.skill-lock-badge {
+  background-color: var(--paper-lo);
+  border: 1px solid var(--rule-strong);
+  color: var(--ink-2);
+}
+.skill-acquired-badge {
+  background-color: var(--red);
+  border: 1px solid var(--red-dark);
+  color: var(--cream);
+}
+
+/* 잠긴 노드 — 흐리게 + 잠김 표시 + 사유 한 줄 */
+.skill-node.is-locked {
+  opacity: 0.66;
+  cursor: not-allowed;
+  border-style: dashed;
+  border-color: var(--rule-strong);
+}
+.skill-node.is-locked:hover {
+  background-color: var(--paper-hi);
+  border-color: var(--rule-strong);
+}
+.skill-node.is-locked .meta-icon-img { filter: grayscale(0.9); }
+.skill-lock-note {
+  margin-top: 3px;
+  font-size: var(--fs-caption);
+  line-height: 1.35;
+  font-weight: 700;
+  color: var(--red-dark);
+}
+
+/* 전설 노드 — 황금 테두리 · 황금 뱃지 */
+.skill-node.is-legend {
+  background-color: #f7efd9;
+  border: 2px solid var(--brass);
+  box-shadow: inset 0 0 0 1px rgba(154, 122, 58, 0.35);
+}
+.skill-node.is-legend:hover { border-color: #7a5d25; background-color: #f9f2df; }
+.skill-node.is-legend.is-locked { border-style: dashed; opacity: 0.66; }
+.skill-node.is-legend .upgrade-name { color: #6b5120; }
+.skill-node.is-legend .meta-icon { box-shadow: inset 0 0 0 1px var(--brass); }
+.skill-node.is-legend .level-box.on { background-color: var(--brass); border-color: #7a5d25; }
+.skill-node.is-legend.is-acquired {
+  border-color: #8a6a2c;
+  box-shadow: inset 0 0 0 1px rgba(154, 122, 58, 0.7), 0 0 0 1px rgba(154, 122, 58, 0.25);
+}
+.skill-node.is-legend .upgrade-cost.is-max {
+  color: var(--cream);
+  background-color: var(--brass);
+  border-color: #7a5d25;
+  box-shadow: none;
+}
+
+/* 노드 연결선 — 잠김이면 먹 점선, 열리면 계열 색 실선 + 화살촉. 전설로 가는 선은 황동. */
+.skill-link {
+  position: relative;
+  flex: 0 0 auto;
+  height: 16px;
+  display: flex;
+  justify-content: center;
+}
+.skill-link::before {
+  content: '';
+  width: 2px;
+  height: 100%;
+  background-image: repeating-linear-gradient(to bottom, var(--rule-strong) 0 3px, transparent 3px 7px);
+}
+.skill-link::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  bottom: 0;
+  width: 0;
+  height: 0;
+  transform: translateX(-50%);
+  border-left: 4px solid transparent;
+  border-right: 4px solid transparent;
+  border-top: 5px solid var(--rule-strong);
+}
+.skill-link.is-open::before { background-image: none; background-color: var(--branch-color); }
+.skill-link.is-open::after { border-top-color: var(--branch-color); }
+.skill-link.is-legend-link.is-open::before { background-color: var(--brass); }
+.skill-link.is-legend-link.is-open::after { border-top-color: var(--brass); }
+
 /* 배달원 카드 설명은 두 줄까지만 (두 행에 여섯 장이 들어가는 높이 유지) */
 #character-select .char-sub {
   display: -webkit-box;
@@ -2522,7 +2697,8 @@ body.touch-ui #btn-parcel-open { bottom: calc(92px + env(safe-area-inset-bottom,
 @media (max-width: 540px) {
   #stage-select { grid-template-columns: 1fr; }
   #character-select { grid-template-columns: repeat(2, 1fr); gap: 8px; }
-  #meta-upgrades { grid-template-columns: repeat(2, 1fr); gap: 8px; }
+  #meta-upgrades { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  .skill-node .meta-icon { --icon-size: 40px; }
   .upgrade-card { padding: 8px 9px 9px; gap: 5px; }
   .meta-icon { --icon-size: 40px; border-radius: 2px; }
   .upgrade-top { gap: 7px; }
@@ -2632,7 +2808,8 @@ body.touch-ui #btn-parcel-open { bottom: calc(92px + env(safe-area-inset-bottom,
 
 /* 아주 좁은 휴대폰(360px 이하) */
 @media (max-width: 360px) {
-  #meta-upgrades { gap: 6px; }
+  #meta-upgrades { gap: 10px; }
+  .skill-node .meta-icon { --icon-size: 36px; }
   .meta-icon { --icon-size: 34px; border-radius: 2px; }
   .upgrade-top { gap: 5px; }
   .upgrade-name { font-size: 12px; }
@@ -4834,10 +5011,11 @@ body[data-app-mode="game"] #start-overlay[data-menu-screen="journal"] .menu-back
   color: var(--cream);
 }
 
-/* 영구 강화 12종(4×3 / 모바일 2×6) 모달 내 부드러운 스크롤 확보 */
+/* 영구 강화 스킬 트리(3계열 × 5노드) 모달 내 스크롤 확보 */
 #meta-upgrades {
-  max-height: 54vh;
+  max-height: calc(100dvh - 236px);
   overflow-y: auto;
+  overscroll-behavior: contain;
   padding-right: 2px;
 }
 .daily-start-btn,
