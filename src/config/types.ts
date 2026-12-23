@@ -554,6 +554,62 @@ export type CharacterRule =
   | RouteMasterRule
   | OverclockFeverRule;
 
+/** 캐릭터 액티브 스킬 종류 — engine.json game.characterSkills.<id>.normal/ultimate.kind */
+export type CharacterSkillKind =
+  | 'parcelToss' | 'parcelBarrage'
+  | 'inkWave' | 'inkMaelstrom'
+  | 'pierceShot' | 'rapidFire'
+  | 'steamBurst' | 'steamBlast'
+  | 'afterimageSlash' | 'endlessAfterimage'
+  | 'droneSummon' | 'overclock';
+
+/**
+ * 캐릭터 액티브 스킬 정의 1개 (일반 스킬 또는 궁극기).
+ * 수치는 전부 engine.json 에서 읽고, 쓰지 않는 필드는 생략한다(kind 별 필수 키는 loadConfig 검증).
+ */
+export interface CharacterSkillDef {
+  id: string;
+  kind: CharacterSkillKind;
+  name: string;
+  /** 도감·툴팁 한 줄 설명 */
+  desc: string;
+  /** 기존 skill-icons 아틀라스 아이콘 id (예: parcel_box, evo:parcel_box) */
+  icon: string;
+  cooldownSec: number;
+  /** 피해 (지속형은 1틱 피해) */
+  damage?: number;
+  /** 영향 반경(폭발·오라·베기) 또는 관통탄·연사 절반 폭 */
+  radius?: number;
+  /** 사거리(투척·관통·연사·드론 유도) */
+  range?: number;
+  projectileSpeed?: number;
+  knockback?: number;
+  slowFactor?: number;
+  slowSec?: number;
+  /** 부채꼴 먹물 파도 좌우 각도(rad) */
+  halfAngleRad?: number;
+  /** 개수(폭격 발수·잔상 동시 베기 수·드론 일제 발수) */
+  count?: number;
+  /** 지속 시간(지속형 스킬·버프) */
+  durationSec?: number;
+  /** 발동 간격(지속형 틱·연사·드론 일제) */
+  tickSec?: number;
+  /** 낙하 폭격 착탄까지의 지연(초) */
+  fallSec?: number;
+  /** 낙하 폭격 착탄 지점 흩어짐(px) */
+  scatterPx?: number;
+  /** 오버클럭: 지속 중 무기 쿨타임 배율 (1 미만이면 빨라진다) */
+  cooldownMul?: number;
+  /** 오버클럭: 피버 지속 추가 시간(초) */
+  feverBonusSec?: number;
+}
+
+/** 캐릭터 1명의 스킬 세트 — 일반 스킬 정확히 1개 + 궁극기 정확히 1개 */
+export interface CharacterSkillSet {
+  normal: CharacterSkillDef;
+  ultimate: CharacterSkillDef;
+}
+
 export interface CharacterDef {
   id: string; name: string; era: string; startWeaponId: string;
   /**
@@ -1068,6 +1124,8 @@ export interface GameConfig {
   fusions: FusionDef[];
   bosses: BossDef[];
   characters: CharacterDef[];
+  /** 캐릭터 id별 액티브 스킬 세트 (일반 스킬 1 + 궁극기 1, 캐릭터 6명 = 12종) */
+  characterSkills: Record<string, CharacterSkillSet>;
   meta: MetaConfig;
   tuning: GameTuningConfig;
   /** 필드 드롭 아이템 4종 (대형 자석 우표·회복 소포·황금 모래시계·특급 소인 폭탄) */

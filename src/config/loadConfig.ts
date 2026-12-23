@@ -688,6 +688,113 @@ export function validateEngineConfig(raw: unknown): EngineConfig {
     }
   });
 
+  // ── 캐릭터 액티브 스킬(game.characterSkills) 검증 ──
+  // 구조: 캐릭터 id 키마다 normal 1 + ultimate 1 — 캐릭터 전원 정확히 1세트, 12종 id 중복 없음.
+  // 쿨타임은 양수(300초 이하), kind 별로 실행에 필요한 수치를 모두 요구한다(수치는 전부 engine.json).
+  const CHARACTER_SKILL_KINDS = [
+    'parcelToss', 'parcelBarrage', 'inkWave', 'inkMaelstrom', 'pierceShot', 'rapidFire',
+    'steamBurst', 'steamBlast', 'afterimageSlash', 'endlessAfterimage', 'droneSummon', 'overclock'
+  ];
+  const csPath = 'game.characterSkills';
+  if (!isObj(game.characterSkills)) fail(csPath, '객체');
+  const charSkills = game.characterSkills as Record<string, unknown>;
+  const charSkillKeys = Object.keys(charSkills);
+  for (const k of charSkillKeys) {
+    if (!charIds.has(k)) fail(csPath + '.' + k, '존재하는 캐릭터 id');
+  }
+  const skillIds = new Set<string>();
+  characters.forEach((c) => {
+    if (!isObj(c)) return;
+    const cid = c.id as string;
+    const sp = csPath + '.' + cid;
+    const set = charSkills[cid];
+    if (!isObj(set)) fail(sp, '객체 (normal·ultimate 정확히 1개씩)');
+    if (Object.keys(set).length !== 2 || !isObj(set.normal) || !isObj(set.ultimate)) {
+      fail(sp, 'normal·ultimate 정확히 1개씩');
+    }
+    for (const slot of ['normal', 'ultimate'] as const) {
+      const p = sp + '.' + slot;
+      const sk = set[slot] as Record<string, unknown>;
+      str(sk, 'id', p); str(sk, 'name', p); str(sk, 'desc', p); str(sk, 'icon', p);
+      if (skillIds.has(sk.id as string)) fail(p + '.id', '12종 사이에 중복 없는 id');
+      skillIds.add(sk.id as string);
+      if (!CHARACTER_SKILL_KINDS.includes(sk.kind as string)) {
+        fail(p + '.kind', CHARACTER_SKILL_KINDS.join(' | '));
+      }
+      num(sk, 'cooldownSec', p, true);
+      if ((sk.cooldownSec as number) > 300) fail(p + '.cooldownSec', '300 이하 (초)');
+      const pos = (k: string): void => { num(sk, k, p, true); };
+      const nonneg = (k: string): void => {
+        num(sk, k, p);
+        if ((sk[k] as number) < 0) fail(p + '.' + k, '0 이상');
+      };
+      const ratio = (k: string): void => {
+        num(sk, k, p);
+        const v = sk[k] as number;
+        if (v <= 0 || v >= 1) fail(p + '.' + k, '0 초과 1 미만');
+      };
+      const intRange = (k: string, lo: number, hi: number): void => {
+        num(sk, k, p, true);
+        const v = sk[k] as number;
+        if (v % 1 !== 0 || v < lo || v > hi) fail(p + '.' + k, lo + ' 이상 ' + hi + ' 이하 정수');
+      };
+      switch (sk.kind as string) {
+        case 'parcelToss':
+          pos('damage'); pos('radius'); pos('range'); pos('projectileSpeed'); nonneg('knockback');
+          break;
+        case 'parcelBarrage':
+          pos('damage'); pos('radius'); pos('fallSec'); nonneg('scatterPx'); nonneg('knockback');
+          intRange('count', 1, 24);
+          break;
+        case 'inkWave':
+          pos('damage'); pos('radius'); pos('halfAngleRad'); pos('slowSec'); nonneg('knockback');
+          if ((sk.halfAngleRad as number) > Math.PI) fail(p + '.halfAngleRad', 'π 이하 (rad)');
+          ratio('slowFactor');
+          break;
+        case 'inkMaelstrom':
+          pos('damage'); pos('radius'); pos('durationSec'); pos('tickSec'); pos('slowSec');
+          nonneg('knockback'); ratio('slowFactor');
+          if ((sk.tickSec as number) > (sk.durationSec as number)) fail(p + '.tickSec', 'durationSec 이하');
+          break;
+        case 'pierceShot':
+          pos('damage'); pos('radius'); pos('range'); nonneg('knockback');
+          break;
+        case 'rapidFire':
+          pos('damage'); pos('radius'); pos('range'); pos('durationSec'); pos('tickSec'); nonneg('knockback');
+          if ((sk.tickSec as number) > (sk.durationSec as number)) fail(p + '.tickSec', 'durationSec 이하');
+          break;
+        case 'steamBurst':
+          pos('damage'); pos('radius'); pos('slowSec'); nonneg('knockback'); ratio('slowFactor');
+          break;
+        case 'steamBlast':
+          pos('damage'); pos('radius'); nonneg('knockback');
+          break;
+        case 'afterimageSlash':
+          pos('damage'); pos('radius'); nonneg('knockback');
+          break;
+        case 'endlessAfterimage':
+          pos('damage'); pos('radius'); pos('durationSec'); pos('tickSec'); nonneg('knockback');
+          intRange('count', 1, 8);
+          break;
+        case 'droneSummon':
+          pos('damage'); pos('range'); pos('projectileSpeed'); pos('durationSec'); pos('tickSec');
+          nonneg('knockback'); intRange('count', 1, 4);
+          break;
+        case 'overclock':
+          pos('durationSec'); nonneg('feverBonusSec');
+          num(sk, 'cooldownMul', p);
+          if ((sk.cooldownMul as number) <= 0 || (sk.cooldownMul as number) > 1) {
+            fail(p + '.cooldownMul', '0 초과 1 이하');
+          }
+          break;
+        default: break;
+      }
+    }
+  });
+  if (charSkillKeys.length !== characters.length) {
+    fail(csPath, '캐릭터 수와 같은 스킬 세트 수 (' + characters.length + ')');
+  }
+
   // ── 배달원별 선호 무기 풀(preferredWeaponIds) 검증 ──
   // 캐릭터마다 14종 · 비시작 일반 무기(!startOnly && !fusionOnly)만 · 중복 없음.
   // 비시작 24종은 각각 3~4명의 풀에 등장(12종×4 + 12종×3 = 84), 캐릭터마다 합체 쌍이

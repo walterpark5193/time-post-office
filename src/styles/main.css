@@ -1661,6 +1661,10 @@ pre#vite-code-view {
   transition: opacity 0.18s ease;
 }
 #toast-box.show { opacity: 1; }
+/* 터치 인게임: 아래쪽 스킬·대시·소포 열어보기 버튼과 겹치지 않게 토스트를 버튼 위로 올린다 */
+body.touch-ui #game-hud:not(.hidden) ~ #toast-box {
+  bottom: calc(148px + env(safe-area-inset-bottom, 0px));
+}
 #toast-text {
   background-color: var(--night-2);
   border: 1px solid rgba(247, 240, 225, 0.28);
@@ -1710,6 +1714,9 @@ pre#vite-code-view {
 #game-exp-track { height: 6px; background-color: rgba(247, 240, 225, 0.14); border-radius: 0; overflow: hidden; margin-bottom: 6px; }
 #game-exp-fill { height: 100%; width: 0%; background-color: var(--brass); }
 #game-hud-row { display: flex; align-items: center; gap: 10px; font-size: 12px; font-weight: 700; flex-wrap: wrap; }
+/* PC 키보드 스킬 안내 — 터치(모바일)에서는 스킬 버튼이 대신하므로 숨김 */
+#skill-key-hint { font-size: 10.5px; color: rgba(247, 240, 225, 0.62); white-space: nowrap; letter-spacing: 0.02em; }
+body.touch-ui #skill-key-hint { display: none; }
 #game-timer {
   font-family: var(--font-sans);
   font-weight: 800;
@@ -2014,6 +2021,80 @@ body.touch-ui #btn-dash:not(.hidden) { display: flex; }
 @media (max-height: 420px) {
   /* 가로 소형 화면: 세로 여백을 줄여 HUD·캔버스를 가리지 않게 한다 */
   #btn-dash { width: 56px; height: 56px; bottom: calc(10px + env(safe-area-inset-bottom, 0px)); }
+}
+
+/* ── 캐릭터 스킬 버튼 2개(일반·궁극기) — 터치(모바일) 전용, 대시 버튼 왼쪽에 나란히 ──
+ * 대시 버튼과 같은 원형 쿨타임 링·준비 완료 스타일을 쓰고, 궁극기는 인주빛으로 구분한다. */
+.skill-btn {
+  position: fixed;
+  right: calc(14px + env(safe-area-inset-right, 0px) + 64px + 8px);
+  bottom: calc(22px + env(safe-area-inset-bottom, 0px));
+  z-index: 22;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  flex-direction: column;
+  gap: 1px;
+  width: 56px;
+  height: 56px;
+  padding: 0;
+  border-radius: 50%;
+  background-color: rgba(27, 21, 18, 0.86);
+  border: 1px solid rgba(247, 240, 225, 0.32);
+  color: rgba(247, 240, 225, 0.78);
+  font-family: var(--font-sans);
+  font-size: 10.5px;
+  font-weight: 800;
+  line-height: 1.1;
+  letter-spacing: 0.02em;
+  touch-action: none;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-user-select: none;
+  user-select: none;
+}
+.skill-btn.skill-btn-ult {
+  right: calc(14px + env(safe-area-inset-right, 0px) + 64px + 8px + 56px + 8px);
+  border-color: rgba(200, 168, 106, 0.5);
+}
+body.touch-ui .skill-btn:not(.hidden) { display: flex; }
+.skill-btn .dash-ring {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  transform: rotate(-90deg);
+  pointer-events: none;
+}
+.skill-btn-ico { --icon-size: 20px; position: relative; border-radius: 4px; }
+.skill-btn-label { position: relative; }
+.skill-btn-sec {
+  position: relative;
+  font-size: 9.5px;
+  line-height: 1;
+  color: #e8d3a8;
+  font-variant-numeric: tabular-nums;
+}
+.skill-btn.is-ready { border-color: rgba(200, 168, 106, 0.85); color: var(--cream); }
+.skill-btn.is-ready .dash-ring-fill { stroke: var(--brass); }
+.skill-btn-ult.is-ready { border-color: rgba(220, 86, 60, 0.92); }
+.skill-btn-ult.is-ready .dash-ring-fill { stroke: var(--red); }
+.skill-btn:active { background-color: rgba(20, 16, 13, 0.96); }
+@media (max-width: 360px) {
+  .skill-btn {
+    width: 48px; height: 48px; font-size: 9.5px;
+    right: calc(14px + env(safe-area-inset-right, 0px) + 56px + 6px);
+  }
+  .skill-btn.skill-btn-ult { right: calc(14px + env(safe-area-inset-right, 0px) + 56px + 6px + 48px + 6px); }
+  .skill-btn-ico { --icon-size: 16px; }
+}
+@media (max-height: 420px) {
+  .skill-btn {
+    width: 48px; height: 48px;
+    bottom: calc(14px + env(safe-area-inset-bottom, 0px));
+    right: calc(14px + env(safe-area-inset-right, 0px) + 56px + 6px);
+  }
+  .skill-btn.skill-btn-ult { right: calc(14px + env(safe-area-inset-right, 0px) + 56px + 6px + 48px + 6px); }
+  .skill-btn-ico { --icon-size: 16px; }
 }
 
 /* ── 수취인 지정 소포: [열어보기] 버튼 ────────────────────────────────
@@ -4110,6 +4191,22 @@ body[data-app-mode="game"] #start-overlay[data-menu-screen="journal"] [data-scre
   letter-spacing: 0.1em;
   color: var(--ink-3);
 }
+/* 도감 > 배달원 탭: 일반 스킬·궁극기 2줄 (아이콘 + 이름 — 한 줄 설명, 잠긴 카드는 ??? 가림) */
+.codex-char-skills { margin-top: 4px; display: flex; flex-direction: column; gap: 2px; }
+.codex-char-skill {
+  display: flex;
+  align-items: flex-start;
+  gap: 4px;
+  font-size: var(--fs-small);
+  font-weight: 700;
+  line-height: 1.35;
+  color: var(--ink-2);
+  word-break: keep-all;
+}
+.codex-char-skill-ico { --icon-size: 16px; flex: 0 0 auto; border-radius: 3px; margin-top: 0.5px; }
+.codex-char-skill-label { color: var(--brass); font-weight: 800; }
+.codex-char-skill.obscured { color: var(--ink-3); letter-spacing: 0.24em; }
+.codex-char-skill .stat-hl { color: var(--ink); }
 .codex-cost {
   margin-top: 5px;
   font-size: var(--fs-small);

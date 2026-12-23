@@ -1,5 +1,5 @@
 import type {
-  CharacterDef, EngineConfig, EvolutionDef, FusionDef, MetaUpgradeDef, SaveDiscovered, StageEnvDef, ViewportMetrics, WeaponDef
+  CharacterDef, CharacterSkillDef, CharacterSkillSet, EngineConfig, EvolutionDef, FusionDef, MetaUpgradeDef, SaveDiscovered, StageEnvDef, ViewportMetrics, WeaponDef
 } from '../config/types';
 import { SaveManager } from '../save/SaveManager';
 import {
@@ -136,6 +136,17 @@ const MAX_BEAMS = 32;
 const DESTRUCT_TARGET_OFFSET = 2;
 /** 대시 버튼 원형 게이지 둘레 — index.html의 r=20 원(SVG) 기준 */
 const DASH_RING_LENGTH = 2 * Math.PI * 20;
+/** 스킬 버튼 쿨타임 링 둘레 — 대시 버튼과 같은 r=20 원 */
+const SKILL_RING_LENGTH = 2 * Math.PI * 20;
+/* ---- 캐릭터 액티브 스킬 (PR #128: 일반 스킬 6종 + 궁극기 6종 = 12종) ---- */
+/** 스킬이 쏜 소포 투사체 표식 (weaponIdx 음수 = 무기 통계 미귀속 — 렌더 전용 구분) */
+const SKILL_PROJ_PARCEL = -2;
+/** 스킬이 쏜 드론 유도탄 표식 */
+const SKILL_PROJ_DRONE = -3;
+/** 지속형 스킬 오라 종류 */
+const SKILL_AURA_NONE = 0;
+const SKILL_AURA_INK = 1;
+const SKILL_AURA_AFTERIMAGE = 2;
 /** 빌드 HUD 접기 한도 — 접힌 상태에서 보여 줄 칩 수. 넘으면 「빌드 N ▼」 토글이 붙는다 */
 const BUILD_HUD_VISIBLE_LIMIT = 12;
 /** 보스 방향 표시기: 화면 밖 판정 여유(논리 px) · 거리 환산(논리 48px = 1m) */
@@ -357,6 +368,30 @@ export class GameScene {
   private dashTrailIdx = 0; private dashTrailTimer = 0;
   /** 대시 버튼 HUD 캐시 키·원형 게이지 둘레 (r=20 SVG) */
   private dashHudKey = -1;
+  // 캐릭터 액티브 스킬 (일반 Q + 궁극기 E) — engine.json game.characterSkills
+  /** 현재 배달원의 스킬 세트 (resetRun·applyCheckpoint 에서 선택 캐릭터 기준으로 듬는다) */
+  private skillSet: CharacterSkillSet | null = null;
+  /** 남은 쿨타임(초) — 런 단위, 시작·복구 시 0(준비 상태) */
+  private skillNormalCd = 0;
+  private skillUltCd = 0;
+  /** 스킬 버튼 HUD 캐시 키 */
+  private skillNormalHudKey = -1;
+  private skillUltHudKey = -1;
+  /** 지속형 오라(농묵 소용돌이·무한 잔상) 남은 시간·틱 타이머·종류·회전각 */
+  private skillAuraSec = 0;
+  private skillAuraTickCd = 0;
+  private skillAuraKind = SKILL_AURA_NONE;
+  private skillAuraSpin = 0;
+  /** 제시 궁극기 연속 사격 남은 시간·발사 타이머 */
+  private skillRapidSec = 0;
+  private skillRapidCd = 0;
+  /** 노바 일반 스킬 드론 소환 남은 시간·발사 타이머·드론 각도 */
+  private skillDroneSec = 0;
+  private skillDroneCd = 0;
+  private skillDroneAngle = 0;
+  /** 노바 궁극기 오버클럭 남은 시간·무기 쿨타임 배율 */
+  private skillOverclockSec = 0;
+  private skillOverclockCdMul = 1;
   // 진행
   private gameTime = 0;
   private level = 1; private exp = 0; private kills = 0;
@@ -1262,7 +1297,7 @@ export class GameScene {
     };
     this.boundTick = this.tick.bind(this);
     this.input = new InputManager(this.canvas, cfg.input, () => this.vp, () => this.togglePause(),
-      () => this.requestDash(), () => this.requestParcelOpen());
+      () => this.requestDash(), () => this.requestParcelOpen(), (slot) => this.requestSkill(slot));
     this.dailyInfo = this.todayDailyInfo();
     this.cardPopup = new PopupCardModal(cfg.ui.popupInputLockMs, (cardId) => this.applyChoice(cardId));
     this.bindLifecycle();
@@ -1676,6 +1711,23 @@ export class GameScene {
         this.requestDash();
       });
       dashBtn.addEventListener('contextmenu', (e) => e.preventDefault());
+    }
+    // 캐릭터 스킬 버튼 2개(일반 스킬·궁극기): 대시 버튼과 같은 pointerdown 즉시 발동
+    const skillNormalBtn = document.getElementById('btn-skill-normal');
+    if (skillNormalBtn) {
+      skillNormalBtn.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        this.requestSkill(0);
+      });
+      skillNormalBtn.addEventListener('contextmenu', (e) => e.preventDefault());
+    }
+    const skillUltBtn = document.getElementById('btn-skill-ult');
+    if (skillUltBtn) {
+      skillUltBtn.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        this.requestSkill(1);
+      });
+      skillUltBtn.addEventListener('contextmenu', (e) => e.preventDefault());
     }
     // 수취인 지정 소포 [열어보기] 버튼: pointerdown으로 즉시 확인 모달을 연다 (PC는 F/E 키도 같다)
     const parcelOpenBtn = document.getElementById('btn-parcel-open');
@@ -3235,6 +3287,31 @@ export class GameScene {
       else rule.textContent = '???';
       wrap.append(top, desc, trait, rule);
 
+      // 캐릭터 액티브 스킬 2줄 — 일반 스킬·궁극기 (미발견 캐릭터는 기존 마스킹 규칙대로 ??? 가림)
+      const skills = g.characterSkills[ch.id];
+      if (skills) {
+        const skillBox = document.createElement('div');
+        skillBox.className = 'codex-char-skills';
+        const skillsRow: [string, CharacterSkillDef][] = [
+          ['일반 스킬', skills.normal], ['궁극기', skills.ultimate]
+        ];
+        for (const [label, sk] of skillsRow) {
+          const row = document.createElement('div');
+          row.className = 'codex-char-skill' + (unlocked ? '' : ' obscured');
+          if (unlocked) {
+            const ico = document.createElement('span');
+            ico.className = 'skill-icon codex-char-skill-ico';
+            ico.setAttribute('aria-hidden', 'true');
+            if (applySkillIcon(ico, sk.icon)) row.appendChild(ico);
+            row.appendChild(document.createTextNode(label + ': ' + sk.name + ' — ' + sk.desc));
+          } else {
+            row.textContent = label + ': ???';
+          }
+          skillBox.appendChild(row);
+        }
+        wrap.appendChild(skillBox);
+      }
+
       // 숙련 의뢰를 완료한 배달원은 도감 카드에도 칭호 배지와 전용 퍼크를 표시한다
       const masterDef = masteryForCharacter(ch.id);
       if (masterDef !== null && this.save.data.mastery.completed[masterDef.id]) {
@@ -4184,6 +4261,9 @@ export class GameScene {
     this.masteryCheckTimer = 0;
     this.runNewMastery.length = 0;
     this.clearDashState();
+    // 캐릭터 스킬: 선택 배달원의 스킬 세트를 읽고 쿨타임·지속 효과를 시작 상태(준비 완료)로 비운다
+    this.skillSet = this.cfg.game.characterSkills[this.cfg.game.characters[this.selectedCharacterIdx()].id] ?? null;
+    this.clearSkillState();
     this.rerollsLeft = 3; this.lastLevelUpCardIds.length = 0;
     // 제외·건너뛰기: 판당 횟수와 제외 목록은 판 단위로만 유지된다
     this.banishLeft = this.cfg.game.levelUp.banishPerRun;
@@ -4467,6 +4547,8 @@ export class GameScene {
     const feverCdMul = feverOn
       ? fever.cooldownMul * (this.activeRuleKind === RULE_OVERCLOCK_FEVER ? 1 - this.ruleNovaExtraHaste : 1)
       : 1;
+    // 노바 궁극기 「오버클럭」: 지속 중 무기 쿨타임 배율 가산 (피버와 곱연산)
+    const overclockMul = this.skillOverclockSec > 0 ? this.skillOverclockCdMul : 1;
     this.dmgMul = 1 + p[0].perLevel * lv[0] + this.metaBonus('attack') + (tr.attack ?? 0) + pk('attack')
       + this.ruleJesseActiveBonus + (dm ? dm.playerDmgBonus : 0);
     // 신규 노드 「야간 특급」: 피버 중 공격력 추가 배율 (PR #121)
@@ -4477,7 +4559,7 @@ export class GameScene {
       (feverOn ? 1 + fever.speedBonus + this.metaBonus('sprint') : 1);
     this.cdMul = Math.max(this.cfg.game.tuning.minCooldownMultiplier,
       (1 - p[2].perLevel * lv[2] - this.metaBonus('haste') - (tr.haste ?? 0) - pk('haste')) *
-      feverCdMul * (dm ? dm.playerCdMul : 1));
+      feverCdMul * overclockMul * (dm ? dm.playerCdMul : 1));
     this.critChance = this.cfg.projectile.critChance + p[3].perLevel * lv[3] + this.metaBonus('crit') + (tr.crit ?? 0)
       + pk('crit') + (dm ? dm.critBonus : 0);
     // 신규 노드 「황금 눈」: 피버 중 치명타 확률 추가 (PR #121)
@@ -4586,6 +4668,7 @@ export class GameScene {
     this.ruleThornsTimer = 0; this.ruleHighlightTimer = 0;
     this.timeStopUiText = '';
     this.clearDashState();
+    this.clearSkillState();
     document.getElementById('time-stop-overlay')?.classList.add('hidden');
     this.resetFever();
     this.clearDeliveryMission();
@@ -4997,6 +5080,7 @@ export class GameScene {
     // 복구 직후 3초 무적 — 저장 시점의 적 밀집 속에서 곧바로 피격되지 않게 한다
     this.iframe = Math.max(this.iframe, CHECKPOINT_RESUME_INVULN_SEC);
     this.clearDashState();
+    this.clearSkillState();
 
     // 연장 근무 복원: 클리어 우표는 진입 때 이미 반영됐으므로 metaAwarded 를 유지한다
     if (cp.overtime) {
@@ -7553,6 +7637,468 @@ export class GameScene {
     if (ring) ring.style.strokeDashoffset = (DASH_RING_LENGTH * (1 - ratio)).toFixed(2);
     const sec = document.getElementById('btn-dash-sec');
     if (sec) sec.textContent = ready ? '' : remain.toFixed(1);
+  }
+
+  /* ---------------- 캐릭터 액티브 스킬 (일반 Q + 궁극기 E) ---------------- */
+
+  /**
+   * 스킬 발동 요청(키보드 Q/E · 모바일 스킬 버튼 공용).
+   * 반환값은 '이 입력을 소비했는지'다 — 진행 중이 아니면 false라 키 기본 동작을 막지 않는다.
+   * 발동 조건은 대시와 같고(진행 중 · 팝업/모달 아님), 쿨타임이 남으면 발동하지 않는다(입력만 소비).
+   * 대시와는 독립 상태라 대시 중에도 발동할 수 있다.
+   */
+  private requestSkill(slot: 0 | 1): boolean {
+    if (!this.started || this.paused || this.over || this.cardPopup.isOpen
+      || this.chestRevealOpen || this.overtimeOfferOpen || this.parcelOpenOfferOpen) {
+      return false;
+    }
+    const set = this.skillSet;
+    if (!set) return true;
+    const cd = slot === 0 ? this.skillNormalCd : this.skillUltCd;
+    if (cd > 0) return true; // 쿨타임 중 — 입력만 소비
+    this.castSkill(slot, slot === 0 ? set.normal : set.ultimate);
+    return true;
+  }
+
+  /** 스킬 쿨타임·지속 효과·버프를 모두 비운다 (런 리셋 · 종료 · 이어서 배달 복구 공용) */
+  private clearSkillState(): void {
+    this.skillNormalCd = 0;
+    this.skillUltCd = 0;
+    this.skillAuraSec = 0; this.skillAuraTickCd = 0; this.skillAuraKind = SKILL_AURA_NONE; this.skillAuraSpin = 0;
+    this.skillRapidSec = 0; this.skillRapidCd = 0;
+    this.skillDroneSec = 0; this.skillDroneCd = 0; this.skillDroneAngle = 0;
+    this.skillOverclockSec = 0; this.skillOverclockCdMul = 1;
+    this.skillNormalHudKey = -1; this.skillUltHudKey = -1;
+    this.syncSkillButtons();
+    this.updateSkillHud(true);
+  }
+
+  /** 선택 배달원 스킬 아이콘을 버튼에 반영 (스킬 세트가 바뀔 때만 호출) */
+  private syncSkillButtons(): void {
+    const set = this.skillSet;
+    const icoN = document.getElementById('btn-skill-normal-ico');
+    const icoU = document.getElementById('btn-skill-ult-ico');
+    if (icoN) {
+      if (set) applySkillIcon(icoN, set.normal.icon);
+      else icoN.classList.add('hidden');
+    }
+    if (icoU) {
+      if (set) applySkillIcon(icoU, set.ultimate.icon);
+      else icoU.classList.add('hidden');
+    }
+  }
+
+  /** 가장 가까운 목표(적 우선 · 없으면 파괴 오브젝트) 방향. 목표가 없으면 이동/바라보는 방향 */
+  private skillAimAngle(maxRange: number): number {
+    const target = this.nearestEnemy(this.px, this.py, maxRange);
+    if (target >= 0) {
+      return Math.atan2(this.enemies.y[target] - this.py, this.enemies.x[target] - this.px);
+    }
+    if (target < -1) {
+      const dIdx = -target - DESTRUCT_TARGET_OFFSET;
+      return Math.atan2(this.destructibles.y[dIdx] - this.py, this.destructibles.x[dIdx] - this.px);
+    }
+    let dx = this.input.moveX; let dy = this.input.moveY;
+    if (dx === 0 && dy === 0) { dx = this.faceX; dy = this.faceY; }
+    const m = Math.hypot(dx, dy);
+    return m > 0.0001 ? Math.atan2(dy, dx) : Math.atan2(this.faceY, this.faceX);
+  }
+
+  /** 부채꼴 피해 + 둔화 (한결 먹물 파도) — 그리드 조회, 고정 스텝 핫패스에서 호출될 수 있어 할당 없음 */
+  private coneDamage(cx: number, cy: number, angle: number, radius: number, halfAngle: number,
+    damage: number, knockback: number, slowFactor: number, slowSec: number): void {
+    const en = this.enemies;
+    const grid = this.enemyGrid;
+    const shift = grid.cellShift;
+    const range = Math.max(1, Math.ceil(radius / this.cfg.grid.cellSize));
+    const baseCx = Math.floor(cx) >> shift;
+    const baseCy = Math.floor(cy) >> shift;
+    const rSq = radius * radius;
+    const cosHalf = Math.cos(halfAngle);
+    const dirX = Math.cos(angle); const dirY = Math.sin(angle);
+    const kf = this.cfg.game.tuning.knockbackDistanceFactor;
+    for (let oy = -range; oy <= range; oy++) {
+      const cyCell = baseCy + oy;
+      for (let ox = -range; ox <= range; ox++) {
+        const cxCell = baseCx + ox;
+        let j = grid.getHead(cxCell, cyCell);
+        while (j !== -1) {
+          const next = grid.nextNode[j];
+          if (en.active[j] === 1 && grid.entityCellX[j] === cxCell && grid.entityCellY[j] === cyCell) {
+            const dx = en.x[j] - cx; const dy = en.y[j] - cy;
+            const dSq = dx * dx + dy * dy;
+            if (dSq <= rSq) {
+              const d = Math.sqrt(dSq) || 1;
+              const dot = (dx * dirX + dy * dirY) / d;
+              if (dot >= cosHalf || d < 36) {
+                if (slowFactor > 0) {
+                  en.slowFactor[j] = Math.max(en.slowFactor[j], slowFactor);
+                  en.slowTimer[j] = Math.max(en.slowTimer[j], slowSec);
+                }
+                this.damageEnemy(j, damage, dx / d * knockback * kf, dy / d * knockback * kf, false, -1);
+              }
+            }
+          }
+          j = next;
+        }
+      }
+    }
+  }
+
+  /** 민준 궁극기 — 화면 안 낙하 소포 예약 1발 (기존 항공 낙하 소포 풀 재사용) */
+  private spawnSkillShell(x: number, y: number, radius: number, damage: number,
+    knockback: number, fallSec: number): void {
+    const slot = this.artyCursor;
+    this.artyCursor = (this.artyCursor + 1) % MAX_ARTILLERY;
+    this.artyActive[slot] = 1;
+    this.artyX[slot] = x; this.artyY[slot] = y;
+    this.artyTtl[slot] = fallSec; this.artyTotal[slot] = fallSec;
+    this.artyDamage[slot] = damage; this.artyRadius[slot] = radius;
+    this.artyKnockback[slot] = knockback; this.artyWeaponIdx[slot] = -1;
+    this.artyEvolved[slot] = 1;
+  }
+
+  /**
+   * 스킬 발동 — 쿨타임을 걸고 kind 별 효과를 실행한다.
+   * 기존 시스템(투사체·폭발·장판·둔화·넉백·유도탄·잔상 검·피버)을 재사용한다.
+   */
+  private castSkill(slot: 0 | 1, def: CharacterSkillDef): void {
+    const isUlt = slot === 1;
+    if (isUlt) this.skillUltCd = def.cooldownSec;
+    else this.skillNormalCd = def.cooldownSec;
+
+    switch (def.kind) {
+      case 'parcelToss': {
+        const range = def.range ?? 700;
+        const spd = def.projectileSpeed ?? 600;
+        const angle = this.skillAimAngle(range);
+        const id = this.projectiles.spawn(this.px, this.py,
+          Math.cos(angle) * spd, Math.sin(angle) * spd, 22, Math.max(0.15, range / spd));
+        if (id >= 0) {
+          const pr = this.projectiles;
+          pr.weaponIdx[id] = SKILL_PROJ_PARCEL;
+          pr.evolved[id] = 1;
+          pr.damage[id] = def.damage ?? 0;
+          pr.pierce[id] = 0;
+          pr.blastRadius[id] = def.radius ?? 150;
+          pr.knockback[id] = def.knockback ?? 0;
+          pr.homing[id] = 0;
+          pr.targetId[id] = -1; pr.targetGen[id] = -1;
+          pr.hostile[id] = 0;
+        }
+        break;
+      }
+      case 'parcelBarrage': {
+        const count = Math.min(MAX_ARTILLERY, Math.max(1, Math.floor(def.count ?? 10)));
+        const halfW = this.vp.logicalW * 0.5 * ARTILLERY_VIEW_SPREAD;
+        const halfH = this.vp.logicalH * 0.5 * ARTILLERY_VIEW_SPREAD;
+        const en = this.enemies;
+        // 화면 안 활성 적을 저수조 샘플링으로 최대 count개 선택 — 남는 발수는 화면 곳곳에 흩어 배치
+        const picked: number[] = [];
+        let seen = 0;
+        for (let i = 0; i < en.cap; i++) {
+          if (en.active[i] === 0) continue;
+          if (Math.abs(en.x[i] - this.px) > halfW || Math.abs(en.y[i] - this.py) > halfH) continue;
+          seen++;
+          if (picked.length < count) picked.push(i);
+          else {
+            const r = (this.nextRand() * seen) | 0;
+            if (r < count) picked[r] = i;
+          }
+        }
+        const scatter = def.scatterPx ?? 0;
+        const radius = def.radius ?? 120;
+        const damage = def.damage ?? 0;
+        const knockback = def.knockback ?? 0;
+        const fallSec = Math.max(0.05, def.fallSec ?? ARTILLERY_FALL_SEC);
+        for (let n = 0; n < count; n++) {
+          let tx: number; let ty: number;
+          if (n < picked.length) {
+            const e = picked[n];
+            tx = en.x[e] + (this.nextRand() * 2 - 1) * scatter;
+            ty = en.y[e] + (this.nextRand() * 2 - 1) * scatter;
+          } else {
+            tx = this.px + (this.nextRand() * 2 - 1) * halfW;
+            ty = this.py + (this.nextRand() * 2 - 1) * halfH;
+          }
+          this.spawnSkillShell(tx, ty, radius, damage, knockback, fallSec);
+        }
+        break;
+      }
+      case 'inkWave': {
+        const reach = def.radius ?? 480;
+        const half = def.halfAngleRad ?? 0.6;
+        const angle = this.skillAimAngle(reach);
+        this.coneDamage(this.px, this.py, angle, reach, half, def.damage ?? 0, def.knockback ?? 0,
+          def.slowFactor ?? 0, def.slowSec ?? 0);
+        // 먹물 파도 연출: 부채꼴 방향을 따라 작은 잉크 물결 3개를 겹치지 않게 이어 그린다
+        for (let k = 0; k < 3; k++) {
+          const d = reach * (0.3 + k * 0.25);
+          this.effects.spawn(EFFECT_INK, this.px + Math.cos(angle) * d, this.py + Math.sin(angle) * d,
+            reach * 0.16, 0.34 + k * 0.04, true, this.nextRand());
+        }
+        const pc = this.cfg.particle;
+        for (let k = 0; k < 14; k++) {
+          const a = angle + (this.nextRand() * 2 - 1) * half;
+          const d = reach * (0.1 + this.nextRand() * 0.5);
+          const sp = pc.speedSpread * (0.2 + this.nextRand() * 0.4);
+          this.particles.spawn(this.px + Math.cos(a) * d, this.py + Math.sin(a) * d,
+            Math.cos(a) * sp, Math.sin(a) * sp,
+            pc.lifeMinSec + this.nextRand() * (pc.lifeMaxSec - pc.lifeMinSec),
+            (this.nextRand() * this.cfg.colors.particles.length) | 0);
+        }
+        break;
+      }
+      case 'inkMaelstrom': {
+        this.skillAuraKind = SKILL_AURA_INK;
+        this.skillAuraSec = def.durationSec ?? 4;
+        this.skillAuraTickCd = 0.08;
+        this.skillAuraSpin = 0;
+        // 중심(플레이어)을 가리지 않도록 테두리를 따라 잉크 회오리 조각 3개를 배치한다
+        const r0 = def.radius ?? 200;
+        for (let k = 0; k < 3; k++) {
+          const a = (k / 3) * Math.PI * 2;
+          this.effects.spawn(EFFECT_INK, this.px + Math.cos(a) * r0 * 0.72, this.py + Math.sin(a) * r0 * 0.72,
+            r0 * 0.42, 0.55, true, k / 3);
+        }
+        break;
+      }
+      case 'pierceShot': {
+        const reach = def.range ?? 1200;
+        const angle = this.skillAimAngle(reach);
+        const ex = this.px + Math.cos(angle) * reach;
+        const ey = this.py + Math.sin(angle) * reach;
+        this.addBeam(this.px, this.py, ex, ey, 0, true);
+        this.damageSegment(this.px, this.py, ex, ey, def.radius ?? 24, def.damage ?? 0,
+          def.knockback ?? 0, 0, 0, -1);
+        const pc = this.cfg.particle;
+        for (let k = 0; k < 6; k++) {
+          const a = angle + (this.nextRand() * 2 - 1) * 0.35;
+          const sp = pc.speedSpread * (0.3 + this.nextRand() * 0.4);
+          this.particles.spawn(this.px, this.py, Math.cos(a) * sp, Math.sin(a) * sp,
+            pc.lifeMinSec + this.nextRand() * (pc.lifeMaxSec - pc.lifeMinSec),
+            (this.nextRand() * this.cfg.colors.particles.length) | 0);
+        }
+        break;
+      }
+      case 'rapidFire': {
+        this.skillRapidSec = def.durationSec ?? 4;
+        this.skillRapidCd = 0.04;
+        break;
+      }
+      case 'steamBurst': {
+        const r = def.radius ?? 240;
+        this.effects.spawn(EFFECT_STEAM, this.px, this.py, r, 0.5, false, Math.random());
+        this.aoeDamage(this.px, this.py, r, def.damage ?? 0, def.knockback ?? 0,
+          def.slowFactor ?? 0, def.slowSec ?? 0, -1);
+        this.squashNearbyEnemies(r, 0.12);
+        break;
+      }
+      case 'steamBlast': {
+        const r = def.radius ?? 480;
+        this.effects.spawn(EFFECT_STEAM, this.px, this.py, r, 0.65, true, Math.random());
+        this.effects.spawn(EFFECT_STAMP, this.px, this.py, r * 0.9, 0.4, true, Math.random());
+        this.aoeDamage(this.px, this.py, r, def.damage ?? 0, def.knockback ?? 0, 0, 0, -1);
+        this.squashNearbyEnemies(r, 0.2);
+        this.startShake(6.5, 0.24);
+        break;
+      }
+      case 'afterimageSlash': {
+        const r = def.radius ?? 240;
+        this.effects.spawn(EFFECT_BLADE, this.px, this.py, r, 0.36, true, Math.random());
+        this.aoeDamage(this.px, this.py, r, def.damage ?? 0, def.knockback ?? 0, 0, 0, -1);
+        this.squashNearbyEnemies(r, 0.14);
+        break;
+      }
+      case 'endlessAfterimage': {
+        this.skillAuraKind = SKILL_AURA_AFTERIMAGE;
+        this.skillAuraSec = def.durationSec ?? 4;
+        this.skillAuraTickCd = 0.05;
+        this.skillAuraSpin = this.skillAimAngle(def.radius ?? 250);
+        break;
+      }
+      case 'droneSummon': {
+        this.skillDroneSec = def.durationSec ?? 5;
+        this.skillDroneCd = 0.05;
+        this.skillDroneAngle = 0;
+        break;
+      }
+      case 'overclock': {
+        this.skillOverclockSec = def.durationSec ?? 6;
+        this.skillOverclockCdMul = def.cooldownMul ?? 1;
+        this.recomputeStats();
+        const bonus = def.feverBonusSec ?? 0;
+        if (this.feverActiveSec > 0) {
+          this.feverActiveSec += bonus;
+        } else {
+          this.startFever(); // 피버 강화: 즉시 피버 발동
+          if (bonus > 0) this.feverActiveSec += bonus;
+          this.recomputeStats();
+        }
+        break;
+      }
+      default: break;
+    }
+
+    // 공통 발동 연출 — startShake·squashPlayer·triggerPunchZoom·triggerHitstop 모두
+    // 화면 흔들림 설정·타격 연출 OFF·prefers-reduced-motion 을 각자 존중한다.
+    this.audio.playTone(isUlt ? 660 : 520, isUlt ? 0.22 : 0.14, isUlt ? 0.06 : 0.045, 'triangle');
+    this.startShake(isUlt ? 5.5 : 2.6, isUlt ? 0.22 : 0.12);
+    this.squashPlayer(isUlt ? 0.18 : 0.1);
+    if (isUlt) { this.triggerPunchZoom(); this.triggerHitstop(0.05); }
+    showToast((isUlt ? '궁극기 · ' : '스킬 · ') + def.name + '!', isUlt ? 1 : 0);
+    this.updateSkillHud(true);
+  }
+
+  /**
+   * 고정 스텝: 스킬 쿨타임·지속형 오라(먹물 소용돌이·무한 잔상)·연속 사격·드론 소환·오버클럭.
+   * 적 그리드가 이번 프레임 위치로 갱신된 뒤(updateDashInks 옆) 호출된다.
+   */
+  private updateSkills(dt: number): void {
+    if (this.skillNormalCd > 0) this.skillNormalCd = Math.max(0, this.skillNormalCd - dt);
+    if (this.skillUltCd > 0) this.skillUltCd = Math.max(0, this.skillUltCd - dt);
+    const set = this.skillSet;
+    if (!set) return;
+    const ult = set.ultimate;
+    const normal = set.normal;
+
+    if (this.skillAuraSec > 0) {
+      this.skillAuraSec = Math.max(0, this.skillAuraSec - dt);
+      this.skillAuraTickCd -= dt;
+      const tickSec = Math.max(0.05, ult.tickSec ?? 0.4);
+      let guard = 0;
+      while (this.skillAuraTickCd <= 0 && guard < 3) {
+        this.skillAuraTickCd += tickSec;
+        guard++;
+        if (this.skillAuraKind === SKILL_AURA_INK) {
+          const r = ult.radius ?? 200;
+          this.aoeDamage(this.px, this.py, r, ult.damage ?? 0, ult.knockback ?? 0,
+            ult.slowFactor ?? 0, ult.slowSec ?? 0, -1);
+          // 회오리 조각 3개가 돌면서 테두리를 채운다 (플레이어는 가운데 비어 있음)
+          this.skillAuraSpin += 0.9;
+          for (let k = 0; k < 3; k++) {
+            const a = this.skillAuraSpin + (k / 3) * Math.PI * 2;
+            this.effects.spawn(EFFECT_INK, this.px + Math.cos(a) * r * 0.72, this.py + Math.sin(a) * r * 0.72,
+              r * 0.42, Math.min(0.55, tickSec + 0.1), true, (this.gameTime * 0.31 + k * 0.21) % 1);
+          }
+        } else if (this.skillAuraKind === SKILL_AURA_AFTERIMAGE) {
+          const count = Math.max(1, Math.floor(ult.count ?? 3));
+          const r = ult.radius ?? 240;
+          this.skillAuraSpin += 0.85;
+          for (let k = 0; k < count; k++) {
+            const a = this.skillAuraSpin + (k / count) * Math.PI * 2;
+            this.executeSlashArc(this.px, this.py, a, r, 0.9, ult.damage ?? 0, ult.knockback ?? 0, -1, true);
+          }
+        }
+      }
+      if (this.skillAuraSec <= 0) { this.skillAuraKind = SKILL_AURA_NONE; this.skillAuraTickCd = 0; }
+    }
+
+    if (this.skillRapidSec > 0) {
+      this.skillRapidSec = Math.max(0, this.skillRapidSec - dt);
+      this.skillRapidCd -= dt;
+      const tickSec = Math.max(0.04, ult.tickSec ?? 0.16);
+      const reach = ult.range ?? 1200;
+      let guard = 0;
+      while (this.skillRapidCd <= 0 && guard < 3) {
+        this.skillRapidCd += tickSec;
+        guard++;
+        const angle = this.skillAimAngle(reach);
+        const ex = this.px + Math.cos(angle) * reach;
+        const ey = this.py + Math.sin(angle) * reach;
+        this.addBeam(this.px, this.py, ex, ey, 0, true);
+        this.damageSegment(this.px, this.py, ex, ey, ult.radius ?? 22, ult.damage ?? 0,
+          ult.knockback ?? 0, 0, 0, -1);
+      }
+      if (this.skillRapidSec <= 0) this.skillRapidCd = 0;
+    }
+
+    if (this.skillDroneSec > 0) {
+      this.skillDroneSec = Math.max(0, this.skillDroneSec - dt);
+      this.skillDroneCd -= dt;
+      const tickSec = Math.max(0.05, normal.tickSec ?? 0.35);
+      let guard = 0;
+      while (this.skillDroneCd <= 0 && guard < 2) {
+        this.skillDroneCd += tickSec;
+        guard++;
+        this.skillDroneAngle += 1.1;
+        const n = Math.max(1, Math.floor(normal.count ?? 2));
+        for (let k = 0; k < n; k++) {
+          const oa = this.skillDroneAngle + (k / n) * Math.PI * 2;
+          const ux = this.px + Math.cos(oa) * SUMMON_ORBIT_RADIUS_PX;
+          const uy = this.py + Math.sin(oa) * SUMMON_ORBIT_RADIUS_PX;
+          const target = this.nearestEnemy(ux, uy, normal.range ?? 1100);
+          if (target === -1) continue;
+          const isEnemy = target >= 0;
+          const tx = isEnemy ? this.enemies.x[target] : this.destructibles.x[-target - DESTRUCT_TARGET_OFFSET];
+          const ty = isEnemy ? this.enemies.y[target] : this.destructibles.y[-target - DESTRUCT_TARGET_OFFSET];
+          const a = Math.atan2(ty - uy, tx - ux);
+          const spd = normal.projectileSpeed ?? 600;
+          const id = this.projectiles.spawn(ux, uy, Math.cos(a) * spd, Math.sin(a) * spd, 8, 2.2);
+          if (id < 0) continue;
+          const pr = this.projectiles;
+          pr.weaponIdx[id] = SKILL_PROJ_DRONE;
+          pr.evolved[id] = 1;
+          pr.damage[id] = normal.damage ?? 0;
+          pr.pierce[id] = 0;
+          pr.blastRadius[id] = 0;
+          pr.knockback[id] = normal.knockback ?? 0;
+          pr.homing[id] = 1;
+          if (isEnemy) { pr.targetId[id] = target; pr.targetGen[id] = this.enemies.generation[target]; }
+          else { pr.targetId[id] = -1; pr.targetGen[id] = -1; }
+          pr.hostile[id] = 0;
+        }
+      }
+      if (this.skillDroneSec <= 0) this.skillDroneCd = 0;
+    }
+
+    if (this.skillOverclockSec > 0) {
+      this.skillOverclockSec = Math.max(0, this.skillOverclockSec - dt);
+      if (this.skillOverclockSec <= 0) {
+        this.skillOverclockSec = 0;
+        this.skillOverclockCdMul = 1;
+        this.recomputeStats();
+        showToast('오버클럭 종료 — 공격 속도 원래대로');
+      }
+    }
+  }
+
+  /** 스킬 버튼 1개의 준비/쿨타임 링·남은 초·aria-label을 갱신 (슬롯 0=일반 · 1=궁극기) */
+  private updateSkillButtonHud(slot: 0 | 1, def: CharacterSkillDef | null, cd: number,
+    visible: boolean, force: boolean): void {
+    const btn = document.getElementById(slot === 0 ? 'btn-skill-normal' : 'btn-skill-ult') as HTMLButtonElement | null;
+    if (!btn) return;
+    const ready = cd <= 0;
+    const effCd = def ? def.cooldownSec : 1;
+    const remain = Math.max(0, cd);
+    const ratio = ready ? 1 : Math.max(0, Math.min(1, 1 - remain / effCd));
+    const key = (visible ? 100000 : 0) + (ready ? 10000 : 0) +
+      Math.round(remain * 10) * 100 + Math.round(ratio * 40) + Math.round(effCd);
+    if (!force && key === (slot === 0 ? this.skillNormalHudKey : this.skillUltHudKey)) return;
+    if (slot === 0) this.skillNormalHudKey = key; else this.skillUltHudKey = key;
+    const label = ready ? '준비 완료' : remain.toFixed(1) + '초 후';
+    const prefix = slot === 0 ? '일반 스킬' : '궁극기';
+    const keyName = slot === 0 ? 'Q' : 'E';
+    const name = def ? def.name : '';
+    btn.classList.toggle('is-ready', ready);
+    btn.classList.toggle('hidden', !visible);
+    btn.setAttribute('aria-label', prefix + (name ? ' ' + name : '') + ' · ' + label + ' (' + keyName + ' 키)');
+    btn.title = prefix + ' · ' + name + ' (' + keyName + ' 키) — ' + (def ? def.desc : '');
+    const ring = document.getElementById(slot === 0 ? 'btn-skill-normal-ring' : 'btn-skill-ult-ring');
+    if (ring) ring.style.strokeDashoffset = (SKILL_RING_LENGTH * (1 - ratio)).toFixed(2);
+    const sec = document.getElementById(slot === 0 ? 'btn-skill-normal-sec' : 'btn-skill-ult-sec');
+    if (sec) sec.textContent = ready ? '' : remain.toFixed(1);
+  }
+
+  /**
+   * 스킬 버튼 HUD — 대시 버튼과 같은 규칙(진행 중에만 표시, 터치에서만 CSS로 노출).
+   * 렌더마다 불리므로 캐시 키로 DOM 갱신을 줄인다.
+   */
+  private updateSkillHud(force = false): void {
+    const set = this.skillSet;
+    const visible = this.started && !this.over && !this.paused;
+    this.updateSkillButtonHud(0, set ? set.normal : null, this.skillNormalCd, visible, force);
+    this.updateSkillButtonHud(1, set ? set.ultimate : null, this.skillUltCd, visible, force);
   }
 
   /* ---------------- 필드 드롭 아이템 4종 ---------------- */
@@ -12060,7 +12606,21 @@ export class GameScene {
         pr.y[p] += pr.vx[p] / pspd4 * wob4;
       }
       pr.ttl[p] -= dt;
-      if (pr.ttl[p] <= 0) { pr.release(p); continue; }
+      if (pr.ttl[p] <= 0) {
+        // 스킬 소포(민준 「특급 소포」): 사거리 끝에 닿아도 그 자리에서 터뜨린다
+        if (pr.weaponIdx[p] === SKILL_PROJ_PARCEL && pr.blastRadius[p] > 0) {
+          const bx = pr.x[p]; const by = pr.y[p];
+          const br = pr.blastRadius[p]; const bd = pr.damage[p]; const bk = pr.knockback[p];
+          pr.release(p);
+          this.effects.spawn(EFFECT_STAMP, bx, by, br, 0.36, true, Math.random());
+          this.squashNearbyEnemies(br, 0.16);
+          this.startShake(3.4, 0.14);
+          this.blastOnImpact(bx, by, br, bd, bk, -1, 1);
+        } else {
+          pr.release(p);
+        }
+        continue;
+      }
 
       // 2차 변형(시간 우편 열차): 화면 끝에 닿으면 반대편에서 되돌아와 다시 횡단한다
       if (pr.hostile[p] === 0 && pr.weaponIdx[p] >= 0
@@ -12138,6 +12698,11 @@ export class GameScene {
                 if (projBlast > 0) {
                   const projEvolved = pr.evolved[p];
                   pr.release(p);
+                  if (projWeaponIdx === SKILL_PROJ_PARCEL) {
+                    this.effects.spawn(EFFECT_STAMP, projX, projY, projBlast, 0.36, true, Math.random());
+                    this.squashNearbyEnemies(projBlast, 0.16);
+                    this.startShake(3.4, 0.14);
+                  }
                   this.blastOnImpact(projX, projY, projBlast,
                     projDamage, projKnockback, projWeaponIdx, projEvolved);
                   consumed = true;
@@ -12237,6 +12802,7 @@ export class GameScene {
     this.updateWave3(dt);
     this.updateWave4(dt);
     this.updateDashInks(dt);
+    this.updateSkills(dt);
     if (this.killStreakTimer > 0) {
       this.killStreakTimer -= dt;
       if (this.killStreakTimer <= 0) {
@@ -13151,6 +13717,43 @@ export class GameScene {
     for (let i = 0; i < pr.cap; i++) {
       if (pr.active[i] === 0) continue;
       // 무기 투사체는 스킬 아이콘으로 (적 탄환은 weaponIdx=-1이라 기존 스프라이트 유지)
+      if (pr.weaponIdx[i] === SKILL_PROJ_PARCEL) {
+        // 스킬 소포(민준 「특급 소포») — 택배 상자 도형
+        const sx = pr.x[i] - camX; const sy = pr.y[i] - camY;
+        if (sx > -60 && sx < lw + 60 && sy > -60 && sy < lh + 60) {
+          ctx.save();
+          ctx.translate(sx, sy);
+          ctx.rotate(Math.sin(this.gameTime * 14 + i) * 0.08);
+          ctx.fillStyle = '#b07a3c';
+          ctx.strokeStyle = '#211a14';
+          ctx.lineWidth = 2.5;
+          ctx.fillRect(-20, -16, 40, 32);
+          ctx.strokeRect(-20, -16, 40, 32);
+          ctx.fillStyle = '#f2e8d5';
+          ctx.fillRect(-4, -16, 8, 32);
+          ctx.fillStyle = '#b02f1e';
+          ctx.fillRect(-20, -4, 40, 7);
+          ctx.restore();
+        }
+        continue;
+      }
+      if (pr.weaponIdx[i] === SKILL_PROJ_DRONE) {
+        // 스킬 드론 유도탄(노바 「드론 소환」) — 청록 광구
+        const sx = pr.x[i] - camX; const sy = pr.y[i] - camY;
+        if (sx > -40 && sx < lw + 40 && sy > -40 && sy < lh + 40) {
+          ctx.save();
+          ctx.globalAlpha = 0.4;
+          ctx.fillStyle = '#5eead4';
+          ctx.beginPath(); ctx.arc(sx, sy, 14, 0, Math.PI * 2); ctx.fill();
+          ctx.globalAlpha = 1;
+          ctx.fillStyle = '#99f6e4';
+          ctx.strokeStyle = '#211a14';
+          ctx.lineWidth = 2;
+          ctx.beginPath(); ctx.arc(sx, sy, 7, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+          ctx.restore();
+        }
+        continue;
+      }
       if (this.projIcons.draw(ctx, pr.weaponIdx[i], pr.evolved[i],
         pr.x[i] - camX, pr.y[i] - camY, pr.vx[i], pr.vy[i], lw, lh)) continue;
       // 2차 무기(아이콘 미매핑) — 캔버스 도형 폴백
@@ -13286,6 +13889,7 @@ export class GameScene {
     this.updateJuiceVignette();
     this.updateFeverHud();
     this.updateDashHud();
+    this.updateSkillHud();
     this.updateRuleChipHud();
   }
 
