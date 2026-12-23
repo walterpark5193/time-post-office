@@ -1661,19 +1661,19 @@ pre#vite-code-view {
   transition: opacity 0.18s ease;
 }
 #toast-box.show { opacity: 1; }
-/* 터치 인게임: 우측 하단 스킬 버튼 2개·대시 버튼과 겹치지 않게 토스트를 쌓인 버튼 맨 위로 올린다
- * (기본: 18 + 대시 64 + 8 + 스킬 44 + 6 + 궁극 44 + 8 = 192px) */
-body.touch-ui #game-hud:not(.hidden) ~ #toast-box {
-  bottom: calc(192px + env(safe-area-inset-bottom, 0px));
+/* 인게임(PC·터치 공통): 우측 하단 스킬·대시 버튼 클러스터와 겹치지 않게 토스트를 그 위로 올린다
+ * 클러스터: 대시 64 + 8 + 스킬 44 (스킬은 궁극기 옆에 나란히 1줄) → 18 + 64 + 8 + 44 + 8 = 142px */
+#game-hud:not(.hidden) ~ #toast-box {
+  bottom: calc(142px + env(safe-area-inset-bottom, 0px));
 }
 @media (max-width: 360px) {
-  body.touch-ui #game-hud:not(.hidden) ~ #toast-box {
-    bottom: calc(184px + env(safe-area-inset-bottom, 0px));
+  #game-hud:not(.hidden) ~ #toast-box {
+    bottom: calc(134px + env(safe-area-inset-bottom, 0px));
   }
 }
 @media (max-height: 420px) {
-  body.touch-ui #game-hud:not(.hidden) ~ #toast-box {
-    bottom: calc(174px + env(safe-area-inset-bottom, 0px));
+  #game-hud:not(.hidden) ~ #toast-box {
+    bottom: calc(124px + env(safe-area-inset-bottom, 0px));
   }
 }
 #toast-text {
@@ -1725,9 +1725,6 @@ body.touch-ui #game-hud:not(.hidden) ~ #toast-box {
 #game-exp-track { height: 6px; background-color: rgba(247, 240, 225, 0.14); border-radius: 0; overflow: hidden; margin-bottom: 6px; }
 #game-exp-fill { height: 100%; width: 0%; background-color: var(--brass); }
 #game-hud-row { display: flex; align-items: center; gap: 10px; font-size: 12px; font-weight: 700; flex-wrap: wrap; }
-/* PC 키보드 스킬 안내 — 터치(모바일)에서는 스킬 버튼이 대신하므로 숨김 */
-#skill-key-hint { font-size: 10.5px; color: rgba(247, 240, 225, 0.62); white-space: nowrap; letter-spacing: 0.02em; }
-body.touch-ui #skill-key-hint { display: none; }
 #game-timer {
   font-family: var(--font-sans);
   font-weight: 800;
@@ -1966,7 +1963,7 @@ body.touch-ui #skill-key-hint { display: none; }
 #parcel-carry-chip .parcel-chip-icon { flex: 0 0 auto; font-size: 12px; line-height: 1; }
 #parcel-carry-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 
-/* ── 긴급 회피(대시) 버튼 — 터치(모바일) 전용 ─────────────────────
+/* ── 긴급 회피(대시) 버튼 — PC·모바일 공용 (우측 하단 구석) ─────────────
  * 우체국 인쇄물 결: 밤색 바탕·크림 테두리, 준비되면 황동, 쿨타임 중에는 인주빛.
  * 남은 쿨타임은 SVG 원(stroke-dashoffset)으로 12시부터 시계 방향으로 채운다.
  * 캔버스 위에 떠 있되 모달(z30 이상) 아래에 둔다. */
@@ -1975,7 +1972,7 @@ body.touch-ui #skill-key-hint { display: none; }
   right: max(14px, env(safe-area-inset-right, 0px));
   bottom: calc(18px + env(safe-area-inset-bottom, 0px));
   z-index: 22;
-  display: none; /* 터치 기기(body.touch-ui)에서만 — PC는 Space/Shift 키 */
+  display: none; /* .hidden이 풀린 인게임 중에만 flex — PC·터치 공통 */
   align-items: center;
   justify-content: center;
   flex-direction: column;
@@ -1996,7 +1993,7 @@ body.touch-ui #skill-key-hint { display: none; }
   -webkit-user-select: none;
   user-select: none;
 }
-body.touch-ui #btn-dash:not(.hidden) { display: flex; }
+#btn-dash:not(.hidden) { display: flex; }
 #btn-dash .dash-ring {
   position: absolute;
   inset: 0;
@@ -2034,13 +2031,16 @@ body.touch-ui #btn-dash:not(.hidden) { display: flex; }
   #btn-dash { width: 56px; height: 56px; bottom: calc(10px + env(safe-area-inset-bottom, 0px)); }
 }
 
-/* ── 캐릭터 스킬 버튼 2개(일반·궁극기) — 터치(모바일) 전용, 우측 하단 구석에 작은 아이콘 원형으로 세로로 쌓는다 ──
+/* ── 캐릭터 스킬 버튼 2개(일반·궁극기) — PC·모바일 공용, 우측 하단 구석 클러스터 ──
+ *   [일반] [궁극기]
+ *          [대시]
+ * 궁극기는 대시 바로 위(우측 끝 정렬), 일반 스킬은 궁극기 바로 왼쪽에 같은 높이로 나란히.
  * 글자 라벨 없이 아이콘(그리고 쿨타임 중에는 남은 초 숫자)만 보여 준다. 44×44px 원형 전체가 터치 판정 영역.
  * 대시 버튼과 같은 우측 정렬·원형 쿨타임 링·준비 완료 스타일을 쓰고, 궁극기는 인주빛으로 구분한다. */
 .skill-btn {
   position: fixed;
   right: max(14px, env(safe-area-inset-right, 0px));
-  bottom: calc(18px + env(safe-area-inset-bottom, 0px) + 64px + 8px); /* 대시 버튼(64px) 바로 위 */
+  bottom: calc(18px + env(safe-area-inset-bottom, 0px) + 64px + 8px); /* 대시 버튼(64px) 바로 위 — 궁극기 자리 */
   z-index: 22;
   display: none;
   align-items: center;
@@ -2060,11 +2060,14 @@ body.touch-ui #btn-dash:not(.hidden) { display: flex; }
   -webkit-user-select: none;
   user-select: none;
 }
+/* 일반 스킬: 궁극기 바로 왼쪽에 나란히 (right = 우측 기준선 + 궁극기 44px + 간격 8px) */
+.skill-btn.skill-btn-basic {
+  right: calc(max(14px, env(safe-area-inset-right, 0px)) + 44px + 8px);
+}
 .skill-btn.skill-btn-ult {
-  bottom: calc(18px + env(safe-area-inset-bottom, 0px) + 64px + 8px + 44px + 6px); /* 일반 스킬 바로 위 */
   border-color: rgba(200, 168, 106, 0.5);
 }
-body.touch-ui .skill-btn:not(.hidden) { display: flex; }
+.skill-btn:not(.hidden) { display: flex; }
 .skill-btn .dash-ring {
   position: absolute;
   inset: 0;
@@ -2098,21 +2101,45 @@ body.touch-ui .skill-btn:not(.hidden) { display: flex; }
 @media (max-width: 360px) {
   /* 대시 버튼이 56px로 작아지는 폭 — 스킬 버튼은 터치 44px를 유지하고 위쪽 간격만 맞춘다 */
   .skill-btn { bottom: calc(18px + env(safe-area-inset-bottom, 0px) + 56px + 8px); }
-  .skill-btn.skill-btn-ult { bottom: calc(18px + env(safe-area-inset-bottom, 0px) + 56px + 8px + 44px + 6px); }
 }
 @media (max-height: 420px) {
-  /* 가로 소형 화면: 대시 버튼(56px·bottom 10px) 위로 더 붙여 쌓는다 */
+  /* 가로 소형 화면: 대시 버튼(56px·bottom 10px) 위에 6px 간격으로 붙인다 */
   .skill-btn { bottom: calc(10px + env(safe-area-inset-bottom, 0px) + 56px + 6px); }
-  .skill-btn.skill-btn-ult { bottom: calc(10px + env(safe-area-inset-bottom, 0px) + 56px + 6px + 44px + 6px); }
 }
 
+/* PC 전용 키 캡 힌트 — 버튼 모서리에 아주 작게 Q / E / Space 를 붙인다.
+ * 터치(모바일)에서는 버튼 자체가 조작 안내라 숨긴다. 아이콘 가운데는 건드리지 않는다. */
+.key-cap {
+  display: none;
+  position: absolute;
+  right: -2px;
+  bottom: -2px;
+  min-width: 15px;
+  height: 15px;
+  padding: 0 3px;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  border-radius: 2px;
+  background-color: rgba(20, 16, 13, 0.92);
+  border: 1px solid rgba(247, 240, 225, 0.3);
+  color: rgba(243, 232, 208, 0.78);
+  font-size: 8.5px;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: 0;
+  pointer-events: none;
+}
+body:not(.touch-ui) .key-cap { display: inline-flex; }
+.key-cap.key-cap-dash { right: -4px; bottom: -1px; letter-spacing: 0.02em; }
+
 /* ── 수취인 지정 소포: [열어보기] 버튼 ────────────────────────────────
- * 운반 중에만 보이는 고정 버튼. PC는 F/E 키도 같다. 터치 기기에서는
- * 대시 버튼(오른쪽 아래) 위에 올려 둔다. */
+ * 운반 중에만 보이는 고정 버튼. PC는 F/E 키도 같다.
+ * PC·터치 모두 대시 버튼 왼쪽에 나란히 둔다 (일반 스킬 버튼 아래·대시 왼쪽 자리라 겹침 0). */
 #btn-parcel-open {
   position: fixed;
-  right: max(14px, env(safe-area-inset-right, 0px));
-  bottom: calc(18px + env(safe-area-inset-bottom, 0px));
+  right: calc(max(14px, env(safe-area-inset-right, 0px)) + 64px + 8px);
+  bottom: calc(27px + env(safe-area-inset-bottom, 0px)); /* 대시(64px)와 세로 가운데: 18 + (64 - 46) / 2 */
   z-index: 22;
   display: flex;
   align-items: center;
@@ -2147,20 +2174,14 @@ body.touch-ui .skill-btn:not(.hidden) { display: flex; }
   color: #e8d3a8;
 }
 body.touch-ui #btn-parcel-open .parcel-open-key { display: none; }
-/* 터치: 대시 버튼 바로 위는 스킬 버튼 자리라서, 대시 버튼 왼쪽에 나란히 둔다 (스킬 버튼과 겹침 0)
- * 대시 버튼(64px)과 세로 가운데를 맞추고: 18 + (64 - 46) / 2 = 27px */
-body.touch-ui #btn-parcel-open {
-  right: calc(max(14px, env(safe-area-inset-right, 0px)) + 64px + 8px);
-  bottom: calc(27px + env(safe-area-inset-bottom, 0px));
-}
 @media (max-width: 360px) {
-  body.touch-ui #btn-parcel-open {
+  #btn-parcel-open {
     right: calc(max(14px, env(safe-area-inset-right, 0px)) + 56px + 8px);
     bottom: calc(23px + env(safe-area-inset-bottom, 0px));
   }
 }
 @media (max-height: 420px) {
-  body.touch-ui #btn-parcel-open {
+  #btn-parcel-open {
     right: calc(max(14px, env(safe-area-inset-right, 0px)) + 56px + 8px);
     bottom: calc(15px + env(safe-area-inset-bottom, 0px));
   }

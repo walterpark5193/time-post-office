@@ -88,7 +88,6 @@
     <span id="game-hp-text">체력 100/100</span>
     <span id="game-kills">처치 0</span>
     <span id="game-stamps">기념 우표 0</span>
-    <span id="skill-key-hint" class="mono" aria-hidden="true">Q 스킬 · E 궁극</span>
     <button id="btn-game-pause" type="button" class="btn">일시정지</button>
   </div>
   <div id="game-hp-track"><div id="game-hp-fill"></div></div>
@@ -117,25 +116,28 @@
   </div>
 </div>
 
-<!-- 긴급 회피(대시) 버튼 — 터치(모바일)에서만 보이고, 배달 중에만 표시된다 (PC는 Space·Shift) -->
-<button id="btn-dash" type="button" class="dash-btn hidden" aria-label="긴급 회피 대시 · 준비 완료">
+<!-- 긴급 회피(대시) 버튼 — PC·모바일 모두 우측 하단 구석에 표시되고, 배달 중에만 보인다 (PC는 Space·Shift 키) -->
+<button id="btn-dash" type="button" class="dash-btn hidden" aria-label="긴급 회피 대시 · 준비 완료" title="긴급 회피 대시 (Space / Shift 키)">
   <svg class="dash-ring" viewBox="0 0 44 44" aria-hidden="true">
     <circle class="dash-ring-track" cx="22" cy="22" r="20" />
     <circle id="btn-dash-ring" class="dash-ring-fill" cx="22" cy="22" r="20" />
   </svg>
   <span class="dash-label">대시</span>
   <span id="btn-dash-sec" class="dash-sec mono" aria-hidden="true"></span>
+  <span class="key-cap key-cap-dash mono" aria-hidden="true">Space</span>
 </button>
 
-<!-- 캐릭터 스킬 버튼 2개 — 터치(모바일)에서만 보이고, 배달 중에만 표시된다 (PC는 Q 일반 스킬 · E 궁극기)
-     우측 하단 구석에 글자 라벨 없는 작은 아이콘 원형 버튼으로 대시 버튼 위에 세로로 쌓인다 -->
-<button id="btn-skill-normal" type="button" class="skill-btn hidden" aria-label="일반 스킬 · 준비 완료 (Q 키)">
+<!-- 캐릭터 스킬 버튼 2개 — PC·모바일 모두 배달 중에만 보인다 (PC는 Q 일반 스킬 · E 궁극기)
+     우측 하단 구석 클러스터: 궁극기(오른쪽) · 일반 스킬(궁극기 왼쪽 나란히) · 대시(궁극기 바로 아래)
+     PC에서는 버튼 모서리에 작은 키 캡(Q/E/Space)만 은은하게 붙는다 -->
+<button id="btn-skill-normal" type="button" class="skill-btn skill-btn-basic hidden" aria-label="일반 스킬 · 준비 완료 (Q 키)">
   <svg class="dash-ring" viewBox="0 0 44 44" aria-hidden="true">
     <circle class="dash-ring-track" cx="22" cy="22" r="20" />
     <circle id="btn-skill-normal-ring" class="dash-ring-fill" cx="22" cy="22" r="20" />
   </svg>
   <span id="btn-skill-normal-ico" class="skill-icon skill-btn-ico" aria-hidden="true"></span>
   <span id="btn-skill-normal-sec" class="skill-btn-sec mono" aria-hidden="true"></span>
+  <span class="key-cap mono" aria-hidden="true">Q</span>
 </button>
 <button id="btn-skill-ult" type="button" class="skill-btn skill-btn-ult hidden" aria-label="궁극기 · 준비 완료 (E 키)">
   <svg class="dash-ring" viewBox="0 0 44 44" aria-hidden="true">
@@ -144,6 +146,7 @@
   </svg>
   <span id="btn-skill-ult-ico" class="skill-icon skill-btn-ico" aria-hidden="true"></span>
   <span id="btn-skill-ult-sec" class="skill-btn-sec mono" aria-hidden="true"></span>
+  <span class="key-cap mono" aria-hidden="true">E</span>
 </button>
 
 <!-- 수취인 지정 소포: 운반 중 [열어보기] 버튼 (PC는 F/E 키) — 운반 중에만 표시된다 -->
