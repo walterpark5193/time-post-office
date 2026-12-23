@@ -167,6 +167,44 @@ export function validateEngineConfig(raw: unknown): EngineConfig {
     fail('game.overtime.choiceLockMs', '0 이상 2000 이하');
   }
 
+  // 5분 퀵 모드 「특급 배달」(game.quickMode) — 정규 배달(900초)보다 짧고 모든 수치가 양수여야 한다.
+  // 정규 모드 동작·수치는 이 블록과 무관하게 그대로다.
+  const quick = section(game, 'quickMode');
+  const qp = 'game.quickMode';
+  str(quick, 'id', qp); str(quick, 'name', qp);
+  for (const k of ['runDurationSec', 'weaponSlots', 'startingWeaponLevel', 'expMultiplier',
+    'finalBossSpawnSec', 'finalBossHpMultiplier', 'rewardMultiplier']) {
+    num(quick, k, qp, true);
+  }
+  const qDuration = quick.runDurationSec as number;
+  if (qDuration >= (game.runDurationSec as number)) fail(qp + '.runDurationSec', 'game.runDurationSec 미만');
+  if ((quick.weaponSlots as number) > (game.weaponSlots as number)) {
+    fail(qp + '.weaponSlots', 'game.weaponSlots 이하');
+  }
+  if ((quick.weaponSlots as number) < 1 || (quick.weaponSlots as number) % 1 !== 0) {
+    fail(qp + '.weaponSlots', '1 이상 정수');
+  }
+  if ((quick.startingWeaponLevel as number) > (game.weaponMaxLevel as number)) {
+    fail(qp + '.startingWeaponLevel', 'game.weaponMaxLevel 이하');
+  }
+  if ((quick.startingWeaponLevel as number) % 1 !== 0) fail(qp + '.startingWeaponLevel', '정수');
+  if ((quick.expMultiplier as number) < 1) fail(qp + '.expMultiplier', '1 이상');
+  if ((quick.finalBossSpawnSec as number) >= qDuration) {
+    fail(qp + '.finalBossSpawnSec', 'runDurationSec 미만 (생존 클리어 전에 등장)');
+  }
+  if ((quick.finalBossHpMultiplier as number) > 1) fail(qp + '.finalBossHpMultiplier', '1 이하');
+  if ((quick.rewardMultiplier as number) > 1) fail(qp + '.rewardMultiplier', '1 이하');
+  const qspawn = section(quick, 'spawn');
+  for (const k of ['intervalStartSec', 'intervalEndSec', 'batchStart', 'batchEnd', 'hpScalePerMinute']) {
+    num(qspawn, k, qp + '.spawn', true);
+  }
+  if ((qspawn.intervalEndSec as number) > (qspawn.intervalStartSec as number)) {
+    fail(qp + '.spawn.intervalEndSec', 'intervalStartSec 이하 (후반으로 갈수록 빨라진다)');
+  }
+  if ((qspawn.batchEnd as number) < (qspawn.batchStart as number)) {
+    fail(qp + '.spawn.batchEnd', 'batchStart 이상 (후반으로 갈수록 많아진다)');
+  }
+
   const enemies = game.enemies;
   if (!Array.isArray(enemies) || enemies.length === 0) fail('game.enemies', '비어 있지 않은 배열');
   const enemyIds = new Set<string>();

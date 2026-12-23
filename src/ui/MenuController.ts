@@ -79,6 +79,7 @@ export function initMainMenu(
   let selection: MenuSelectionDetail = {
     characterName: defaultCharacterName,
     stageName: STAGES[0]?.name ?? '',
+    modeName: '',
   };
 
   function setSelection(next: Partial<MenuSelectionDetail>): void {
@@ -88,13 +89,17 @@ export function initMainMenu(
     if (typeof next.stageName === 'string' && next.stageName.length > 0) {
       selection.stageName = next.stageName;
     }
+    if (typeof next.modeName === 'string' && next.modeName.length > 0) {
+      selection.modeName = next.modeName;
+    }
     syncSelectionSummary();
   }
 
   function syncSelectionSummary(): void {
     if (charSummary) charSummary.textContent = '선택한 배달원: ' + selection.characterName;
     if (runSummary) {
-      runSummary.textContent = '출격 준비: ' + selection.characterName + ' · ' + selection.stageName;
+      runSummary.textContent = '출격 준비: ' + selection.characterName + ' · ' + selection.stageName
+        + (selection.modeName ? ' · ' + selection.modeName : '');
     }
   }
 

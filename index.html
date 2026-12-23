@@ -103,6 +103,7 @@
     <span id="char-rule-text" class="mono"></span>
   </div>
   <div id="night-surcharge-chip" class="night-surcharge-chip hidden mono" aria-hidden="true">야간 할증 (+60%)</div>
+  <div id="quick-mode-chip" class="quick-mode-chip hidden mono" aria-hidden="true">특급 배달 · 보상 45%</div>
   <div id="daily-run-chip" class="daily-run-chip hidden mono" aria-hidden="true">오늘의 특급</div>
   <div id="game-build" class="mono"></div>
   <!-- 수취인 지정 소포 운반 중 칩 (GameScene이 운반 중에만 표시) -->
@@ -217,6 +218,7 @@
 <div id="death-overlay" class="overlay z30 hidden">
   <div class="modal-box sm death-box">
     <div class="death-head">
+      <div id="death-mode-badge" class="death-mode-badge hidden">특급 배달 · 보상 45%</div>
       <div class="pill" id="death-pill">반송장</div>
       <h2 class="modal-title" id="death-title">배달 실패</h2>
       <p class="modal-desc" id="death-desc"></p>
@@ -350,6 +352,11 @@
       <p class="menu-guide menu-only">
         근무지 선택 · 이전 구역 10분 생존 시 다음 해금
       </p>
+      <!-- 배달 모드 전환: 정규 배달(15분, 기본) ↔ 특급 배달(5분 퀵 모드) — 고른 모드는 localStorage 에 저장 -->
+      <div class="quick-mode-box menu-only" role="group" aria-label="배달 모드">
+        <button id="btn-mode-normal" type="button" class="mode-seg-btn is-on" aria-pressed="true">정규 15분</button>
+        <button id="btn-mode-express" type="button" class="mode-seg-btn" aria-pressed="false">특급 5분</button>
+      </div>
       <div id="stage-select"></div>
       <div class="night-surcharge-box menu-only">
         <button id="btn-night-surcharge" type="button" class="btn night-surcharge-btn" aria-pressed="false">

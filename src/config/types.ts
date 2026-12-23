@@ -1103,10 +1103,46 @@ export interface OvertimeConfig {
   choiceLockMs: number;
 }
 
+/**
+ * 5분 퀵 모드 「특급 배달」 — engine.json game.quickMode.
+ * 정규 배달(15분)은 기존 game.* 수치를 그대로 쓰고, 이 블록은 특급 배달에서만
+ * 제한 시간·무기 슬롯·시작 무기 레벨·경험치 배율·스폰 곡선·최종 보스·보상 배율을 덮어쓴다.
+ */
+export interface QuickModeConfig {
+  /** 모드 식별자 — 체크포인트 mode 필드·로컬 저장 값으로 쓴다 (예: express) */
+  id: string;
+  /** 표시 이름 (예: 특급 배달) */
+  name: string;
+  /** 런 제한 시간(초) — 300초 생존 클리어 */
+  runDurationSec: number;
+  /** 무기 슬롯 상한 — 패시브 슬롯은 game.passiveSlots 유지 */
+  weaponSlots: number;
+  /** 시작 무기 레벨 */
+  startingWeaponLevel: number;
+  /** 경험치 획득 배율 — gainExp 입력에 곱하고 소수 잔량은 이월 */
+  expMultiplier: number;
+  /** 스폰 곡선(간격·배치·분당 HP 스케일) — 나머지 스폰 수치(엘리트 등)는 game.spawn 유지 */
+  spawn: {
+    intervalStartSec: number;
+    intervalEndSec: number;
+    batchStart: number;
+    batchEnd: number;
+    hpScalePerMinute: number;
+  };
+  /** 맵별 최종 보스(stageId 일치) 등장 시각(초) — 공통 보스 3:30은 그대로 */
+  finalBossSpawnSec: number;
+  /** 맵별 최종 보스 HP 배율 — 다른 보스에는 적용하지 않는다 */
+  finalBossHpMultiplier: number;
+  /** 런 종료 시 획득 기념 우표 배율 (반올림) */
+  rewardMultiplier: number;
+}
+
 export interface GameConfig {
   runDurationSec: number;
   /** 15분 클리어 후 연장 근무(엔드리스) 모드 */
   overtime: OvertimeConfig;
+  /** 5분 퀵 모드 「특급 배달」 — 정규 배달은 기존 수치 그대로 */
+  quickMode: QuickModeConfig;
   playerIframeSec: number;
   enemyContactCooldownSec: number;
   baseMagnetRadius: number;

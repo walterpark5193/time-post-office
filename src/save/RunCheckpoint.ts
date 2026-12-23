@@ -23,12 +23,17 @@
  *   · weapons[].firstSec  — 무기별 첫 획득 시각(초). 복구 판의 무기별 DPS 분모를 실제로 맞춘다.
  *   · banishedIds         — 'w:3' 인덱스가 아니라 engine.json 장비 id('w:ink_puddle')로 저장해
  *                           설정 순서가 바뀌어도 다른 카드가 제외되지 않게 한다.
+ * 추가(PR #130 5분 퀵 모드, version 2 유지 — 선택 필드)
+ *   · mode               — 'normal' = 정규 배달(15분) · game.quickMode.id('express') = 특급 배달(5분).
+ *                           모드를 섞어 복구하지 않도록 저장한다. 이 필드가 없는 구 체크포인트는 정규로 본다.
  */
 
 /** 체크포인트 저장 키 — 메타 세이브 키(time_post_office_save_v1)와 별개 */
 export const RUN_CHECKPOINT_KEY = 'time_post_office_run_checkpoint_v1';
 /** 체크포인트 스키마 버전 — 형식이 바뀌면 올리고 sanitize 규칙도 함께 고친다 */
 export const RUN_CHECKPOINT_VERSION = 2;
+/** 정규 배달(15분) 체크포인트 mode 값 — 필드가 없는 구 기록도 정규로 본다 */
+export const RUN_MODE_NORMAL = 'normal';
 /**
  * 한 런에서 허용하는 최대 복구 횟수 — 일시정지→새로고침→이어서 배달을 반복해
  * 적 풀 정리 + 3초 무적으로 위기를 넘기는 「비상 탈출」을 2회로 묶는다.
@@ -69,6 +74,11 @@ export interface RunCheckpoint {
   savedAt: number;
   charId: string;
   stageId: string;
+  /**
+   * 배달 모드 — 'normal' = 정규 배달(15분), 그 밖(engine.json game.quickMode.id, 예 'express') = 특급 배달(5분).
+   * 모드를 섞어 복구하지 않도록 함께 저장한다. 이 필드가 없는 구 체크포인트는 정규로 취급한다.
+   */
+  mode: string;
   /** 연장 근무 중이었는지 · 연장 근무 시작 시각(초) · 연장 진입 때 이미 지급한 우표 */
   overtime: boolean;
   overtimeStartSec: number;
@@ -118,6 +128,12 @@ export interface CheckpointRules {
   passiveMaxLevel: number;
   weaponSlots: number;
   passiveSlots: number;
+  /** 특급 배달(5분) 모드 id — 체크포인트 mode 허용값 */
+  quickModeId: string;
+  /** 특급 배달 무기 슬롯 상한 — 특급 체크포인트는 이 값으로 검증한다 */
+  quickWeaponSlots: number;
+  /** 특급 배달 제한 시간(초) — 특급 체크포인트 elapsedSec 상한 */
+  quickRunDurationSec: number;
   banishPerRun: number;
   skipPerRun: number;
   /** engine.json game.bosses 길이 — bossKilled 배열 길이 검증 */
@@ -169,9 +185,9 @@ function readSlots(
  * firstSec 이 없거나 범위 밖인 기록은 폐기한다(복구 판 DPS 를 0초 근사로 되돌리지 않는다).
  */
 function readWeaponSlots(
-  raw: unknown, rules: CheckpointRules, elapsed: number,
+  raw: unknown, rules: CheckpointRules, elapsed: number, slots: number,
 ): RunCheckpointWeaponSlot[] | null {
-  if (!Array.isArray(raw) || raw.length > rules.weaponSlots) return null;
+  if (!Array.isArray(raw) || raw.length > slots) return null;
   const out: RunCheckpointWeaponSlot[] = [];
   const seen = new Set<string>();
   for (const item of raw) {
@@ -240,11 +256,19 @@ export function sanitizeRunCheckpoint(raw: unknown, rules: CheckpointRules): Run
   const { charId, stageId } = raw;
   if (typeof charId !== 'string' || !rules.characterIds.includes(charId)) return null;
   if (typeof stageId !== 'string' || !rules.stageIds.includes(stageId)) return null;
+  // 배달 모드: 구 체크포인트(mode 없음)는 정규 — 모르는 값이면 폐기한다
+  const mode = raw.mode === undefined ? RUN_MODE_NORMAL : raw.mode;
+  if (mode !== RUN_MODE_NORMAL && mode !== rules.quickModeId) return null;
+  const isQuickMode = mode === rules.quickModeId;
   if (typeof raw.overtime !== 'boolean') return null;
+  // 특급 배달은 연장 근무가 없다 — 연장 중 저장된 기록은 정규 전용이므로 섞지 않는다
+  if (isQuickMode && raw.overtime) return null;
 
   const elapsedSec = raw.elapsedSec;
   if (!isNumIn(elapsedSec, 0, rules.maxElapsedSec)) return null;
   const elapsed = elapsedSec as number;
+  // 특급 배달은 제한 시간(300초) 안에서만 저장된다
+  if (isQuickMode && elapsed > rules.quickRunDurationSec) return null;
 
   const overtimeStartSec = raw.overtimeStartSec;
   if (!isNumIn(overtimeStartSec, 0, elapsed)) return null;
@@ -265,7 +289,8 @@ export function sanitizeRunCheckpoint(raw: unknown, rules: CheckpointRules): Run
   if (!isNumIn(raw.nextExp, 1, 100000)) return null;
   if (!isNumIn(raw.exp, 0, (raw.nextExp as number) - 1e-6)) return null;
 
-  const weapons = readWeaponSlots(raw.weapons, rules, elapsed);
+  const weapons = readWeaponSlots(raw.weapons, rules, elapsed,
+    isQuickMode ? rules.quickWeaponSlots : rules.weaponSlots);
   if (weapons === null || weapons.length === 0) return null;
   const passives = readSlots(raw.passives, rules.passiveIds, rules.passiveMaxLevel, rules.passiveSlots);
   if (passives === null) return null;
@@ -303,6 +328,7 @@ export function sanitizeRunCheckpoint(raw: unknown, rules: CheckpointRules): Run
     savedAt: raw.savedAt as number,
     charId,
     stageId,
+    mode,
     overtime: raw.overtime,
     overtimeStartSec: overtimeStartSec as number,
     overtimeAwardStamps: raw.overtimeAwardStamps as number,
