@@ -10,6 +10,12 @@ declare global {
 }
 
 /**
+ * vite.config.ts define 상수 — 웹 빌드에서는 true, 앱인토스(토스) 타깃 빌드에서는 false.
+ * 토스 타깃에서는 아래 if가 상수로 접혀 BenchScene 동적 청크가 번들에 포함되지 않는다.
+ */
+declare const __ENABLE_BENCH__: boolean;
+
+/**
  * 부트 완료 표시 — index.html의 10초 새로고침 안내 타이머를 끄고 안내를 숨긴다.
  * 번들 로드·실행 자체가 실패하면 이 함수가 불리지 않아 안내가 그대로 남는다.
  */
@@ -24,7 +30,8 @@ function clearBootFallback(): void {
  */
 async function bootstrap(): Promise<void> {
   const params = new URLSearchParams(window.location.search);
-  if (params.get('bench') === '1') {
+  // ?bench=1 벤치 씬(동적 import) — 토스 타깃에서는 __ENABLE_BENCH__=false 상수로 접혀 제외된다.
+  if (__ENABLE_BENCH__ && params.get('bench') === '1') {
     const { startBenchScene } = await import('./bench/BenchScene');
     startBenchScene(CONFIG);
     clearBootFallback();
