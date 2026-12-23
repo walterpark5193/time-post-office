@@ -137,8 +137,6 @@ html, body {
 .info-box,
 .settings-item-name,
 .settings-item-desc,
-.settings-list,
-.settings-list > div,
 .char-name,
 .char-era,
 .char-sub,
@@ -1328,16 +1326,6 @@ body:not([data-app-mode="game"]) .menu-hero.title-hero {
   background-color: var(--paper-lo);
   border-color: var(--ink);
 }
-
-.settings-list {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  font-size: var(--fs-label);
-  line-height: var(--lh-body);
-  color: var(--ink-2);
-}
-.settings-list b { color: var(--ink); }
 
 /* ── 레벨업 카드 · 카드 가드 ─────────────────────────────────────────── */
 .lock-track {
