@@ -8083,7 +8083,7 @@ export class GameScene {
     btn.classList.toggle('is-ready', ready);
     btn.classList.toggle('hidden', !visible);
     btn.setAttribute('aria-label', prefix + (name ? ' ' + name : '') + ' · ' + label + ' (' + keyName + ' 키)');
-    btn.title = prefix + ' · ' + name + ' (' + keyName + ' 키) — ' + (def ? def.desc : '');
+    btn.title = prefix + ' · ' + name + ' (' + keyName + ' 키) — ' + label + (def && def.desc ? ' · ' + def.desc : '');
     const ring = document.getElementById(slot === 0 ? 'btn-skill-normal-ring' : 'btn-skill-ult-ring');
     if (ring) ring.style.strokeDashoffset = (SKILL_RING_LENGTH * (1 - ratio)).toFixed(2);
     const sec = document.getElementById(slot === 0 ? 'btn-skill-normal-sec' : 'btn-skill-ult-sec');
