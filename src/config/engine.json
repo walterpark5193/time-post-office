@@ -4457,6 +4457,177 @@
           "feverExtraHaste": 0.15
         }
       }
-    ]
+    ],
+    "characterSkills": {
+      "minjun": {
+        "normal": {
+          "id": "parcel_express",
+          "kind": "parcelToss",
+          "name": "특급 소포",
+          "desc": "앞쪽으로 소포를 힘껏 던져 터뜨립니다. 살짝 밀려나는 건 덤입니다.",
+          "icon": "parcel_box",
+          "cooldownSec": 12,
+          "damage": 55,
+          "radius": 160,
+          "range": 720,
+          "projectileSpeed": 620,
+          "knockback": 180
+        },
+        "ultimate": {
+          "id": "sorting_barrage",
+          "kind": "parcelBarrage",
+          "name": "분류 대폭격",
+          "desc": "화면 곳곳 적 머리 위로 소포를 줄줄이 떨어뜨립니다.",
+          "icon": "evo:parcel_box",
+          "cooldownSec": 50,
+          "damage": 120,
+          "radius": 130,
+          "count": 12,
+          "fallSec": 0.55,
+          "scatterPx": 60,
+          "knockback": 140
+        }
+      },
+      "hangyeol": {
+        "normal": {
+          "id": "ink_wave",
+          "kind": "inkWave",
+          "name": "먹물 파도",
+          "desc": "앞쪽 부채꼴로 먹물을 쏟아붓습니다. 맞은 적은 발이 무거워집니다.",
+          "icon": "brush",
+          "cooldownSec": 11,
+          "damage": 50,
+          "radius": 480,
+          "halfAngleRad": 0.62,
+          "slowFactor": 0.45,
+          "slowSec": 2.2,
+          "knockback": 100
+        },
+        "ultimate": {
+          "id": "ink_maelstrom",
+          "kind": "inkMaelstrom",
+          "name": "농묵 소용돌이",
+          "desc": "주변에 진한 먹물 회오리를 세워 계속 할퀴고 붙잡습니다.",
+          "icon": "evo:brush",
+          "cooldownSec": 48,
+          "damage": 30,
+          "radius": 230,
+          "durationSec": 4.5,
+          "tickSec": 0.45,
+          "slowFactor": 0.5,
+          "slowSec": 0.9,
+          "knockback": 0
+        }
+      },
+      "jesse": {
+        "normal": {
+          "id": "pierce_shot",
+          "kind": "pierceShot",
+          "name": "관통 사격",
+          "desc": "앞쪽으로 한 방 쏴 줄 선 적을 통째로 꿰뚫습니다.",
+          "icon": "revolver",
+          "cooldownSec": 10,
+          "damage": 110,
+          "radius": 26,
+          "range": 1300,
+          "knockback": 80
+        },
+        "ultimate": {
+          "id": "rapid_fire",
+          "kind": "rapidFire",
+          "name": "연속 사격",
+          "desc": "잠시 동안 총을 쉬지 않고 갈깁니다. 탄약 걱정은 접어 두세요.",
+          "icon": "evo:revolver",
+          "cooldownSec": 45,
+          "damage": 45,
+          "radius": 22,
+          "range": 1250,
+          "durationSec": 4,
+          "tickSec": 0.16,
+          "knockback": 40
+        }
+      },
+      "elizabeth": {
+        "normal": {
+          "id": "steam_burst",
+          "kind": "steamBurst",
+          "name": "증기 분사",
+          "desc": "주변으로 증기를 뿜어 밀어내고 느리게 만듭니다.",
+          "icon": "steam_umbrella",
+          "cooldownSec": 12,
+          "damage": 40,
+          "radius": 260,
+          "knockback": 260,
+          "slowFactor": 0.5,
+          "slowSec": 2
+        },
+        "ultimate": {
+          "id": "steam_blast",
+          "kind": "steamBlast",
+          "name": "증기 대폭발",
+          "desc": "우산 속 증기를 한 번에 터뜨립니다. 주변이 조용해집니다.",
+          "icon": "evo:steam_umbrella",
+          "cooldownSec": 55,
+          "damage": 260,
+          "radius": 520,
+          "knockback": 420
+        }
+      },
+      "reco": {
+        "normal": {
+          "id": "afterimage_slash",
+          "kind": "afterimageSlash",
+          "name": "잔상 베기",
+          "desc": "주변을 한 바퀴 벤 잔상이 충격파를 남깁니다.",
+          "icon": "afterimage_blade",
+          "cooldownSec": 10,
+          "damage": 70,
+          "radius": 240,
+          "knockback": 200
+        },
+        "ultimate": {
+          "id": "endless_afterimage",
+          "kind": "endlessAfterimage",
+          "name": "무한 잔상",
+          "desc": "잔상 분신들이 잠시 둘러서서 쉬지 않고 베어 댑니다.",
+          "icon": "evo:afterimage_blade",
+          "cooldownSec": 46,
+          "damage": 38,
+          "radius": 250,
+          "durationSec": 4,
+          "tickSec": 0.4,
+          "count": 3,
+          "knockback": 80
+        }
+      },
+      "nova": {
+        "normal": {
+          "id": "drone_summon",
+          "kind": "droneSummon",
+          "name": "드론 소환",
+          "desc": "잠시 추가 드론을 불러 유도 사격을 퍼붓습니다.",
+          "icon": "hologram_drone",
+          "cooldownSec": 13,
+          "damage": 26,
+          "range": 1100,
+          "projectileSpeed": 600,
+          "durationSec": 5,
+          "tickSec": 0.35,
+          "count": 2,
+          "knockback": 30
+        },
+        "ultimate": {
+          "id": "overclock",
+          "kind": "overclock",
+          "name": "오버클럭",
+          "desc": "잠시 공격 속도를 끌어올리고 피버까지 점화합니다.",
+          "icon": "evo:hologram_drone",
+          "cooldownSec": 50,
+          "durationSec": 6,
+          "cooldownMul": 0.65,
+          "feverBonusSec": 3
+        }
+      }
+    }
   }
 }

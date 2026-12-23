@@ -3,7 +3,7 @@ import type { InputConfig, ViewportMetrics } from '../config/types';
 /* =========================================================================
    [MODULE: src/input/InputManager.ts]
    PC WASD+방향키(대각선 정규화) + ESC/P 일시정지 + Space/Shift 긴급 회피(대시)
-        + F/E 수취인 지정 소포 열어보기
+        + Q 일반 스킬 / E 궁극기(운반 중 E는 소포 열어보기 우선) + F/E 수취인 지정 소포 열어보기
    모바일 플로팅 조이스틱 (Pointer Events + pointerId, 60px, 데드존 10%, 50% 최대)
    대시는 '요청'만 넘기고 발동 판정(진행 중·쿨타임·팝업)은 GameScene이 한다.
    소포 열어보기도 '요청'만 넘기고(운반 중·일시정지 아님 판정은 GameScene) 소비 여부만 돌려받는다.
@@ -17,6 +17,8 @@ export class InputManager {
   private readonly onDashRequest: () => boolean;
   /** 수취인 지정 소포 열어보기 요청 (F/E) — true를 돌려주면 키 입력을 소비한다 */
   private readonly onParcelOpenRequest: () => boolean;
+  /** 캐릭터 스킬 요청 (0=일반 Q · 1=궁극기 E) — true를 돌려주면 키 입력을 소비한다 */
+  private readonly onSkillRequest: (slot: 0 | 1) => boolean;
 
   private kUp: boolean;
   private kDown: boolean;
@@ -34,14 +36,15 @@ export class InputManager {
 
   moveX: number;
   moveY: number;
-  constructor(canvas: HTMLCanvasElement, inputCfg: InputConfig, getViewportMetrics: () => ViewportMetrics, onPauseToggle: () => void, onDashRequest?: () => boolean, onParcelOpenRequest?: () => boolean) {
+  constructor(canvas: HTMLCanvasElement, inputCfg: InputConfig, getViewportMetrics: () => ViewportMetrics, onPauseToggle: () => void, onDashRequest?: () => boolean, onParcelOpenRequest?: () => boolean, onSkillRequest?: (slot: 0 | 1) => boolean) {
     this.canvas = canvas;
     this.cfg = inputCfg;
     this.getViewportMetrics = getViewportMetrics;
     this.onPauseToggle = onPauseToggle;
-    // 벤치 씬처럼 대시·소포가 없는 화면은 콜백 없이 만든다 (키 입력은 그대로 통과)
+    // 벤치 씬처럼 대시·소포·스킬이 없는 화면은 콜백 없이 만든다 (키 입력은 그대로 통과)
     this.onDashRequest = onDashRequest ?? (() => false);
     this.onParcelOpenRequest = onParcelOpenRequest ?? (() => false);
+    this.onSkillRequest = onSkillRequest ?? (() => false);
 
     this.kUp = false;
     this.kDown = false;
@@ -76,7 +79,16 @@ export class InputManager {
         // 진행 중일 때만 소비한다 — 메뉴·일시정지에서는 Space의 기본 동작(스크롤·버튼 클릭)을 건드리지 않는다
         if (this.onDashRequest()) e.preventDefault();
       }
-      else if ((e.code === 'KeyF' || e.code === 'KeyE') && !e.repeat) {
+      else if (e.code === 'KeyQ' && !e.repeat) {
+        // 일반 스킬 — 진행 중일 때만 소비한다 (메뉴 등에서는 기본 동작 유지)
+        if (this.onSkillRequest(0)) e.preventDefault();
+      }
+      else if (e.code === 'KeyE' && !e.repeat) {
+        // 궁극기(E) — 운반 중에는 소포 열어보기(E)가 우선한다(기존 키 중복 규칙 유지)
+        if (this.onParcelOpenRequest()) e.preventDefault();
+        else if (this.onSkillRequest(1)) e.preventDefault();
+      }
+      else if (e.code === 'KeyF' && !e.repeat) {
         // 운반 중일 때만 소비한다 — 그 밖에는 키 기본 동작을 건드리지 않는다
         if (this.onParcelOpenRequest()) e.preventDefault();
       }
