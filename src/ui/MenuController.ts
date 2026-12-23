@@ -50,7 +50,6 @@ const SCREEN_TITLES_EN: Readonly<Record<MenuScreen, string>> = {
 };
 
 export function initMainMenu(
-  isCoarsePointer: boolean,
   defaultCharacterName: string,
 ): MenuControllerHandle {
   document.body.dataset.appMode = 'game';
@@ -75,22 +74,12 @@ export function initMainMenu(
 
   const charSummary = document.getElementById('menu-char-summary');
   const runSummary = document.getElementById('menu-run-summary');
-  const controlsGuide = document.getElementById('settings-controls-guide');
 
   let currentScreen: MenuScreen = 'title';
   let selection: MenuSelectionDetail = {
     characterName: defaultCharacterName,
     stageName: STAGES[0]?.name ?? '',
   };
-
-  if (controlsGuide) {
-    // 조작 안내는 화면에 2줄 이내로만 보인다 — 이동·긴급 회피·일시정지에 꼭 필요한 키만 남긴다(PR #96)
-    controlsGuide.innerHTML = isCoarsePointer
-      ? '<div>• <b>이동:</b> 화면 아무 곳이나 누른 채 드래그 · <b>긴급 회피:</b> 오른쪽 아래 [대시] (잠깐 피해 무적)</div>' +
-        '<div>• <b>일시정지:</b> 화면 상단 [일시정지] 버튼 · 소포 <b>열어보기:</b> 운반 중 [열어보기] 버튼</div>'
-      : '<div>• <b>이동:</b> WASD/방향키 · <b>긴급 회피:</b> Space/Shift (잠깐 피해 무적) · <b>일시정지:</b> ESC/P</div>' +
-        '<div>• 소포 <b>열어보기:</b> 운반 중 F/E</div>';
-  }
 
   function setSelection(next: Partial<MenuSelectionDetail>): void {
     if (typeof next.characterName === 'string' && next.characterName.length > 0) {

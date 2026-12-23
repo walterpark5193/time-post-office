@@ -23,15 +23,10 @@ export function startMainGame(cfg: EngineConfig): void {
     desc.textContent = '전하지 못한 마음을 배달합니다.';
   }
 
-  const isCoarsePointer =
-    typeof window !== 'undefined' &&
-    typeof window.matchMedia === 'function' &&
-    window.matchMedia('(pointer: coarse)').matches;
-
   const startBtn = document.getElementById('btn-start-bench');
   if (startBtn) startBtn.textContent = '배달 출발!';
 
-  const menu = initMainMenu(isCoarsePointer, cfg.game.characters[0]?.name ?? '');
+  const menu = initMainMenu(cfg.game.characters[0]?.name ?? '');
   startGameScene(cfg);
   queueMicrotask(() => {
     menu.syncSelectionSummary();
