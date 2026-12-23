@@ -360,7 +360,7 @@
       <div class="menu-footer-bar menu-only">
         <div id="menu-char-summary" class="menu-summary-text">선택한 배달원: —</div>
         <button id="btn-menu-to-stage" type="button" class="btn btn-primary">
-          난이도 · 근무지 선택 →
+          지도 열기 →
         </button>
       </div>
     </section>
@@ -368,52 +368,44 @@
     <!-- 화면 3: 맵 선택 (2단계) — 전체 원형 지도 → 세부 지도 → 출격.
          전체 지도에는 세부 단계(모드)를 보이지 않고, 근무지를 누르면 세부 지도로 이동한다 -->
     <section data-screen="stage" class="menu-screen">
-      <p id="stage-guide" class="menu-guide menu-only">
-        전체 지도 · 근무지를 눌러 세부 배달로 이동 · 이전 구역 10분 생존 시 다음 해금
-      </p>
+      <p id="stage-guide" class="menu-guide menu-only hidden" aria-hidden="true"></p>
       <!-- 1단계: 전체 원형 지도 (지역 지도) -->
       <div id="stage-world-view" class="menu-only">
         <div id="stage-select"></div>
       </div>
       <!-- 2단계: 세부 지도 — 고른 근무지의 배달 방식(정규/특급/야간/일일) 노선 -->
       <div id="stage-detail-view" class="menu-only hidden">
-        <button id="btn-stage-back" type="button" class="btn stage-back-btn">← 전체 지도</button>
+        <button id="btn-stage-back" type="button" class="btn stage-back-btn" aria-label="전체 지도로 돌아가기">← 지도</button>
         <div id="stage-detail-head"></div>
       <!-- 배달 모드 전환: 정규 배달(15분, 기본) ↔ 특급 배달(5분 퀵 모드) — 고른 모드는 localStorage 에 저장 -->
       <div class="quick-mode-box menu-only" role="group" aria-label="배달 모드">
-        <button id="btn-mode-normal" type="button" class="mode-seg-btn is-on" aria-pressed="true"><span class="mode-node-title">정규 배달</span><span class="mode-node-sub">15분 · 무기 6칸</span></button>
-        <button id="btn-mode-express" type="button" class="mode-seg-btn" aria-pressed="false"><span class="mode-node-title">특급 배달</span><span class="mode-node-sub">5분 · 무기 4칸</span></button>
+        <button id="btn-mode-normal" type="button" class="mode-seg-btn is-on" aria-pressed="true"><span class="mode-node-title">15분</span><span class="mode-node-sub">정규 · 무기 6칸</span></button>
+        <button id="btn-mode-express" type="button" class="mode-seg-btn" aria-pressed="false"><span class="mode-node-title">5분</span><span class="mode-node-sub">특급 · 무기 4칸</span></button>
       </div>
       <div id="quick-build-box" class="quick-build-box menu-only hidden" role="group" aria-label="특급 빌드 방향">
-        <p class="quick-build-title">특급 빌드 방향 — 고른 계열 무기 카드가 더 자주 나와요</p>
         <div class="quick-build-row">
-          <button type="button" class="mode-seg-btn" data-build-dir="blast" aria-pressed="false">폭발 특급</button>
-          <button type="button" class="mode-seg-btn" data-build-dir="chain" aria-pressed="false">연쇄·유도</button>
-          <button type="button" class="mode-seg-btn" data-build-dir="guard" aria-pressed="false">방어·장판</button>
+          <button type="button" class="mode-seg-btn" data-build-dir="blast" aria-pressed="false" title="폭발 계열 무기 카드가 더 자주 나와요">폭발</button>
+          <button type="button" class="mode-seg-btn" data-build-dir="chain" aria-pressed="false" title="연쇄·유도 계열 무기 카드가 더 자주 나와요">연쇄</button>
+          <button type="button" class="mode-seg-btn" data-build-dir="guard" aria-pressed="false" title="방어·장판 계열 무기 카드가 더 자주 나와요">방어</button>
         </div>
       </div>
       <div class="night-surcharge-box menu-only">
-        <button id="btn-night-surcharge" type="button" class="btn night-surcharge-btn" aria-pressed="false">
-          야간 할증: 꺼짐
-        </button>
-        <p id="night-surcharge-desc" class="night-surcharge-desc">
-          일반·엘리트 적 HP +40% · 이속 +15% · 스폰 +25% / 보상 +60%
-        </p>
+        <button id="btn-night-surcharge" type="button" class="btn night-surcharge-btn" aria-pressed="false"
+          title="적 HP +40% · 이속 +15% · 스폰 +25% / 보상 +60%">☾ 야간 할증 · 보상 +60%</button>
       </div>
       <div id="daily-challenge-card" class="daily-card menu-only">
         <div class="daily-card-head">
-          <span class="daily-card-badge mono">오늘의 특급 배달</span>
+          <span class="daily-card-badge mono">오늘의 특급</span>
           <span id="daily-card-status" class="daily-card-status mono">미완료</span>
         </div>
         <div id="daily-card-meta" class="daily-card-meta">배달원 · 근무지 · 변형 규칙</div>
-        <div id="daily-card-desc" class="daily-card-desc"></div>
         <button id="btn-start-daily" type="button" class="btn daily-start-btn" disabled>
-          오늘의 특급 출발! (첫 클리어 우표 +50)
+          오늘의 특급 출발 · 우표 +50
         </button>
       </div>
       </div>
       <div class="menu-footer-bar">
-        <div id="menu-run-summary" class="menu-summary-text menu-only">출격 준비: —</div>
+        <div id="menu-run-summary" class="menu-summary-text menu-only">—</div>
         <button id="btn-start-bench" type="button" class="btn btn-primary" disabled>
           게임 준비 중…
         </button>

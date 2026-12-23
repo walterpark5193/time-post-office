@@ -56,7 +56,22 @@ import { createMetaIcon } from '../ui/MetaIcons';
 import { emitMenuSelection, MENU_SCREEN_EVENT } from '../ui/menuSelection';
 import { renderJournal, isJournalTab, type JournalTab } from '../ui/DeliveryJournal';
 import { shareCardImage } from '../ui/ShareCard';
-import { WORLD_NODE_POS, routePathD, routeSegmentState, stageIconSvg, stageSceneSvg, worldMapDecorSvg } from '../ui/stageMapArt';
+import { WORLD_NODE_POS, difficultyStars, routePathD, routeSegmentState, stageShortName } from '../ui/stageMapArt';
+import mapWorldUrl from '../assets/map-world.webp?url';
+import mapBannerHqUrl from '../assets/map-banner-hq.webp?url';
+import mapBannerHanyangUrl from '../assets/map-banner-hanyang.webp?url';
+import mapBannerWestUrl from '../assets/map-banner-west.webp?url';
+import mapBannerHarborUrl from '../assets/map-banner-harbor.webp?url';
+import mapBannerOrbitUrl from '../assets/map-banner-orbit.webp?url';
+
+/** 세부 지도 배너 이미지 — 전체 지도 일러스트에서 근무지 주변을 잘라낸 풍경 */
+const STAGE_BANNER_URL: Readonly<Record<string, string>> = {
+  hq: mapBannerHqUrl,
+  hanyang: mapBannerHanyangUrl,
+  west: mapBannerWestUrl,
+  harbor: mapBannerHarborUrl,
+  orbit: mapBannerOrbitUrl,
+};
 import { appendHighlightedText, showToast } from '../utils/uiHelpers';
 import { STAGES, STAGE_STORAGE_KEY, STAGE_UNLOCK_STORAGE_KEY, SOUND_STORAGE_KEY, BGM_STORAGE_KEY, SFX_STORAGE_KEY, EFFECT_DIM_STORAGE_KEY, DAMAGE_NUMBER_STORAGE_KEY, SCREEN_SHAKE_STORAGE_KEY, JUICE_FX_STORAGE_KEY, type StageDef } from './Stages';
 import {
@@ -1582,10 +1597,11 @@ export class GameScene {
   }
 
   /**
-   * 맵 선택 2단계 렌더 — 전체 원형 지도(world) ↔ 세부 지도(detail).
-   * world: 양피지 원형 지도 위에 근무지 5곳을 마을 노드로 놓고 점선 노선으로 잇는다.
+   * 맵 선택 2단계 렌더 — 전체 지도(world) ↔ 세부 지도(detail).
+   * world: 생성 일러스트 지역 지도(map-world.webp)를 배경으로 깔고,
+   *        그림 속 마을 위에 큰 터치 노드(짧은 이름+난이도 별+소인)만 얹는다.
    *        세부 단계(정규/특급/야간/일일)는 이 화면에 보이지 않는다.
-   * detail: 고른 근무지의 풍경 배너 + 모드 노선(기존 토글 박스를 그대로 품는다).
+   * detail: 근무지 풍경 배너 이미지 + 기록 칩 + 모드 노선. 설명문은 두지 않는다.
    */
   private renderStageSelect(): void {
     const wrap = document.getElementById('stage-select');
@@ -1593,45 +1609,48 @@ export class GameScene {
     wrap.textContent = '';
     const worldView = document.getElementById('stage-world-view');
     const detailView = document.getElementById('stage-detail-view');
-    const guide = document.getElementById('stage-guide');
     const startBtn = document.getElementById('btn-start-bench');
     const inDetail = this.stageMapView === 'detail';
     worldView?.classList.toggle('hidden', inDetail);
     detailView?.classList.toggle('hidden', !inDetail);
-    if (guide) {
-      guide.textContent = inDetail
-        ? '세부 지도 · 배달 방식을 골라 출발하세요'
-        : '전체 지도 · 근무지를 눌러 세부 배달로 이동 · 이전 구역 10분 생존 시 다음 해금';
-    }
+    // 안내 문구는 두지 않는다 — 지도와 노드 상태만으로 읽히게 한다
+    document.getElementById('stage-guide')?.classList.add('hidden');
     // 전체 지도에서는 출발 버튼을 숨긴다 — 근무지를 골라 세부 지도로 들어가야 출발한다
     startBtn?.classList.toggle('hidden', !inDetail);
 
-    // ── 전체 원형 지도 ──
+    // ── 전체 지도 (일러스트 배경 + 노선 + 마을 노드) ──
     const map = document.createElement('div');
     map.className = 'world-map';
     map.setAttribute('role', 'group');
     map.setAttribute('aria-label', '전체 지도 — 근무지 선택');
-    const decor = document.createElement('div');
-    decor.className = 'world-map-decor-wrap';
-    decor.innerHTML = worldMapDecorSvg();
-    map.appendChild(decor);
-    // 노선 (SVG 점선/실선)
+    const bg = document.createElement('img');
+    bg.className = 'world-map-img';
+    bg.src = mapWorldUrl;
+    bg.alt = '';
+    bg.draggable = false;
+    map.appendChild(bg);
+    // 노선 (SVG — 그림 위에서도 읽히게 흰 테두리 위에 색 점선)
     const NS = 'http://www.w3.org/2000/svg';
     const routeSvg = document.createElementNS(NS, 'svg');
     routeSvg.setAttribute('class', 'world-map-route');
     routeSvg.setAttribute('viewBox', '0 0 100 100');
+    routeSvg.setAttribute('preserveAspectRatio', 'none');
     routeSvg.setAttribute('aria-hidden', 'true');
     for (let i = 0; i < STAGES.length - 1; i++) {
       const prev = STAGES[i];
       const rec = this.save.data.records.stages[prev.id];
       const state = routeSegmentState(!!rec && rec.clears > 0, this.isStageUnlocked(i + 1));
+      const d = routePathD(WORLD_NODE_POS[i], WORLD_NODE_POS[i + 1], i % 2 === 0 ? 6 : -6);
+      const halo = document.createElementNS(NS, 'path');
+      halo.setAttribute('d', d);
+      halo.setAttribute('class', 'world-route-halo');
       const path = document.createElementNS(NS, 'path');
-      path.setAttribute('d', routePathD(WORLD_NODE_POS[i], WORLD_NODE_POS[i + 1], i % 2 === 0 ? 7 : -7));
+      path.setAttribute('d', d);
       path.setAttribute('class', 'world-route-seg is-' + state);
-      routeSvg.appendChild(path);
+      routeSvg.append(halo, path);
     }
     map.appendChild(routeSvg);
-    // 다음 목적지(해금됐지만 미클리어인 첫 근무지)에 도전 깃발
+    // 다음 목적지(해금됐지만 미클리어인 첫 근무지)에 도전 깃발 + 맥동 링
     const frontierIdx = STAGES.findIndex((stage, idx) => {
       const rec = this.save.data.records.stages[stage.id];
       return this.isStageUnlocked(idx) && !(rec && rec.clears > 0);
@@ -1646,33 +1665,34 @@ export class GameScene {
       btn.className = 'world-node'
         + (cleared ? ' is-cleared' : unlocked ? ' is-unlocked' : ' is-locked')
         + (idx === this.stageIdx ? ' is-current' : '')
+        + (idx === frontierIdx ? ' is-frontier' : '')
         + (idx === STAGES.length - 1 ? ' is-final' : '');
       btn.style.left = pos.x + '%';
       btn.style.top = pos.y + '%';
       btn.setAttribute('aria-label', unlocked
-        ? stage.name + ' — ' + stage.era + (cleared ? ' · 클리어 완료' : '') + ' · 눌러서 세부 지도 열기'
+        ? stage.name + ' · 난이도 별 ' + (idx + 1) + '개' + (cleared ? ' · 클리어 완료' : '')
         : '잠긴 근무지 — ' + this.stageUnlockText(stage));
-      const medallion = document.createElement('span');
-      medallion.className = 'world-node-medallion';
-      medallion.style.background = unlocked ? stage.floor : '';
-      medallion.innerHTML = stageIconSvg(stage.pattern);
+      // 그림 속 마을을 가리지 않는 투명 링 — 상태는 링·소인·라벨 색으로만 표시
+      const ring = document.createElement('span');
+      ring.className = 'world-node-ring';
       const stamp = document.createElement('span');
       stamp.className = 'world-node-stamp';
       stamp.textContent = cleared ? '完' : unlocked ? String(idx + 1) : '?';
-      medallion.appendChild(stamp);
+      ring.appendChild(stamp);
       if (idx === frontierIdx) {
         const flag = document.createElement('span');
         flag.className = 'world-node-flag';
-        flag.textContent = '도전';
-        medallion.appendChild(flag);
+        flag.setAttribute('aria-hidden', 'true');
+        ring.appendChild(flag);
       }
       const label = document.createElement('span');
       label.className = 'world-node-label';
-      label.textContent = unlocked ? stage.name : '???';
-      const era = document.createElement('span');
-      era.className = 'world-node-era';
-      era.textContent = unlocked ? stage.era : '잠김';
-      btn.append(medallion, label, era);
+      label.textContent = unlocked ? stageShortName(stage.pattern) : '???';
+      const stars = document.createElement('span');
+      stars.className = 'world-node-stars';
+      stars.textContent = unlocked ? difficultyStars(idx) : '';
+      stars.setAttribute('aria-hidden', 'true');
+      btn.append(ring, label, stars);
       btn.addEventListener('click', () => {
         if (!unlocked) {
           showToast('잠김 · ' + this.stageUnlockText(stage));
@@ -1689,12 +1709,9 @@ export class GameScene {
       });
       map.appendChild(btn);
     });
-    const caption = document.createElement('p');
-    caption.className = 'world-map-caption';
-    caption.textContent = '마을에서 마을로, 우체국이 이어진다 — 노선을 따라 중심의 궤도 우체국까지';
-    wrap.append(map, caption);
+    wrap.appendChild(map);
 
-    // ── 세부 지도 머리 (풍경 배너 + 기록) ──
+    // ── 세부 지도 머리 (풍경 배너 이미지 + 이름·별 + 기록 칩) ──
     const head = document.getElementById('stage-detail-head');
     if (head) {
       head.textContent = '';
@@ -1702,37 +1719,43 @@ export class GameScene {
       const rec = this.save.data.records.stages[stage.id];
       const banner = document.createElement('div');
       banner.className = 'stage-scene-banner';
-      banner.innerHTML = stageSceneSvg(stage.pattern, stage.floor);
-      const title = document.createElement('div');
-      title.className = 'stage-detail-title';
+      const img = document.createElement('img');
+      img.className = 'stage-scene-img';
+      img.src = STAGE_BANNER_URL[stage.id] ?? mapWorldUrl;
+      img.alt = '';
+      img.draggable = false;
+      const overlay = document.createElement('div');
+      overlay.className = 'stage-scene-overlay';
       const nameEl = document.createElement('span');
       nameEl.className = 'stage-detail-name';
       nameEl.textContent = stage.name;
-      const eraEl = document.createElement('span');
-      eraEl.className = 'stage-detail-era';
-      eraEl.textContent = stage.era;
-      title.append(nameEl, eraEl);
-      const desc = document.createElement('p');
-      desc.className = 'stage-detail-desc';
-      desc.textContent = stage.desc;
-      const record = document.createElement('p');
-      record.className = 'stage-detail-record mono';
-      if (rec && (rec.clears > 0 || rec.bestSurvivalSec > 0)) {
-        const best = Math.floor(rec.bestSurvivalSec / 60) + ':'
-          + String(rec.bestSurvivalSec % 60).padStart(2, '0');
-        record.textContent = '클리어 ' + rec.clears + '회 · 최고 생존 ' + best
-          + (rec.bestKills > 0 ? ' · 최고 처치 ' + rec.bestKills : '');
-      } else {
-        record.textContent = '아직 배달 기록이 없어요 — 첫 배달을 떠나 보세요';
+      const starsEl = document.createElement('span');
+      starsEl.className = 'stage-detail-stars';
+      starsEl.textContent = difficultyStars(this.stageIdx);
+      starsEl.setAttribute('aria-label', '난이도 별 ' + (this.stageIdx + 1) + '개');
+      overlay.append(nameEl, starsEl);
+      banner.append(img, overlay);
+      head.appendChild(banner);
+      // 기록은 숫자 칩으로만 — 설명 문장 없음
+      const chips = document.createElement('div');
+      chips.className = 'stage-record-chips mono';
+      const chip = (text: string, cls = ''): void => {
+        const el = document.createElement('span');
+        el.className = 'stage-record-chip' + (cls ? ' ' + cls : '');
+        el.textContent = text;
+        chips.appendChild(el);
+      };
+      if (rec && rec.clears > 0) chip('完 ×' + rec.clears, 'is-clear');
+      if (rec && rec.bestSurvivalSec > 0) {
+        chip('최고 ' + Math.floor(rec.bestSurvivalSec / 60) + ':'
+          + String(rec.bestSurvivalSec % 60).padStart(2, '0'));
       }
-      head.append(banner, title, desc, record);
+      if (rec && rec.bestKills > 0) chip('처치 ' + rec.bestKills);
       const next = STAGES[this.stageIdx + 1];
       if (next && !this.isStageUnlocked(this.stageIdx + 1)) {
-        const hint = document.createElement('p');
-        hint.className = 'stage-detail-hint';
-        hint.textContent = '다음 근무지는 ' + this.stageUnlockText(next);
-        head.appendChild(hint);
+        chip('다음 해금 ' + Math.round(next.unlockReachSec / 60) + '분', 'is-next');
       }
+      if (chips.childElementCount > 0) head.appendChild(chips);
     }
     const bgmBtn = document.getElementById('btn-bgm-toggle');
     if (bgmBtn) { bgmBtn.textContent = this.audio.bgmMuted ? '음악 꺼짐' : '음악 켜짐'; bgmBtn.setAttribute('aria-pressed', this.audio.bgmMuted ? 'false' : 'true'); }
@@ -4565,7 +4588,7 @@ export class GameScene {
   private syncNightSurchargeUi(): void {
     const btn = document.getElementById('btn-night-surcharge');
     if (btn) {
-      btn.textContent = this.nightSurcharge ? '야간 할증: 켜짐 (클리어·연장 보상 +60%)' : '야간 할증: 꺼짐';
+      btn.textContent = '☾ 야간 할증 · 보상 +60%';
       btn.classList.toggle('is-on', this.nightSurcharge);
       btn.setAttribute('aria-pressed', this.nightSurcharge ? 'true' : 'false');
     }
@@ -4753,9 +4776,10 @@ export class GameScene {
       // 후보는 해금된 것만 뽑으므로 항상 실명이다 — 방어적으로 한 번 더 가린다
       const charName = this.save.isUnlocked(ch.id) ? ch.name : '???';
       const stageName = this.isStageUnlocked(info.stageIdx) ? st.name : '???';
-      meta.textContent = info.dateKey + ' · ' + charName + ' · ' + stageName + ' · [' + info.modifier.name + ']';
+      meta.textContent = charName + ' · ' + stageName + ' · ' + info.modifier.name;
     }
     if (desc) desc.textContent = info.modifier.desc;
+    if (meta) meta.title = info.modifier.desc;
   }
 
   private syncDailyHudChip(): void {

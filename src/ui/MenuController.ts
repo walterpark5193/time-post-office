@@ -33,7 +33,7 @@ export interface MenuControllerHandle {
 const SCREEN_TITLES: Readonly<Record<MenuScreen, string>> = {
   title: '',
   character: '배달원 선택',
-  stage: '난이도 · 근무지 선택',
+  stage: '배달 지도',
   upgrades: '영구 강화',
   codex: '우체국 도감',
   journal: '기록 · 업적',
@@ -98,7 +98,7 @@ export function initMainMenu(
   function syncSelectionSummary(): void {
     if (charSummary) charSummary.textContent = '선택한 배달원: ' + selection.characterName;
     if (runSummary) {
-      runSummary.textContent = '출격 준비: ' + selection.characterName + ' · ' + selection.stageName
+      runSummary.textContent = selection.characterName + ' · ' + selection.stageName
         + (selection.modeName ? ' · ' + selection.modeName : '');
     }
   }
