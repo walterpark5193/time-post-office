@@ -303,7 +303,7 @@ export class SaveManager {
       this.save();
       return {
         status: 'migrated',
-        message: '저장 데이터를 v' + prevVer + ' → v' + this.currentVersion + '으로 옮겼습니다.'
+        message: '저장 데이터를 v' + prevVer + ' → v' + this.currentVersion + '로 옮겼습니다.'
       };
     }
     return { status: 'ok', message: '' };

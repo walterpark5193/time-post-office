@@ -28,15 +28,15 @@ export const DAILY_MODIFIERS: readonly DailyModifierDef[] = [
     id: 'express_rush',
     name: '초고속 특급',
     // 체력·이동속도 배율은 잡몹·엘리트(spawnEnemy)에만 걸리고 보스(spawnBoss)에는 안 걸린다
-    desc: '이동 속도 +20% · 대시 기다리는 시간 -25% · 일반 적·센 적 이동 속도 +20%',
+    desc: '이동속도 +20% · 대시 쿨 -25% · 일반·엘리트 적 이동속도 +20%',
     playerSpeedBonus: 0.2, enemySpeedMul: 1.2, dashCdMul: 0.75,
     enemyHpMul: 1, playerDmgBonus: 0, expBonus: 0,
     playerCdMul: 1, spawnIntervalMul: 1, critBonus: 0, maxHpMul: 1,
   },
   {
     id: 'heavy_mail',
-    name: '무거운 특급',
-    desc: '공격력 +20% · 경험치 +15% · 일반 적·센 적 체력 +25%',
+    name: '과적 특급',
+    desc: '공격력 +20% · 경험치 +15% · 일반·엘리트 적 체력 +25%',
     playerSpeedBonus: 0, enemySpeedMul: 1, dashCdMul: 1,
     enemyHpMul: 1.25, playerDmgBonus: 0.2, expBonus: 0.15,
     playerCdMul: 1, spawnIntervalMul: 1, critBonus: 0, maxHpMul: 1,
@@ -44,7 +44,7 @@ export const DAILY_MODIFIERS: readonly DailyModifierDef[] = [
   {
     id: 'rapid_dispatch',
     name: '긴급 발송',
-    desc: '공격 기다리는 시간 -18% · 일반 적 나오는 수 +20%',
+    desc: '공격 쿨타임 -18% · 일반 적 스폰 밀도 +20%',
     playerSpeedBonus: 0, enemySpeedMul: 1, dashCdMul: 1,
     enemyHpMul: 1, playerDmgBonus: 0, expBonus: 0,
     playerCdMul: 0.82, spawnIntervalMul: 0.83, critBonus: 0, maxHpMul: 1,
@@ -52,7 +52,7 @@ export const DAILY_MODIFIERS: readonly DailyModifierDef[] = [
   {
     id: 'glass_courier',
     name: '유리 소포',
-    desc: '공격력 +35% · 급소 +10% · 최대 체력 -20%',
+    desc: '공격력 +35% · 치명타 +10% · 최대 체력 -20%',
     playerSpeedBonus: 0, enemySpeedMul: 1, dashCdMul: 1,
     enemyHpMul: 1, playerDmgBonus: 0.35, expBonus: 0,
     playerCdMul: 1, spawnIntervalMul: 1, critBonus: 0.1, maxHpMul: 0.8,
