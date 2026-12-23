@@ -170,6 +170,24 @@
       "eliteCountPerWave": 1,
       "choiceLockMs": 350
     },
+    "quickMode": {
+      "id": "express",
+      "name": "특급 배달",
+      "runDurationSec": 300,
+      "weaponSlots": 4,
+      "startingWeaponLevel": 3,
+      "expMultiplier": 1.4,
+      "spawn": {
+        "intervalStartSec": 0.55,
+        "intervalEndSec": 0.30,
+        "batchStart": 2,
+        "batchEnd": 5,
+        "hpScalePerMinute": 1.10
+      },
+      "finalBossSpawnSec": 270,
+      "finalBossHpMultiplier": 0.40,
+      "rewardMultiplier": 0.45
+    },
     "playerIframeSec": 0.5,
     "enemyContactCooldownSec": 0.4,
     "baseMagnetRadius": 127.5,

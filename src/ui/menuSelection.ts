@@ -15,6 +15,8 @@ export interface MenuSelectionDetail {
   characterName: string;
   /** 현재 선택된 근무지 표시 이름 — STAGES */
   stageName: string;
+  /** 배달 모드 표시 이름 — '정규 15분' · '특급 5분' (특급 배달 = 5분 퀵 모드) */
+  modeName?: string;
 }
 
 export function emitMenuSelection(detail: MenuSelectionDetail): void {

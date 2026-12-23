@@ -1,5 +1,5 @@
 import type {
-  CharacterDef, CharacterSkillDef, CharacterSkillSet, EngineConfig, EvolutionDef, FusionDef, MetaUpgradeDef, SaveDiscovered, StageEnvDef, ViewportMetrics, WeaponDef
+  BossDef, CharacterDef, CharacterSkillDef, CharacterSkillSet, EngineConfig, EvolutionDef, FusionDef, MetaUpgradeDef, QuickModeConfig, SaveDiscovered, StageEnvDef, ViewportMetrics, WeaponDef
 } from '../config/types';
 import { SaveManager } from '../save/SaveManager';
 import {
@@ -7,7 +7,7 @@ import {
   DAILY_CLEAR_BONUS_STAMPS, type DailyChallengeInfo, type DailyModifierDef,
 } from './DailyChallenge';
 import {
-  RunCheckpointStore, formatElapsed, RUN_CHECKPOINT_VERSION, MAX_RUN_RESUMES, type RunCheckpoint,
+  RunCheckpointStore, formatElapsed, RUN_CHECKPOINT_VERSION, RUN_MODE_NORMAL, MAX_RUN_RESUMES, type RunCheckpoint,
 } from '../save/RunCheckpoint';
 import { AudioUnlock } from '../audio/AudioUnlock';
 import { SpatialGrid } from '../core/SpatialGrid';
@@ -250,6 +250,8 @@ const NIGHT_HP_MUL = 1.4;
 const NIGHT_SPEED_MUL = 1.15;
 const NIGHT_SPAWN_INTERVAL_MUL = 0.8;
 const NIGHT_STAMP_MUL = 1.6;
+/** 5분 퀵 모드 「특급 배달」 메뉴 선택 저장 키 — 'normal'(정규 15분) 또는 game.quickMode.id('express') */
+const QUICK_MODE_STORAGE_KEY = 'time_post_office_mode_v1';
 /** 보스 격파 슬로우모션 피니시 지속(초)·배율 및 연속 처치 콤보 유지 시간(초) */
 const BOSS_SLOWMO_SEC = 0.45;
 const BOSS_SLOWMO_SCALE = 0.22;
@@ -422,6 +424,11 @@ export class GameScene {
   private stageIdx = 0;
   /** 야간 할증 모드 활성 여부 (체크포인트 v2 무변경, localStorage 별도 키) */
   private nightSurcharge = false;
+  /** 5분 퀵 모드 「특급 배달」 — 메뉴에서 고른 모드(저장값)와 이번 런에 적용된 모드 */
+  private quickModeSelected = false;
+  private runQuickMode = false;
+  /** 특급 배달 경험치 ×expMultiplier 의 소수 잔량 — 버리지 않고 다음 획득에 이월한다 */
+  private quickExpCarry = 0;
   /** 일일 특급 배달(Daily Seed Challenge) 상태 — 핫패스 무할당 */
   private dailyInfo: DailyChallengeInfo;
   private dailyRunActive = false;
@@ -1204,6 +1211,9 @@ export class GameScene {
       passiveMaxLevel: cfg.game.passiveMaxLevel,
       weaponSlots: cfg.game.weaponSlots,
       passiveSlots: cfg.game.passiveSlots,
+      quickModeId: cfg.game.quickMode.id,
+      quickWeaponSlots: cfg.game.quickMode.weaponSlots,
+      quickRunDurationSec: cfg.game.quickMode.runDurationSec,
       banishPerRun: cfg.game.levelUp.banishPerRun,
       skipPerRun: cfg.game.levelUp.skipPerRun,
       bossCount: cfg.game.bosses.length,
@@ -1303,8 +1313,19 @@ export class GameScene {
     this.bindLifecycle();
     this.bindUi();
     try { this.nightSurcharge = localStorage.getItem(NIGHT_SURCHARGE_KEY) === '1'; } catch { this.nightSurcharge = false; }
+    try {
+      this.quickModeSelected = localStorage.getItem(QUICK_MODE_STORAGE_KEY) === cfg.game.quickMode.id;
+    } catch { this.quickModeSelected = false; }
+    this.syncQuickModeUi();
+    this.syncMenuSelection();
     this.syncNightSurchargeUi();
     this.syncJuiceToggleUi();
+    document.getElementById('btn-mode-normal')?.addEventListener('click', () => {
+      if (this.quickModeSelected) this.setQuickModeSelected(false);
+    });
+    document.getElementById('btn-mode-express')?.addEventListener('click', () => {
+      if (!this.quickModeSelected) this.setQuickModeSelected(true);
+    });
     document.getElementById('btn-night-surcharge')?.addEventListener('click', () => {
       this.nightSurcharge = !this.nightSurcharge;
       try { localStorage.setItem(NIGHT_SURCHARGE_KEY, this.nightSurcharge ? '1' : '0'); } catch { /* ignore */ }
@@ -1586,6 +1607,8 @@ export class GameScene {
       }
       document.getElementById('start-overlay')!.classList.add('hidden');
       document.getElementById('game-hud')!.classList.remove('hidden');
+      // 이번 런의 배달 모드를 메뉴 선택으로 고정한다 (런 중 메뉴 토글이 바뀌어도 이 런은 그대로)
+      this.runQuickMode = this.quickModeSelected;
       // 새 배달은 저장된 「이어서 배달」 기록을 지우고 처음부터 시작한다 (resetRun 이 일일 상태도 정리한다)
       this.clearCheckpoint();
       this.resetRun();
@@ -1961,6 +1984,7 @@ export class GameScene {
     emitMenuSelection({
       characterName: this.cfg.game.characters[this.selectedCharacterIdx()]?.name ?? '',
       stageName: this.stage().name,
+      modeName: this.quickModeSelected ? '특급 5분' : '정규 15분',
     });
   }
 
@@ -4232,6 +4256,7 @@ export class GameScene {
     // 무기 확장 1차 파생 상태(궤도 재타격·반송 엽서·지뢰·낙하 소포·노선 고리) 초기화
     this.clearWave1State();
     this.feverExpCarry = 0;
+    this.quickExpCarry = 0;
     this.timeStopSec = 0; this.magnetAllSec = 0; this.bombFlashTtl = 0;
     this.timeStopUiText = '';
     this.timeStopBannerTopDirty = true;
@@ -4320,7 +4345,9 @@ export class GameScene {
     const ch = this.cfg.game.characters[this.selectedCharacterIdx()];
     const startIdx = this.cfg.game.weapons.findIndex((w) => w.id === ch.startWeaponId);
     const startWeaponIdx = startIdx >= 0 ? startIdx : 0;
-    this.weaponLevel[startWeaponIdx] = 1; // 선택 캐릭터 시작 무기
+    // 선택 캐릭터 시작 무기 — 특급 배달(5분)은 시작 무기 Lv.3부터 출발한다
+    const runQuick = this.quick();
+    this.weaponLevel[startWeaponIdx] = runQuick ? runQuick.startingWeaponLevel : 1;
     this.weaponFirstTimeSec[startWeaponIdx] = 0;
     this.weaponOrder.length = 0; this.weaponOrder.push(startWeaponIdx);
     this.maxHp = 0; this.hp = 0;
@@ -4345,6 +4372,75 @@ export class GameScene {
     }
     const chip = document.getElementById('night-surcharge-chip');
     if (chip) chip.classList.toggle('hidden', !this.nightSurcharge);
+  }
+
+  /* ---------------- 5분 퀵 모드 「특급 배달」 ---------------- */
+
+  /** 특급 배달(5분 퀵 모드) 설정 — 이번 런이 특급 배달일 때만 game.quickMode, 정규 배달이면 null */
+  private quick(): QuickModeConfig | null {
+    return this.runQuickMode ? this.cfg.game.quickMode : null;
+  }
+
+  /** 이번 런의 제한 시간(초) — 특급 배달 300초 · 정규 900초 */
+  private runDurationSec(): number {
+    const q = this.quick();
+    return q ? q.runDurationSec : this.cfg.game.runDurationSec;
+  }
+
+  /** 이번 런의 무기 슬롯 상한 — 특급 배달 4 · 정규 6 (패시브 슬롯은 game.passiveSlots 유지) */
+  private weaponSlotLimit(): number {
+    const q = this.quick();
+    return q ? q.weaponSlots : this.cfg.game.weaponSlots;
+  }
+
+  /** 메뉴에서 배달 모드 선택을 바꾸고 저장한다 — 다음 출격부터 적용된다 */
+  private setQuickModeSelected(on: boolean): void {
+    this.quickModeSelected = on;
+    try {
+      window.localStorage.setItem(QUICK_MODE_STORAGE_KEY, on ? this.cfg.game.quickMode.id : RUN_MODE_NORMAL);
+    } catch (_) { /* 저장 불가 환경 무시 */ }
+    this.syncQuickModeUi();
+    this.syncMenuSelection();
+  }
+
+  /** 배달 모드 토글(정규 15분 / 특급 5분) 상태 동기화 */
+  private syncQuickModeUi(): void {
+    const normalBtn = document.getElementById('btn-mode-normal');
+    const expressBtn = document.getElementById('btn-mode-express');
+    if (normalBtn) {
+      normalBtn.classList.toggle('is-on', !this.quickModeSelected);
+      normalBtn.setAttribute('aria-pressed', this.quickModeSelected ? 'false' : 'true');
+    }
+    if (expressBtn) {
+      expressBtn.classList.toggle('is-on', this.quickModeSelected);
+      expressBtn.setAttribute('aria-pressed', this.quickModeSelected ? 'true' : 'false');
+    }
+    // 인게임 HUD 칩 문구 — 이름과 보상 배율을 engine.json 값에서 만든다
+    const chip = document.getElementById('quick-mode-chip');
+    if (chip) {
+      const q = this.cfg.game.quickMode;
+      chip.textContent = q.name + ' · 보상 ' + Math.round(q.rewardMultiplier * 100) + '%';
+    }
+  }
+
+  /**
+   * 이번 런 모드에서 이 보스의 등장 시각(초).
+   * 특급 배달: 맵 전용 최종 보스(stageId 일치)만 finalBossSpawnSec(270초)로 앞당기고,
+   * 공통 보스(3:30·7:00·10:00)는 원래 시각 그대로 — 300초 안에 오는 3:30만 등장하고
+   * 7:00·10:00은 Infinity(런이 끝나기 전에 오지 않는다). 정규 배달은 항상 def.spawnSec.
+   */
+  private bossSpawnSec(def: BossDef): number {
+    const q = this.quick();
+    if (!q) return def.spawnSec;
+    if (def.stageId !== undefined && def.stageId === this.stage().id) return q.finalBossSpawnSec;
+    return def.spawnSec <= q.runDurationSec ? def.spawnSec : Infinity;
+  }
+
+  /** 이번 런 모드에서 이 보스의 HP 배율 — 특급 배달은 맵 전용 최종 보스만 finalBossHpMultiplier(×0.40) */
+  private bossHpMul(def: BossDef): number {
+    const q = this.quick();
+    if (q && def.stageId !== undefined && def.stageId === this.stage().id) return q.finalBossHpMultiplier;
+    return 1;
   }
 
   /** 일일 런 로컬 상태를 모두 지운다 — 일반 선택 값(save.selectedCharacter·stageIdx)은 건드리지 않는다 */
@@ -4389,6 +4485,8 @@ export class GameScene {
   private startDailyRun(): void {
     const info = this.todayDailyInfo();
     this.dailyInfo = info;
+    // 일일 특급 배달은 고정 구성·규칙이라 배달 모드 선택과 섞지 않는다 — 항상 정규 배달(15분) 규칙
+    this.runQuickMode = false;
     this.dailyRunActive = true;
     this.dailyMod = info.modifier;
     this.dailyCharIdx = info.charIdx;
@@ -4695,6 +4793,9 @@ export class GameScene {
       if (this.nightSurcharge && award > 0) award = Math.round(award * NIGHT_STAMP_MUL);
       // 신규 노드 「명예 우표」: 클리어·사망 정산 기념 우표 가산 (PR #121)
       if (award > 0) award = Math.round(award * (1 + this.metaBonus('honor_stamp')));
+      // 특급 배달(5분) 보상 배율 — 정규의 45%. 최종 우표에 반올림 적용한다
+      const runQuick = this.quick();
+      if (runQuick && award > 0) award = Math.round(award * runQuick.rewardMultiplier);
       // 일일 특급 배달 정산(레코드 저장 + 첫 클리어 +50) — 연장 근무 경로와 함께 정확히 1회
       award += this.settleDailyClear(clearedFinal);
       const d = this.save.data;
@@ -4747,6 +4848,15 @@ export class GameScene {
     document.getElementById('death-pill')!.textContent = clearedFinal ? '배달 완료 영수증' : '반송장';
     document.getElementById('death-title')!.textContent = clearedFinal ? '새벽 배달 완료!' : '배달 실패… 반송 처리';
     document.getElementById('death-desc')!.textContent = desc;
+    // 특급 배달(5분)로 끝난 판은 결과 화면 상단에 모드·보상 배율 배지를 띄운다
+    const runQuickBadge = this.quick();
+    const modeBadge = document.getElementById('death-mode-badge');
+    if (modeBadge) {
+      modeBadge.classList.toggle('hidden', !runQuickBadge);
+      if (runQuickBadge) {
+        modeBadge.textContent = runQuickBadge.name + ' · 보상 ' + Math.round(runQuickBadge.rewardMultiplier * 100) + '%';
+      }
+    }
     this.hudCache = '';
     this.renderDeathReport();
     document.getElementById('death-overlay')!.classList.remove('hidden');
@@ -4808,6 +4918,7 @@ export class GameScene {
       savedAt: Date.now(),
       charId: g.characters[this.selectedCharacterIdx()].id,
       stageId: this.stage().id,
+      mode: this.runQuickMode ? this.cfg.game.quickMode.id : RUN_MODE_NORMAL,
       overtime: this.overtimeActive,
       overtimeStartSec: this.overtimeActive ? this.overtimeStartSec : 0,
       overtimeAwardStamps: this.overtimeActive ? this.overtimeAwardStamps : 0,
@@ -4921,16 +5032,17 @@ export class GameScene {
     const stage = STAGES.find((s) => s.id === cp.stageId);
     const charName = charDef ? charDef.name : cp.charId;
     const time = formatElapsed(cp.elapsedSec);
+    const modeText = cp.mode === this.cfg.game.quickMode.id ? ' · ' + this.cfg.game.quickMode.name : '';
     // 남은 복구 횟수 — 판당 MAX_RUN_RESUMES 회. 다 쓰면 카드는 남기되 누를 수 없게 둔다
     const left = Math.max(0, MAX_RUN_RESUMES - cp.resumeCount);
     const limitText = left > 0 ? ' · 이어하기 ' + left + '/' + MAX_RUN_RESUMES : ' · 이어하기 횟수 소진';
     if (detail) {
-      detail.textContent = charName + ' · ' + (stage ? stage.name : cp.stageId) +
+      detail.textContent = charName + ' · ' + (stage ? stage.name : cp.stageId) + modeText +
         ' · ' + time + ' · 레벨 ' + cp.level + (cp.overtime ? ' · 연장 근무' : '') + limitText;
     }
     btn.disabled = left <= 0;
     btn.classList.remove('hidden');
-    const aria = '이어서 배달 — ' + charName + ' ' + time + ' 레벨 ' + cp.level
+    const aria = '이어서 배달 — ' + charName + ' ' + time + ' 레벨 ' + cp.level + modeText
       + (left > 0 ? ' (이어하기 ' + left + '번 남음)' : ' (이어하기 횟수 소진)');
     btn.setAttribute('aria-label', aria);
     if (left > 0) btn.removeAttribute('title');
@@ -4945,6 +5057,8 @@ export class GameScene {
       showToast('이어서 배달은 ' + MAX_RUN_RESUMES + '회까지만 — 새 배달로 시작해 주세요');
       return;
     }
+    // 저장된 배달 모드로 이어간다 — 정규/특급을 섞어 복구하지 않는다 (구 기록 mode 없음 = 정규)
+    this.runQuickMode = cp.mode === this.cfg.game.quickMode.id;
     this.save.data.selectedCharacter = cp.charId;
     const stageIdx = STAGES.findIndex((s) => s.id === cp.stageId);
     if (stageIdx >= 0) {
@@ -5109,7 +5223,7 @@ export class GameScene {
       if (!this.bossInStage(i, cpStageId)) continue;
       for (let j = i + 1; j < g.bosses.length; j++) {
         if (!this.bossInStage(j, cpStageId)) continue;
-        if (cp.elapsedSec >= g.bosses[j].spawnSec) { this.bossSpawned[i] = 1; break; }
+        if (cp.elapsedSec >= this.bossSpawnSec(g.bosses[j])) { this.bossSpawned[i] = 1; break; }
       }
     }
     // 1분 생존 업적은 이미 지난 판정이다 — 복구 때 다시 알리지 않는다
@@ -5117,9 +5231,11 @@ export class GameScene {
     this.nextUnlockAtSec = this.nextUnlockReachSec();
 
     // 스폰·이벤트 타이머: 새 런의 '첫 등장' 시각이 아니라 현재 시간 기준 주기로 다시 센다
-    const tRatio = Math.min(1, cp.elapsedSec / g.runDurationSec);
-    this.spawnTimer = g.spawn.intervalStartSec +
-      (g.spawn.intervalEndSec - g.spawn.intervalStartSec) * tRatio;
+    // (특급 배달은 game.quickMode.spawn 곡선 · 제한 시간도 이번 런 모드 기준)
+    const cpSpawn = this.quick() ? this.quick()!.spawn : g.spawn;
+    const tRatio = Math.min(1, cp.elapsedSec / this.runDurationSec());
+    this.spawnTimer = cpSpawn.intervalStartSec +
+      (cpSpawn.intervalEndSec - cpSpawn.intervalStartSec) * tRatio;
     this.eliteTimer = g.spawn.eliteIntervalSec;
     this.destructSpawnTimer = g.destructibles.firstSpawnSec;
     this.parcelSpawnTimer = g.addresseeParcel.firstSpawnSec;
@@ -5164,6 +5280,8 @@ export class GameScene {
    */
   private openOvertimeOffer(librarianBonus: boolean): void {
     if (!this.started || this.over || this.overtimeActive || this.overtimeOfferOpen) return;
+    // 특급 배달(5분)은 연장 근무 없이 300초 생존·최종 보스 처치 즉시 클리어 결과 화면으로 끝낸다
+    if (this.quick()) { this.endRun(true, librarianBonus); return; }
     const modal = document.getElementById('overtime-modal');
     if (!modal) {
       // DOM 이 없는 비정상 환경에서는 기존 정시 퇴근 흐름으로 안전하게 떨어진다
@@ -5300,6 +5418,14 @@ export class GameScene {
   }
 
   private gainExp(amount: number): void {
+    // 특급 배달(5분): 경험치 입력에 ×expMultiplier + 소수 잔량 carry — 버리지 않고 다음 획득에 이월한다
+    const runQuick = this.quick();
+    if (runQuick) {
+      const total = amount * runQuick.expMultiplier + this.quickExpCarry;
+      const whole = Math.floor(total + 1e-9);
+      this.quickExpCarry = total - whole;
+      amount = whole;
+    }
     this.exp += amount;
     const levelBefore = this.level;
     while (this.exp >= this.expNeeded()) {
@@ -5735,7 +5861,7 @@ export class GameScene {
       // 선호 무기 풀 하드 필터 — 미보유(신규) 무기 카드는 현재 배달원의 preferredWeaponIds 14종만 등장.
       // 이미 보유한 무기(lv > 0)의 강화 카드와 진화·합체 카드는 이 필터 대상이 아니다(풀 밖이어도 항상 등장).
       if (lv === 0 && !preferredIds.has(w.id)) continue;
-      if (lv === 0 && this.ownedWeapons() >= g.weaponSlots) continue;
+      if (lv === 0 && this.ownedWeapons() >= this.weaponSlotLimit()) continue;
       if (lv >= g.weaponMaxLevel) continue;
       pool.push({
         id: 'w:' + i,
@@ -6436,7 +6562,9 @@ export class GameScene {
       let bossPending = false;
       for (let i = 0; i < g.bosses.length; i++) {
         if (!this.bossInStage(i, stage.id)) continue;
-        if (this.bossSpawned[i] === 0) { bossPending = true; break; }
+        // 이번 런 모드에서 아직 등장할 보스가 남아 있을 때만 풀 마지막 칸을 예약한다
+        // (특급 배달은 300초 뒤에 오는 7:00·10:00 보스가 Infinity 라 예약되지 않는다)
+        if (this.bossSpawned[i] === 0 && this.bossSpawnSec(g.bosses[i]) < Infinity) { bossPending = true; break; }
       }
       if (bossPending && this.enemies.count >= this.enemies.cap - 1) return -1;
     }
@@ -6484,7 +6612,10 @@ export class GameScene {
     // 엘리트는 eliteHpMultiplier(×12)·시간 스케일과 이 스테이지 배율을 함께 받아
     // 황야 엘리트가 본관 엘리트보다 단단해진다(황야 엘리트 실효 ×1.15) — 스테이지
     // 차등이 보스에서만 사라지고 잡몹·엘리트에서 남는 의도된 동작이며 수치는 현행 유지.
-    const hpMul = (1 + minutes * g.spawn.hpScalePerMinute)
+    // 특급 배달(5분)은 분당 HP 스케일만 game.quickMode.spawn.hpScalePerMinute 로 바꾼다
+    const runQuick = this.quick();
+    const hpScalePerMinute = runQuick ? runQuick.spawn.hpScalePerMinute : g.spawn.hpScalePerMinute;
+    const hpMul = (1 + minutes * hpScalePerMinute)
       * (elite ? g.spawn.eliteHpMultiplier : 1) * stage.enemyHpMul * this.overtimeHpMul
       * (this.nightSurcharge ? NIGHT_HP_MUL : 1)
       * (this.dailyRunActive && this.dailyMod ? this.dailyMod.enemyHpMul : 1);
@@ -6601,7 +6732,8 @@ export class GameScene {
     const sx = this.px + Math.cos(a) * off;
     const sy = this.py + Math.sin(a) * off;
     // 테스트 모드(?debug=1) 보스 HP 1 — 두 spawn 경로(재시도 포함) 모두 같은 값 사용
-    const bossHp = this.debugEnemyHp1 ? 1 : def.hp;
+    // 특급 배달(5분)은 맵 전용 최종 보스만 HP ×0.40 (본관 망각의 사서 60,000 → 24,000)
+    const bossHp = this.debugEnemyHp1 ? 1 : def.hp * this.bossHpMul(def);
     let id = this.enemies.spawn(
       sx, sy, def.radius, def.speed, bossHp,
       this.cfg.game.tuning.bossSpriteKind); // kind는 원거리 판정용 (아트는 boss 인덱스로 배정)
@@ -12064,9 +12196,10 @@ export class GameScene {
     }
     const timeFrozen = this.timeStopSec > 0;
     if (!this.overtimeActive) {
-      // 보스 피니시(슬로우모션) 중이면 15분 클리어도 잠시 미룬다 — 피니시 종료 후 사서 클리어(+50 보너스) 흐름으로 이어진다
-      if (this.gameTime >= g.runDurationSec && !this.bossFinishPopupsPending) {
-        // 15분 클리어: 바로 결과 화면이 아니라 연장 근무 선택 모달을 먼저 띄운다
+      // 보스 피니시(슬로우모션) 중이면 클리어도 잠시 미룬다 — 피니시 종료 후 사서 클리어(+50 보너스) 흐름으로 이어진다
+      if (this.gameTime >= this.runDurationSec() && !this.bossFinishPopupsPending) {
+        // 제한 시간 클리어: 바로 결과 화면이 아니라 연장 근무 선택 모달을 먼저 띄운다
+        // (특급 배달은 openOvertimeOffer 가 모달 없이 바로 클리어 결과로 끝낸다)
         this.openOvertimeOffer(false);
         return;
       }
@@ -12166,12 +12299,14 @@ export class GameScene {
 
     // 스폰·보스 패턴은 황금 모래시계의 시간 정지 중 정지한다 (플레이어 이동·무기·우표 흡수는 정상)
     if (!timeFrozen) {
-      // 스폰 (시간에 따라 간격 감소·배치 증가)
-      const tRatio = Math.min(1, this.gameTime / g.runDurationSec);
+      // 스폰 (시간에 따라 간격 감소·배치 증가) — 특급 배달은 game.quickMode.spawn 곡선 사용
+      const runQuick = this.quick();
+      const spawnCfg = runQuick ? runQuick.spawn : g.spawn;
+      const tRatio = Math.min(1, this.gameTime / this.runDurationSec());
       this.spawnTimer -= dt;
       if (this.spawnTimer <= 0) {
-        let interval = (g.spawn.intervalStartSec +
-          (g.spawn.intervalEndSec - g.spawn.intervalStartSec) * tRatio)
+        let interval = (spawnCfg.intervalStartSec +
+          (spawnCfg.intervalEndSec - spawnCfg.intervalStartSec) * tRatio)
           * this.stage().spawnIntervalMul * this.envSpawnIntervalActive
           * this.overtimeSpawnIntervalMul
           * (this.nightSurcharge ? NIGHT_SPAWN_INTERVAL_MUL : 1)
@@ -12179,8 +12314,8 @@ export class GameScene {
         // 연장 근무: 단계가 올라가도 스폰 간격이 하한 아래로 내려가지 않게 막는다
         if (this.overtimeActive) interval = Math.max(g.overtime.minSpawnIntervalSec, interval);
         this.spawnTimer += interval;
-        let batch = Math.round(g.spawn.batchStart +
-          (g.spawn.batchEnd - g.spawn.batchStart) * tRatio);
+        let batch = Math.round(spawnCfg.batchStart +
+          (spawnCfg.batchEnd - spawnCfg.batchStart) * tRatio);
         // PR-B: 이벤트 스폰 총량을 일반 스폰에서 차감해 총량 유지
         if (this.spawnDebt > 0) {
           // 배치당 차감 상한 — 이벤트 직후 긴 공백 방지, 총량은 부채로 유지 (PR-B Minor)
@@ -12214,10 +12349,11 @@ export class GameScene {
       this.updateSpawnEvents();
 
       // 보스 스폰 — 공통 보스(3:30·7:00·10:00) + 이 맵 전용 13:00 최종 보스만
+      // (특급 배달은 맵 전용 최종 보스가 270초 · 300초 안에 오지 않는 보스는 Infinity 로 건너뜀)
       const bossStageId = this.stage().id;
       for (let i = 0; i < g.bosses.length; i++) {
         if (!this.bossInStage(i, bossStageId)) continue;
-        if (this.bossSpawned[i] === 0 && this.gameTime >= g.bosses[i].spawnSec) {
+        if (this.bossSpawned[i] === 0 && this.gameTime >= this.bossSpawnSec(g.bosses[i])) {
           this.spawnBoss(i);
         }
       }
@@ -14096,7 +14232,7 @@ export class GameScene {
     const key = timer + '|' + this.level + '|' + hpText + '|' + this.kills + '|' +
       this.exp + '/' + this.expNeeded() +
       '|' + this.save.data.commemorativeStamps + '|' + bossHp +
-      '|' + (overtimeOn ? 'ot' : '');
+      '|' + (overtimeOn ? 'ot' : '') + '|' + (this.runQuickMode ? 'q' : '');
     if (!force && key === this.hudCache) {
       this.renderBuildHud();
       return;
@@ -14105,6 +14241,8 @@ export class GameScene {
     document.getElementById('game-timer')!.textContent = timer;
     // HUD 타이머 옆 연장 근무 배지 — 연장 근무 중에만 보인다
     document.getElementById('game-overtime-badge')?.classList.toggle('hidden', !overtimeOn);
+    // 특급 배달(5분) HUD 칩 — 특급 배달 런에만 보인다
+    document.getElementById('quick-mode-chip')?.classList.toggle('hidden', !this.runQuickMode);
     document.getElementById('game-level')!.textContent = '레벨 ' + this.level;
     document.getElementById('game-hp-text')!.textContent = hpText;
     document.getElementById('game-kills')!.textContent = '처치 ' + this.kills;

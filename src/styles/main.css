@@ -5335,6 +5335,63 @@ body[data-app-mode="game"] #start-overlay[data-menu-screen="journal"] .menu-back
 }
 .daily-run-chip.hidden { display: none; }
 
+/* ── 5분 퀵 모드 「특급 배달」 — 배달 모드 토글 · HUD 칩 · 결과 배지 (PR #130) ── */
+.quick-mode-box {
+  display: flex;
+  gap: 6px;
+  margin: 8px 0 4px;
+  padding: 6px;
+  border: 1px dashed var(--rule-strong);
+  border-radius: 2px;
+  background-color: var(--paper-lo);
+}
+.mode-seg-btn {
+  flex: 1 1 0;
+  min-height: 40px;
+  font-size: 12.5px;
+  font-weight: 800;
+  border: 1px solid var(--rule-strong);
+  border-radius: 2px;
+  background-color: var(--paper);
+  color: var(--ink-2);
+}
+.mode-seg-btn.is-on {
+  background-color: var(--ink);
+  border-color: var(--ink);
+  color: var(--cream);
+}
+.quick-mode-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  margin-top: 3px;
+  border-radius: 2px;
+  background-color: rgba(176, 47, 30, 0.92);
+  border: 1px solid #fde68a;
+  color: #fffbeb;
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+}
+.quick-mode-chip.hidden { display: none; }
+.death-mode-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0 auto 6px;
+  padding: 2px 9px;
+  border-radius: 2px;
+  background-color: var(--red);
+  color: #fffbeb;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+}
+.death-mode-badge.hidden { display: none; }
+@media (max-width: 540px) {
+  .mode-seg-btn { min-height: 44px; }
+}
+
 /* ── UI/UX 폴리싱: 가시성 · 포커스 링 · 야간 톤 조화 · 빌드 요약 대비 ── */
 .btn:focus-visible,
 .card-btn:focus-visible,
