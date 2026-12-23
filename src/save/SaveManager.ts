@@ -46,6 +46,8 @@ export class SaveManager {
   /** Minor 5: 손상 테스트 직전 현재 저장을 보관하는 별도 키 (?bench=1 전용) */
   private readonly corruptTestStashKey: string;
   writeLockedFutureVersion: boolean;
+  /** preload 미완료 상태에서 세이브가 아직 안 왔을 때 기본값으로 덮어쓰지 않게 잠근다. */
+  private preloadWriteLocked = false;
   data: SaveData;
   /** 묶어 저장(debounce) 대기 타이머 — null이면 대기 없음 */
   private saveTimer: ReturnType<typeof setTimeout> | null = null;
@@ -214,8 +216,8 @@ export class SaveManager {
       seed.clears = legacyClears;
       records.stages[STAGES[0].id] = seed;
     }
-    const unlocked = Array.isArray(cur.unlockedCharacters)
-      ? cur.unlockedCharacters.filter((v: unknown) => typeof v === 'string' && v.length > 0)
+    const unlocked: string[] = Array.isArray(cur.unlockedCharacters)
+      ? [...new Set((cur.unlockedCharacters as unknown[]).filter((v: unknown): v is string => typeof v === 'string' && /^[a-z0-9_-]{1,32}$/.test(v)))].slice(0, 64)
       : [];
     if (!unlocked.includes('minjun')) unlocked.unshift('minjun');
     const migrated: SaveData = {
@@ -223,16 +225,16 @@ export class SaveManager {
       unlockedCharacters: unlocked,
       selectedCharacter: typeof cur.selectedCharacter === 'string' && unlocked.includes(cur.selectedCharacter)
         ? cur.selectedCharacter : 'minjun',
-      totalRuns: Number.isFinite(cur.totalRuns) ? Math.max(0, Math.floor(cur.totalRuns)) : 0,
-      totalClears: Number.isFinite(cur.totalClears) ? Math.max(0, Math.floor(cur.totalClears)) : 0,
-      bestSurvivalSec: Number.isFinite(cur.bestSurvivalSec) ? Math.max(0, cur.bestSurvivalSec) : 0,
+      totalRuns: Number.isFinite(cur.totalRuns) ? Math.min(1000000, Math.max(0, Math.floor(cur.totalRuns))) : 0,
+      totalClears: Number.isFinite(cur.totalClears) ? Math.min(1000000, Math.max(0, Math.floor(cur.totalClears))) : 0,
+      bestSurvivalSec: Number.isFinite(cur.bestSurvivalSec) ? Math.min(86400, Math.max(0, cur.bestSurvivalSec)) : 0,
       permanentUpgrades: sanitizeUpgrades(cur.permanentUpgrades),
       records,
       achievements: sanitizeAchievements(cur.achievements),
       letters: sanitizeLetters(cur.letters, this.fragmentsPerLetter),
       mastery: sanitizeMastery(cur.mastery),
       discovered: sanitizeDiscovered(cur.discovered),
-      commemorativeStamps: Number.isFinite(cur.commemorativeStamps) ? Math.max(0, Math.floor(cur.commemorativeStamps)) : def.commemorativeStamps,
+      commemorativeStamps: Number.isFinite(cur.commemorativeStamps) ? Math.min(1000000, Math.max(0, Math.floor(cur.commemorativeStamps))) : def.commemorativeStamps,
       benchRunsCompleted: Number.isFinite(cur.benchRunsCompleted) ? Math.max(0, Math.floor(cur.benchRunsCompleted)) : def.benchRunsCompleted,
       bestDesktopAvgFps: Number.isFinite(cur.bestDesktopAvgFps) ? cur.bestDesktopAvgFps : 0,
       bestMobileAvgFps: Number.isFinite(cur.bestMobileAvgFps) ? cur.bestMobileAvgFps : 0,
@@ -277,9 +279,20 @@ export class SaveManager {
 
     if (!rawStr) {
       this.data = this.createDefault();
+      if (!AppStorage.isPreloadComplete()) {
+        // 비동기 백엔드(토스) preload 가 타임아웃으로 먼저 끝난 경우 — 실제 세이브가
+        // 뒤늦게 도착할 수 있어 기본값을 저장해 덮어쓰면 안 된다. 완료 뒤 재로드한다.
+        this.preloadWriteLocked = true;
+        return {
+          status: 'default',
+          message: '저장 데이터를 불러오는 중입니다. 잠시 뒤 자동으로 반영됩니다.',
+        };
+      }
+      this.preloadWriteLocked = false;
       this.save();
       return { status: 'default', message: '' };
     }
+    this.preloadWriteLocked = false;
 
     let parsed;
     try {
@@ -330,6 +343,15 @@ export class SaveManager {
       this.saveTimer = null;
     }
     if (this.writeLockedFutureVersion) return false;
+    if (this.preloadWriteLocked) {
+      if (!AppStorage.isPreloadComplete()) return false; // 실제 세이브 도착 전 덮어쓰기 금지
+      this.preloadWriteLocked = false;
+      // 늦게 도착한 실제 세이브가 있으면 그쪽을 다시 읽는다(기본값 세션 변경보다 원본 보호 우선).
+      if (AppStorage.getItem(this.key) !== null) {
+        this.load();
+        return true;
+      }
+    }
     try {
       this.data.updatedAtIso = new Date().toISOString();
       AppStorage.setItem(this.key, JSON.stringify(this.data));
@@ -368,7 +390,9 @@ export class SaveManager {
   /* ---------------- 2단계 메타 (기념 우표/캐릭터 해금) ---------------- */
 
   addStamps(amount: number): void {
-    this.data.commemorativeStamps = Math.max(0, this.data.commemorativeStamps + Math.floor(amount));
+    if (!Number.isFinite(amount)) return;
+    const delta = Math.max(-20000, Math.min(20000, Math.floor(amount))); // 1회 지급 상한
+    this.data.commemorativeStamps = Math.min(1000000, Math.max(0, this.data.commemorativeStamps + delta));
     // 런 중 반복 지급이 매번 동기 localStorage 쓰기로 이어지지 않게 묶어 저장한다.
     // 업적 해금 상태처럼 함께 변경된 값도 같은 flush에 포함된다.
     this.scheduleSave();
@@ -400,6 +424,7 @@ export class SaveManager {
 
   /** 기념 우표로 해금. 잔액 부족/이미 해금이면 false (차감 없음). */
   unlockCharacter(characterId: string, cost: number): boolean {
+    if (!Number.isFinite(cost) || cost < 0) return false;
     if (this.isUnlocked(characterId)) return false;
     if (this.data.commemorativeStamps < cost) return false;
     this.data.commemorativeStamps -= cost;
@@ -417,6 +442,7 @@ export class SaveManager {
     const lv = this.upgradeLevel(upgradeId);
     if (lv >= costs.length) return false;
     const cost = costs[lv];
+    if (!Number.isFinite(cost) || cost < 0) return false;
     if (this.data.commemorativeStamps < cost) return false;
     this.data.commemorativeStamps -= cost;
     this.data.permanentUpgrades[upgradeId] = lv + 1;
@@ -444,6 +470,7 @@ export class SaveManager {
   importCode(codeStr: string): ImportResult {
     const trimmed = (codeStr || '').trim();
     if (!trimmed) throw new Error('저장 코드가 비어 있습니다.');
+    if (trimmed.length > 65536) throw new Error('저장 코드가 너무 큽니다.');
     const bin = window.atob(trimmed);
     const bytes = new Uint8Array(bin.length);
     for (let i = 0; i < bin.length; i++) {
@@ -462,6 +489,7 @@ export class SaveManager {
 
     const fromVersion = typeof parsed.version === 'number' ? parsed.version : 0;
     this.writeLockedFutureVersion = false;
+    this.preloadWriteLocked = false; // 사용자가 명시적으로 가져온 코드가 우선
 
     // ── 저장 코드 가져오기 보안 규칙 (하크 Minor — iap-product-plan §5.1) ──
     //  ① purchases(유료 권한)는 가져온 코드로 덮어쓰지 않고 현재 기기 보유분과 OR 합집합한다
@@ -475,8 +503,10 @@ export class SaveManager {
     const currentPurchases = readPurchases(this.data);
     const incomingPurchases = readPurchases(parsed);
     if (currentPurchases !== null || incomingPurchases !== null) {
-      const purchases = orMergePurchases(currentPurchases, incomingPurchases);
-      if (purchases !== undefined) merged.purchases = purchases;
+      // 가져온 코드의 purchases 는 신뢰하지 않는다(공유·위조로 유료 권한 획득 차단).
+      // 현재 기기 보유분만 유지, 기기 변경 복원은 주문 원장 조회로 처리.
+      if (currentPurchases !== null) merged.purchases = currentPurchases;
+      else delete merged.purchases;
       merged.commemorativeStamps = this.data.commemorativeStamps;
     }
     this.data = merged;
@@ -495,22 +525,11 @@ function readPurchases(raw: unknown): Record<string, boolean> | null {
   if (!p || typeof p !== 'object' || Array.isArray(p)) return null;
   const out: Record<string, boolean> = {};
   for (const [k, v] of Object.entries(p as Record<string, unknown>)) {
-    if (typeof v === 'boolean') out[k] = v;
+    if (/^[a-z0-9_-]{1,64}$/.test(k) && typeof v === 'boolean') out[k] = v;
   }
   return out;
 }
 
-/** 두 purchases 를 OR 합집합한다 — 어느 한쪽에라도 있는 키를 모두 남기고 true 우선. */
-function orMergePurchases(
-  current: Record<string, boolean> | null,
-  incoming: Record<string, boolean> | null,
-): Record<string, boolean> | undefined {
-  if (current === null && incoming === null) return undefined;
-  const keys = new Set<string>([...Object.keys(current ?? {}), ...Object.keys(incoming ?? {})]);
-  const out: Record<string, boolean> = {};
-  for (const k of keys) out[k] = Boolean(current?.[k]) || Boolean(incoming?.[k]);
-  return out;
-}
 
 /** 도감 발견 기본값(v8): 모든 목록이 빈 배열 — 도감의 모든 항목이 미발견 상태에서 시작한다 */
 export function createDefaultDiscovered(): SaveDiscovered {
@@ -527,7 +546,8 @@ function sanitizeDiscovered(raw: unknown): SaveDiscovered {
     if (!Array.isArray(list)) continue;
     const seen = new Set<string>();
     for (const v of list) {
-      if (typeof v !== 'string' || v.length === 0) continue;
+      if (typeof v !== 'string' || !/^[a-z0-9_-]{1,64}$/.test(v)) continue;
+      if (out[kind].length >= 512) break;
       if (seen.has(v)) continue;
       seen.add(v);
       out[kind].push(v);
@@ -541,8 +561,8 @@ function sanitizeUpgrades(raw: unknown): Record<string, number> {
   const out: Record<string, number> = {};
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out;
   for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
-    if (typeof v === 'number' && Number.isFinite(v) && v > 0) {
-      out[k] = Math.floor(v);
+    if (/^[a-z0-9_-]{1,64}$/.test(k) && typeof v === 'number' && Number.isFinite(v) && v > 0) {
+      out[k] = Math.min(10, Math.floor(v));
     }
   }
   return out;

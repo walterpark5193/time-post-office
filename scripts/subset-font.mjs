@@ -33,7 +33,7 @@ const FONT_OUTPUT = 'public/fonts/tpo-subset.woff2';
 // (PR #16 이월 Minor: 난이도 별 ★☆☆·조작 안내 •·—·…·※ 처럼 화면에 실제로 쓰는
 //  기호가 빠져 대체 글꼴로 떨어지던 문제 — 아래 문자는 전부 원본 글꼴에 있다.
 //  2026-12-21: 빌드 HUD 접기 토글의 ▾·▴ 추가.)
-const EXTRA_GLYPHS = '★☆—•…※≤「」↑↓▼▲▾▴';
+const EXTRA_GLYPHS = '★☆—•…※≤≥「」『』↑↓▼▲▾▴☑☐○°完';
 const BASE_CHARS =
   '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz !?.,:;+-*/()[]%·→←×~#' +
   EXTRA_GLYPHS;

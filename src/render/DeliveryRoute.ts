@@ -119,3 +119,30 @@ export function drawRouteBurstOutline(
   ctx.stroke();
   ctx.globalAlpha = prevAlpha;
 }
+
+/** 고리 닫힘 예고: 오래된 궤적 점에 맥동 링 + 플레이어까지 점선 안내 */
+export function drawRouteClosureHint(
+  ctx: CanvasRenderingContext2D,
+  tx: number, ty: number, px: number, py: number,
+  nowSec: number, camX: number, camY: number, strength: number,
+): void {
+  const pulse = 0.5 + 0.5 * Math.sin(nowSec * 7);
+  const prevAlpha = ctx.globalAlpha;
+  ctx.strokeStyle = '#b02f1e';
+  ctx.lineWidth = 2.6;
+  ctx.globalAlpha = (0.45 + pulse * 0.45) * strength;
+  ctx.setLineDash([6, 6]);
+  ctx.beginPath();
+  ctx.moveTo(px - camX, py - camY);
+  ctx.lineTo(tx - camX, ty - camY);
+  ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.beginPath();
+  ctx.arc(tx - camX, ty - camY, 16 + pulse * 7, 0, TAU);
+  ctx.stroke();
+  ctx.fillStyle = '#b02f1e';
+  ctx.beginPath();
+  ctx.arc(tx - camX, ty - camY, 4, 0, TAU);
+  ctx.fill();
+  ctx.globalAlpha = prevAlpha;
+}

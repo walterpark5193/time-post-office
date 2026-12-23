@@ -2816,7 +2816,7 @@ body.touch-ui #btn-parcel-open .parcel-open-key { display: none; }
 }
 .wheel-q {
   font-size: 22px;
-  font-weight: 900;
+  font-weight: 800;
   line-height: 1;
   color: var(--ink-3);
 }
@@ -3610,7 +3610,7 @@ body.touch-ui #btn-parcel-open .parcel-open-key { display: none; }
 /* 미보유 슬롯 — 실제 아이콘 대신 굵은 물음표 */
 .evo-ico.is-unknown {
   font-size: 12px;
-  font-weight: 900;
+  font-weight: 800;
   line-height: 1;
   color: var(--ink-3);
   background-color: var(--paper-lo);
@@ -3894,7 +3894,7 @@ body[data-app-mode="game"] #start-overlay[data-menu-screen="journal"] [data-scre
 /* 도감 미발견 항목 — 실제 아이콘 대신 굵은 물음표 박스 (발견 전 스포일러 방지) */
 .codex-ico.is-unknown {
   font-size: 20px;
-  font-weight: 900;
+  font-weight: 800;
   line-height: 1;
   color: var(--ink-3);
   background-color: var(--paper-lo);
@@ -3996,7 +3996,7 @@ body[data-app-mode="game"] #start-overlay[data-menu-screen="journal"] [data-scre
 }
 .codex-evo-arrow {
   font-size: 20px;
-  font-weight: 900;
+  font-weight: 800;
   line-height: 1;
   color: var(--ink-3);
 }
@@ -4061,7 +4061,7 @@ body[data-app-mode="game"] #start-overlay[data-menu-screen="journal"] [data-scre
   display: grid;
   place-items: center;
   font-size: 22px;
-  font-weight: 900;
+  font-weight: 800;
   line-height: 1;
   color: var(--ink-3);
   background-color: var(--paper-lo);
@@ -4216,7 +4216,7 @@ body[data-app-mode="game"] #start-overlay[data-menu-screen="journal"] [data-scre
   flex: 0 0 auto;
   padding-top: 19px;
   font-size: 16px;
-  font-weight: 900;
+  font-weight: 800;
   line-height: 1;
   color: var(--ink-3);
 }
@@ -5743,4 +5743,77 @@ body[data-app-mode="game"] #start-overlay[data-menu-screen="stage"] .menu-footer
   color: var(--ink-3);
   border-color: var(--rule);
   background-color: var(--paper);
+}
+
+/* P0 진화 힌트 배지 + 결과 빌드 요약 */
+.build-item.is-evo-near { border-color: var(--brass); box-shadow: 0 0 0 1px rgba(154,122,58,.55), 0 0 10px rgba(154,122,58,.35); }
+.build-evo-badge { position:absolute; left:50%; bottom:-7px; transform:translateX(-50%); white-space:nowrap; font-size:10px; font-weight:800; line-height:1; padding:2px 5px; border-radius:999px; color:var(--cream); background:var(--red-dark); border:1px solid var(--brass); pointer-events:none; }
+.build-item { position:relative; }
+.build-summary-chips { display:flex; flex-wrap:wrap; gap:6px; padding:6px 2px 2px; }
+.build-summary-chip { font-size:12px; font-weight:700; padding:4px 8px; border-radius:2px; border:1px solid rgba(120,90,50,.45); background:rgba(247,240,225,.75); color:var(--ink-2); }
+.build-summary-chip.is-evolved { border-color:var(--red-dark); background:rgba(254,243,199,.9); color:var(--red-dark); }
+.build-summary-chip.is-passive { opacity:.82; font-weight:600; }
+
+/* P1 챕터 지도 + 퀘스트 체크리스트 */
+.chapter-map { display:flex; align-items:flex-start; justify-content:center; gap:2px; padding:10px 4px 4px; }
+.chapter-node { display:flex; flex-direction:column; align-items:center; gap:3px; min-width:52px; }
+.chapter-stamp { width:38px; height:38px; border-radius:50%; display:flex; align-items:center; justify-content:center; font-weight:800; font-size:15px; border:2px dashed rgba(120,90,50,.55); color:var(--brass); background:rgba(247,240,225,.6); }
+.chapter-node.is-unlocked .chapter-stamp { border-style:solid; border-color:var(--red-dark); color:var(--red-dark); }
+.chapter-node.is-cleared .chapter-stamp { background:var(--red); border-color:var(--red); color:var(--cream); transform:rotate(-8deg); }
+.chapter-node.is-current .chapter-stamp { box-shadow:0 0 0 3px rgba(154,122,58,.45); }
+.chapter-node.is-locked { opacity:.5; }
+.chapter-label { font-size:11px; font-weight:700; color:var(--ink-3); text-align:center; }
+.chapter-link { flex:1; min-width:10px; border-top:3px dotted rgba(120,90,50,.5); margin-top:19px; }
+.chapter-link.is-done { border-top-style:solid; border-color:var(--red); }
+.quest-checklist { list-style:none; margin:8px 0 2px; padding:8px 10px; border:1px dashed rgba(120,90,50,.45); border-radius:8px; background:rgba(247,240,225,.55); font-size:12px; line-height:1.7; color:var(--ink-2); }
+
+.build-summary-share { margin-top:8px; font-size:12px; font-weight:800; padding:6px 12px; border-radius:2px; border:1px solid var(--red-dark); background:var(--red); color:var(--cream); cursor:pointer; }
+
+/* 접근성: 터치 타깃 최소 44px + 키보드 포커스 가시성 */
+button { min-height: 44px; }
+.skill-btn, .dash-btn { min-width: 56px; min-height: 56px; }
+button:focus-visible, [tabindex]:focus-visible { outline: 3px solid var(--amber, var(--brass)); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; transition-duration: 0.01ms !important; } }
+.card-banish-btn { min-height: 44px !important; }
+.build-evo-badge { font-size: 10.5px; }
+
+/* UX 전수 점검 (2026-12-24): 모바일 세로·터치·토스트 보정 */
+#toast-box { bottom: calc(16px + env(safe-area-inset-bottom, 0px)); max-width: min(92vw, 520px); }
+#toast-text { text-align: center; word-break: keep-all; overflow-wrap: anywhere; }
+@media (max-width: 540px) {
+  #game-hud .btn { min-height: 44px; }
+  .chapter-node { min-width: 44px; }
+  .chapter-stamp { width: 34px; height: 34px; }
+  .chapter-label { font-size: 9px; }
+}
+
+/* 배달원 사연 (도감 캐릭터 카드) */
+.codex-story { margin-top: 4px; font-size: var(--fs-small); line-height: 1.55; color: var(--ink-2); word-break: keep-all; }
+.codex-story.obscured { opacity: .55; }
+
+.quick-build-box{margin:8px 0}.quick-build-box.hidden{display:none}.quick-build-title{font-size:12px;font-weight:700;text-align:center;margin:0 0 6px;opacity:.85}.quick-build-row{display:flex;gap:6px;justify-content:center}.quick-build-row .mode-seg-btn{flex:1;min-height:44px}
+
+/* 클리어 편지 보상 봉투 연출 */
+.letter-envelope { position:relative; overflow:hidden; border:2px solid var(--brass); border-radius:12px; background:linear-gradient(180deg,#fffaf0,#f7f0e1); padding:44px 18px 16px; text-align:center; animation:letter-in .6s ease both; }
+.letter-flap { position:absolute; inset:0 0 auto; height:44px; background:linear-gradient(180deg,rgba(176,47,30,.16),transparent); clip-path:polygon(0 0,100% 0,50% 100%); transform-origin:top; animation:flap-open .8s .3s ease both; }
+.letter-seal { position:absolute; top:26px; left:50%; transform:translateX(-50%) rotate(-8deg); width:44px; height:44px; border-radius:50%; background:var(--red); color:var(--cream); font-weight:800; display:flex; align-items:center; justify-content:center; animation:seal-pop .5s .7s ease both; }
+.letter-to { font-size:12px; font-weight:800; color:var(--red-dark); letter-spacing:.08em; }
+.letter-title { font-size:19px; font-weight:800; color:var(--ink-2); margin:4px 0 8px; }
+.letter-excerpt { font-size:13px; line-height:1.7; color:#5b4632; margin:0; word-break:keep-all; }
+@keyframes letter-in { from { opacity:0; transform:translateY(14px) scale(.98); } to { opacity:1; transform:none; } }
+@keyframes flap-open { from { transform:rotateX(0); } to { transform:rotateX(72deg); opacity:.35; } }
+@keyframes seal-pop { from { transform:translateX(-50%) rotate(-8deg) scale(1.7); opacity:0; } to { transform:translateX(-50%) rotate(-8deg) scale(1); opacity:1; } }
+
+/* 게임필 시선 유도: 진화·합체 가능 카드 황동 빛 맥동 (연출 전용) */
+@keyframes card-evo-glow {
+  0%, 100% { box-shadow: 0 0 0 2px rgba(217,119,6,.55), 0 0 12px rgba(217,119,6,.30); }
+  50% { box-shadow: 0 0 0 3px rgba(217,119,6,.9), 0 0 24px rgba(217,119,6,.55); }
+}
+.card-btn.card-evolved, .card-btn.card-fusion {
+  border-color: #d97706;
+  animation: card-evo-glow 1.4s ease-in-out infinite;
+}
+.card-btn.has-fuse-ready { border-color: rgba(217,119,6,.75); }
+@media (prefers-reduced-motion: reduce) {
+  .card-btn.card-evolved, .card-btn.card-fusion { animation: none; }
 }

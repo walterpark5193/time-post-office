@@ -1,7 +1,7 @@
 /**
  * [MODULE: src/game/Letters.ts]
  * 미배달 편지 — 수취인 지정 소포 배달로 모은 조각(fragmentsPerLetter개)으로 완성되는
- * 짧은 사연 편지 5통의 정의와 저장값 정제·기본값.
+ * 짧은 사연 편지 8통의 정의와 저장값 정제·기본값.
  * - 저장 스키마(v6): SaveData.letters(완성한 편지 id · 모으는 중인 조각 수).
  *   기존 세이브(v1~v5)는 SaveManager.migrate 가 기본값으로 병합한다.
  * - 수취인 이름(recipient)은 소포의 이름표·배달 HUD·화면 표시기에도 쓰인다.
@@ -78,6 +78,36 @@ export const LETTERS: readonly LetterDef[] = [
       '다 이모 덕분입니다. ' +
       '다음에 갈 때는 제가 이모 몫까지 매운 걸로 주문할게요.\n\n— 단골 3년 차',
   },
+  {
+    id: 'letter_hanyang',
+    title: '한양 저잣거리 떡장수 할매께',
+    recipient: '떡장수 할매',
+    blurb: '통금 종이 울리기 전에 전하지 못한 감사',
+    body: '할매, 어제 파발길에 오르기 전에 건네주신 인절미 덕분에 밤길을 버텼습니다. ' +
+      '값은 다음 장날에 치르겠다고 했는데, 그날은 통금에 걸려 성문 앞에서 돌아섰습니다. ' +
+      '늦은 만큼 콩고물을 두 배로 묻혀 달라고, 이제는 제가 먼저 청하겠습니다. ' +
+      '부디 그 자리에서 오래오래 떡을 쪄 주십시오.\n\n— 파발꾼 한결',
+  },
+  {
+    id: 'letter_west',
+    title: '황야 역참의 마부 샘에게',
+    recipient: '마부 샘',
+    blurb: '모래바람 속에서 빌린 물통 하나의 행방',
+    body: '샘, 지난번 역참에서 빌린 물통은 아직 내 안장 뒤에 매달려 있어. ' +
+      '황야를 건널 때마다 그 물통이 덜컹거리는 소리가, 네가 「천천히 가」 하고 말하는 것 같더라. ' +
+      '다음 우편 마차가 닿으면 물통에 우물물을 가득 채워 돌려보낼게. ' +
+      '그때까지 말들한테 내 안부 전해 줘.\n\n— 제시',
+  },
+  {
+    id: 'letter_orbit',
+    title: '궤도 정거장 7번 도크의 정비사에게',
+    recipient: '7번 도크 정비사',
+    blurb: '데이터 패킷 사이에 끼어 있던 손글씨 메모',
+    body: '정비사님, 드론 날개에 붙여 주신 손글씨 메모를 오늘에야 발견했습니다. ' +
+      '「이 드론은 겁이 많으니 천천히 날려 주세요」라고 적혀 있더군요. ' +
+      '덕분에 저도 배달 속도를 조금 늦추는 법을 배웠습니다. ' +
+      '다음 정비 때는 제가 커피를 사 가겠습니다. 무중력이라 빨대는 필수겠지만요.\n\n— 노바',
+  },
 ];
 
 /** 저장된 미배달 편지 기본값 */
@@ -96,7 +126,7 @@ export function nextIncompleteLetter(completed: readonly string[]): LetterDef | 
 /** 저장된 미배달 편지 정제: 정의된 편지 id만(중복 없이), 조각 수는 0 이상 목표 미만 정수 */
 export function sanitizeLetters(raw: unknown, fragmentsPerLetter: number): SaveLetters {
   const out = createDefaultLetters();
-  const goal = Math.max(1, Math.floor(fragmentsPerLetter));
+  const goal = Number.isFinite(fragmentsPerLetter) ? Math.max(1, Math.floor(fragmentsPerLetter)) : 1;
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out;
   const src = raw as Record<string, unknown>;
   const completed = src.completed;

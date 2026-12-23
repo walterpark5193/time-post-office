@@ -2,8 +2,10 @@
 <html lang="ko">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>시간 우체국</title>
+  <meta name="description" content="이동만 하면 자동 공격! 5분 특급 배달로 시작하는 따뜻하고 웃긴 뱀서라이크" />
+  <meta name="theme-color" content="#211913" />
 </head>
 <body>
 
@@ -102,12 +104,12 @@
     <span id="char-rule-text" class="mono"></span>
   </div>
   <div id="night-surcharge-chip" class="night-surcharge-chip hidden mono" aria-hidden="true">야간 할증 (+60%)</div>
-  <div id="quick-mode-chip" class="quick-mode-chip hidden mono" aria-hidden="true">특급 배달 · 보상 45%</div>
+  <div id="quick-mode-chip" class="quick-mode-chip hidden mono" aria-hidden="true">특급 배달 · 보상 60%</div>
   <div id="daily-run-chip" class="daily-run-chip hidden mono" aria-hidden="true">오늘의 특급</div>
   <div id="game-build" class="mono"></div>
   <!-- 수취인 지정 소포 운반 중 칩 (GameScene이 운반 중에만 표시) -->
   <div id="parcel-carry-chip" class="hidden" aria-hidden="true">
-    <span class="parcel-chip-icon" aria-hidden="true">📦</span>
+    <span class="parcel-chip-icon" aria-hidden="true">소포</span>
     <span id="parcel-carry-name"></span>
   </div>
   <div id="boss-hud" class="hidden">
@@ -176,7 +178,7 @@
 
 <!-- 긴급 배달 미션: 상단 HUD 아래 미션 배너 (GameScene이 미션 중에만 표시) -->
 <div id="delivery-banner" class="hidden" aria-hidden="true">
-  <span class="delivery-banner-icon" aria-hidden="true">📮</span>
+  <span class="delivery-banner-icon" aria-hidden="true">!</span>
   <span class="delivery-banner-label">긴급 배달 · 남은 시간</span>
   <span id="delivery-banner-sec" class="mono">40s</span>
 </div>
@@ -218,10 +220,10 @@
 <!-- 디버그 패널은 ?debug=1일 때만 GameScene이 동적 생성 -->
 
 <!-- 사망/클리어 오버레이 -->
-<div id="death-overlay" class="overlay z30 hidden">
+<div id="death-overlay" class="overlay z30 hidden" role="dialog" aria-modal="true" aria-labelledby="death-title">
   <div class="modal-box sm death-box">
     <div class="death-head">
-      <div id="death-mode-badge" class="death-mode-badge hidden">특급 배달 · 보상 45%</div>
+      <div id="death-mode-badge" class="death-mode-badge hidden">특급 배달 · 보상 60%</div>
       <div class="pill" id="death-pill">반송장</div>
       <h2 class="modal-title" id="death-title">배달 실패</h2>
       <p class="modal-desc" id="death-desc"></p>
@@ -236,7 +238,7 @@
 </div>
 
 <!-- 하단 상태 토스트 -->
-<div id="toast-box"><div id="toast-text"></div></div>
+<div id="toast-box" role="status" aria-live="polite"><div id="toast-text"></div></div>
 
 <!-- 메인 메뉴 / 시작 오버레이 (본게임: 4화면 메뉴 흐름 · ?bench=1: 벤치 시작 화면 유지) -->
 <div id="start-overlay" class="overlay">
@@ -373,6 +375,14 @@
         <button id="btn-mode-normal" type="button" class="mode-seg-btn is-on" aria-pressed="true">정규 15분</button>
         <button id="btn-mode-express" type="button" class="mode-seg-btn" aria-pressed="false">특급 5분</button>
       </div>
+      <div id="quick-build-box" class="quick-build-box menu-only hidden" role="group" aria-label="특급 빌드 방향">
+        <p class="quick-build-title">특급 빌드 방향 — 고른 계열 무기 카드가 더 자주 나와요</p>
+        <div class="quick-build-row">
+          <button type="button" class="mode-seg-btn" data-build-dir="blast" aria-pressed="false">폭발 특급</button>
+          <button type="button" class="mode-seg-btn" data-build-dir="chain" aria-pressed="false">연쇄·유도</button>
+          <button type="button" class="mode-seg-btn" data-build-dir="guard" aria-pressed="false">방어·장판</button>
+        </div>
+      </div>
       <div id="stage-select"></div>
       <div class="night-surcharge-box menu-only">
         <button id="btn-night-surcharge" type="button" class="btn night-surcharge-btn" aria-pressed="false">
@@ -445,10 +455,10 @@
 </div>
 
 <!-- 설정 모달 (메인 화면 · 일시정지 화면 공용) -->
-<div id="settings-modal" class="overlay z45 hidden">
+<div id="settings-modal" class="overlay z45 hidden" role="dialog" aria-modal="true" aria-labelledby="settings-title">
   <div class="modal-box modal-scroll">
     <div class="modal-head-row">
-      <h2 class="modal-title" style="margin:0;">설정</h2>
+      <h2 class="modal-title" id="settings-title" style="margin:0;">설정</h2>
       <button id="btn-close-settings" type="button" class="btn">닫기</button>
     </div>
 
@@ -459,14 +469,14 @@
           <div class="settings-item-name">배경 음악</div>
           <div class="settings-item-desc">배경 음악 켜기/끄기</div>
         </div>
-        <button id="btn-bgm-toggle" type="button" class="btn settings-toggle-btn">음악 켜짐</button>
+        <button id="btn-bgm-toggle" type="button" class="btn settings-toggle-btn" aria-pressed="true">음악 켜짐</button>
       </div>
       <div class="settings-row">
         <div>
           <div class="settings-item-name">효과음</div>
           <div class="settings-item-desc">효과음 켜기/끄기</div>
         </div>
-        <button id="btn-sfx-toggle" type="button" class="btn settings-toggle-btn">효과음 켜짐</button>
+        <button id="btn-sfx-toggle" type="button" class="btn settings-toggle-btn" aria-pressed="true">효과음 켜짐</button>
       </div>
     </div>
 
@@ -477,21 +487,21 @@
           <div class="settings-item-name">화면 효과</div>
           <div class="settings-item-desc">화면 효과를 옅게 표시</div>
         </div>
-        <button id="btn-effect-toggle" type="button" class="btn settings-toggle-btn">효과 보통</button>
+        <button id="btn-effect-toggle" type="button" class="btn settings-toggle-btn" aria-pressed="false">효과 보통</button>
       </div>
       <div class="settings-row">
         <div>
           <div class="settings-item-name">데미지 숫자</div>
           <div class="settings-item-desc">피해 숫자 표시</div>
         </div>
-        <button id="btn-damage-toggle" type="button" class="btn settings-toggle-btn">숫자 켜짐</button>
+        <button id="btn-damage-toggle" type="button" class="btn settings-toggle-btn" aria-pressed="true">숫자 켜짐</button>
       </div>
       <div class="settings-row">
         <div>
           <div class="settings-item-name">화면 흔들림</div>
           <div class="settings-item-desc">타격·보스·진화 시 화면 진동</div>
         </div>
-        <button id="btn-shake-toggle" type="button" class="btn settings-toggle-btn">흔들림 켜짐</button>
+        <button id="btn-shake-toggle" type="button" class="btn settings-toggle-btn" aria-pressed="true">흔들림 켜짐</button>
       </div>
       <div class="settings-row">
         <div>
@@ -505,10 +515,10 @@
 </div>
 
 <!-- 일시정지 모달 -->
-<div id="pause-modal" class="overlay z30 hidden">
+<div id="pause-modal" class="overlay z30 hidden" role="dialog" aria-modal="true" aria-labelledby="pause-title">
   <div class="modal-box sm pause-box">
     <div class="pause-head">
-      <h2 class="modal-title">일시정지</h2>
+      <h2 class="modal-title" id="pause-title">일시정지</h2>
       <p id="pause-reason" class="modal-desc">잠시 배달을 멈췄습니다.</p>
       <p id="pause-trait" class="pause-trait"></p>
       <p id="pause-rule" class="pause-rule"></p>
@@ -526,7 +536,7 @@
 </div>
 
 <!-- 레벨업 / 진화 선택 모달 (350ms 오입력 방지 가드 유지) -->
-<div id="card-popup-modal" class="overlay hidden">
+<div id="card-popup-modal" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="card-popup-title">
   <div class="modal-box lg">
     <div class="modal-head-row">
       <h2 class="modal-title" id="card-popup-title" style="margin:0; font-size:16px;">레벨 업! 능력을 고르세요</h2>

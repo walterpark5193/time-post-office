@@ -1,6 +1,6 @@
 /**
  * [MODULE: src/game/Journal.ts]
- * 배달 일지 — 최고 기록(누적·근무지별)과 업적 10종의 정의·진행도·저장 병합.
+ * 배달 일지 — 최고 기록(누적·근무지별)과 업적 14종의 정의·진행도·저장 병합.
  *
  * - 저장 스키마(v5): SaveData.records(누적·근무지별 기록) + SaveData.achievements(해금 시각).
  *   기존 세이브(v1~v4)는 SaveManager.migrate 가 기본값으로 병합한다.
@@ -226,6 +226,34 @@ export const ACHIEVEMENTS: readonly AchievementDef[] = [
     reward: 50, target: 1, unit: '회',
     progress: (v) => stageClears(v, 'west'),
   },
+  {
+    id: 'clear_harbor',
+    name: '폭풍을 건넌 우편선',
+    desc: '대항해 항구를 클리어했습니다.',
+    reward: 60, target: 1, unit: '회',
+    progress: (v) => stageClears(v, 'harbor'),
+  },
+  {
+    id: 'clear_orbit',
+    name: '영원의 우체국장 대행',
+    desc: '미래 궤도 우체국을 클리어했습니다.',
+    reward: 80, target: 1, unit: '회',
+    progress: (v) => stageClears(v, 'orbit'),
+  },
+  {
+    id: 'total_kills_10000',
+    name: '분류대 만렙',
+    desc: '누적 적 10,000체를 처치했습니다.',
+    reward: 50, target: 10000, unit: '체',
+    progress: (v) => v.totalKills,
+  },
+  {
+    id: 'evolutions_10',
+    name: '진화 수집가',
+    desc: '무기를 모두 10회 진화시켰습니다.',
+    reward: 50, target: 10, unit: '회',
+    progress: (v) => v.totalEvolutions,
+  },
 ];
 
 /** 업적 전체 보상 합계 (일지 화면 안내용) */
@@ -278,8 +306,9 @@ export function commitRun(data: SaveData, run: RunSummary, opts?: RunCommitOptio
     if (r.bestKills > 0) labels.push('한 판 최다 처치 ' + kills + '체');
     r.bestKills = kills;
   }
-  if (run.evolvedWeapons > r.bestEvolvedWeapons) {
-    r.bestEvolvedWeapons = run.evolvedWeapons;
+  const evolvedWeapons = Math.max(0, Math.floor(run.evolvedWeapons));
+  if (evolvedWeapons > r.bestEvolvedWeapons) {
+    r.bestEvolvedWeapons = evolvedWeapons;
   }
 
   const prev = r.stages[run.stageId];
@@ -306,7 +335,8 @@ export function commitRun(data: SaveData, run: RunSummary, opts?: RunCommitOptio
       st.bestClearSec = survivalSec;
     }
   }
-  r.stages[run.stageId] = st;
+  // 미등록 stageId 는 유령 기록을 만들지 않는다 (sanitizeRecords 가 다음 load 에서 버림)
+  if (STAGES.some((s) => s.id === run.stageId)) r.stages[run.stageId] = st;
   return labels;
 }
 
@@ -325,7 +355,7 @@ export function commitClear(data: SaveData, run: { stageId: string; clearSec: nu
     if (st.bestClearSec > 0) labels.push('최단 클리어 ' + formatDuration(clearSec));
     st.bestClearSec = clearSec;
   }
-  r.stages[run.stageId] = st;
+  if (STAGES.some((s) => s.id === run.stageId)) r.stages[run.stageId] = st;
   return labels;
 }
 

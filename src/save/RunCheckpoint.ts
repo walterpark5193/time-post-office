@@ -277,12 +277,12 @@ export function sanitizeRunCheckpoint(raw: unknown, rules: CheckpointRules): Run
   if (!isIntIn(raw.overtimeAwardStamps, 0, 100000)) return null;
   if (!raw.overtime && raw.overtimeAwardStamps !== 0) return null;
 
-  if (!isIntIn(raw.rngState, 0, 0xffffffff)) return null;
+  if (!isIntIn(raw.rngState, 1, 0xffffffff)) return null;
   if (!isNumIn(raw.savedAt, 0, Number.MAX_SAFE_INTEGER)) return null;
 
   const maxHp = raw.maxHp;
   const hp = raw.hp;
-  if (!isNumIn(maxHp, 1, 100000)) return null;
+  if (!isNumIn(maxHp, 1, 10000)) return null;
   // 체력 0 이하로 저장된 기록은 이미 끝난 런이다 — 복구하면 즉시 사망 상태가 된다
   if (!isNumIn(hp, 1, maxHp as number)) return null;
 
@@ -323,6 +323,20 @@ export function sanitizeRunCheckpoint(raw: unknown, rules: CheckpointRules): Run
   // 숙련 의뢰 카운터: v2 부터 필수 — 없거나 틀리면 폐기
   const mastery = readMastery(raw.mastery);
   if (mastery === null) return null;
+  // 개연성 검증 — 경과 시간으로 도달 불가능한 조작 수치 폐기 (상한은 실측보다 넉넉히)
+  if ((raw.level as number) > 5 + elapsed / 4) return null;
+  if ((raw.kills as number) > 200 + elapsed * 30) return null;
+  if ((raw.runStamps as number) > 500 + elapsed * 2) return null;
+  if ((raw.deliveredCount as number) > 20 + elapsed / 10) return null;
+  if ((raw.letterFragmentsGained as number) > 20 + elapsed / 20) return null;
+  if (bossKilled.filter(Boolean).length > 1 + elapsed / 180) return null;
+  if (mastery.hitsTaken > 100 + elapsed * 2) return null;
+  if (mastery.parcelsDelivered > 20 + elapsed / 10) return null;
+  if (mastery.evolutions > weapons.length) return null;
+  for (const id of evolvedIds) {
+    const w = weapons.find((x) => x.id === id);
+    if (!w || w.level < rules.weaponMaxLevel) return null;
+  }
 
   return {
     version: RUN_CHECKPOINT_VERSION,
