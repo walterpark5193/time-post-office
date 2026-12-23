@@ -515,12 +515,22 @@ export function validateEngineConfig(raw: unknown): EngineConfig {
   const bosses = game.bosses;
   if (!Array.isArray(bosses) || bosses.length === 0) fail('game.bosses', '비어 있지 않은 배열');
   const bossIds = new Set<string>();
+  // 맵별 최종 보스 등장 시각(13:00) — stageId 가 있는 보스는 이 시각의 맵 전용 최종 보스다
+  const FINAL_BOSS_SPAWN_SEC = 780;
+  const bossesByStage = new Map<string, number[]>();
+  for (const sid of STAGE_IDS) bossesByStage.set(sid, []);
   let prevBossSpawnSec = -1;
   bosses.forEach((b, i) => {
     if (!isObj(b)) fail('game.bosses[' + i + ']', '객체');
     const o = b as Record<string, unknown>;
     str(o, 'id', 'game.bosses[' + i + ']'); str(o, 'name', 'game.bosses[' + i + ']');
     str(o, 'artFrame', 'game.bosses[' + i + ']');
+    // stageId 는 선택 필드 — 있으면 STAGES id 중 하나여야 하고 그 맵 전용 13:00 최종 보스
+    if (o.stageId !== undefined) {
+      if (typeof o.stageId !== 'string' || !STAGE_IDS.includes(o.stageId)) {
+        fail('game.bosses[' + i + '].stageId', 'STAGES id 중 하나 (' + STAGE_IDS.join('/') + ')');
+      }
+    }
     if (bossIds.has(o.id as string)) fail('game.bosses[' + i + '].id', '중복 없는 id');
     bossIds.add(o.id as string);
     if (o.summonToast !== undefined) str(o, 'summonToast', 'game.bosses[' + i + ']');
@@ -547,13 +557,42 @@ export function validateEngineConfig(raw: unknown): EngineConfig {
         fail('game.bosses[' + i + '].postmarkTelegraphSec', 'postmark 패턴 보스는 0보다 큰 유한한 숫자');
       }
     }
-    // 배열 순서 = 등장 순서 — 후순위 보스가 앞선 보스를 밀어내는 GameScene/복구 로직이 순서에 의존한다
+    // 배열 순서 = 등장 순서 — 같은 시각의 맵 전용 최종 보스(13:00) 5종이 나란히 올 수 있어 비감소로 본다.
+    // 같은 맵 안에서는 아래에서 엄격히 증가하는지 따로 확인한다.
     const spawnSec = o.spawnSec as number;
-    if (spawnSec <= prevBossSpawnSec) {
-      fail('game.bosses[' + i + '].spawnSec', '배열 순서대로 엄격히 증가 (등장 순서)');
+    if (spawnSec < prevBossSpawnSec) {
+      fail('game.bosses[' + i + '].spawnSec', '배열 순서대로 비감소 (등장 순서)');
     }
     prevBossSpawnSec = spawnSec;
+    if (o.stageId === undefined) {
+      // 공통 보스(3:30·7:00·10:00)는 13:00 최종 보스가 될 수 없다 — 맵마다 13:00 최종 보스는 정확히 1종
+      if (spawnSec === FINAL_BOSS_SPAWN_SEC) {
+        fail('game.bosses[' + i + '].stageId', '13:00 최종 보스는 맵 전용(stageId)이어야 함');
+      }
+    } else {
+      if (spawnSec !== FINAL_BOSS_SPAWN_SEC) {
+        fail('game.bosses[' + i + '].spawnSec', '맵 전용 최종 보스는 ' + FINAL_BOSS_SPAWN_SEC + ' (13:00)');
+      }
+      (bossesByStage.get(o.stageId as string) as number[]).push(i);
+    }
   });
+  // 맵마다 13:00 최종 보스(stageId 전용 보스)가 정확히 1종 · 같은 맵 안의 보스 등장 순서는 엄격히 증가
+  for (const sid of STAGE_IDS) {
+    const own = bossesByStage.get(sid) as number[];
+    if (own.length !== 1) {
+      fail('game.bosses', '스테이지 ' + sid + ' 전용 13:00 최종 보스가 정확히 1종이어야 함 (현재 ' + own.length + '종)');
+    }
+    let prevStageSpawn = -1;
+    for (let i = 0; i < bosses.length; i++) {
+      const o = bosses[i] as Record<string, unknown>;
+      if (o.stageId !== undefined && o.stageId !== sid) continue;
+      const spawnSec = o.spawnSec as number;
+      if (spawnSec <= prevStageSpawn) {
+        fail('game.bosses[' + i + '].spawnSec', '스테이지 ' + sid + ' 안에서 배열 순서대로 엄격히 증가 (등장 순서)');
+      }
+      prevStageSpawn = spawnSec;
+    }
+  }
 
   const characters = game.characters;
   if (!Array.isArray(characters) || characters.length === 0) fail('game.characters', '비어 있지 않은 배열');

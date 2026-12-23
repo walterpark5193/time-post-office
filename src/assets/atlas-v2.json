@@ -2,7 +2,7 @@
  "image": "atlas-v2.png",
  "size": [
   2048,
-  2816
+  3072
  ],
  "frames": {
   "nova-pose1": {
@@ -1057,6 +1057,102 @@
    "cell": [
     1792,
     2560,
+    256,
+    256
+   ]
+  },
+  "enemy33-curfew-pabaldaegam": {
+   "x": 50,
+   "y": 2832,
+   "w": 155,
+   "h": 224,
+   "cell": [
+    0,
+    2816,
+    256,
+    256
+   ]
+  },
+  "enemy33-curfew-pabaldaegam-move": {
+   "x": 294,
+   "y": 2896,
+   "w": 181,
+   "h": 160,
+   "cell": [
+    256,
+    2816,
+    256,
+    256
+   ]
+  },
+  "enemy34-prairie-express-conductor": {
+   "x": 552,
+   "y": 2832,
+   "w": 177,
+   "h": 224,
+   "cell": [
+    512,
+    2816,
+    256,
+    256
+   ]
+  },
+  "enemy34-prairie-express-conductor-move": {
+   "x": 799,
+   "y": 2851,
+   "w": 194,
+   "h": 205,
+   "cell": [
+    768,
+    2816,
+    256,
+    256
+   ]
+  },
+  "enemy35-storm-post-captain": {
+   "x": 1056,
+   "y": 2832,
+   "w": 192,
+   "h": 224,
+   "cell": [
+    1024,
+    2816,
+    256,
+    256
+   ]
+  },
+  "enemy35-storm-post-captain-move": {
+   "x": 1303,
+   "y": 2845,
+   "w": 210,
+   "h": 211,
+   "cell": [
+    1280,
+    2816,
+    256,
+    256
+   ]
+  },
+  "enemy36-eternal-postmaster": {
+   "x": 1574,
+   "y": 2832,
+   "w": 181,
+   "h": 224,
+   "cell": [
+    1536,
+    2816,
+    256,
+    256
+   ]
+  },
+  "enemy36-eternal-postmaster-move": {
+   "x": 1815,
+   "y": 2828,
+   "w": 210,
+   "h": 228,
+   "cell": [
+    1792,
+    2816,
     256,
     256
    ]

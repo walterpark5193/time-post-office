@@ -442,6 +442,12 @@ export type BossPattern =
 /** 보스 정의 (2단계, HP·패턴 수치 제안값 — 사서 HP 8,000은 기획 v1.2) */
 export interface BossDef {
   id: string; name: string; spawnSec: number;
+  /**
+   * 맵 전용 최종 보스(13:00) — STAGES id 중 하나. 있으면 그 맵에서만 등장하고,
+   * 그 맵의 13:00 최종 보스가 된다(처치 시 즉시 클리어·사서 보너스 우표).
+   * 없으면 모든 맵 공통 보스(3:30·7:00·10:00).
+   */
+  stageId?: string;
   /** atlas-v2 기본 포즈 프레임 이름 (ArtAtlas가 순서·존재 검증) */
   artFrame: string;
   hp: number; speed: number; damage: number; radius: number; exp: number;
@@ -576,6 +582,7 @@ export interface MetaUpgradeDef {
 }
 
 export interface MetaConfig {
+  /** 클리어 기념 우표 · 맵별 13:00 최종 보스 처치 추가 보너스 우표 */
   clearStamps: number; librarianBonusStamps: number;
   deathStampsPerMinute: number; chestFallbackStamps: number;
   bossChestCount: number;

@@ -3997,6 +3997,9 @@ body[data-app-mode="game"] #start-overlay[data-menu-screen="journal"] [data-scre
 .codex-subhead.is-stage-orbit { border-bottom-color: rgba(67, 76, 138, 0.55); color: #3c4382; }
 .codex-subhead.is-elite-group { border-bottom-color: rgba(154, 122, 58, 0.6); color: var(--ink); }
 .codex-subhead.is-boss-group { border-bottom-color: rgba(176, 47, 30, 0.5); color: var(--red); }
+/* 도감 보스 탭 — 모든 근무지 공통 3종 + 맵별 13:00 최종 보스 그룹(PR #127) */
+.codex-boss-groups { display: block; }
+.codex-boss-group > .codex-subhead { margin-top: 12px; }
 .codex-card.is-fusion {
   border-color: rgba(176, 47, 30, 0.45);
   background-color: #f4e7d2;
