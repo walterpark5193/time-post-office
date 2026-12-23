@@ -1257,6 +1257,22 @@ body:not([data-app-mode="game"]) .menu-hero.title-hero {
   .menu-icon-label { font-size: 12px; }
 }
 
+/* 가로로 눕힌 짧은 화면에서 「이어서 배달」까지 떠 있을 때: 히어로 그림을 접고 캡션 판만 남겨
+ * 이어서 배달 · 게임 시작 · 아이콘 바 4칸이 스크롤 없이 한 화면에 들어온다 */
+@media (max-height: 440px) and (min-width: 641px) {
+  body[data-app-mode="game"] #start-overlay[data-menu-screen="title"]:has(#btn-menu-resume:not(.hidden)) .menu-hero.title-hero {
+    height: auto;
+  }
+  body[data-app-mode="game"] #start-overlay[data-menu-screen="title"]:has(#btn-menu-resume:not(.hidden)) .hero-art,
+  body[data-app-mode="game"] #start-overlay[data-menu-screen="title"]:has(#btn-menu-resume:not(.hidden)) .hero-seal {
+    display: none;
+  }
+  body[data-app-mode="game"] #start-overlay[data-menu-screen="title"]:has(#btn-menu-resume:not(.hidden)) .hero-copy {
+    border-top: 0;
+    padding: 3px 2px 5px;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .menu-play-btn:active { transform: none; }
   .btn-primary:active { transform: none; }
