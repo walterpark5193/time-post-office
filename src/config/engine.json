@@ -809,8 +809,8 @@
         "name": "리볼버",
         "role": "제시 시작 무기 · 단일 저격",
         "behavior": "beam",
-        "damage": 26,
-        "cooldownSec": 1.3,
+        "damage": 46,
+        "cooldownSec": 0.85,
         "projectileSpeed": 0,
         "radius": 0,
         "blastRadius": 0,
@@ -4392,7 +4392,7 @@
           "kind": "lightLoadout",
           "name": "경량 무장",
           "maxWeapons": 3,
-          "damagePerWeapon": 0.08
+          "damagePerWeapon": 0.16
         }
       },
       {
