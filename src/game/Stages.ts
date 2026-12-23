@@ -58,7 +58,7 @@ export const STAGES: readonly StageDef[] = [
     id: 'hq',
     name: '시간 우체국 본관',
     era: '입문 ★☆☆ · 본관',
-    desc: '입문 추천 무대. 봉투와 소인이 가득한 시간 우체국 본관 홀입니다.',
+    desc: '입문 추천 무대. 봉투와 도장이 가득한 시간 우체국 본관 홀입니다.',
     floor: '#EFE7D6',
     tileLine: '#DFD3BA',
     accent: 'rgba(180, 83, 9, 0.16)',
@@ -182,7 +182,7 @@ STAGES.forEach((stage) => {
     if (engineConfig.game.enemies[i].unlockSec === 0 && (stage.spawnWeightMul[i] ?? 0) > 0) opener = true;
   }
   if (!opener) {
-    throw new Error('[Stages] ' + stage.id + ': unlockSec 0인 양수 배율 적이 없어 시작부터 스폰이 비게 된다');
+    throw new Error('[Stages] ' + stage.id + ': unlockSec 0인 양수 배율 적이 없어 시작부터 적이 안 나오게 된다');
   }
   // 스테이지 시간대 이벤트가 그 맵에 없는(배율 0) 적을 부르지 않도록 정합 검증
   stage.events.forEach((ev, i) => {

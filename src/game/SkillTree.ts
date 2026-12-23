@@ -119,16 +119,16 @@ export const LEGEND_COST = 300;
 export const LEGEND_MAX_LEVEL = 1;
 
 /** 잠금 사유 문구 — 화면(상세 카드·토스트)과 검증이 같은 문구를 쓴다 */
-export const NEED_PREV_REASON = '앞 노드 3단계 필요';
-export const NEED_TRUNK_REASON = '줄기 마지막 노드 1단계 필요';
-export const LEGEND_LOCK_REASON = '줄기 3노드 3단계 + 두 갈래 1단계 필요';
+export const NEED_PREV_REASON = '앞 노드를 3단계까지 올려야 함';
+export const NEED_TRUNK_REASON = '줄기 마지막 노드를 1단계 이상 올려야 함';
+export const LEGEND_LOCK_REASON = '줄기 3개를 3단계씩 + 두 갈래를 1단계씩 올려야 함';
 
 export const SKILL_TREE: readonly SkillBranchDef[] = [
   {
     id: 'delivery',
     name: '배달 계열',
     shortName: '배달',
-    desc: '공격과 특급 피버로 밀어붙인다',
+    desc: '공격과 특급 신바람으로 밀어붙인다',
     color: '#b02f1e',
     angleDeg: 0,
     trunk: ['attack', 'haste', 'fever_charge'],
@@ -137,16 +137,16 @@ export const SKILL_TREE: readonly SkillBranchDef[] = [
     legend: {
       id: LEGEND_GOLDEN_ID,
       branch: 'delivery',
-      name: '황금 소인',
-      desc: '치명타의 20%가 황금 소인으로 한 번 더 터져 피해 2배',
+      name: '황금 도장',
+      desc: '급소로 맞힐 때 20% 확률로 황금 도장이 한 번 더 터져 피해 2배',
       cost: LEGEND_COST,
     },
   },
   {
     id: 'critical',
-    name: '치명 계열',
-    shortName: '치명',
-    desc: '치명타로 급소를 꿰뚫는다',
+    name: '급소 계열',
+    shortName: '급소',
+    desc: '한 방에 급소를 꿰뚫는다',
     color: '#8a3a5a',
     angleDeg: 60,
     trunk: ['crit', 'crit_damage', 'weak_spot'],
@@ -156,14 +156,14 @@ export const SKILL_TREE: readonly SkillBranchDef[] = [
       id: LEGEND_FARSIGHT_ID,
       branch: 'critical',
       name: '필살의 인주',
-      desc: '치명타 확률 +12%p · 치명타 피해 +50%p',
+      desc: '급소 확률 +12% · 급소 피해 +50%',
       cost: LEGEND_COST,
     },
   },
   {
     id: 'survival',
-    name: '생존 계열',
-    shortName: '생존',
+    name: '버티기 계열',
+    shortName: '버티기',
     desc: '체력과 방어로 오래 버틴다',
     color: '#2c5a60',
     angleDeg: 120,
@@ -174,14 +174,14 @@ export const SKILL_TREE: readonly SkillBranchDef[] = [
       id: LEGEND_REVIVE_ID,
       branch: 'survival',
       name: '회생 우표',
-      desc: '한 판에 1회, 체력이 0이 되면 50%로 되살아난다 (2초 무적)',
+      desc: '한 판에 한 번, 체력이 0이 되면 50%로 되살아난다 (2초 동안 안 다침)',
       cost: LEGEND_COST,
     },
   },
   {
     id: 'mobility',
-    name: '기동 계열',
-    shortName: '기동',
+    name: '빠르기 계열',
+    shortName: '빠르기',
     desc: '빠른 발과 대시로 판을 흔든다',
     color: '#35598c',
     angleDeg: 180,
@@ -192,7 +192,7 @@ export const SKILL_TREE: readonly SkillBranchDef[] = [
       id: LEGEND_DASH_ID,
       branch: 'mobility',
       name: '무한 질주',
-      desc: '긴급 회피 쿨타임 -40% · 대시 무적 +0.2초',
+      desc: '긴급 회피 기다리는 시간 -40% · 대시 중 안 다침 +0.2초',
       cost: LEGEND_COST,
     },
   },
@@ -209,7 +209,7 @@ export const SKILL_TREE: readonly SkillBranchDef[] = [
     legend: {
       id: LEGEND_MAGNET_ID,
       branch: 'stamp',
-      name: '전지적 자석',
+      name: '모두 끌어당기는 자석',
       desc: '자석 범위 ×3 — 화면 안의 우표를 거의 다 끌어당긴다',
       cost: LEGEND_COST,
     },
@@ -218,7 +218,7 @@ export const SKILL_TREE: readonly SkillBranchDef[] = [
     id: 'mail',
     name: '우편 계열',
     shortName: '우편',
-    desc: '넓은 범위와 묵직한 밀어내기로 정리한다',
+    desc: '넓은 범위와 묵직한 밀쳐내기로 정리한다',
     color: '#5a6b2a',
     angleDeg: 300,
     trunk: ['area', 'knockback', 'heavy_stamp'],
@@ -228,7 +228,7 @@ export const SKILL_TREE: readonly SkillBranchDef[] = [
       id: LEGEND_SORTER_ID,
       branch: 'mail',
       name: '천하 분류대',
-      desc: '모든 무기 공격 범위 ×1.25 · 적 밀어내기 거리 ×1.3',
+      desc: '모든 무기 공격 범위 ×1.25 · 적 밀쳐내기 거리 ×1.3',
       cost: LEGEND_COST,
     },
   },
