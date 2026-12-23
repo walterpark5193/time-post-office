@@ -37,8 +37,8 @@ export function renderJournal(body: HTMLElement, tab: JournalTab, data: SaveData
   if (tab === 'mastery') {
     const contractList = orderedContracts(CONFIG.game.characters.map((c) => c.id));
     const done = contractList.filter((d) => !!data.mastery.completed[d.id]).length;
-    intro.textContent = '배달원 도전 ' + done + '/' + contractList.length +
-      ' 성공 — 배달원마다 한 판 안에서 지켜야 하는 약속입니다. 성공 보상: 별명 · 기념 우표 +50 · 배달원만의 영구 능력.';
+    intro.textContent = '숙련 의뢰 ' + done + '/' + contractList.length +
+      ' 완료 — 배달원마다 한 판 안에서 지켜야 하는 행동 제약입니다. 완료 보상: 칭호 · 기념 우표 +50 · 배달원 전용 영구 퍼크.';
     for (const def of contractList) {
       list.append(buildMasteryCard(def, !!data.mastery.completed[def.id],
         data.mastery.completed[def.id]));
@@ -46,7 +46,7 @@ export function renderJournal(body: HTMLElement, tab: JournalTab, data: SaveData
   } else if (tab === 'achievements') {
     const unlocked = ACHIEVEMENTS.filter((a) => !!data.achievements.unlocked[a.id]).length;
     intro.textContent = '업적 ' + unlocked + '/' + ACHIEVEMENTS.length +
-      ' 성공 — 업적을 해내면 기념 우표를 한 번에 지급합니다(합계 +' +
+      ' 달성 — 업적을 달성하면 해당 배달원의 기념 우표를 1회 지급합니다(합계 +' +
       ACHIEVEMENT_REWARD_TOTAL + ').';
     for (const def of ACHIEVEMENTS) {
       list.append(buildAchievementCard(def, view, !!data.achievements.unlocked[def.id],
@@ -99,7 +99,7 @@ function buildMasteryCard(def: MasteryDef, completed: boolean, completedAtIso: s
   titles.append(nameEl, descEl);
   const state = document.createElement('span');
   state.className = 'journal-ach-state' + (completed ? ' is-done' : '');
-  state.textContent = completed ? '성공' : '진행 중';
+  state.textContent = completed ? '달성' : '진행 중';
   head.append(medal, titles, state);
 
   const foot = document.createElement('div');
@@ -119,7 +119,7 @@ function buildMasteryCard(def: MasteryDef, completed: boolean, completedAtIso: s
   rewards.className = 'journal-mastery-rewards';
   const titleReward = document.createElement('span');
   titleReward.className = 'journal-ach-reward journal-mastery-title';
-  titleReward.textContent = '별명 ' + (completed ? '「' + def.title + '」 얻음' : '「' + def.title + '」');
+  titleReward.textContent = '칭호 ' + (completed ? '「' + def.title + '」 획득' : '「' + def.title + '」');
   const stampReward = document.createElement('span');
   stampReward.className = 'journal-ach-reward journal-mastery-stamp';
   stampReward.textContent = '기념 우표 +' + def.rewardStamps;
@@ -131,7 +131,7 @@ function buildMasteryCard(def: MasteryDef, completed: boolean, completedAtIso: s
 
   if (completedAtIso) {
     const at = new Date(completedAtIso);
-    if (!Number.isNaN(at.getTime())) card.title = '성공: ' + at.toLocaleDateString('ko-KR');
+    if (!Number.isNaN(at.getTime())) card.title = '달성: ' + at.toLocaleDateString('ko-KR');
   }
   return card;
 }
@@ -168,15 +168,15 @@ function addStat(stats: HTMLElement, label: string, value: string, emphasis = fa
 }
 
 function buildTotalCard(view: RecordView, data: SaveData): HTMLElement {
-  const { card, stats } = buildCard('누적 기록', '전체 구역 합산');
+  const { card, stats } = buildCard('누적 기록', '전체 근무지 합산');
   card.classList.add('is-wide');
   addStat(stats, '총 플레이 판수', view.totalRuns.toLocaleString('ko-KR') + '판');
-  addStat(stats, '총 잡은 적', view.totalKills.toLocaleString('ko-KR') + '마리');
+  addStat(stats, '총 처치 수', view.totalKills.toLocaleString('ko-KR') + '체');
   addStat(stats, '긴급 배달 완료', view.totalDeliveries.toLocaleString('ko-KR') + '회');
-  addStat(stats, '필드 아이템 얻은 수', view.totalFieldItems.toLocaleString('ko-KR') + '개');
-  addStat(stats, '특급 신바람 터뜨린 횟수', view.totalFevers.toLocaleString('ko-KR') + '회');
+  addStat(stats, '필드 아이템 획득', view.totalFieldItems.toLocaleString('ko-KR') + '개');
+  addStat(stats, '특급 피버 발동', view.totalFevers.toLocaleString('ko-KR') + '회');
   addStat(stats, '무기 진화', view.totalEvolutions.toLocaleString('ko-KR') + '회');
-  addStat(stats, '한 판에 제일 많이 잡은 적', view.bestKills.toLocaleString('ko-KR') + '마리');
+  addStat(stats, '한 판 최다 처치', view.bestKills.toLocaleString('ko-KR') + '체');
   addStat(stats, '보유 기념 우표', data.commemorativeStamps.toLocaleString('ko-KR') + '개');
   return card;
 }
@@ -186,10 +186,10 @@ function buildStageCard(name: string, era: string, stageId: string, view: Record
   const { card, stats } = buildCard(name, era);
   // 기록이 없는 근무지도 항목 구성이 같게 보이도록 다섯 줄을 그대로 두고 값만 '—'로 표기한다
   addStat(stats, '클리어 횟수', rec && rec.clears > 0 ? rec.clears.toLocaleString('ko-KR') + '회' : '—', !rec || rec.clears === 0);
-  addStat(stats, '최고 버틴 시간', rec && rec.bestSurvivalSec > 0 ? formatClock(rec.bestSurvivalSec) : '—', !rec || rec.bestSurvivalSec === 0);
-  addStat(stats, '제일 많이 잡은 적', rec && rec.bestKills > 0 ? rec.bestKills.toLocaleString('ko-KR') + '마리' : '—', !rec || rec.bestKills === 0);
+  addStat(stats, '최고 생존 시간', rec && rec.bestSurvivalSec > 0 ? formatClock(rec.bestSurvivalSec) : '—', !rec || rec.bestSurvivalSec === 0);
+  addStat(stats, '최다 처치 수', rec && rec.bestKills > 0 ? rec.bestKills.toLocaleString('ko-KR') + '체' : '—', !rec || rec.bestKills === 0);
   addStat(stats, '최단 클리어 시간', rec && rec.bestClearSec > 0 ? formatClock(rec.bestClearSec) : '—', !rec || rec.bestClearSec === 0);
-  addStat(stats, '최고 레벨', rec && rec.bestLevel > 0 ? '레벨 ' + rec.bestLevel : '—', !rec || rec.bestLevel === 0);
+  addStat(stats, '최고 레벨', rec && rec.bestLevel > 0 ? 'Lv.' + rec.bestLevel : '—', !rec || rec.bestLevel === 0);
   return card;
 }
 
@@ -222,7 +222,7 @@ function buildAchievementCard(
   titles.append(nameEl, descEl);
   const state = document.createElement('span');
   state.className = 'journal-ach-state' + (unlocked ? ' is-done' : '');
-  state.textContent = unlocked ? '성공' : '진행 중';
+  state.textContent = unlocked ? '달성' : '진행 중';
   head.append(medal, titles, state);
 
   const foot = document.createElement('div');
@@ -230,7 +230,7 @@ function buildAchievementCard(
   const pct = Math.min(100, def.target > 0 ? def.progress(view) / def.target * 100 : 0);
   const progress = document.createElement('span');
   progress.className = 'journal-ach-progress';
-  progress.textContent = unlocked ? '성공' : formatProgress(def, view);
+  progress.textContent = unlocked ? '달성 완료' : formatProgress(def, view);
   const bar = document.createElement('span');
   bar.className = 'journal-ach-bar';
   const fill = document.createElement('span');
@@ -246,7 +246,7 @@ function buildAchievementCard(
   if (unlockedAtIso) {
     const at = new Date(unlockedAtIso);
     if (!Number.isNaN(at.getTime())) {
-      card.title = '성공: ' + at.toLocaleDateString('ko-KR');
+      card.title = '달성: ' + at.toLocaleDateString('ko-KR');
     }
   }
   return card;

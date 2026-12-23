@@ -125,7 +125,7 @@ export class ProjectileIconSheet {
     this.img.onerror = () => {
       // 1회만 캐시 우회 재시도 — 그래도 실패하면 폴백 스프라이트로 계속 플레이한다.
       if (this.retried) {
-        console.warn('[skill-icons.png] 탄 아이콘 로드 실패 — 기본 탄 스프라이트로 표시합니다.');
+        console.warn('[skill-icons.png] 투사체 아이콘 로드 실패 — 기본 투사체 스프라이트로 표시합니다.');
         return;
       }
       this.retried = true;

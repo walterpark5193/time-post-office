@@ -86,7 +86,7 @@
     <span id="game-overtime-badge" class="overtime-badge hidden">연장 근무</span>
     <span id="game-level">레벨 1</span>
     <span id="game-hp-text">체력 100/100</span>
-    <span id="game-kills">잡은 적 0</span>
+    <span id="game-kills">처치 0</span>
     <span id="game-stamps">기념 우표 0</span>
     <button id="btn-game-pause" type="button" class="btn">일시정지</button>
   </div>
@@ -94,14 +94,14 @@
   <!-- 연속 처치 피버 게이지: 평소 충전률 → 발동 중 주황-황금 카운트다운 -->
   <div id="fever-bar" aria-hidden="true">
     <div id="fever-track"><div id="fever-fill"></div></div>
-    <span id="fever-label" class="mono">신바람 0%</span>
+    <span id="fever-label" class="mono">피버 0%</span>
   </div>
   <!-- 배달원 고유 규칙 상태 칩 (대기/활성 표시 · 발동 시 강조) -->
   <div id="char-rule-chip" class="char-rule-chip" aria-hidden="true">
     <span id="char-rule-icon" class="skill-icon char-rule-ico" aria-hidden="true"></span>
     <span id="char-rule-text" class="mono"></span>
   </div>
-  <div id="night-surcharge-chip" class="night-surcharge-chip hidden mono" aria-hidden="true">밤 배달 (+60%)</div>
+  <div id="night-surcharge-chip" class="night-surcharge-chip hidden mono" aria-hidden="true">야간 할증 (+60%)</div>
   <div id="daily-run-chip" class="daily-run-chip hidden mono" aria-hidden="true">오늘의 특급</div>
   <div id="game-build" class="mono"></div>
   <!-- 수취인 지정 소포 운반 중 칩 (GameScene이 운반 중에만 표시) -->
@@ -126,7 +126,7 @@
 </button>
 
 <!-- 수취인 지정 소포: 운반 중 [열어보기] 버튼 (PC는 F/E 키) — 운반 중에만 표시된다 -->
-<button id="btn-parcel-open" type="button" class="hidden" aria-label="받는 사람 지정 소포 열어보기">
+<button id="btn-parcel-open" type="button" class="hidden" aria-label="수취인 지정 소포 열어보기">
   <span class="parcel-open-label">열어보기</span>
   <span class="parcel-open-key mono" aria-hidden="true">F</span>
 </button>
@@ -314,13 +314,13 @@
     <!-- 화면 2: 배달원(캐릭터) 선택 (1단계) -->
     <section data-screen="character" class="menu-screen">
       <p class="menu-guide menu-only">
-        배달원 선택 · 잠긴 배달원은 기념 우표로 열 수 있어요
+        배달원 선택 · 잠긴 배달원은 기념 우표로 해금
       </p>
       <div id="character-select"></div>
       <div class="menu-footer-bar menu-only">
         <div id="menu-char-summary" class="menu-summary-text">선택한 배달원: —</div>
         <button id="btn-menu-to-stage" type="button" class="btn btn-primary">
-          난이도 · 배달 구역 선택 →
+          난이도 · 근무지 선택 →
         </button>
       </div>
     </section>
@@ -328,15 +328,15 @@
     <!-- 화면 3: 난이도(스테이지) 선택 (2단계) + 출격 -->
     <section data-screen="stage" class="menu-screen">
       <p class="menu-guide menu-only">
-        배달 구역 선택 · 이전 구역에서 10분 버티면 다음 구역이 열려요
+        근무지 선택 · 이전 구역 10분 생존 시 다음 해금
       </p>
       <div id="stage-select"></div>
       <div class="night-surcharge-box menu-only">
         <button id="btn-night-surcharge" type="button" class="btn night-surcharge-btn" aria-pressed="false">
-          밤 배달: 꺼짐
+          야간 할증: 꺼짐
         </button>
         <p id="night-surcharge-desc" class="night-surcharge-desc">
-          일반 적·센 적 체력 +40% · 속도 +15% · 나오는 적 +25% / 보상 +60%
+          일반·엘리트 적 HP +40% · 이속 +15% · 스폰 +25% / 보상 +60%
         </p>
       </div>
       <div id="daily-challenge-card" class="daily-card menu-only">
@@ -344,14 +344,14 @@
           <span class="daily-card-badge mono">오늘의 특급 배달</span>
           <span id="daily-card-status" class="daily-card-status mono">미완료</span>
         </div>
-        <div id="daily-card-meta" class="daily-card-meta">배달원 · 구역 · 특별한 규칙</div>
+        <div id="daily-card-meta" class="daily-card-meta">배달원 · 근무지 · 변형 규칙</div>
         <div id="daily-card-desc" class="daily-card-desc"></div>
         <button id="btn-start-daily" type="button" class="btn daily-start-btn" disabled>
           오늘의 특급 출발! (첫 클리어 우표 +50)
         </button>
       </div>
       <div class="menu-footer-bar">
-        <div id="menu-run-summary" class="menu-summary-text menu-only">출발 준비: —</div>
+        <div id="menu-run-summary" class="menu-summary-text menu-only">출격 준비: —</div>
         <button id="btn-start-bench" type="button" class="btn btn-primary" disabled>
           게임 준비 중…
         </button>
@@ -389,7 +389,7 @@
       <div id="journal-tabs" class="codex-tabs journal-tabs" role="tablist" aria-label="기록 · 업적">
         <button type="button" class="codex-tab active" role="tab" aria-selected="true" data-journal-tab="records">최고 기록</button>
         <button type="button" class="codex-tab" role="tab" aria-selected="false" data-journal-tab="achievements">업적</button>
-        <button type="button" class="codex-tab" role="tab" aria-selected="false" data-journal-tab="mastery">배달원 도전</button>
+        <button type="button" class="codex-tab" role="tab" aria-selected="false" data-journal-tab="mastery">숙련 의뢰</button>
       </div>
       <div id="journal-body" class="codex-body journal-body" role="tabpanel" tabindex="0"></div>
       <div class="menu-footer-bar menu-only codex-footer journal-footer">
@@ -438,15 +438,15 @@
       </div>
       <div class="settings-row">
         <div>
-          <div class="settings-item-name">피해 숫자</div>
-          <div class="settings-item-desc">맞은 피해를 숫자로 표시</div>
+          <div class="settings-item-name">데미지 숫자</div>
+          <div class="settings-item-desc">피해 숫자 표시</div>
         </div>
         <button id="btn-damage-toggle" type="button" class="btn settings-toggle-btn">숫자 켜짐</button>
       </div>
       <div class="settings-row">
         <div>
           <div class="settings-item-name">화면 흔들림</div>
-          <div class="settings-item-desc">맞거나 보스·진화 때 화면이 흔들림</div>
+          <div class="settings-item-desc">타격·보스·진화 시 화면 진동</div>
         </div>
         <button id="btn-shake-toggle" type="button" class="btn settings-toggle-btn">흔들림 켜짐</button>
       </div>
@@ -462,16 +462,16 @@
     <div class="settings-section">
       <div class="settings-section-title">조작</div>
       <div id="settings-controls-guide" class="settings-list">
-        <div>• <b>이동:</b> WASD/방향키 · <b>긴급 회피:</b> Space/Shift (잠깐 안 다침) · <b>일시정지:</b> ESC/P</div>
-        <div>• 소포 <b>열어보기:</b> 나르는 중 F/E</div>
+        <div>• <b>이동:</b> WASD/방향키 · <b>긴급 회피:</b> Space/Shift (잠깐 피해 무적) · <b>일시정지:</b> ESC/P</div>
+        <div>• 소포 <b>열어보기:</b> 운반 중 F/E</div>
       </div>
     </div>
 
     <div class="settings-section">
-      <div class="settings-section-title">게임 규칙</div>
+      <div class="settings-section-title">핵심 규칙</div>
       <div class="settings-list">
-        <div>• 진화: 무기 레벨 8 + 짝 보조 장비 + 소포 상자 / 합체: 짝 무기 둘 다 레벨 8</div>
-        <div>• 7분 반송왕 · 13분 망각의 사서 · 15분까지 버티거나 사서를 물리치면 클리어</div>
+        <div>• 진화: 무기 Lv.8 + 짝 보조 장비 + 소포 상자 / 합체: 짝 무기 Lv.8+Lv.8</div>
+        <div>• 7분 반송왕 · 13분 망각의 사서 · 15분 생존 또는 사서 격파 시 클리어</div>
       </div>
     </div>
   </div>
@@ -596,7 +596,7 @@
     <div class="pill" id="overtime-pill">배달 완료 영수증</div>
     <h2 id="overtime-title" class="modal-title">새벽 배달 완료!</h2>
     <p id="overtime-desc" class="modal-desc">연장 근무를 시작할까요?</p>
-    <p id="overtime-note" class="overtime-note">1분마다 적 강화 · 2분마다 센 적 추가 (언제든 종료 가능)</p>
+    <p id="overtime-note" class="overtime-note">1분마다 적 강화 · 2분마다 엘리트 추가 (언제든 종료 가능)</p>
     <p id="overtime-lock" class="overtime-lock mono">잠시 후 선택할 수 있습니다</p>
     <div class="stack-col overtime-actions">
       <button id="btn-overtime-start" type="button" class="btn btn-primary overtime-choice">연장 근무 시작</button>
@@ -608,7 +608,7 @@
 <!-- 수취인 지정 소포 [열어보기] 확인 모달 — 350ms 입력 잠금은 GameScene이 관리 -->
 <div id="parcel-open-modal" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="parcel-open-title">
   <div class="modal-box sm parcel-open-box">
-    <div class="pill" id="parcel-open-pill">받는 사람 지정 소포</div>
+    <div class="pill" id="parcel-open-pill">수취인 지정 소포</div>
     <h2 id="parcel-open-title" class="modal-title">소포를 열어볼까요?</h2>
     <p id="parcel-open-desc" class="modal-desc"></p>
     <p id="parcel-open-lock" class="parcel-open-lock mono">잠시 후 선택할 수 있습니다</p>
@@ -623,10 +623,10 @@
 <div id="unlock-confirm-modal" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="unlock-confirm-title" aria-describedby="unlock-confirm-desc">
   <div class="modal-box sm unlock-confirm-box">
     <div class="pill" id="unlock-confirm-pill">기념 우표 교환</div>
-    <h2 id="unlock-confirm-title" class="modal-title">배달원 잠금 풀기</h2>
+    <h2 id="unlock-confirm-title" class="modal-title">배달원 해금</h2>
     <p id="unlock-confirm-desc" class="modal-desc"></p>
     <div class="stack-col unlock-confirm-actions">
-      <button id="btn-unlock-confirm" type="button" class="btn btn-primary unlock-confirm-choice">잠금 풀기</button>
+      <button id="btn-unlock-confirm" type="button" class="btn btn-primary unlock-confirm-choice">해금하기</button>
       <button id="btn-unlock-cancel" type="button" class="btn btn-menu-sub unlock-confirm-choice">취소</button>
     </div>
   </div>

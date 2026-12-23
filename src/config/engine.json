@@ -569,7 +569,7 @@
       {
         "id": "parcel_box",
         "name": "택배 상자",
-        "role": "시작 무기 · 던져서 터짐",
+        "role": "시작 무기 · 투척 폭발",
         "behavior": "bomb",
         "damage": 18,
         "cooldownSec": 0.9,
@@ -589,7 +589,7 @@
       {
         "id": "stamp_bomb",
         "name": "우표 폭탄",
-        "role": "넓게 터짐",
+        "role": "광역 폭발",
         "behavior": "bomb",
         "damage": 24,
         "cooldownSec": 1.6,
@@ -609,7 +609,7 @@
       {
         "id": "letter_plane",
         "name": "편지 비행기",
-        "role": "쫓아가는 편지 여러 발",
+        "role": "유도 다수",
         "behavior": "homing",
         "damage": 10,
         "cooldownSec": 0.7,
@@ -629,7 +629,7 @@
       {
         "id": "telegraph",
         "name": "전보 번개",
-        "role": "줄줄이 이어지는 큰 피해",
+        "role": "연쇄 폭딜",
         "behavior": "chain",
         "damage": 16,
         "cooldownSec": 1.4,
@@ -649,7 +649,7 @@
       {
         "id": "ink_puddle",
         "name": "잉크 웅덩이",
-        "role": "지나간 자리에 남는 잉크 장판",
+        "role": "경로 장판",
         "behavior": "trail",
         "damage": 5,
         "cooldownSec": 0.9,
@@ -668,8 +668,8 @@
       },
       {
         "id": "postmark_stamp",
-        "name": "도장 찍기",
-        "role": "가까이서 울리는 충격파",
+        "name": "도장 스탬프",
+        "role": "근접 충격파",
         "behavior": "radial",
         "damage": 20,
         "cooldownSec": 1.8,
@@ -689,7 +689,7 @@
       {
         "id": "compass_needle",
         "name": "나침반 바늘",
-        "role": "사방으로 튀는 바늘",
+        "role": "전방위 견제",
         "behavior": "spread",
         "damage": 8,
         "cooldownSec": 1.1,
@@ -709,7 +709,7 @@
       {
         "id": "mail_cart",
         "name": "우편 마차",
-        "role": "가로질러 돌진",
+        "role": "횡단 돌진",
         "behavior": "cart",
         "damage": 30,
         "cooldownSec": 3.2,
@@ -729,7 +729,7 @@
       {
         "id": "hourglass",
         "name": "모래시계",
-        "role": "주변을 느리게 하는 시간",
+        "role": "광역 제어",
         "behavior": "slowPulse",
         "damage": 5,
         "cooldownSec": 2.4,
@@ -749,7 +749,7 @@
       {
         "id": "red_pen",
         "name": "빨간 펜 레이저",
-        "role": "보스 한 마리 집중 공격",
+        "role": "단일 보스 저격",
         "behavior": "beam",
         "damage": 24,
         "cooldownSec": 1.5,
@@ -769,7 +769,7 @@
       {
         "id": "brush",
         "name": "붓",
-        "role": "한결 시작 무기 · 사방으로 붓질",
+        "role": "한결 시작 무기 · 전방위 붓획",
         "behavior": "spread",
         "damage": 9,
         "cooldownSec": 1,
@@ -789,7 +789,7 @@
       {
         "id": "revolver",
         "name": "리볼버",
-        "role": "제시 시작 무기 · 한 마리 집중 공격",
+        "role": "제시 시작 무기 · 단일 저격",
         "behavior": "beam",
         "damage": 26,
         "cooldownSec": 1.3,
@@ -809,7 +809,7 @@
       {
         "id": "steam_umbrella",
         "name": "증기 우산",
-        "role": "엘리자베스 시작 무기 · 느려지는 파동",
+        "role": "엘리자베스 시작 무기 · 둔화 펄스",
         "behavior": "slowPulse",
         "damage": 10,
         "cooldownSec": 2,
@@ -829,7 +829,7 @@
       {
         "id": "afterimage_blade",
         "name": "잔상 검",
-        "role": "레코 시작 무기 · 가까이서 충격파",
+        "role": "레코 시작 무기 · 근접 충격파",
         "behavior": "radial",
         "damage": 16,
         "cooldownSec": 1.5,
@@ -849,7 +849,7 @@
       {
         "id": "hologram_drone",
         "name": "홀로그램 드론",
-        "role": "노바 시작 무기 · 쫓아가는 드론",
+        "role": "노바 시작 무기 · 유도 드론",
         "behavior": "homing",
         "damage": 8,
         "cooldownSec": 0.9,
@@ -869,7 +869,7 @@
       {
         "id": "mailbox_key",
         "name": "회전 우편함 열쇠",
-        "role": "가까이 방어 · 빙글빙글 도는 열쇠",
+        "role": "근접 방어 · 회전 궤도",
         "behavior": "orbit",
         "damage": 12,
         "cooldownSec": 0.5,
@@ -889,7 +889,7 @@
       {
         "id": "return_postcard",
         "name": "반송 엽서",
-        "role": "앞뒤로 오가며 꿰뚫기",
+        "role": "왕복 관통 · 반송",
         "behavior": "boomerang",
         "damage": 7,
         "cooldownSec": 1.1,
@@ -909,7 +909,7 @@
       {
         "id": "registered_mine",
         "name": "등기 봉투 지뢰",
-        "role": "길목 지키기 · 설치하면 터짐",
+        "role": "길목 장악 · 설치 폭발",
         "behavior": "mine",
         "damage": 40,
         "cooldownSec": 3,
@@ -929,7 +929,7 @@
       {
         "id": "apprentice_postman",
         "name": "견습 집배원",
-        "role": "저절로 움직이는 도우미 · 0.8초마다 공격",
+        "role": "자율 유닛 · 0.8초마다 공격",
         "behavior": "summon",
         "damage": 8,
         "cooldownSec": 0.8,
@@ -949,7 +949,7 @@
       {
         "id": "parcel_conveyor",
         "name": "소포 컨베이어",
-        "role": "거리 벌리기 · 밀쳐내기 충격파",
+        "role": "거리 확보 · 넉백 충격파",
         "behavior": "knockback",
         "damage": 6,
         "cooldownSec": 1.6,
@@ -969,7 +969,7 @@
       {
         "id": "return_stamp_shield",
         "name": "반송 도장 방패",
-        "role": "적이 쏜 탄 지우기",
+        "role": "적 투사체 삭제",
         "behavior": "intercept",
         "damage": 1,
         "cooldownSec": 2,
@@ -989,7 +989,7 @@
       {
         "id": "airdrop_parcel",
         "name": "항공 낙하 소포",
-        "role": "화면 아무 곳에나 3발 낙하",
+        "role": "화면 무작위 광역 · 3발",
         "behavior": "artillery",
         "damage": 30,
         "cooldownSec": 2.4,
@@ -1009,7 +1009,7 @@
       {
         "id": "delivery_signpost",
         "name": "배달 표지판",
-        "role": "배달 길 위에 계속 피해",
+        "role": "노선 고리 안 지속 피해",
         "behavior": "route-link",
         "damage": 7,
         "cooldownSec": 0.8,
@@ -1029,7 +1029,7 @@
       {
         "id": "ink_whip",
         "name": "만년필 잉크 채찍",
-        "role": "줄줄이 이어지는 잉크 채찍",
+        "role": "연쇄 공격 · 잉크 채찍",
         "behavior": "chain",
         "damage": 14,
         "cooldownSec": 1.2,
@@ -1049,7 +1049,7 @@
       {
         "id": "bike_bell",
         "name": "우편 자전거 벨",
-        "role": "짧게 세 번 울리는 충격파",
+        "role": "짧은 연타 충격파 · 3연타",
         "behavior": "radial",
         "damage": 7,
         "cooldownSec": 1.9,
@@ -1071,7 +1071,7 @@
       {
         "id": "tape_roll",
         "name": "소포 테이프 롤",
-        "role": "느려짐 + 붙잡는 장판",
+        "role": "감속 + 고정 장판",
         "behavior": "trail",
         "damage": 5,
         "cooldownSec": 1.8,
@@ -1092,7 +1092,7 @@
       {
         "id": "typewriter",
         "name": "전신 타자기",
-        "role": "앞쪽 부채 모양으로 5발",
+        "role": "전방 부채꼴 연사 · 5발",
         "behavior": "spread",
         "damage": 7,
         "cooldownSec": 0.65,
@@ -1113,7 +1113,7 @@
       {
         "id": "postbox_missile",
         "name": "우체통 미사일",
-        "role": "쫓아가는 느린 미사일 · 넓게 터짐",
+        "role": "유도 광역 · 느린 미사일",
         "behavior": "homing",
         "damage": 28,
         "cooldownSec": 2.4,
@@ -1133,7 +1133,7 @@
       {
         "id": "wax_seal",
         "name": "봉인 왁스 도장",
-        "role": "떨어진 자리에 2초 봉인 장판",
+        "role": "착탄 지점 봉인 장판 · 장판 2초",
         "behavior": "bomb",
         "damage": 16,
         "cooldownSec": 2.4,
@@ -1154,7 +1154,7 @@
       {
         "id": "time_train",
         "name": "시간 우편 열차",
-        "role": "화면을 두 번 가로지르며 꿰뚫기",
+        "role": "화면 횡단 2회 · 관통",
         "behavior": "cart",
         "damage": 36,
         "cooldownSec": 6,
@@ -1175,7 +1175,7 @@
       {
         "id": "ink_circuit",
         "name": "먹빛 전신 회선",
-        "role": "합체 · 줄줄이 큰 피해 — 전보 번개 + 만년필 잉크 채찍",
+        "role": "합체 · 연쇄 폭딜 — 전보 번개 + 만년필 잉크 채찍",
         "behavior": "chain",
         "damage": 20,
         "cooldownSec": 1.1,
@@ -1197,7 +1197,7 @@
       {
         "id": "return_fortress",
         "name": "반송 우편함 요새",
-        "role": "합체 · 도는 방어 — 회전 우편함 열쇠 + 반송 도장 방패",
+        "role": "합체 · 궤도 방어 — 회전 우편함 열쇠 + 반송 도장 방패",
         "behavior": "orbit",
         "damage": 14,
         "cooldownSec": 0.5,
@@ -1240,7 +1240,7 @@
       {
         "id": "national_mail_net",
         "name": "전국 집배망",
-        "role": "합체 · 길 따라 부르기 — 견습 집배원 + 배달 표지판",
+        "role": "합체 · 노선 소환 — 견습 집배원 + 배달 표지판",
         "behavior": "summon",
         "damage": 11,
         "cooldownSec": 0.85,
@@ -1261,7 +1261,7 @@
       {
         "id": "return_ball",
         "name": "반송 고무공",
-        "role": "화면 벽에 튕기며 꿰뚫기",
+        "role": "화면 벽면 반사 · 관통 탄환",
         "behavior": "bounce",
         "damage": 14,
         "cooldownSec": 1.5,
@@ -1281,7 +1281,7 @@
       {
         "id": "pneumatic_tube",
         "name": "우편 튜브 소용돌이",
-        "role": "적을 끌어당기는 장판 · 계속 피해",
+        "role": "적 흡인 장판 · 지속 피해",
         "behavior": "vortex",
         "damage": 8,
         "cooldownSec": 3.4,
@@ -1301,7 +1301,7 @@
       {
         "id": "ink_censer",
         "name": "먹향로",
-        "role": "주변에 늘 깔리는 향 기운 · 계속 피해",
+        "role": "주변 상시 오라 · 지속 피해",
         "behavior": "aura",
         "damage": 7,
         "cooldownSec": 0.55,
@@ -1320,8 +1320,8 @@
       },
       {
         "id": "auto_sorter",
-        "name": "자동 분류 대포",
-        "role": "한자리에 놓는 자동 대포 · 저절로 쏨",
+        "name": "자동 분류 포탑",
+        "role": "고정 설치 포탑 · 자동 사격",
         "behavior": "turret",
         "damage": 13,
         "cooldownSec": 4.2,
@@ -1341,7 +1341,7 @@
       {
         "id": "paper_cutter",
         "name": "재단기 칼날",
-        "role": "앞쪽 넓게 베기 · 강한 밀쳐내기",
+        "role": "전방 넓은 호 베기 · 강한 넉백",
         "behavior": "slash",
         "damage": 22,
         "cooldownSec": 1.35,
@@ -1362,7 +1362,7 @@
       {
         "id": "brass_weight",
         "name": "황동 추",
-        "role": "포물선으로 던져 떨어지며 꿰뚫기",
+        "role": "포물선 투척 · 낙하 관통 타격",
         "behavior": "arc",
         "damage": 24,
         "cooldownSec": 1.75,
@@ -1382,7 +1382,7 @@
       {
         "id": "clock_spring",
         "name": "태엽 스프링",
-        "role": "뱅글뱅글 퍼지는 꿰뚫는 탄",
+        "role": "확산 나선 궤적 · 관통 탄환",
         "behavior": "spiral",
         "damage": 13,
         "cooldownSec": 1.8,
@@ -1402,7 +1402,7 @@
       {
         "id": "postal_coin",
         "name": "우표 동전",
-        "role": "맞히면 옆 적에게 튕김",
+        "role": "명중 시 인근 적 도탄",
         "behavior": "ricochet",
         "damage": 16,
         "cooldownSec": 1.35,
@@ -1422,7 +1422,7 @@
       {
         "id": "telegraph_pole",
         "name": "전신주",
-        "role": "전선으로 이어 계속 피해",
+        "role": "전류 테더 연결 · 선상 지속 피해",
         "behavior": "tether",
         "damage": 10,
         "cooldownSec": 3.2,
@@ -1442,7 +1442,7 @@
       {
         "id": "post_clock_hand",
         "name": "우체국 시곗바늘",
-        "role": "빙글빙글 도는 레이저 · 사방 절단",
+        "role": "회전 레이저 스윕 · 전방위 절단",
         "behavior": "sweep",
         "damage": 14,
         "cooldownSec": 2.6,
@@ -1462,7 +1462,7 @@
       {
         "id": "wax_torch",
         "name": "밀랍 토치",
-        "role": "앞쪽 원뿔 모양 불줄기 · 여러 번 피해",
+        "role": "전방 원뿔 화염 분사 · 다단 피해",
         "behavior": "flame",
         "damage": 8,
         "cooldownSec": 0.95,
@@ -1483,7 +1483,7 @@
       {
         "id": "parcel_cluster",
         "name": "집속 소포",
-        "role": "터진 뒤 작은 소포가 사방으로 퍼짐",
+        "role": "착탄 폭발 후 자탄 사방 분열",
         "behavior": "cluster",
         "damage": 19,
         "cooldownSec": 2.1,
@@ -1503,7 +1503,7 @@
       {
         "id": "barcode_scanner",
         "name": "바코드 스캐너",
-        "role": "적에게 표시를 붙임 · 다시 맞히면 크게 터짐",
+        "role": "적 표식 부여 · 재타격 시 처형 폭발",
         "behavior": "mark",
         "damage": 15,
         "cooldownSec": 1.45,
@@ -1523,7 +1523,7 @@
       {
         "id": "deadline_stamp",
         "name": "마감 도장",
-        "role": "기다린 뒤 넓게 한 번 강타",
+        "role": "긴 쿨타임 광역 즉발 강타",
         "behavior": "wipe",
         "damage": 44,
         "cooldownSec": 6.2,
@@ -1543,7 +1543,7 @@
       {
         "id": "clock_pendulum",
         "name": "시계 추",
-        "role": "좌우로 오가는 시계 추 · 강한 밀쳐내기",
+        "role": "좌우 진자 왕복 스윙 · 강한 넉백",
         "behavior": "pendulum",
         "damage": 20,
         "cooldownSec": 2.2,
@@ -1563,7 +1563,7 @@
       {
         "id": "decoy_mailbox",
         "name": "미끼 우체통",
-        "role": "미끼 설치 · 끝나면 크게 터짐",
+        "role": "적 유인 설치 · 만료 시 광역 자폭",
         "behavior": "decoy",
         "damage": 34,
         "cooldownSec": 5,
@@ -1583,7 +1583,7 @@
       {
         "id": "letter_opener",
         "name": "레터 오프너",
-        "role": "빠르게 앞뒤로 오가는 꿰뚫는 칼날",
+        "role": "고속 관통 왕복 칼날",
         "behavior": "boomerang",
         "damage": 17,
         "cooldownSec": 1.4,
@@ -1603,7 +1603,7 @@
       {
         "id": "chrono_orb",
         "name": "시간 구체",
-        "role": "넓게 빙글빙글 도는 구체",
+        "role": "광역 회전 궤도 구체",
         "behavior": "orbit",
         "damage": 13,
         "cooldownSec": 1.6,
@@ -1623,7 +1623,7 @@
       {
         "id": "dry_ice_parcel",
         "name": "드라이아이스 소포",
-        "role": "넓은 냉기 지뢰 설치",
+        "role": "광역 냉기 지뢰 설치",
         "behavior": "mine",
         "damage": 30,
         "cooldownSec": 2.8,
@@ -1643,7 +1643,7 @@
       {
         "id": "carrier_pigeon",
         "name": "우편 비둘기",
-        "role": "멀리서 빠르게 살피는 우편 비둘기",
+        "role": "고속 원거리 정찰 소환수",
         "behavior": "summon",
         "damage": 11,
         "cooldownSec": 0.72,
@@ -1663,7 +1663,7 @@
       {
         "id": "zip_laser",
         "name": "우편번호 레이저",
-        "role": "가장 센 적을 빠르게 노리기",
+        "role": "고속 연사 최강 적 저격",
         "behavior": "beam",
         "damage": 20,
         "cooldownSec": 0.95,
@@ -1683,7 +1683,7 @@
       {
         "id": "weather_balloon",
         "name": "기상 우편 풍선",
-        "role": "하늘에서 넓게 폭탄 떨어뜨리기",
+        "role": "고화력 광역 항공 폭격",
         "behavior": "artillery",
         "damage": 34,
         "cooldownSec": 2.7,
@@ -1703,7 +1703,7 @@
       {
         "id": "sticky_stamp_trail",
         "name": "접착 우표 띠",
-        "role": "끈끈하게 붙잡는 느려짐 바닥",
+        "role": "강력 감속 바닥 점착 장판",
         "behavior": "trail",
         "damage": 6,
         "cooldownSec": 1.5,
@@ -1723,7 +1723,7 @@
       {
         "id": "postcode_beacon",
         "name": "우편번호 신호등",
-        "role": "배달 길 위에서 세게 이어 쏨",
+        "role": "배달 노선 고리 고화력 연동",
         "behavior": "route-link",
         "damage": 16,
         "cooldownSec": 0.85,
@@ -1743,7 +1743,7 @@
       {
         "id": "bounce_stamp_bomb",
         "name": "특급 탄성 폭탄",
-        "role": "합체 · 통통 튀는 폭탄 — 반송 고무공 + 우표 폭탄",
+        "role": "합체 · 특급 탄성 폭탄 — 반송 고무공 + 우표 폭탄",
         "behavior": "bounce",
         "damage": 14,
         "cooldownSec": 1.5,
@@ -1784,8 +1784,8 @@
       },
       {
         "id": "decoy_postmark_trap",
-        "name": "도장 덫",
-        "role": "합체 · 도장 덫 — 미끼 우체통 + 도장 찍기",
+        "name": "도장 유인 함정",
+        "role": "합체 · 도장 유인 함정 — 미끼 우체통 + 도장 스탬프",
         "behavior": "decoy",
         "damage": 34,
         "cooldownSec": 5,
@@ -1805,8 +1805,8 @@
       },
       {
         "id": "compass_gold_coin",
-        "name": "방위 황금 튕기기",
-        "role": "합체 · 방위 황금 튕기기 — 우표 동전 + 나침반 바늘",
+        "name": "방위 황금 도탄",
+        "role": "합체 · 방위 황금 도탄 — 우표 동전 + 나침반 바늘",
         "behavior": "ricochet",
         "damage": 16,
         "cooldownSec": 1.35,
@@ -1847,8 +1847,8 @@
       },
       {
         "id": "chrono_vortex_tube",
-        "name": "시간 끌어당기기 소용돌이",
-        "role": "합체 · 시간 끌어당기기 소용돌이 — 우편 튜브 소용돌이 + 모래시계",
+        "name": "시간 흡인 소용돌이",
+        "role": "합체 · 시간 흡인 소용돌이 — 우편 튜브 소용돌이 + 모래시계",
         "behavior": "vortex",
         "damage": 8,
         "cooldownSec": 3.4,
@@ -1868,8 +1868,8 @@
       },
       {
         "id": "red_barcode_exec",
-        "name": "빨간 스캔 대폭발",
-        "role": "합체 · 빨간 스캔 대폭발 — 바코드 스캐너 + 빨간 펜 레이저",
+        "name": "적색 일괄 처형기",
+        "role": "합체 · 적색 일괄 처형기 — 바코드 스캐너 + 빨간 펜 레이저",
         "behavior": "mark",
         "damage": 15,
         "cooldownSec": 1.45,
@@ -1932,7 +1932,7 @@
       {
         "id": "conveyor_auto_turret",
         "name": "컨베이어 자동 포대",
-        "role": "합체 · 컨베이어 자동 포대 — 자동 분류 대포 + 소포 컨베이어",
+        "role": "합체 · 컨베이어 자동 포대 — 자동 분류 포탑 + 소포 컨베이어",
         "behavior": "turret",
         "damage": 13,
         "cooldownSec": 4.2,
@@ -2015,8 +2015,8 @@
       },
       {
         "id": "missile_cluster_salvo",
-        "name": "따라가기 집속 미사일",
-        "role": "합체 · 따라가기 집속 미사일 — 집속 소포 + 우체통 미사일",
+        "name": "유도 집속 미사일",
+        "role": "합체 · 유도 집속 미사일 — 집속 소포 + 우체통 미사일",
         "behavior": "cluster",
         "damage": 19,
         "cooldownSec": 2.1,
@@ -2036,8 +2036,8 @@
       },
       {
         "id": "wax_deadline_verdict",
-        "name": "붉은 마감 한 방",
-        "role": "합체 · 붉은 마감 한 방 — 마감 도장 + 봉인 왁스 도장",
+        "name": "붉은 마감 선고",
+        "role": "합체 · 붉은 마감 선고 — 마감 도장 + 봉인 왁스 도장",
         "behavior": "wipe",
         "damage": 44,
         "cooldownSec": 6.2,
@@ -2178,19 +2178,19 @@
       {
         "id": "pocket_watch",
         "name": "회중시계",
-        "desc": "무기 기다리는 시간 -6%",
+        "desc": "무기 쿨타임 -6%",
         "perLevel": 0.06
       },
       {
         "id": "magnifier",
         "name": "돋보기",
-        "desc": "급소 확률 +8% (1.5배)",
+        "desc": "치명타 확률 +8% (1.5배)",
         "perLevel": 0.08
       },
       {
         "id": "sealing_wax",
         "name": "밀랍",
-        "desc": "받는 피해 -1",
+        "desc": "방어력 +1",
         "perLevel": 1
       },
       {
@@ -2202,13 +2202,13 @@
       {
         "id": "leather_bag",
         "name": "가죽 우편 가방",
-        "desc": "최대 체력 +15%, 1초마다 체력 +0.3",
+        "desc": "최대 체력 +15%, 재생 +0.3/s",
         "perLevel": 0.15
       },
       {
         "id": "umbrella",
         "name": "우산",
-        "desc": "적이 쏜 탄 막을 확률 +10%",
+        "desc": "적 투사체 차단 확률 +10%",
         "perLevel": 0.1
       },
       {
@@ -2220,19 +2220,19 @@
       {
         "id": "postal_scale",
         "name": "우편 저울",
-        "desc": "적 밀쳐내기 거리 +12%",
+        "desc": "적 넉백 거리 +12%",
         "perLevel": 0.12
       },
       {
         "id": "stamp_bundle",
         "name": "우표 묶음",
-        "desc": "경험치 우표 얻는 양 +8%",
+        "desc": "경험치 우표 획득량 +8%",
         "perLevel": 0.08
       },
       {
         "id": "ink_pad",
         "name": "도장 인주",
-        "desc": "급소 피해 +10% (기본 1.5배 → 최대 2.0배)",
+        "desc": "치명타 피해 +10%p (기본 1.5배 → 최대 2.0배)",
         "perLevel": 0.1
       }
     ],
@@ -2700,7 +2700,7 @@
           "form": "ring",
           "kind": 24,
           "count": 10,
-          "label": "검역 봇 그물이 좁혀옵니다!"
+          "label": "검역 봇 봉쇄망이 좁혀옵니다!"
         }
       ]
     },
@@ -3051,7 +3051,7 @@
         "weaponId": "return_stamp_shield",
         "passiveId": "ink_pad",
         "name": "불수령 도장",
-        "stampText": "받기 거부 도장",
+        "stampText": "수취 거부 도장",
         "damageMul": 1.8,
         "cooldownMul": 0.8,
         "countBonus": 1,
@@ -3183,7 +3183,7 @@
         "weaponId": "pneumatic_tube",
         "passiveId": "magnet_album",
         "name": "초압축 우편 튜브",
-        "stampText": "전역 끌어당기기 가동",
+        "stampText": "전역 흡인 가동",
         "damageMul": 1.8,
         "cooldownMul": 0.8,
         "countBonus": 1,
@@ -3207,7 +3207,7 @@
         "weaponId": "auto_sorter",
         "passiveId": "sorting_box",
         "name": "전천후 분류 타워",
-        "stampText": "자동 막기 망 구축",
+        "stampText": "자동 요격 망 구축",
         "damageMul": 1.75,
         "cooldownMul": 0.75,
         "countBonus": 2,
@@ -3255,7 +3255,7 @@
         "weaponId": "postal_coin",
         "passiveId": "leather_bag",
         "name": "황금 기념 주화",
-        "stampText": "황금 튕기기 연쇄",
+        "stampText": "황금 도탄 연쇄",
         "damageMul": 1.8,
         "cooldownMul": 0.78,
         "countBonus": 1,
@@ -3315,7 +3315,7 @@
         "weaponId": "barcode_scanner",
         "passiveId": "magnet_album",
         "name": "특급 일괄 검수",
-        "stampText": "한꺼번에 폭발 완료",
+        "stampText": "일괄 처형 완료",
         "damageMul": 1.85,
         "cooldownMul": 0.78,
         "countBonus": 2,
@@ -3326,8 +3326,8 @@
       {
         "weaponId": "deadline_stamp",
         "passiveId": "umbrella",
-        "name": "마감 대폭발",
-        "stampText": "최종 마감 한 방",
+        "name": "마감 강제 집행",
+        "stampText": "최종 마감 선고",
         "damageMul": 1.9,
         "cooldownMul": 0.78,
         "countBonus": 0,
@@ -3399,7 +3399,7 @@
         "weaponId": "carrier_pigeon",
         "passiveId": "map",
         "name": "하늘 우편 비둘기 편대",
-        "stampText": "우편 비둘기 편대 출발",
+        "stampText": "우편 비둘기 편대 출격",
         "damageMul": 1.85,
         "cooldownMul": 0.75,
         "countBonus": 0,
@@ -3411,7 +3411,7 @@
         "weaponId": "zip_laser",
         "passiveId": "magnifier",
         "name": "초정밀 광학 도장",
-        "stampText": "초정밀 노리기 가동",
+        "stampText": "초정밀 저격 가동",
         "damageMul": 1.9,
         "cooldownMul": 0.75,
         "countBonus": 0,
@@ -3463,7 +3463,7 @@
         "weaponB": "ink_whip",
         "name": "먹빛 전신 회선",
         "stampText": "먹빛 전신 개통",
-        "desc": "16마리에게 줄줄이 · 튈 때마다 피해 95% (5%씩 약해짐)",
+        "desc": "연쇄 16체 · 점프마다 피해 95% (감쇠 5%)",
         "damageMul": 1.8,
         "cooldownMul": 1,
         "countBonus": 0,
@@ -3477,7 +3477,7 @@
         "weaponB": "return_stamp_shield",
         "name": "반송 우편함 요새",
         "stampText": "반송 요새 가동",
-        "desc": "궤도 열쇠 6개 · 0.25초마다 적이 쏜 탄 막기",
+        "desc": "궤도 열쇠 6개 · 0.25초마다 적 투사체 요격",
         "damageMul": 1.6,
         "cooldownMul": 1,
         "countBonus": 1,
@@ -3492,7 +3492,7 @@
         "weaponB": "tape_roll",
         "name": "먹빛 봉인 노선",
         "stampText": "먹빛 봉인 개통",
-        "desc": "장판 피해 · 1.2초 동안 55% 느려짐 · 두 번 닿으면 0.8초 꼼짝 못 함",
+        "desc": "장판 피해 + 55% 감속 1.2초 · 두 번 닿으면 0.8초 속박",
         "damageMul": 1.9,
         "cooldownMul": 0.8,
         "countBonus": 0,
@@ -3506,7 +3506,7 @@
         "weaponB": "delivery_signpost",
         "name": "전국 집배망",
         "stampText": "전국 집배망 개통",
-        "desc": "불러낸 도우미가 배달 노선을 따라 다니며 · 길 위의 적에게 +30% 피해",
+        "desc": "소환체가 배달 노선을 따라 순찰 · 노선 위 적에게 +30% 피해",
         "damageMul": 1.6,
         "cooldownMul": 0.85,
         "countBonus": 0,
@@ -3521,7 +3521,7 @@
         "weaponB": "stamp_bomb",
         "name": "특급 탄성 폭탄",
         "stampText": "탄성 폭탄 가동",
-        "desc": "벽에 7번 튕김 · 아주 큰 튕기는 탄을 빠르게 연사",
+        "desc": "벽면 반사 7회 · 초대형 반사탄 고속 연사",
         "damageMul": 1.9,
         "cooldownMul": 0.78,
         "countBonus": 2,
@@ -3534,8 +3534,8 @@
         "weaponA": "carrier_pigeon",
         "weaponB": "letter_plane",
         "name": "특급 우편 비둘기 편대",
-        "stampText": "우편 비둘기 편대 출발",
-        "desc": "아주 먼 곳까지 빠르게 살피며 쏨 · 강한 집중 공격",
+        "stampText": "우편 비둘기 편대 출격",
+        "desc": "초장거리 고속 정찰 사격 · 강력한 집중 화력",
         "damageMul": 1.95,
         "cooldownMul": 0.72,
         "countBonus": 0,
@@ -3547,9 +3547,9 @@
         "weaponId": "decoy_postmark_trap",
         "weaponA": "decoy_mailbox",
         "weaponB": "postmark_stamp",
-        "name": "도장 덫",
-        "stampText": "덫 도장 터짐",
-        "desc": "미끼 우체통 2개 동시 설치 · 초대형 도장 폭발",
+        "name": "도장 유인 함정",
+        "stampText": "함정 도장 발동",
+        "desc": "미끼 우체통 2기 동시 배치 · 초대형 도장 자폭",
         "damageMul": 2,
         "cooldownMul": 0.78,
         "countBonus": 1,
@@ -3561,9 +3561,9 @@
         "weaponId": "compass_gold_coin",
         "weaponA": "postal_coin",
         "weaponB": "compass_needle",
-        "name": "방위 황금 튕기기",
-        "stampText": "황금 튕기기 연쇄",
-        "desc": "아주 빠른 황금 동전 여러 발 · 적 사이에서 7번 튕김",
+        "name": "방위 황금 도탄",
+        "stampText": "황금 도탄 연쇄",
+        "desc": "초고속 다발 황금 주화 · 적 사이 7회 도탄",
         "damageMul": 1.85,
         "cooldownMul": 0.78,
         "countBonus": 2,
@@ -3577,7 +3577,7 @@
         "weaponB": "mail_cart",
         "name": "시간 순환 구체",
         "stampText": "시간 궤도 개통",
-        "desc": "아주 넓은 범위 회전 구체 6개 · 강하게 밀쳐내기",
+        "desc": "초광역 회전 구체 6개 · 강력한 돌파 넉백",
         "damageMul": 1.9,
         "cooldownMul": 0.8,
         "countBonus": 2,
@@ -3589,9 +3589,9 @@
         "weaponId": "chrono_vortex_tube",
         "weaponA": "pneumatic_tube",
         "weaponB": "hourglass",
-        "name": "시간 끌어당기기 소용돌이",
-        "stampText": "시간 끌어당기기 개시",
-        "desc": "넓은 소용돌이 2개 펼침 · 시간을 크게 늦추며 끌어당기기",
+        "name": "시간 흡인 소용돌이",
+        "stampText": "시간 흡인 개시",
+        "desc": "광역 소용돌이 2개 전개 · 강한 시간 감속 흡인",
         "damageMul": 1.9,
         "cooldownMul": 0.78,
         "countBonus": 1,
@@ -3603,9 +3603,9 @@
         "weaponId": "red_barcode_exec",
         "weaponA": "barcode_scanner",
         "weaponB": "red_pen",
-        "name": "빨간 스캔 대폭발",
-        "stampText": "한꺼번에 폭발 승인",
-        "desc": "여러 적을 한꺼번에 스캔 · 표시한 적이 아주 크게 폭발",
+        "name": "적색 일괄 처형기",
+        "stampText": "일괄 처형 승인",
+        "desc": "다중 동시 스캔 · 표식 대상 초대형 처형 폭발",
         "damageMul": 1.95,
         "cooldownMul": 0.75,
         "countBonus": 3,
@@ -3619,7 +3619,7 @@
         "weaponB": "return_postcard",
         "name": "쌍날 반송 편지칼",
         "stampText": "쌍날 왕복 절단",
-        "desc": "아주 빠른 꿰뚫는 왕복 칼날 여러 개 던지기",
+        "desc": "초고속 관통 왕복 칼날 다발 투척",
         "damageMul": 1.9,
         "cooldownMul": 0.78,
         "countBonus": 3,
@@ -3633,7 +3633,7 @@
         "weaponB": "registered_mine",
         "name": "빙결 폭발 지뢰망",
         "stampText": "빙결 지뢰 매설",
-        "desc": "넓은 냉기 지뢰 여러 개 설치 · 폭발 범위 크게 넓어짐",
+        "desc": "광역 냉기 지뢰 다수 매설 · 폭발 범위 대폭 확대",
         "damageMul": 1.95,
         "cooldownMul": 0.76,
         "countBonus": 3,
@@ -3647,7 +3647,7 @@
         "weaponB": "parcel_conveyor",
         "name": "컨베이어 자동 포대",
         "stampText": "자동 포대 전개",
-        "desc": "자동 대포 5대 동시 설치 · 꿰뚫는 탄 빠르게 연사",
+        "desc": "포탑 5기 동시 전개 · 관통 탄환 고속 연사",
         "damageMul": 1.85,
         "cooldownMul": 0.75,
         "countBonus": 3,
@@ -3661,7 +3661,7 @@
         "weaponB": "airdrop_parcel",
         "name": "하늘 가득 폭격",
         "stampText": "하늘 가득 폭격 개시",
-        "desc": "아주 넓은 범위에 하늘에서 폭탄 여러 개 떨어뜨리기",
+        "desc": "초광역 항공 낙하 폭격 다발 투하",
         "damageMul": 1.9,
         "cooldownMul": 0.78,
         "countBonus": 3,
@@ -3675,7 +3675,7 @@
         "weaponB": "bike_bell",
         "name": "울림 먹향 성역",
         "stampText": "먹향 성역 선포",
-        "desc": "아주 큰 늘 깔리는 기운 · 빠르게 계속 피해와 느려짐",
+        "desc": "초대형 상시 오라 · 초고속 틱 피해 및 둔화",
         "damageMul": 1.95,
         "cooldownMul": 0.72,
         "countBonus": 0,
@@ -3689,7 +3689,7 @@
         "weaponB": "typewriter",
         "name": "전신 광학 속사포",
         "stampText": "광학 속사 가동",
-        "desc": "아주 빠른 빔으로 노리기 · 가장 센 적을 집중 공격",
+        "desc": "초고속 저격 빔 연사 · 최강 적 집중 제거",
         "damageMul": 2,
         "cooldownMul": 0.68,
         "countBonus": 0,
@@ -3701,9 +3701,9 @@
         "weaponId": "missile_cluster_salvo",
         "weaponA": "parcel_cluster",
         "weaponB": "postbox_missile",
-        "name": "따라가기 집속 미사일",
+        "name": "유도 집속 미사일",
         "stampText": "집속 미사일 발사",
-        "desc": "크게 터진 뒤 작은 폭탄 8발이 사방으로 퍼짐",
+        "desc": "대폭발 착탄 후 자탄 8발 사방 분열 폭격",
         "damageMul": 1.9,
         "cooldownMul": 0.78,
         "countBonus": 4,
@@ -3715,9 +3715,9 @@
         "weaponId": "wax_deadline_verdict",
         "weaponA": "deadline_stamp",
         "weaponB": "wax_seal",
-        "name": "붉은 마감 한 방",
-        "stampText": "최종 마감 한 방",
-        "desc": "화면 전체를 덮는 도장 강타 · 강한 느려짐",
+        "name": "붉은 마감 선고",
+        "stampText": "최종 마감 선고",
+        "desc": "화면 전역급 광역 도장 강타 · 강한 둔화",
         "damageMul": 2.05,
         "cooldownMul": 0.75,
         "countBonus": 0,
@@ -3731,7 +3731,7 @@
         "weaponB": "time_train",
         "name": "시간 특급 대시침",
         "stampText": "시간 대시침 가동",
-        "desc": "아주 큰 회전 레이저 2줄이 사방을 쓸고 지나감",
+        "desc": "초대형 대칭 회전 레이저 2줄 전방위 스윕",
         "damageMul": 1.95,
         "cooldownMul": 0.75,
         "countBonus": 1,
@@ -3745,7 +3745,7 @@
         "weaponB": "wax_torch",
         "name": "화염 양면 재단기",
         "stampText": "화염 절단 개시",
-        "desc": "사방으로 불꽃 베기 · 엄청난 밀쳐내기와 넓은 절단",
+        "desc": "사방 화염 호 베기 · 압도적 넉백과 광역 절단",
         "damageMul": 1.95,
         "cooldownMul": 0.76,
         "countBonus": 2,
@@ -3759,7 +3759,7 @@
         "weaponB": "clock_spring",
         "name": "태엽 대진자",
         "stampText": "대진자 해방",
-        "desc": "양쪽으로 오가는 아주 큰 시계 추 · 강력한 넓은 타격",
+        "desc": "쌍방향 초대형 시계 추 왕복 · 강력한 광역 타격",
         "damageMul": 1.95,
         "cooldownMul": 0.76,
         "countBonus": 1,
@@ -3773,7 +3773,7 @@
         "weaponB": "brass_weight",
         "name": "중력 고압 전신망",
         "stampText": "고압 전신망 개통",
-        "desc": "전신주 4개 설치 · 강한 전류 줄로 가로막기",
+        "desc": "고압 전신주 4기 전개 · 고화력 전류선 봉쇄",
         "damageMul": 1.9,
         "cooldownMul": 0.76,
         "countBonus": 2,
@@ -3787,7 +3787,7 @@
         "weaponB": "sticky_stamp_trail",
         "name": "접착 우편번호 결계",
         "stampText": "전국 신호 봉쇄",
-        "desc": "배달 노선 고리 안의 적에게 엄청난 계속 피해",
+        "desc": "배달 노선 고리 안 적에게 압도적 지속 피해",
         "damageMul": 2,
         "cooldownMul": 0.74,
         "countBonus": 0,
@@ -3930,15 +3930,15 @@
         },
         {
           "id": "haste",
-          "name": "재빠른 손놀림",
-          "desc": "공격 기다리는 시간 -3%/단계",
+          "name": "숙련된 손놀림",
+          "desc": "공격 쿨타임 -3%/단계",
           "perLevel": 0.03,
           "costs": [60, 100, 160, 240, 360]
         },
         {
           "id": "crit",
           "name": "정밀한 저울",
-          "desc": "급소 확률 +2%/단계",
+          "desc": "치명타 확률 +2%/단계",
           "perLevel": 0.02,
           "costs": [50, 85, 135, 200, 300]
         },
@@ -3952,7 +3952,7 @@
         {
           "id": "regen",
           "name": "따뜻한 보온병",
-          "desc": "1초마다 체력 +0.3/단계",
+          "desc": "초당 체력 재생 +0.3/단계",
           "perLevel": 0.3,
           "costs": [50, 85, 135, 200, 300]
         },
@@ -3966,7 +3966,7 @@
         {
           "id": "exp",
           "name": "우표 감정서",
-          "desc": "경험치 얻는 양 +5%/단계",
+          "desc": "경험치 획득량 +5%/단계",
           "perLevel": 0.05,
           "costs": [40, 80, 140, 220, 320]
         },
@@ -3980,84 +3980,84 @@
         {
           "id": "crit_damage",
           "name": "선명한 인주",
-          "desc": "급소 피해 +8%/단계 (기본 1.5배 → 최대 1.9배)",
+          "desc": "치명타 피해 +8%p/단계 (기본 1.5배 → 최대 1.9배)",
           "perLevel": 0.08,
           "costs": [45, 90, 160, 250, 360]
         },
         {
           "id": "fever_charge",
-          "name": "신바람 메신저",
-          "desc": "특급 신바람 차오르는 양 +10%/단계",
+          "name": "피버 메신저",
+          "desc": "특급 피버 게이지 획득 +10%/단계",
           "perLevel": 0.1,
           "costs": [70, 115, 180, 270]
         },
         {
           "id": "fever_duration",
           "name": "연장 근무",
-          "desc": "특급 신바람 유지 시간 +0.5초/단계",
+          "desc": "특급 피버 지속 시간 +0.5초/단계",
           "perLevel": 0.5,
           "costs": [60, 100, 160, 240]
         },
         {
           "id": "night_express",
           "name": "야간 특급",
-          "desc": "신바람 중 공격력 +5%/단계",
+          "desc": "피버 중 공격력 +5%/단계",
           "perLevel": 0.05,
           "costs": [90, 150, 240, 360]
         },
         {
           "id": "heavy_parcel",
           "name": "특급 소포",
-          "desc": "센 적·보스에게 주는 피해 +6%/단계",
+          "desc": "엘리트·보스에게 주는 피해 +6%/단계",
           "perLevel": 0.06,
           "costs": [60, 100, 160, 240]
         },
         {
           "id": "priority_delivery",
           "name": "우선 배달",
-          "desc": "센 적·보스 상대 급소 확률 +3%/단계",
+          "desc": "엘리트·보스 상대 치명타 확률 +3%/단계",
           "perLevel": 0.03,
           "costs": [90, 150, 240, 360]
         },
         {
           "id": "weak_spot",
           "name": "약점 간파",
-          "desc": "급소 피해 +6%/단계",
+          "desc": "치명타 피해 +6%p/단계",
           "perLevel": 0.06,
           "costs": [70, 120, 190, 290]
         },
         {
           "id": "sharp_scissors",
           "name": "예리한 가위",
-          "desc": "급소로 맞히면 적을 20%/단계 느려짐 (1.2초)",
+          "desc": "치명타 시 적을 20%/단계 둔화 (1.2초)",
           "perLevel": 0.2,
           "costs": [60, 100, 160]
         },
         {
           "id": "red_mark",
           "name": "붉은 낙인",
-          "desc": "급소로 맞히면 주변 적에게 급소 피해의 20%/단계 옮김",
+          "desc": "치명타 시 주변 적에게 치명타 피해의 20%/단계 전염",
           "perLevel": 0.2,
           "costs": [90, 160, 280]
         },
         {
           "id": "golden_eye",
           "name": "황금 눈",
-          "desc": "신바람 중 급소 확률 +3%/단계",
+          "desc": "피버 중 치명타 확률 +3%/단계",
           "perLevel": 0.03,
           "costs": [60, 100, 160, 240]
         },
         {
           "id": "crit_boom",
-          "name": "급소 폭발",
-          "desc": "급소로 적을 쓰러뜨리면 주변에 그 피해의 40%/단계 폭발",
+          "name": "치명 폭발",
+          "desc": "치명타로 적 처치 시 주변에 그 피해의 40%/단계 폭발",
           "perLevel": 0.4,
           "costs": [90, 160, 280]
         },
         {
           "id": "umbrella",
           "name": "우산 챙기기",
-          "desc": "적이 쏜 탄 막을 확률 +4%/단계",
+          "desc": "적 탄환 차단 확률 +4%/단계",
           "perLevel": 0.04,
           "costs": [55, 95, 150, 230]
         },
@@ -4071,14 +4071,14 @@
         {
           "id": "iron_box",
           "name": "강철 우편함",
-          "desc": "맞은 뒤 안 다치는 시간 +0.1초/단계",
+          "desc": "피격 후 무적 시간 +0.1초/단계",
           "perLevel": 0.1,
           "costs": [60, 100, 160]
         },
         {
           "id": "heal_stamp",
           "name": "회복 우표",
-          "desc": "체력 50% 이하일 때 1초마다 체력 +0.5/단계",
+          "desc": "체력 50% 이하일 때 초당 체력 재생 +0.5/단계",
           "perLevel": 0.5,
           "costs": [90, 160, 270]
         },
@@ -4092,14 +4092,14 @@
         {
           "id": "quick_pace",
           "name": "급한 발걸음",
-          "desc": "대시 기다리는 시간 -4%/단계",
+          "desc": "대시 쿨타임 -4%/단계",
           "perLevel": 0.04,
           "costs": [70, 115, 180, 270]
         },
         {
           "id": "emergency_dodge",
           "name": "긴급 회피",
-          "desc": "대시 중 안 다치는 시간 +0.08초/단계",
+          "desc": "대시 무적 시간 +0.08초/단계",
           "perLevel": 0.08,
           "costs": [60, 100, 160]
         },
@@ -4113,7 +4113,7 @@
         {
           "id": "sprint",
           "name": "전력 질주",
-          "desc": "신바람 중 이동 속도 +4%/단계",
+          "desc": "피버 중 이동 속도 +4%/단계",
           "perLevel": 0.04,
           "costs": [60, 100, 160]
         },
@@ -4127,28 +4127,28 @@
         {
           "id": "honor_stamp",
           "name": "명예 우표",
-          "desc": "클리어·사망 뒤 정산 때 기념 우표 +10%/단계",
+          "desc": "클리어·사망 정산 기념 우표 +10%/단계",
           "perLevel": 0.1,
           "costs": [70, 120, 190]
         },
         {
           "id": "lucky_stamp",
           "name": "행운의 우표",
-          "desc": "필드 아이템 나올 확률 +10%/단계",
+          "desc": "필드 아이템 드롭 확률 +10%/단계",
           "perLevel": 0.1,
           "costs": [55, 95, 150, 230]
         },
         {
           "id": "thrifty_stamp",
           "name": "알뜰 우표",
-          "desc": "필드 아이템 효과 시간·회복 +15%/단계",
+          "desc": "필드 아이템 지속·회복 효과 +15%/단계",
           "perLevel": 0.15,
           "costs": [85, 150, 250]
         },
         {
           "id": "golden_stamp",
           "name": "황금 우표",
-          "desc": "센 적·보스 쓰러뜨리면 기념 우표 +1/단계",
+          "desc": "엘리트·보스 처치 시 기념 우표 +1/단계",
           "perLevel": 1,
           "costs": [60, 100, 160]
         },
@@ -4183,7 +4183,7 @@
         {
           "id": "shock_absorb",
           "name": "충격 완화",
-          "desc": "밀려난 적이 25%/단계 확률로 1.2초 동안 35% 느려짐",
+          "desc": "넉백된 적을 25%/단계 확률로 1.2초간 35% 둔화",
           "perLevel": 0.25,
           "costs": [60, 100, 160]
         },
@@ -4218,7 +4218,7 @@
         },
         "rule": {
           "kind": "specialist",
-          "name": "하나에 집중",
+          "name": "스페셜리스트",
           "guaranteedOwnedWeaponCards": 1
         }
       },
@@ -4236,7 +4236,7 @@
           "carrier_pigeon", "postcode_beacon"
         ],
         "unlockCost": 150,
-        "desc": "붓으로 사방에 획을 긋는다",
+        "desc": "붓으로 전방위를 긋는다",
         "passiveLabel": "고유 특성: 이동 속도 +10%",
         "trait": {
           "speed": 0.1
@@ -4265,8 +4265,8 @@
           "zip_laser", "postcode_beacon"
         ],
         "unlockCost": 200,
-        "desc": "리볼버로 한 마리 집중 공격",
-        "passiveLabel": "고유 특성: 급소 확률 +8%",
+        "desc": "리볼버 단일 저격",
+        "passiveLabel": "고유 특성: 치명타 확률 +8%",
         "trait": {
           "crit": 0.08
         },
@@ -4291,7 +4291,7 @@
           "zip_laser", "weather_balloon"
         ],
         "unlockCost": 250,
-        "desc": "증기 우산 · 느려지는 파동",
+        "desc": "증기 우산 둔화 펄스",
         "passiveLabel": "고유 특성: 최대 체력 +20% · 피해 -1",
         "trait": {
           "vitality": 0.2,
@@ -4319,7 +4319,7 @@
           "zip_laser", "weather_balloon"
         ],
         "unlockCost": 300,
-        "desc": "잔상 검 · 가까이서 충격파",
+        "desc": "잔상 검 근접 충격파",
         "passiveLabel": "고유 특성: 공격력 +10%",
         "trait": {
           "attack": 0.1
@@ -4345,14 +4345,14 @@
           "carrier_pigeon", "postcode_beacon"
         ],
         "unlockCost": 400,
-        "desc": "홀로그램 드론 · 쫓아가는 사격",
-        "passiveLabel": "고유 특성: 공격 기다리는 시간 -8%",
+        "desc": "홀로그램 드론 유도 사격",
+        "passiveLabel": "고유 특성: 공격 쿨타임 -8%",
         "trait": {
           "haste": 0.08
         },
         "rule": {
           "kind": "overclockFever",
-          "name": "초고속 신바람",
+          "name": "오버클럭 피버",
           "feverDurationBonusSec": 2,
           "feverExtraHaste": 0.15
         }

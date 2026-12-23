@@ -159,15 +159,15 @@ export const ACHIEVEMENTS: readonly AchievementDef[] = [
   {
     id: 'first_shift',
     name: '첫 출근',
-    desc: '한 판에서 1분 이상 버텼습니다.',
+    desc: '한 판에서 1분 이상 생존했습니다.',
     reward: 10, target: 60, unit: '초',
     progress: (v) => v.bestSurvivalSec,
   },
   {
     id: 'veteran_500',
     name: '백전노장 집배원',
-    desc: '한 판에서 적 500마리를 쓰러뜨렸습니다.',
-    reward: 15, target: 500, unit: '마리',
+    desc: '한 판에서 적 500체를 처치했습니다.',
+    reward: 15, target: 500, unit: '체',
     progress: (v) => v.bestKills,
   },
   {
@@ -193,15 +193,15 @@ export const ACHIEVEMENTS: readonly AchievementDef[] = [
   },
   {
     id: 'fever_rush',
-    name: '신바람 타임',
-    desc: '특급 신바람을 처음 터뜨렸습니다.',
+    name: '피버 타임',
+    desc: '특급 피버를 처음 발동했습니다.',
     reward: 10, target: 1, unit: '회',
     progress: (v) => v.totalFevers,
   },
   {
     id: 'item_collector',
-    name: '이것저것 수집가',
-    desc: '필드 아이템을 모두 10개 얻었습니다.',
+    name: '시공간 수집가',
+    desc: '필드 아이템을 모두 10개 획득했습니다.',
     reward: 15, target: 10, unit: '개',
     progress: (v) => v.totalFieldItems,
   },
@@ -275,7 +275,7 @@ export function commitRun(data: SaveData, run: RunSummary, opts?: RunCommitOptio
   r.totalEvolutions += Math.max(0, Math.floor(run.evolutions));
 
   if (kills > r.bestKills) {
-    if (r.bestKills > 0) labels.push('한 판에 제일 많이 잡은 적 ' + kills + '마리');
+    if (r.bestKills > 0) labels.push('한 판 최다 처치 ' + kills + '체');
     r.bestKills = kills;
   }
   if (run.evolvedWeapons > r.bestEvolvedWeapons) {
@@ -287,16 +287,16 @@ export function commitRun(data: SaveData, run: RunSummary, opts?: RunCommitOptio
     (prev.bestSurvivalSec > 0 || prev.bestKills > 0 || prev.bestLevel > 0 || prev.clears > 0);
   const st: StageRecord = prev ?? createStageRecord();
   if (survivalSec > st.bestSurvivalSec) {
-    if (hadRecord && st.bestSurvivalSec > 0) labels.push('최고 버틴 시간 ' + formatDuration(survivalSec));
+    if (hadRecord && st.bestSurvivalSec > 0) labels.push('최고 생존 ' + formatDuration(survivalSec));
     st.bestSurvivalSec = survivalSec;
   }
   if (kills > st.bestKills) {
-    if (hadRecord && st.bestKills > 0) labels.push('제일 많이 잡은 적 ' + kills + '마리');
+    if (hadRecord && st.bestKills > 0) labels.push('최다 처치 ' + kills + '체');
     st.bestKills = kills;
   }
   const level = Math.max(0, Math.floor(run.level));
   if (level > st.bestLevel) {
-    if (hadRecord && st.bestLevel > 0) labels.push('최고 레벨 ' + level);
+    if (hadRecord && st.bestLevel > 0) labels.push('최고 레벨 Lv.' + level);
     st.bestLevel = level;
   }
   if (run.cleared && !opts?.skipClear) {

@@ -182,7 +182,7 @@ STAGES.forEach((stage) => {
     if (engineConfig.game.enemies[i].unlockSec === 0 && (stage.spawnWeightMul[i] ?? 0) > 0) opener = true;
   }
   if (!opener) {
-    throw new Error('[Stages] ' + stage.id + ': unlockSec 0인 양수 배율 적이 없어 시작부터 적이 안 나오게 된다');
+    throw new Error('[Stages] ' + stage.id + ': unlockSec 0인 양수 배율 적이 없어 시작부터 스폰이 비게 된다');
   }
   // 스테이지 시간대 이벤트가 그 맵에 없는(배율 0) 적을 부르지 않도록 정합 검증
   stage.events.forEach((ev, i) => {
