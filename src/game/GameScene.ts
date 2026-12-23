@@ -53,10 +53,10 @@ import { InputManager } from '../input/InputManager';
 import { PopupCardModal } from '../ui/PopupGuard';
 import { applySkillIcon, getSkillIconFrame, getFusionSecondaryFrame, fusionIconParts, isEvoIconFallback, SKILL_ICONS_URL } from '../ui/SkillIcons';
 import { createMetaIcon } from '../ui/MetaIcons';
-import { emitMenuSelection, MENU_SCREEN_EVENT } from '../ui/menuSelection';
+import { emitMenuSelection, MENU_BACK_EVENT, MENU_SCREEN_EVENT } from '../ui/menuSelection';
 import { renderJournal, isJournalTab, type JournalTab } from '../ui/DeliveryJournal';
 import { shareCardImage } from '../ui/ShareCard';
-import { WORLD_NODE_POS, difficultyStars, routePathD, routeSegmentState, stageShortName } from '../ui/stageMapArt';
+import { WORLD_NODE_POS, difficultyStars, routePathD, routeSegmentState, stageShortName, ROUTE_EDGE_ANGLE_OFFSET, ROUTE_SEGMENT_BEND } from '../ui/stageMapArt';
 import mapWorldUrl from '../assets/map-world.webp?url';
 import mapBannerHqUrl from '../assets/map-banner-hq.webp?url';
 import mapBannerHanyangUrl from '../assets/map-banner-hanyang.webp?url';
@@ -72,6 +72,24 @@ const STAGE_BANNER_URL: Readonly<Record<string, string>> = {
   harbor: mapBannerHarborUrl,
   orbit: mapBannerOrbitUrl,
 };
+
+/** 체크 표시 SVG — 한자 소인(完) 대신 클리어 배지에 쓴다 (글꼴 대체 없이 같은 모양). */
+function createCheckIcon(): SVGSVGElement {
+  const NS = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(NS, 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('aria-hidden', 'true');
+  svg.setAttribute('focusable', 'false');
+  const path = document.createElementNS(NS, 'path');
+  path.setAttribute('d', 'M5.4 12.6l4.3 4.4 8.9-9.8');
+  path.setAttribute('fill', 'none');
+  path.setAttribute('stroke', 'currentColor');
+  path.setAttribute('stroke-width', '3.4');
+  path.setAttribute('stroke-linecap', 'round');
+  path.setAttribute('stroke-linejoin', 'round');
+  svg.appendChild(path);
+  return svg;
+}
 import { appendHighlightedText, showToast } from '../utils/uiHelpers';
 import { STAGES, STAGE_STORAGE_KEY, STAGE_UNLOCK_STORAGE_KEY, SOUND_STORAGE_KEY, BGM_STORAGE_KEY, SFX_STORAGE_KEY, EFFECT_DIM_STORAGE_KEY, DAMAGE_NUMBER_STORAGE_KEY, SCREEN_SHAKE_STORAGE_KEY, JUICE_FX_STORAGE_KEY, type StageDef } from './Stages';
 import {
@@ -454,6 +472,8 @@ export class GameScene {
   private stageIdx = 0;
   /** 맵 선택 화면 단계 — world=전체 원형 지도(세부 단계 숨김), detail=세부 지도(모드 노선) */
   private stageMapView: 'world' | 'detail' = 'world';
+  /** 전체 지도 노선 다시 그리기 감시 — 지도 크기(브레이크포인트·회전)가 바뀌면 원주 교차점을 다시 잰다 */
+  private worldRouteObserver: ResizeObserver | null = null;
   /** 야간 할증 모드 활성 여부 (체크포인트 v2 무변경, localStorage 별도 키) */
   private nightSurcharge = false;
   /** 5분 퀵 모드 「특급 배달」 — 메뉴에서 고른 모드(저장값)와 이번 런에 적용된 모드 */
@@ -1376,10 +1396,6 @@ export class GameScene {
     this.syncMenuSelection();
     this.syncNightSurchargeUi();
     this.syncJuiceToggleUi();
-    document.getElementById('btn-stage-back')?.addEventListener('click', () => {
-      this.stageMapView = 'world';
-      this.renderStageSelect();
-    });
     document.getElementById('btn-mode-normal')?.addEventListener('click', () => {
       if (this.quickModeSelected) this.setQuickModeSelected(false);
     });
@@ -1629,25 +1645,25 @@ export class GameScene {
     bg.alt = '';
     bg.draggable = false;
     map.appendChild(bg);
-    // 노선 (SVG — 그림 위에서도 읽히게 흰 테두리 위에 색 점선)
+    // 노선 (SVG — 노드 원 둘레 edge↔edge. z-order: 노선 < 노드 링 < 라벨)
     const NS = 'http://www.w3.org/2000/svg';
     const routeSvg = document.createElementNS(NS, 'svg');
     routeSvg.setAttribute('class', 'world-map-route');
     routeSvg.setAttribute('viewBox', '0 0 100 100');
     routeSvg.setAttribute('preserveAspectRatio', 'none');
     routeSvg.setAttribute('aria-hidden', 'true');
+    const routeSegs: { halo: SVGPathElement; path: SVGPathElement; bend: number; angleA: number; angleB: number }[] = [];
     for (let i = 0; i < STAGES.length - 1; i++) {
       const prev = STAGES[i];
       const rec = this.save.data.records.stages[prev.id];
       const state = routeSegmentState(!!rec && rec.clears > 0, this.isStageUnlocked(i + 1));
-      const d = routePathD(WORLD_NODE_POS[i], WORLD_NODE_POS[i + 1], i % 2 === 0 ? 6 : -6);
       const halo = document.createElementNS(NS, 'path');
-      halo.setAttribute('d', d);
-      halo.setAttribute('class', 'world-route-halo');
+      halo.setAttribute('class', 'world-route-halo is-' + state);
       const path = document.createElementNS(NS, 'path');
-      path.setAttribute('d', d);
       path.setAttribute('class', 'world-route-seg is-' + state);
       routeSvg.append(halo, path);
+      const angle = ROUTE_EDGE_ANGLE_OFFSET[i] ?? [0, 0];
+      routeSegs.push({ halo, path, bend: ROUTE_SEGMENT_BEND[i] ?? 6, angleA: angle[0], angleB: angle[1] });
     }
     map.appendChild(routeSvg);
     // 다음 목적지(해금됐지만 미클리어인 첫 근무지)에 도전 깃발 + 맥동 링
@@ -1677,7 +1693,13 @@ export class GameScene {
       ring.className = 'world-node-ring';
       const stamp = document.createElement('span');
       stamp.className = 'world-node-stamp';
-      stamp.textContent = cleared ? '完' : unlocked ? String(idx + 1) : '?';
+      stamp.setAttribute('aria-hidden', 'true');
+      if (cleared) {
+        // 한자 소인 배지 대신 체크 표시 — 버튼 aria-label 이 '클리어 완료'를 읽는다
+        stamp.appendChild(createCheckIcon());
+      } else {
+        stamp.textContent = unlocked ? String(idx + 1) : '?';
+      }
       ring.appendChild(stamp);
       if (idx === frontierIdx) {
         const flag = document.createElement('span');
@@ -1711,6 +1733,41 @@ export class GameScene {
     });
     wrap.appendChild(map);
 
+    // 노선은 노드 링의 실제 화면 위치·반지름을 재서 원주 교차점에서 시작·끝한다.
+    // (버튼은 링 아래 라벨·별까지 포함해 중심이 위로 치우치므로 CSS % 대신 링 사각형을 잰다)
+    this.worldRouteObserver?.disconnect();
+    this.worldRouteObserver = null;
+    const drawWorldRoutes = (): void => {
+      const mapW = map.clientWidth;
+      const mapH = map.clientHeight;
+      if (mapW < 1 || mapH < 1) return; // 숨김 상태 — 보일 때 ResizeObserver 가 다시 부른다
+      const box = map.getBoundingClientRect();
+      const left = box.left + map.clientLeft;
+      const top = box.top + map.clientTop;
+      const rings = Array.from(map.querySelectorAll<HTMLElement>('.world-node-ring'));
+      const nodes = rings.map((ring) => {
+        const r = ring.getBoundingClientRect();
+        return {
+          x: (r.left + r.width / 2 - left) / mapW * 100,
+          y: (r.top + r.height / 2 - top) / mapH * 100,
+          radius: (r.width / 2) / mapW * 100,
+        };
+      });
+      routeSegs.forEach((seg, i) => {
+        const a = nodes[i];
+        const b = nodes[i + 1];
+        if (!a || !b) return;
+        const d = routePathD(a, b, seg.bend, a.radius, b.radius, seg.angleA, seg.angleB);
+        seg.halo.setAttribute('d', d);
+        seg.path.setAttribute('d', d);
+      });
+    };
+    drawWorldRoutes();
+    if (typeof ResizeObserver !== 'undefined') {
+      this.worldRouteObserver = new ResizeObserver(() => drawWorldRoutes());
+      this.worldRouteObserver.observe(map);
+    }
+
     // ── 세부 지도 머리 (풍경 배너 이미지 + 이름·별 + 기록 칩) ──
     const head = document.getElementById('stage-detail-head');
     if (head) {
@@ -1739,15 +1796,16 @@ export class GameScene {
       // 기록은 숫자 칩으로만 — 설명 문장 없음
       const chips = document.createElement('div');
       chips.className = 'stage-record-chips mono';
-      const chip = (text: string, cls = ''): void => {
+      const chip = (text: string, cls = '', withCheck = false): void => {
         const el = document.createElement('span');
         el.className = 'stage-record-chip' + (cls ? ' ' + cls : '');
-        el.textContent = text;
+        if (withCheck) el.appendChild(createCheckIcon());
+        el.appendChild(document.createTextNode(text));
         chips.appendChild(el);
       };
-      if (rec && rec.clears > 0) chip('完 ×' + rec.clears, 'is-clear');
+      if (rec && rec.clears > 0) chip('클리어 ' + rec.clears + '회', 'is-clear', true);
       if (rec && rec.bestSurvivalSec > 0) {
-        chip('최고 ' + Math.floor(rec.bestSurvivalSec / 60) + ':'
+        chip('최고 기록 ' + Math.floor(rec.bestSurvivalSec / 60) + ':'
           + String(rec.bestSurvivalSec % 60).padStart(2, '0'));
       }
       if (rec && rec.bestKills > 0) chip('처치 ' + rec.bestKills);
@@ -2090,6 +2148,14 @@ export class GameScene {
     this.renderJournalScreen();
     // 메뉴 요약 초기값 — DOM 렌더 뒤 실제 선택 상태에서 한 번 알린다.
     this.syncMenuSelection();
+    // 뒤로가기 한 번 = 한 스텝 — 세부 지도에서는 전체 지도로만 물러난다(상단 ← 뒤로·ESC 공통)
+    window.addEventListener(MENU_BACK_EVENT, (e: Event) => {
+      const detail = (e as CustomEvent<{ screen?: string }>).detail;
+      if (detail?.screen !== 'stage' || this.stageMapView !== 'detail') return;
+      e.preventDefault();
+      this.stageMapView = 'world';
+      this.renderStageSelect();
+    });
     // 타이틀 화면으로 돌아올 때마다 「이어서 배달」 카드를 현재 체크포인트로 다시 그린다
     // 근무지 선택 화면에 들어올 때는 일일 카드를 오늘(날짜·해금 상태) 기준으로 다시 그린다
     window.addEventListener(MENU_SCREEN_EVENT, (e: Event) => {
@@ -4588,7 +4654,7 @@ export class GameScene {
   private syncNightSurchargeUi(): void {
     const btn = document.getElementById('btn-night-surcharge');
     if (btn) {
-      btn.textContent = '☾ 야간 할증 · 보상 +60%';
+      // 문구는 버튼 안 마크업(제목·보조 문구)이 그린다 — 여기서는 상태만 바꾼다
       btn.classList.toggle('is-on', this.nightSurcharge);
       btn.setAttribute('aria-pressed', this.nightSurcharge ? 'true' : 'false');
     }

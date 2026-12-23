@@ -12,8 +12,10 @@
 
 import { STAGES } from '../game/Stages';
 import {
+  MENU_BACK_EVENT,
   MENU_SCREEN_EVENT,
   MENU_SELECTION_EVENT,
+  type MenuBackDetail,
   type MenuScreenDetail,
   type MenuSelectionDetail,
 } from './menuSelection';
@@ -64,7 +66,6 @@ export function initMainMenu(
   const btnCodex = document.getElementById('btn-menu-codex');
   const btnCodexDone = document.getElementById('btn-codex-done');
   const btnJournal = document.getElementById('btn-menu-journal');
-  const btnJournalBack = document.getElementById('btn-journal-back');
   const btnJournalDone = document.getElementById('btn-journal-done');
   const btnSettings = document.getElementById('btn-menu-settings');
   const btnPauseSettings = document.getElementById('btn-pause-settings');
@@ -132,7 +133,19 @@ export function initMainMenu(
     );
   }
 
+  /**
+   * 뒤로가기 한 번 = 정확히 한 스텝.
+   * 화면 안에 하위 단계가 있으면(맵 선택 세부 지도 등) 그 화면이 MENU_BACK_EVENT 를
+   * 가로채 그 단계만 되돌리고, 아니면 이전 화면으로 한 단계 물러난다.
+   */
   function goBack(): void {
+    if (currentScreen === 'title') return;
+    const backEvent = new CustomEvent<MenuBackDetail>(MENU_BACK_EVENT, {
+      detail: { screen: currentScreen },
+      cancelable: true,
+    });
+    window.dispatchEvent(backEvent);
+    if (backEvent.defaultPrevented) return;
     if (currentScreen === 'stage') {
       setScreen('character');
     } else if (currentScreen === 'character' || currentScreen === 'upgrades'
@@ -156,7 +169,6 @@ export function initMainMenu(
   btnCodex?.addEventListener('click', () => setScreen('codex'));
   btnCodexDone?.addEventListener('click', () => setScreen('title'));
   btnJournal?.addEventListener('click', () => setScreen('journal'));
-  btnJournalBack?.addEventListener('click', goBack);
   btnJournalDone?.addEventListener('click', () => setScreen('title'));
   backBtn?.addEventListener('click', goBack);
 

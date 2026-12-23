@@ -640,22 +640,22 @@ body[data-app-mode="game"] #start-overlay[data-menu-screen="journal"] [data-scre
 .menu-back-btn {
   grid-area: back;
   justify-self: start;
-  min-height: 36px;
+  /* 뒤로가기 공통 스타일 — 상단 왼쪽 한 곳, 터치 44px 이상 */
+  min-height: 44px;
+  min-width: 44px;
   margin-left: -4px;
-  padding: 6px 4px;
-  font-size: var(--fs-label);
-  font-weight: 700;
+  padding: 8px 10px 8px 6px;
+  font-size: 13.5px;
+  font-weight: 800;
   letter-spacing: 0.02em;
   border: 0;
-  border-radius: 0;
+  border-radius: 2px;
   background: none;
   color: var(--ink-2);
 }
 .menu-back-btn:hover {
-  background: none;
+  background: rgba(120, 90, 50, .1);
   color: var(--ink);
-  text-decoration: underline;
-  text-underline-offset: 3px;
 }
 
 .menu-step-title {
@@ -2366,9 +2366,7 @@ body.touch-ui #btn-parcel-open .parcel-open-key { display: none; }
 
 /* ── 배달원 / 근무지 / 스킬 레벨업 카드 그리드 ─────────────────────────── */
 #stage-select {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 10px;
+  display: block;
 }
 #character-select {
   display: grid;
@@ -3138,7 +3136,7 @@ body.touch-ui #btn-parcel-open .parcel-open-key { display: none; }
   .menu-topbar { row-gap: 5px; margin-bottom: 7px; }
   .menu-step-title { font-size: 19px; padding: 4px 0 5px; }
   .menu-step-title::after { display: none; }
-  .menu-back-btn { min-height: 44px; padding: 8px 6px; font-size: var(--fs-label); }
+  .menu-back-btn { padding: 8px 8px 8px 4px; font-size: var(--fs-label); }
   .menu-stamp-pill { font-size: var(--fs-small); padding: 3px 7px; }
   .menu-guide { font-size: var(--fs-label); padding: 6px 9px; margin-bottom: 7px; }
   .menu-footer-bar { margin-top: 8px; gap: 6px; }
@@ -3155,7 +3153,7 @@ body.touch-ui #btn-parcel-open .parcel-open-key { display: none; }
   /* 터치 영역 — 주요 버튼·탭 최소 44px (인게임 HUD는 화면을 가리지 않게 압축 유지) */
   .btn { min-height: 44px; }
   .menu-icon-btn { min-height: 60px; }
-  .night-surcharge-btn, .daily-start-btn { min-height: 44px; }
+  .daily-start-btn { min-height: 44px; }
   /* 인게임 상단 HUD — 타이머·레벨·체력·처치·기념 우표·일시정지를 한 줄에 유지 */
   #game-hud { padding: 5px 8px 7px; }
   #game-hud-row { gap: 5px; font-size: 11.5px; }
@@ -4437,10 +4435,6 @@ body[data-app-mode="game"] #start-overlay[data-menu-screen="journal"] [data-scre
 }
 
 /* ── 배달 일지 — 기록 장부 ────────────────────────────────────────────── */
-body[data-app-mode="game"] #start-overlay[data-menu-screen="journal"] .menu-back-btn {
-  display: none;
-}
-
 .journal-footer {
   display: flex;
   flex-direction: row;
@@ -5296,27 +5290,83 @@ body[data-app-mode="game"] #start-overlay[data-menu-screen="journal"] .menu-back
 .lr-tag.is-done { background-color: var(--amber); border-color: var(--amber); color: #fff; }
 .lr-tag.is-match { border-color: var(--red); color: var(--red); }
 .lr-tag.is-locked { border-color: var(--rule); color: var(--ink-3); background-color: transparent; }
-/* ── 야간 할증 모드 (스테이지 난이도 토글 · HUD 칩) ────────────────────── */
+/* ── 야간 할증 토글 — 밝은 종이 카드 + 스위치 (누르면 밤 할증 켜짐) ──────── */
 .night-surcharge-box {
-  margin-top: 8px;
-  padding: 8px 10px;
-  border: 1px dashed var(--rule-strong);
-  border-radius: 2px;
-  background-color: var(--paper-lo);
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+.night-toggle {
+  width: 100%;
+  min-height: 56px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 12px;
+  border: 1.5px solid rgba(120, 90, 50, .45);
+  border-radius: 12px;
+  background-color: var(--paper-hi);
+  color: var(--ink);
+  font-family: var(--font-sans);
+  text-align: left;
+  cursor: pointer;
+  transition: background-color .14s ease, border-color .14s ease;
+}
+.night-toggle:hover { border-color: rgba(120, 90, 50, .75); }
+.night-toggle:focus-visible { outline: 2px solid var(--amber); outline-offset: 2px; }
+.night-toggle-icon {
+  flex: 0 0 auto;
+  width: 34px;
+  height: 34px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  background-color: rgba(154, 122, 58, .16);
+  color: var(--brass);
+}
+.night-toggle-icon svg { width: 18px; height: 18px; display: block; }
+.night-toggle-copy {
+  flex: 1 1 auto;
+  min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 1px;
 }
-.night-surcharge-btn {
-  width: 100%;
-  font-size: 12px;
-  font-weight: 800;
+.night-toggle-title { font-size: 13.5px; font-weight: 800; line-height: 1.25; color: var(--ink); }
+.night-toggle-sub { font-size: 11.5px; font-weight: 700; line-height: 1.3; color: var(--ink-3); }
+.night-toggle-track {
+  position: relative;
+  flex: 0 0 auto;
+  width: 42px;
+  height: 24px;
+  border-radius: 999px;
+  border: 1.5px solid rgba(120, 90, 50, .5);
+  background-color: var(--paper-shade);
+  transition: background-color .14s ease, border-color .14s ease;
 }
-.night-surcharge-btn.is-on {
-  background-color: var(--night);
+.night-toggle-knob {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 17px;
+  height: 17px;
+  border-radius: 50%;
+  background-color: var(--paper-hi);
+  border: 1.5px solid rgba(120, 90, 50, .55);
+  transition: transform .16s ease, background-color .14s ease, border-color .14s ease;
+}
+.night-toggle.is-on {
   border-color: var(--brass);
-  color: var(--cream);
+  background-color: #f6ead0;
+  box-shadow: inset 0 0 0 1px rgba(154, 122, 58, .35);
 }
+.night-toggle.is-on .night-toggle-icon { background-color: var(--brass); color: #fdf6e3; }
+.night-toggle.is-on .night-toggle-title { color: var(--red-dark); }
+.night-toggle.is-on .night-toggle-sub { color: var(--ink-2); }
+.night-toggle.is-on .night-toggle-track { background-color: var(--brass); border-color: var(--brass); }
+.night-toggle.is-on .night-toggle-knob { transform: translateX(18px); background-color: #fdf6e3; border-color: var(--brass); }
 .night-surcharge-chip {
   display: inline-flex;
   align-items: center;
@@ -5331,20 +5381,17 @@ body[data-app-mode="game"] #start-overlay[data-menu-screen="journal"] .menu-back
   letter-spacing: 0.04em;
 }
 .night-surcharge-chip.hidden { display: none; }
-/* 모바일 터치 높이 보강 — 메뉴 주요 버튼(44px)에 가깝게 */
-@media (max-width: 540px) {
-  .night-surcharge-btn { min-height: 40px; }
-}
-/* ── 일일 특급 배달 (Daily Seed Challenge) ─────────────────────────────── */
+/* ── 일일 특급 배달 (Daily Seed Challenge) — 오늘의 특급 표 ── */
 .daily-card {
-  margin-top: 8px;
-  padding: 9px 11px;
-  border: 1px solid var(--amber);
-  border-radius: 2px;
-  background-color: rgba(154, 122, 58, 0.1);
+  margin-top: 0;
+  padding: 11px 13px 12px;
+  border: 1.5px solid rgba(154, 122, 58, .65);
+  border-radius: 12px;
+  background-color: #f9f0dc;
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 7px;
+  text-align: center;
 }
 .daily-card-head {
   display: flex;
@@ -5353,16 +5400,26 @@ body[data-app-mode="game"] #start-overlay[data-menu-screen="journal"] .menu-back
   gap: 8px;
 }
 .daily-card-badge {
-  font-size: 10.5px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
   font-weight: 800;
-  color: var(--amber);
+  color: var(--brass);
   letter-spacing: 0.06em;
+}
+.daily-card-badge::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background-color: var(--brass);
 }
 .daily-card-status {
   font-size: 10.5px;
   font-weight: 800;
-  padding: 1px 6px;
-  border-radius: 1px;
+  padding: 2px 8px;
+  border-radius: 999px;
   border: 1px solid var(--rule-strong);
   color: var(--ink-2);
 }
@@ -5372,17 +5429,23 @@ body[data-app-mode="game"] #start-overlay[data-menu-screen="journal"] .menu-back
   background-color: rgba(44, 90, 96, 0.12);
 }
 .daily-card-meta {
-  font-size: 11.5px;
+  font-size: 12.5px;
   font-weight: 800;
   color: var(--ink);
+  line-height: 1.4;
 }
 .daily-start-btn {
-  margin-top: 2px;
+  margin-top: 1px;
   width: 100%;
-  font-size: 12px;
+  min-height: 44px;
+  font-size: 12.5px;
   font-weight: 800;
-  border-color: var(--amber);
+  border: 1.5px solid var(--brass);
+  color: var(--ink);
+  background-color: var(--paper-hi);
 }
+.daily-start-btn:hover { background-color: #f1e3c4; border-color: var(--brass); }
+.daily-start-btn:disabled { opacity: 0.45; }
 .daily-run-chip {
   display: inline-flex;
   align-items: center;
@@ -5489,12 +5552,7 @@ body[data-app-mode="game"] #start-overlay[data-menu-screen="journal"] .menu-back
   text-shadow: 0 1px 3px rgba(0, 0, 0, 0.78);
 }
 
-/* 야간 할증(PR #91 m2 반영 · PR #96 m4 토큰화): 근대 우체국 야간 팔레트 — 밤 배경(--night)·황동 테두리(--brass)·크림 글자(--cream) */
-.night-surcharge-btn.is-on {
-  background-color: var(--night);
-  border-color: var(--brass);
-  color: var(--cream);
-}
+/* 야간 할증 HUD 칩(PR #91 m2 반영 · PR #96 m4 토큰화): 근대 우체국 야간 팔레트 — 밤 배경(--night)·황동 테두리(--brass)·크림 글자(--cream) */
 .night-surcharge-chip {
   background-color: rgba(20, 16, 13, 0.88);
   border-color: var(--brass);
@@ -5508,8 +5566,7 @@ body[data-app-mode="game"] #start-overlay[data-menu-screen="journal"] .menu-back
   overscroll-behavior: contain;
   padding-right: 2px;
 }
-.daily-start-btn,
-.night-surcharge-btn {
+.daily-start-btn {
   min-height: 44px;
 }
 
@@ -5799,7 +5856,7 @@ button:focus-visible, [tabindex]:focus-visible { outline: 3px solid var(--amber,
    설명문 없이 색·링·소인·별로 상태가 읽히게 한다. */
 .world-map {
   position: relative;
-  width: min(94vw, 520px);
+  width: min(100%, 520px);
   aspect-ratio: 1 / 1;
   margin: 2px auto;
   border-radius: 18px;
@@ -5815,11 +5872,19 @@ button:focus-visible, [tabindex]:focus-visible { outline: 3px solid var(--amber,
 }
 .world-map-route {
   position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none;
+  /* z-order: 경로선(z1) < 노드 링·라벨(z2) — 선이 원·라벨을 가리지 않는다 */
+  z-index: 1;
 }
-.world-route-halo { fill: none; stroke: rgba(250, 245, 234, .85); stroke-width: 1.7; stroke-linecap: round; }
+.world-route-halo { fill: none; stroke: rgba(250, 245, 234, .88); stroke-width: 1.7; stroke-linecap: round; }
+.world-route-halo.is-locked { stroke: rgba(250, 245, 234, .55); stroke-width: 1.1; }
 .world-route-seg { fill: none; stroke-linecap: round; }
 .world-route-seg.is-done { stroke: var(--red); stroke-width: .95; }
-.world-route-seg.is-open { stroke: #b8860b; stroke-width: .95; stroke-dasharray: 2 1.7; }
+/* 다음 구간: 황동 점선이 흘러 목적지로 이어진다 (맥동) */
+.world-route-seg.is-open { stroke: #b8860b; stroke-width: .95; stroke-dasharray: 2 1.7; animation: world-route-flow 1.6s linear infinite; }
+@keyframes world-route-flow { to { stroke-dashoffset: -3.7; } }
+@media (prefers-reduced-motion: reduce) {
+  .world-route-seg.is-open { animation: none; }
+}
 .world-route-seg.is-locked { stroke: rgba(82, 66, 50, .55); stroke-width: .8; stroke-dasharray: .5 1.9; }
 .world-node {
   position: absolute;
@@ -5868,22 +5933,24 @@ button:focus-visible, [tabindex]:focus-visible { outline: 3px solid var(--amber,
   backdrop-filter: grayscale(.7);
 }
 .world-node-stamp {
-  position: absolute; right: -4px; bottom: -4px;
+  /* 이름표(아래쪽)를 가리지 않게 링 왼쪽 위 모서리에 단다 */
+  position: absolute; left: -6px; top: -6px;
   width: 24px; height: 24px; border-radius: 50%;
   display: flex; align-items: center; justify-content: center;
   font-size: 13px; font-weight: 800;
   border: 2px solid var(--red-dark); color: var(--red-dark);
-  background: rgba(250, 245, 234, .95);
+  background: #faf5ea;
   box-shadow: 0 1px 3px rgba(56, 44, 32, .35);
 }
+.world-node-stamp svg { width: 14px; height: 14px; display: block; }
 .world-node.is-locked .world-node-stamp {
   border-style: dashed; border-color: rgba(82, 66, 50, .6); color: var(--ink-3);
 }
 .world-node.is-cleared .world-node-stamp {
-  background: var(--red); border-color: var(--red); color: var(--cream);
-  transform: rotate(-10deg);
+  background: var(--red); border-color: var(--red-dark); color: #fdf6e3;
+  transform: rotate(-8deg);
 }
-/* 도전 깃발 — 글자 없이 깃발 모양만 */
+/* 도전 깃발 — 글자 없이 깃발 모양만 (소인 배지와 반대쪽인 오른쪽 위) */
 .world-node-flag {
   position: absolute; top: -10px; right: 2px;
   width: 0; height: 0;
@@ -5897,9 +5964,11 @@ button:focus-visible, [tabindex]:focus-visible { outline: 3px solid var(--amber,
   width: 2.5px; height: 20px; background: var(--ink-2); border-radius: 2px;
 }
 .world-node-label {
+  position: relative; z-index: 2;
   margin-top: -8px;
   padding: 1px 10px; border-radius: 999px;
-  background: rgba(250, 245, 234, .94);
+  /* 불투명 종이 배경 — 뒤에 지나가는 노선이 비치지 않는다 */
+  background: #faf5ea;
   border: 1.5px solid rgba(120, 90, 50, .55);
   font-size: 13px; font-weight: 800; color: var(--ink-2);
   line-height: 1.35; white-space: nowrap;
@@ -5917,11 +5986,40 @@ button:focus-visible, [tabindex]:focus-visible { outline: 3px solid var(--amber,
   .world-node-ring { width: 60px; height: 60px; }
   .world-node.is-final .world-node-ring { width: 72px; height: 72px; }
   .world-node-label { font-size: 12px; padding: 0 8px; }
-  .world-node-stamp { width: 21px; height: 21px; font-size: 11.5px; }
+  .world-node-stamp { width: 21px; height: 21px; font-size: 11.5px; left: -5px; top: -5px; }
+  .world-node-stamp svg { width: 12px; height: 12px; }
+}
+/* 가로로 누운 작은 휴대폰: 지도를 화면 높이에 맞춰 줄이고 링·배지도 같이 줄인다 */
+@media (max-height: 520px) and (orientation: landscape) {
+  .world-node { min-width: 44px; min-height: 44px; }
+  .world-node-ring { width: 44px; height: 44px; border-width: 2.5px; }
+  .world-node.is-final .world-node-ring { width: 48px; height: 48px; }
+  .world-node-label { font-size: 10.5px; padding: 0 7px; margin-top: -6px; }
+  .world-node-stamp { width: 17px; height: 17px; font-size: 10px; border-width: 1.5px; left: -4px; top: -4px; }
+  .world-node-stamp svg { width: 10px; height: 10px; }
+  .world-node-stars { font-size: 9px; letter-spacing: .6px; min-height: 10px; }
+  .world-node-flag { top: -7px; right: 0; border-top-width: 5px; border-bottom-width: 5px; border-left-width: 12px; }
+  .world-node-flag::before { left: -12px; top: -7px; width: 2px; height: 15px; }
 }
 
-/* 세부 지도 */
-.stage-back-btn { margin: 2px 0 8px; font-weight: 800; min-height: 44px; }
+/* 세부 지도 (맵 상세정보) — 배너·기록 칩·배달 방식·야간 할증·오늘의 특급 */
+#stage-detail-view {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  max-width: 480px;
+  margin: 0 auto;
+  padding: 0 1px;
+  text-align: center;
+}
+#stage-detail-head { display: flex; flex-direction: column; min-width: 0; }
+.detail-section { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.detail-section-label {
+  display: flex; align-items: center; gap: 8px;
+  font-size: 11px; font-weight: 800; letter-spacing: 0.08em;
+  color: var(--brass); text-align: left; line-height: 1.2;
+}
+.detail-section-label::after { content: ''; flex: 1 1 auto; border-top: 1px dotted rgba(120, 90, 50, .45); }
 .stage-scene-banner {
   position: relative;
   border: 2px solid rgba(120, 90, 50, .5); border-radius: 14px; overflow: hidden;
@@ -5949,36 +6047,112 @@ button:focus-visible, [tabindex]:focus-visible { outline: 3px solid var(--amber,
   text-shadow: 0 1px 3px rgba(0, 0, 0, .6);
 }
 .stage-record-chips {
-  display: flex; flex-wrap: wrap; gap: 6px; margin: 9px 2px 2px;
+  display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; margin: 10px 0 0;
 }
 .stage-record-chip {
-  padding: 3px 10px; border-radius: 999px;
+  display: inline-flex; align-items: center; gap: 4px;
+  padding: 4px 11px; border-radius: 999px;
   background: var(--paper-hi);
   border: 1.5px solid var(--rule-strong);
-  font-size: 12px; font-weight: 800; color: var(--ink-2);
+  font-size: 12px; font-weight: 800; color: var(--ink-2); line-height: 1.3;
 }
-.stage-record-chip.is-clear { border-color: var(--red); color: var(--red-dark); }
-.stage-record-chip.is-next { border-style: dashed; color: var(--brass); }
+.stage-record-chip svg { width: 12px; height: 12px; display: block; flex: 0 0 auto; }
+.stage-record-chip.is-clear { border-color: var(--red); color: var(--red-dark); background: #fdf6e9; }
+.stage-record-chip.is-next { border-style: dashed; border-color: rgba(154, 122, 58, .75); color: var(--brass); background: transparent; }
 /* 세부 노선: 모드 선택을 지도 노드처럼 — 큰 시간 숫자가 주인공 */
 #stage-detail-view .quick-mode-box {
-  position: relative; display: flex; gap: 22px; justify-content: center; margin: 12px 0 4px;
-  padding: 4px 0; border: none; background: none;
+  position: relative; display: flex; gap: 18px; justify-content: center; margin: 0;
+  padding: 0; border: none; background: none;
 }
 #stage-detail-view .quick-mode-box::before {
-  content: ''; position: absolute; left: 24%; right: 24%; top: 50%;
-  border-top: 3px dotted rgba(120, 90, 50, .55); z-index: 0;
+  content: ''; position: absolute; left: 25%; right: 25%; top: 50%;
+  border-top: 3px dotted rgba(120, 90, 50, .5); z-index: 0;
 }
 #stage-detail-view .quick-mode-box .mode-seg-btn {
-  position: relative; z-index: 1; flex: 0 1 160px;
-  display: flex; flex-direction: column; align-items: center; gap: 1px;
-  padding: 12px 8px; border-radius: 16px;
-  background: var(--paper-hi); border: 2px dashed rgba(120, 90, 50, .55);
+  position: relative; z-index: 1; flex: 1 1 0; max-width: 190px; min-height: 76px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+  padding: 10px 8px; border-radius: 14px;
+  background: var(--paper-hi); border: 2px dashed rgba(120, 90, 50, .5);
   font-family: var(--font-sans); cursor: pointer;
+  transition: border-color .12s ease, box-shadow .12s ease;
 }
 #stage-detail-view .quick-mode-box .mode-seg-btn.is-on {
   border-style: solid; border-color: var(--red-dark);
-  box-shadow: 0 0 0 3px rgba(154, 122, 58, .4);
+  background: #fbf3e3;
+  box-shadow: 0 0 0 3px rgba(154, 122, 58, .35);
 }
 .mode-node-title { font-size: 24px; font-weight: 800; color: var(--ink); line-height: 1.1; }
 .mode-node-sub { font-size: 11.5px; font-weight: 700; color: var(--ink-3); }
 #stage-detail-view .quick-mode-box .mode-seg-btn.is-on .mode-node-title { color: var(--red-dark); }
+#stage-detail-view .quick-mode-box .mode-seg-btn.is-on .mode-node-sub { color: var(--ink-2); }
+/* 특급 빌드 방향 — 특급 모드에서만 펼쳐지는 보조 선택 */
+#stage-detail-view .quick-build-box { display: flex; flex-direction: column; gap: 6px; margin: 0; }
+#stage-detail-view .quick-build-row { display: flex; gap: 6px; justify-content: center; }
+#stage-detail-view .quick-build-row .mode-seg-btn {
+  flex: 1 1 0; max-width: 130px; min-height: 44px;
+  font-family: var(--font-sans); font-size: 12.5px; font-weight: 800;
+  border: 1.5px solid rgba(120, 90, 50, .4); border-radius: 10px;
+  background: var(--paper-hi); color: var(--ink-2); cursor: pointer;
+}
+#stage-detail-view .quick-build-row .mode-seg-btn.is-on {
+  background: #f1e3c4; border-color: var(--brass); color: var(--ink);
+  box-shadow: inset 0 0 0 1px var(--brass);
+}
+/* 넓은 화면(데스크톱·가로): 왼쪽 풍경 배너, 오른쪽 선택 카드 2열 — 스크롤 없이 한 판에 */
+@media (min-width: 640px) {
+  #stage-detail-view {
+    grid-template-columns: minmax(0, 1.08fr) minmax(0, 0.92fr);
+    gap: 12px 20px;
+    max-width: 820px;
+    align-items: start;
+  }
+  #stage-detail-head { grid-column: 1; grid-row: 1 / span 6; }
+  #stage-detail-view > *:not(#stage-detail-head) { grid-column: 2; }
+}
+/* 가로로 누운 작은 휴대폰: 상단 바 한 줄 · 푸터 한 줄로 줄여 지도/상세가 화면에 들어오게 */
+@media (max-height: 520px) and (orientation: landscape) {
+  body[data-app-mode="game"] #start-overlay[data-menu-screen="stage"] .menu-topbar {
+    grid-template-columns: auto 1fr auto;
+    grid-template-areas: "back title stamp";
+    column-gap: 10px;
+    row-gap: 0;
+    margin-bottom: 6px;
+  }
+  body[data-app-mode="game"] #start-overlay[data-menu-screen="stage"] .menu-step-title {
+    border-top: 0; border-bottom: 0; padding: 0; font-size: 17px; justify-self: start;
+  }
+  body[data-app-mode="game"] #start-overlay[data-menu-screen="stage"] .menu-step-title::after { display: none; }
+  body[data-app-mode="game"] #start-overlay[data-menu-screen="stage"] .menu-footer-bar {
+    flex-direction: row; align-items: center; gap: 10px;
+    margin-top: 4px; padding-top: 4px; padding-bottom: 0;
+  }
+  body[data-app-mode="game"] #start-overlay[data-menu-screen="stage"] .menu-footer-bar .menu-summary-text { flex: 1 1 auto; text-align: left; }
+  body[data-app-mode="game"] #start-overlay[data-menu-screen="stage"] #btn-start-bench {
+    flex: 0 0 auto; width: auto; min-width: 180px; min-height: 44px; padding: 8px 18px;
+  }
+  /* 전체 지도: 지도와 요약을 좌우로 놓아 지도를 화면 높이 가득 키운다 */
+  body[data-app-mode="game"] #start-overlay[data-menu-screen="stage"] [data-screen="stage"]:has(#stage-world-view:not(.hidden)) {
+    display: flex; flex-direction: row; align-items: center; justify-content: center; gap: 20px;
+  }
+  body[data-app-mode="game"] #start-overlay[data-menu-screen="stage"] [data-screen="stage"]:has(#stage-world-view:not(.hidden)) .menu-footer-bar {
+    flex-direction: column; align-items: center; margin-top: 0; padding-top: 0;
+  }
+  body[data-app-mode="game"] #start-overlay[data-menu-screen="stage"] [data-screen="stage"]:has(#stage-world-view:not(.hidden)) .menu-summary-text { text-align: left; }
+  body[data-app-mode="game"] #start-overlay[data-menu-screen="stage"] #stage-world-view .world-map {
+    flex: 0 0 auto; width: min(70vw, 520px, calc(100dvh - 114px)); margin: 0;
+  }
+  /* 세부 지도: 오른쪽 선택 카드를 납작하게 줄여 스크롤 없이 한 판에 */
+  #stage-detail-view { gap: 6px 14px; }
+  .detail-section { gap: 4px; }
+  .detail-section-label { font-size: 10.5px; }
+  #stage-detail-view .quick-mode-box .mode-seg-btn { min-height: 52px; padding: 4px 8px; }
+  .mode-node-title { font-size: 20px; }
+  .stage-scene-banner { aspect-ratio: 8 / 2.55; }
+  .stage-record-chips { margin-top: 6px; }
+  .night-toggle { min-height: 44px; padding: 5px 10px; }
+  .night-toggle-icon { width: 26px; height: 26px; }
+  .night-toggle-sub { font-size: 11px; }
+  .daily-card { padding: 6px 10px 7px; gap: 4px; }
+  .daily-card-meta { font-size: 12px; }
+  .daily-start-btn { min-height: 44px; }
+}
