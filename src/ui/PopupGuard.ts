@@ -77,7 +77,7 @@ export class PopupCardModal {
       btn.addEventListener('pointerup', (e: PointerEvent) => {
         if (!this.isOpen || this.isLocked()) {
           this.clearArm();
-          showToast('팝업 350ms 입력 보호 구간입니다.');
+          showToast('잠시만요, 곧 선택할 수 있어요.');
           return;
         }
         const cardId = btn.dataset.cardId || null;
@@ -101,6 +101,13 @@ export class PopupCardModal {
         }
       });
 
+      btn.addEventListener('click', (e: MouseEvent) => { // 키보드 Enter/Space (detail=0)
+        if (e.detail !== 0) return;
+        if (!this.isOpen || this.isLocked()) { showToast('잠시만요, 곧 선택할 수 있어요.'); return; }
+        const cardId = btn.dataset.cardId || null;
+        if (cardId === null) return;
+        this.clearArm(); this.close(); this.onSelect(cardId);
+      });
       btn.addEventListener('pointercancel', (e: PointerEvent) => {
         if (e.pointerId === this.armedPointerId) this.clearArm();
       });

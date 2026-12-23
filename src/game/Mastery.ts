@@ -254,7 +254,7 @@ export function orderedContracts(characterIds: readonly string[]): readonly Mast
   const out: MasteryDef[] = [];
   for (const id of characterIds) {
     const def = masteryForCharacter(id);
-    if (def) out.push(def);
+    if (def && !out.includes(def)) out.push(def);
   }
   // 정의에만 있고 캐릭터 목록에 없는 의뢰(설정 변경 대비)도 뒤에 붙여 숨기지 않는다
   for (const def of MASTERY_CONTRACTS) if (!out.includes(def)) out.push(def);

@@ -3,6 +3,7 @@ import type {
 } from '../config/types';
 import { SaveManager } from '../save/SaveManager';
 import { AppStorage } from '../save/AppStorage';
+import { logEvent } from '../analytics/Analytics';
 import {
   getTodayDailyChallenge, loadDailyRecord, saveDailyRecord,
   DAILY_CLEAR_BONUS_STAMPS, type DailyChallengeInfo, type DailyModifierDef,
@@ -42,23 +43,26 @@ import {
   drawAddresseeParcel, drawAddresseePostbox, drawAddresseeZone
 } from '../render/AddresseeParcel';
 import { drawDashAfterimages } from '../render/DashEffect';
-import { drawRouteBurstOutline, drawRouteTrail } from '../render/DeliveryRoute';
+import { drawRouteBurstOutline, drawRouteClosureHint, drawRouteTrail } from '../render/DeliveryRoute';
 import {
   drawBellPulse, drawWindStreaks, drawWindDirection, drawSandstormFog
 } from '../render/StageEnvFx';
 import { JuiceFxPool } from '../render/JuiceFx';
+import { ShuffleBag } from './ShuffleBag';
 import { InputManager } from '../input/InputManager';
 import { PopupCardModal } from '../ui/PopupGuard';
 import { applySkillIcon, getSkillIconFrame, getFusionSecondaryFrame, fusionIconParts, isEvoIconFallback, SKILL_ICONS_URL } from '../ui/SkillIcons';
 import { createMetaIcon } from '../ui/MetaIcons';
 import { emitMenuSelection, MENU_SCREEN_EVENT } from '../ui/menuSelection';
 import { renderJournal, isJournalTab, type JournalTab } from '../ui/DeliveryJournal';
+import { shareCardImage } from '../ui/ShareCard';
 import { appendHighlightedText, showToast } from '../utils/uiHelpers';
 import { STAGES, STAGE_STORAGE_KEY, STAGE_UNLOCK_STORAGE_KEY, SOUND_STORAGE_KEY, BGM_STORAGE_KEY, SFX_STORAGE_KEY, EFFECT_DIM_STORAGE_KEY, DAMAGE_NUMBER_STORAGE_KEY, SCREEN_SHAKE_STORAGE_KEY, JUICE_FX_STORAGE_KEY, type StageDef } from './Stages';
 import {
   buildRecordView, commitClear, commitRun, findNewlyUnlocked, formatDuration, type AchievementDef,
 } from './Journal';
 import { LETTERS, nextIncompleteLetter, type LetterDef } from './Letters';
+import { BOSS_LORE, CHARACTER_STORIES, WORLD_INTRO } from './Story';
 import {
   createMasteryRunState, masteryForCharacter, masteryPerkForCharacter, type MasteryDef, type MasteryPerk,
   type MasteryRunState,
@@ -127,6 +131,9 @@ interface WeaponRecipeSet {
 
 type CodexTab = 'weapons' | 'passives' | 'enemies' | 'characters' | 'letters';
 const CODEX_ICON_CELL_PX = 34;
+// 가시성 글로우/링 간소화 임계값 (실기기 FPS 확인 후 조정)
+const STAMP_GLOW_FULL_MAX = 120;
+const ENEMY_RING_FULL_MAX = 150;
 const CODEX_ICON_SM_CELL_PX = 20;
 const CODEX_ICON_XL_CELL_PX = 46;
 const CODEX_ATLAS_BOX_PX = 64;
@@ -253,6 +260,12 @@ const NIGHT_SPAWN_INTERVAL_MUL = 0.8;
 const NIGHT_STAMP_MUL = 1.6;
 /** 5분 퀵 모드 「특급 배달」 메뉴 선택 저장 키 — 'normal'(정규 15분) 또는 game.quickMode.id('express') */
 const QUICK_MODE_STORAGE_KEY = 'time_post_office_mode_v1';
+const QUICK_BUILD_STORAGE_KEY = 'time_post_office_quick_build_v1';
+const QUICK_BUILD_DIRS: Record<string, readonly string[]> = {
+  blast: ['bomb', 'artillery', 'cluster', 'wipe', 'mine', 'decoy'],
+  chain: ['chain', 'homing', 'ricochet', 'tether', 'bounce', 'mark'],
+  guard: ['orbit', 'trail', 'slowPulse', 'intercept', 'vortex', 'aura', 'knockback', 'pendulum'],
+};
 /** 보스 격파 슬로우모션 피니시 지속(초)·배율 및 연속 처치 콤보 유지 시간(초) */
 const BOSS_SLOWMO_SEC = 0.45;
 const BOSS_SLOWMO_SCALE = 0.22;
@@ -428,6 +441,17 @@ export class GameScene {
   /** 5분 퀵 모드 「특급 배달」 — 메뉴에서 고른 모드(저장값)와 이번 런에 적용된 모드 */
   private quickModeSelected = false;
   private runQuickMode = false;
+  private quickFirstCardGuaranteed = false;
+  /** 게임필: 레벨업 카드 셔플 백 — 가중치를 복사본으로 넣어 가뭄 방지 (런마다 초기화) */
+  private readonly cardBag = new ShuffleBag();
+  /** 게임필: 대시 입력 버퍼(초) — 쿨타임 직전에 누른 입력을 기억해 준비되는 순간 발동 */
+  private dashBufferSec = 0;
+  /** 게임필: 우표 연속 획득 스트릭 — 음정 상승·파티클 강도용 (연출 전용) */
+  private stampStreak = 0; private stampStreakTimer = 0;
+  private quickBuildDirSelected = '';
+  private runQuickBuildDir = '';
+  /** 지표: 이번 런 첫 진화 시각(초) — 없으면 -1 */
+  private firstEvolutionSec = -1;
   /** 특급 배달 경험치 ×expMultiplier 의 소수 잔량 — 버리지 않고 다음 획득에 이월한다 */
   private quickExpCarry = 0;
   /** 일일 특급 배달(Daily Seed Challenge) 상태 — 핫패스 무할당 */
@@ -527,6 +551,7 @@ export class GameScene {
   private evolutionStampTimer: ReturnType<typeof setTimeout> | null = null;
   private pendingClear = false; // 사서 처치: 상자 개봉 후 클리어
   private metaAwarded = false;
+  private lastRunCleared = false;
   // 소포 상자 풀 (고정 배열)
   private readonly chestX: Float32Array;
   private readonly chestY: Float32Array;
@@ -955,6 +980,16 @@ export class GameScene {
   private ruleNovaBonusSec = 0;
   private lastHudMs = 0;
   private hudCache = '';
+  /** HUD 정적 DOM 노드 캐시 — 매 프레임 getElementById 반복을 없앤다(노드는 index.html 고정). */
+  private readonly hudEls = new Map<string, HTMLElement>();
+  private hudEl(id: string): HTMLElement | null {
+    const cached = this.hudEls.get(id);
+    if (cached && cached.isConnected) return cached;
+    const el = document.getElementById(id);
+    if (el) this.hudEls.set(id, el);
+    else this.hudEls.delete(id);
+    return el;
+  }
   /** 빌드 HUD 스냅샷(무기 레벨·진화·패시브 레벨) — 바뀔 때만 DOM을 다시 만든다 */
   private buildHudSnapshot: Uint8Array | null = null;
   /** 빌드 HUD 펼침 상태 — 12개를 넘을 때만 토글이 나오고, 새 판·복구 때 접힘으로 돌아간다 */
@@ -1200,7 +1235,7 @@ export class GameScene {
     this.cartTravel = new Float32Array(cfg.pools.projectiles);
     this.cartPassLeft = new Int8Array(cfg.pools.projectiles);
     this.save = new SaveManager(cfg.save, cfg.game.addresseeParcel.fragmentsPerLetter);
-    this.save.load();
+    const saveLoadRes = this.save.load();
     this.initDiscoveredSets();
     // 체크포인트 검증 규칙은 현재 설정의 유효 ID·상한에서 그대로 가져온다
     this.checkpoint = new RunCheckpointStore({
@@ -1316,6 +1351,8 @@ export class GameScene {
     try { this.nightSurcharge = AppStorage.getItem(NIGHT_SURCHARGE_KEY) === '1'; } catch { this.nightSurcharge = false; }
     try {
       this.quickModeSelected = AppStorage.getItem(QUICK_MODE_STORAGE_KEY) === cfg.game.quickMode.id;
+      const savedDir = AppStorage.getItem(QUICK_BUILD_STORAGE_KEY) || '';
+      this.quickBuildDirSelected = savedDir in QUICK_BUILD_DIRS ? savedDir : '';
     } catch { this.quickModeSelected = false; }
     this.syncQuickModeUi();
     this.syncMenuSelection();
@@ -1337,11 +1374,24 @@ export class GameScene {
     });
     this.resize();
     this.resetRun();
+    // 세이브 로드 결과(손상 백업·미래 버전 잠금·마이그레이션·preload 지연)를 무음으로 버리지 않는다.
+    if (saveLoadRes.message) showToast(saveLoadRes.message, 1);
+    if (!AppStorage.isPreloadComplete()) {
+      void AppStorage.whenPreloaded().then(() => {
+        // 늦게 도착한 실제 세이브 반영 — 메뉴 상태일 때만 다시 읽어 진행 중 런을 건드리지 않는다.
+        if (this.started && !this.over) return;
+        const res = this.save.load();
+        this.initDiscoveredSets();
+        this.syncMenuSelection();
+        if (res.message) showToast(res.message, 1);
+      });
+    }
   }
 
   /* ---------------- 초기화 / UI ---------------- */
 
   private nextRand(): number {
+    if (this.rngState === 0) this.rngState = 0x9e3779b9; // xorshift 0 고정점 탈출
     let x = this.rngState;
     x ^= x << 13; x ^= x >>> 17; x ^= x << 5;
     this.rngState = x >>> 0;
@@ -1457,7 +1507,9 @@ export class GameScene {
 
   private startStageBgm(): void {
     const stage = this.stage();
-    this.audio.startBgm(stage.bgmRootHz, stage.bgmScale);
+    this.audio.setBossMode(this.bossEnemyId >= 0);
+    this.audio.setFeverLayer(this.feverActiveSec > 0);
+    this.audio.startBgm(stage.bgmRootHz, stage.bgmScale, this.runQuickMode ? 1.18 : 1);
   }
 
   /** 배경 음악·효과음이 둘 다 꺼졌는지 — 소리 잠금 실패 안내·재시도를 건너뛸지 판단한다. */
@@ -1526,6 +1578,32 @@ export class GameScene {
     const wrap = document.getElementById('stage-select');
     if (!wrap) return;
     wrap.textContent = '';
+    // P1 챕터 진행: 근무지 5곳 소인 스탬프 지도 (해금=테두리, 클리어=소인 채움)
+    const chapterMap = document.createElement('div');
+    chapterMap.className = 'chapter-map';
+    chapterMap.setAttribute('aria-label', '근무지 챕터 진행');
+    STAGES.forEach((stage, idx) => {
+      const unlocked = this.isStageUnlocked(idx);
+      const rec = this.save.data.records.stages[stage.id];
+      const cleared = !!rec && rec.clears > 0;
+      const node = document.createElement('div');
+      node.className = 'chapter-node' + (cleared ? ' is-cleared' : unlocked ? ' is-unlocked' : ' is-locked')
+        + (idx === this.stageIdx ? ' is-current' : '');
+      const stamp = document.createElement('span');
+      stamp.className = 'chapter-stamp';
+      stamp.textContent = cleared ? '完' : unlocked ? String(idx + 1) : '?';
+      const label = document.createElement('span');
+      label.className = 'chapter-label';
+      label.textContent = unlocked ? stage.name : '???';
+      node.append(stamp, label);
+      chapterMap.appendChild(node);
+      if (idx < STAGES.length - 1) {
+        const link = document.createElement('span');
+        link.className = 'chapter-link' + (cleared ? ' is-done' : '');
+        chapterMap.appendChild(link);
+      }
+    });
+    wrap.appendChild(chapterMap);
     STAGES.forEach((stage, idx) => {
       const unlocked = this.isStageUnlocked(idx);
       const btn = document.createElement('button');
@@ -1558,15 +1636,15 @@ export class GameScene {
       wrap.appendChild(btn);
     });
     const bgmBtn = document.getElementById('btn-bgm-toggle');
-    if (bgmBtn) bgmBtn.textContent = this.audio.bgmMuted ? '음악 꺼짐' : '음악 켜짐';
+    if (bgmBtn) { bgmBtn.textContent = this.audio.bgmMuted ? '음악 꺼짐' : '음악 켜짐'; bgmBtn.setAttribute('aria-pressed', this.audio.bgmMuted ? 'false' : 'true'); }
     const sfxBtn = document.getElementById('btn-sfx-toggle');
-    if (sfxBtn) sfxBtn.textContent = this.audio.sfxMuted ? '효과음 꺼짐' : '효과음 켜짐';
+    if (sfxBtn) { sfxBtn.textContent = this.audio.sfxMuted ? '효과음 꺼짐' : '효과음 켜짐'; sfxBtn.setAttribute('aria-pressed', this.audio.sfxMuted ? 'false' : 'true'); }
     const effectBtn = document.getElementById('btn-effect-toggle');
-    if (effectBtn) effectBtn.textContent = this.effectDim ? '효과 옅게' : '효과 보통';
+    if (effectBtn) { effectBtn.textContent = this.effectDim ? '효과 옅게' : '효과 보통'; effectBtn.setAttribute('aria-pressed', this.effectDim ? 'true' : 'false'); }
     const damageBtn = document.getElementById('btn-damage-toggle');
-    if (damageBtn) damageBtn.textContent = this.damageNumbers ? '숫자 켜짐' : '숫자 꺼짐';
+    if (damageBtn) { damageBtn.textContent = this.damageNumbers ? '숫자 켜짐' : '숫자 꺼짐'; damageBtn.setAttribute('aria-pressed', this.damageNumbers ? 'true' : 'false'); }
     const shakeBtn = document.getElementById('btn-shake-toggle');
-    if (shakeBtn) shakeBtn.textContent = this.screenShake ? '흔들림 켜짐' : '흔들림 꺼짐';
+    if (shakeBtn) { shakeBtn.textContent = this.screenShake ? '흔들림 켜짐' : '흔들림 꺼짐'; shakeBtn.setAttribute('aria-pressed', this.screenShake ? 'true' : 'false'); }
     this.syncJuiceToggleUi();
   }
 
@@ -1610,14 +1688,25 @@ export class GameScene {
       document.getElementById('game-hud')!.classList.remove('hidden');
       // 이번 런의 배달 모드를 메뉴 선택으로 고정한다 (런 중 메뉴 토글이 바뀌어도 이 런은 그대로)
       this.runQuickMode = this.quickModeSelected;
+      this.runQuickBuildDir = this.quickBuildDirSelected;
+      this.quickFirstCardGuaranteed = false;
+      this.cardBag.clear(); this.dashBufferSec = 0; this.stampStreak = 0; this.stampStreakTimer = 0;
       // 새 배달은 저장된 「이어서 배달」 기록을 지우고 처음부터 시작한다 (resetRun 이 일일 상태도 정리한다)
       this.clearCheckpoint();
       this.resetRun();
       this.markStartWeaponDiscovered();
+      this.logRunStart(false);
       this.started = true; this.paused = false; this.lastRafMs = 0; this.accumulator = 0;
       this.syncDebugPanel();
       this.startStageBgm();
       if (audioOk || this.audioFullyMuted()) showToast(this.stage().name + ' 배달 시작!');
+      // 온보딩: 첫 판에만 조작 안내 (이동만 하면 자동 공격 · 우측 하단 스킬/궁극기/대시)
+      if (this.save.data.totalRuns === 0) {
+        setTimeout(() => showToast('이동만 하면 자동 공격! 우측 하단 버튼은 스킬·궁극기·대시예요', 1), 1800);
+        setTimeout(() => showToast('청록 우표를 모으면 레벨업 — 카드를 골라 무기를 키우세요', 1), 6500);
+        setTimeout(() => showToast('붉은 예고 원이 보이면 그 자리에서 벗어나세요', 1), 12000);
+        setTimeout(() => showToast('동그랗게 돌아 지나온 길과 만나면 도장 폭발! 붉은 링이 닫힐 자리예요', 1), 17500);
+      }
     });
     // 일일 특급 배달(Daily Seed Challenge) 출격 버튼
     this.renderDailyChallengeCard();
@@ -1897,7 +1986,7 @@ export class GameScene {
     });
     this.refreshResumeButton();
     // 디버그 버튼/패널은 ?debug=1일 때만 생성한다 (일반 플레이에는 DOM 자체가 없음)
-    if (new URLSearchParams(window.location.search).get('debug') === '1') {
+    if (import.meta.env.DEV && new URLSearchParams(window.location.search).get('debug') === '1') { // 프로덕션 디버그 악용 차단
       this.createDebugUi();
     }
   }
@@ -2110,7 +2199,7 @@ export class GameScene {
     this.unlockConfirmCharId = ch.id;
     const desc = document.getElementById('unlock-confirm-desc');
     if (desc) {
-      desc.textContent = ch.name + '을(를) 기념 우표 ' + ch.unlockCost + '개로 해금할까요?\n'
+      desc.textContent = '「' + ch.name + '」 기념 우표 ' + ch.unlockCost + '개로 해금할까요?\n'
         + '보유 우표: ' + cur + '개 → 해금 후 ' + (cur - ch.unlockCost) + '개';
     }
     modal.classList.remove('hidden');
@@ -2219,7 +2308,7 @@ export class GameScene {
       body.append(intro, this.buildCodexEnemies());
     } else if (this.codexTab === 'letters') {
       const completed = this.save.data.letters.completed.length;
-      intro.textContent = '미배달 편지 ' + LETTERS.length + '통 — 수취인에게 소포를 배달해 모은 조각 '
+      intro.textContent = WORLD_INTRO + ' 미배달 편지 ' + LETTERS.length + '통 — 수취인에게 소포를 배달해 모은 조각 '
         + g.addresseeParcel.fragmentsPerLetter + '개로 한 통이 완성됩니다. 완성 '
         + completed + '/' + LETTERS.length + '.';
       body.append(intro, this.buildCodexLetters());
@@ -3254,7 +3343,7 @@ export class GameScene {
       bossGroups.appendChild(sub);
       for (const i of list) {
         const b = g.bosses[i];
-        addCard(grid, 'boss', b.name, b.artFrame, bossDesc(b, timeLabel(b.spawnSec)),
+        addCard(grid, 'boss', b.name, b.artFrame, bossDesc(b, timeLabel(b.spawnSec)) + (BOSS_LORE[b.id] ? ' ' + BOSS_LORE[b.id] : ''),
           this.isDiscovered('bosses', b.id), b.stageId ?? 'common');
       }
     };
@@ -3302,6 +3391,9 @@ export class GameScene {
       desc.className = 'codex-desc' + (unlocked ? '' : ' obscured');
       if (unlocked) appendHighlightedText(desc, ch.desc);
       else desc.textContent = '???';
+      const story = document.createElement('div');
+      story.className = 'codex-story' + (unlocked ? '' : ' obscured');
+      story.textContent = unlocked ? (CHARACTER_STORIES[ch.id] ?? '') : '???';
       const trait = document.createElement('div');
       trait.className = 'codex-trait' + (unlocked ? '' : ' obscured');
       if (unlocked) appendHighlightedText(trait, ch.passiveLabel);
@@ -3310,7 +3402,7 @@ export class GameScene {
       rule.className = 'codex-rule' + (unlocked ? '' : ' obscured');
       if (unlocked) appendHighlightedText(rule, this.formatCharacterRuleDesc(ch));
       else rule.textContent = '???';
-      wrap.append(top, desc, trait, rule);
+      wrap.append(top, desc, story, trait, rule);
 
       // 캐릭터 액티브 스킬 2줄 — 일반 스킬·궁극기 (미발견 캐릭터는 기존 마스킹 규칙대로 ??? 가림)
       const skills = g.characterSkills[ch.id];
@@ -4238,6 +4330,7 @@ export class GameScene {
     // 직전 런·메뉴 전환에서 남은 묶어 저장(도감 발견 등)을 먼저 확정한다
     this.save.flushScheduledSave();
     if (!preserveDaily) this.clearDailyState();
+    this.rngState = ((Date.now() ^ Math.floor(performance.now() * 1000)) >>> 0) || 0x9e3779b9; // 매 런 재시딩 (일일은 뒤에서 고정 시드 덮어씀)
     this.enemies.clear(); this.projectiles.clear(); this.stamps.clear();
     this.particles.clear(); this.dmgNums.clear(); this.zones.clearZones(); this.inkTtl.fill(0);
     this.beamTtl.fill(0); this.effects.clear(); this.zoneEvolved.fill(0);
@@ -4312,6 +4405,7 @@ export class GameScene {
     this.journalRun.deliveries = 0; this.journalRun.fieldItems = 0;
     this.journalRun.fevers = 0; this.journalRun.evolutions = 0;
     this.journalRun.evolvedWeapons = 0;
+    this.firstEvolutionSec = -1;
     this.runNewAchievements.length = 0;
     this.runNewRecords = [];
     this.firstShiftChecked = false;
@@ -4382,6 +4476,22 @@ export class GameScene {
     return this.runQuickMode ? this.cfg.game.quickMode : null;
   }
 
+  /** 지표 로깅용 모드 이름 — 일일 > 특급 > 정규 */
+  private analyticsMode(): string {
+    return this.dailyRunActive ? 'daily' : this.runQuickMode ? 'quick' : 'normal';
+  }
+
+  private logRunStart(resumed: boolean): void {
+    logEvent('run_start', {
+      mode: this.analyticsMode(),
+      stageId: this.stage().id,
+      characterId: this.cfg.game.characters[this.selectedCharacterIdx()].id,
+      nightSurcharge: this.nightSurcharge,
+      resumed,
+      totalRunsBefore: this.save.data.totalRuns,
+    });
+  }
+
   /** 이번 런의 제한 시간(초) — 특급 배달 300초 · 정규 900초 */
   private runDurationSec(): number {
     const q = this.quick();
@@ -4415,6 +4525,24 @@ export class GameScene {
     if (expressBtn) {
       expressBtn.classList.toggle('is-on', this.quickModeSelected);
       expressBtn.setAttribute('aria-pressed', this.quickModeSelected ? 'true' : 'false');
+    }
+    const buildBox = document.getElementById('quick-build-box');
+    if (buildBox) {
+      buildBox.classList.toggle('hidden', !this.quickModeSelected);
+      buildBox.querySelectorAll<HTMLButtonElement>('[data-build-dir]').forEach((btn) => {
+        const dir = btn.dataset.buildDir || '';
+        const on = dir === this.quickBuildDirSelected;
+        btn.classList.toggle('is-on', on);
+        btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+        if (!btn.dataset.bound) {
+          btn.dataset.bound = '1';
+          btn.addEventListener('click', () => {
+            this.quickBuildDirSelected = this.quickBuildDirSelected === dir ? '' : dir;
+            try { AppStorage.setItem(QUICK_BUILD_STORAGE_KEY, this.quickBuildDirSelected); } catch (_) { /* 무시 */ }
+            this.syncQuickModeUi();
+          });
+        }
+      });
     }
     // 인게임 HUD 칩 문구 — 이름과 보상 배율을 engine.json 값에서 만든다
     const chip = document.getElementById('quick-mode-chip');
@@ -4497,6 +4625,7 @@ export class GameScene {
     this.resetRun(true);
     this.rngState = info.seed;
     this.markStartWeaponDiscovered();
+    this.logRunStart(false);
   }
 
   /** 일일 특급 배달 준비 카드 갱신 — 오늘 날짜와 현재 해금 상태 기준 */
@@ -4760,8 +4889,23 @@ export class GameScene {
     // 연장 근무 중에는 클리어가 이미 인정된 상태 → 사망·종료 모두 배달 완료(cleared)로 기록한다
     const wasOvertime = this.overtimeActive;
     const clearedFinal = cleared || wasOvertime;
+    this.lastRunCleared = clearedFinal;
     const overtimeSec = wasOvertime ? Math.max(0, this.gameTime - this.overtimeStartSec) : 0;
     const overtimeAward = this.overtimeAwardStamps;
+    // 지표: 런 종료 1회 기록(완주율 분모·분자, 진화 도달, 첫 진화 시각)
+    logEvent('run_end', {
+      mode: this.analyticsMode(),
+      stageId: this.stage().id,
+      characterId: this.cfg.game.characters[this.selectedCharacterIdx()].id,
+      cleared: clearedFinal,
+      overtime: wasOvertime,
+      survivalSec: Math.floor(this.gameTime),
+      level: this.level,
+      kills: this.kills,
+      evolutions: this.journalRun.evolutions,
+      firstEvolutionSec: this.firstEvolutionSec,
+      nightSurcharge: this.nightSurcharge,
+    });
     this.over = true; this.paused = true;
     this.pauseRecipeFocusWeapon = null;
     this.bossFinishPopupsPending = false;
@@ -4796,7 +4940,7 @@ export class GameScene {
       if (this.nightSurcharge && award > 0) award = Math.round(award * NIGHT_STAMP_MUL);
       // 신규 노드 「명예 우표」: 클리어·사망 정산 기념 우표 가산 (PR #121)
       if (award > 0) award = Math.round(award * (1 + this.metaBonus('honor_stamp')));
-      // 특급 배달(5분) 보상 배율 — 정규의 45%. 최종 우표에 반올림 적용한다
+      // 특급 배달(5분) 보상 배율 — 정규의 60%(engine.json rewardMultiplier). 최종 우표에 반올림 적용한다
       const runQuick = this.quick();
       if (runQuick && award > 0) award = Math.round(award * runQuick.rewardMultiplier);
       // 일일 특급 배달 정산(레코드 저장 + 첫 클리어 +50) — 연장 근무 경로와 함께 정확히 1회
@@ -5064,6 +5208,8 @@ export class GameScene {
     }
     // 저장된 배달 모드로 이어간다 — 정규/특급을 섞어 복구하지 않는다 (구 기록 mode 없음 = 정규)
     this.runQuickMode = cp.mode === this.cfg.game.quickMode.id;
+    this.quickFirstCardGuaranteed = cp.elapsedSec > 60;
+    this.runQuickBuildDir = this.quickBuildDirSelected;
     this.save.data.selectedCharacter = cp.charId;
     const stageIdx = STAGES.findIndex((s) => s.id === cp.stageId);
     if (stageIdx >= 0) {
@@ -5081,6 +5227,7 @@ export class GameScene {
     if (lockedNight === '1' || lockedNight === '0') this.nightSurcharge = lockedNight === '1';
     this.resetRun();
     this.applyCheckpoint(cp);
+    this.logRunStart(true);
     this.markStartWeaponDiscovered();
     this.syncNightSurchargeUi();
     document.getElementById('start-overlay')!.classList.add('hidden');
@@ -5275,7 +5422,7 @@ export class GameScene {
       modal.classList.remove('is-locked');
       for (const b of modal.querySelectorAll<HTMLButtonElement>('.overtime-choice')) b.disabled = false;
     }
-    document.getElementById('game-overtime-badge')?.classList.add('hidden');
+    this.hudEl('game-overtime-badge')?.classList.add('hidden');
     document.getElementById('btn-overtime-finish')?.classList.add('hidden');
   }
 
@@ -5643,6 +5790,15 @@ export class GameScene {
     this.markDiscovered('evolutions', 'evo:' + this.cfg.game.weapons[weaponIdx].id);
     // 배달 일지: 진화 누적·이번 판 진화 무기 수 (시간의 추적자 · 완전체 풀세트)
     this.journalRun.evolutions++;
+    if (this.firstEvolutionSec < 0) this.firstEvolutionSec = Math.floor(this.gameTime);
+    logEvent('evolution', {
+      kind: 'evolution',
+      mode: this.analyticsMode(),
+      weaponId: this.cfg.game.weapons[weaponIdx].id,
+      evolutionId: 'evo:' + this.cfg.game.weapons[weaponIdx].id,
+      atSec: Math.floor(this.gameTime),
+      runEvolutionIndex: this.journalRun.evolutions,
+    });
     // 숙련 의뢰: 이번 판 진화 횟수 (레코 — 잔상을 남긴 자)
     this.masteryRun.evolutions++;
     let evolvedCount = 0;
@@ -5655,6 +5811,7 @@ export class GameScene {
     this.triggerPunchZoom();
     this.squashPlayer(0.22);
     this.showEvolutionStamp(evo);
+    this.audio.playStampNoise();
     showToast('진화! ' + this.cfg.game.weapons[weaponIdx].name + ' → ' + evo.name);
     this.audio.playTone(this.cfg.game.tuning.endRunClearToneHz,
       this.cfg.game.tuning.endRunToneSec, this.cfg.game.tuning.endRunToneGain, 'triangle');
@@ -5932,7 +6089,12 @@ export class GameScene {
 
   /** 레벨업 카드 추첨 가중치 — 보유 중인 무기(lv > 0)는 engine.json ownedWeaponWeight(×2), 나머지는 1 */
   private choiceDrawWeight(c: Choice): number {
-    return this.isOwnedWeaponCardId(c.id) ? this.cfg.game.levelUp.ownedWeaponWeight : 1;
+    let w = this.isOwnedWeaponCardId(c.id) ? this.cfg.game.levelUp.ownedWeaponWeight : 1;
+    if (this.runQuickMode && this.runQuickBuildDir && c.id.startsWith('w:')) {
+      const def = this.cfg.game.weapons[Number(c.id.slice(2))];
+      if (def && QUICK_BUILD_DIRS[this.runQuickBuildDir]?.includes(def.behavior)) w *= 3;
+    }
+    return w;
   }
 
   /** 비복원 가중치 추첨에서 1장 인덱스를 뽑는다 (비핫패스 전용) */
@@ -5973,6 +6135,17 @@ export class GameScene {
     const choices: Choice[] = [];
     for (const fc of fusionChoices) { if (choices.length < 3) choices.push(fc); }
     let guaranteedAdded = 0;
+    // P1 특급 빌드 계획감: 특급 배달 첫 레벨업(60초 이내)에는 보유 무기 강화 카드 1장 보장
+    if (this.runQuickMode && !this.quickFirstCardGuaranteed && this.gameTime <= 60 && choices.length < 3) {
+      const ownedPool = remaining.filter((c) => this.isOwnedWeaponCardId(c.id));
+      if (ownedPool.length > 0) {
+        const picked = ownedPool[this.pickWeightedChoiceIdx(ownedPool)];
+        remaining.splice(remaining.indexOf(picked), 1);
+        choices.push(picked);
+        guaranteedAdded++;
+        this.quickFirstCardGuaranteed = true;
+      }
+    }
     if (this.activeRuleKind === RULE_SPECIALIST && this.ruleMinjunGuarantee > 0) {
       const want = Math.min(3 - choices.length, this.ruleMinjunGuarantee);
       let ownedPool = remaining.filter((c) => this.isOwnedWeaponCardId(c.id));
@@ -5989,12 +6162,23 @@ export class GameScene {
         if (remIdx >= 0) remaining.splice(remIdx, 1);
         choices.push(picked);
         guaranteedAdded++;
+        this.quickFirstCardGuaranteed = true;
       }
     }
+    // 게임필 셔플 백: 남은 칸은 주머니에서 뽑아 특정 카드 가뭄을 막는다.
+    // 보장 카드로 이미 뽑힌 카드는 주머니에서도 1장 빼서 주기를 맞춘다.
+    for (const c of choices) this.cardBag.consume(c.id);
+    const bagPool = new Map<string, number>();
+    for (const c of remaining) bagPool.set(c.id, Math.max(1, Math.round(this.choiceDrawWeight(c))));
+    const shownIds = new Set(choices.map((c) => c.id));
     while (choices.length < 3 && remaining.length > 0) {
-      const pickIdx = this.pickWeightedChoiceIdx(remaining);
-      choices.push(remaining[pickIdx]);
-      remaining.splice(pickIdx, 1);
+      const pickedId = this.cardBag.draw(bagPool, shownIds, () => this.nextRand());
+      const pickIdx = pickedId === null ? this.pickWeightedChoiceIdx(remaining)
+        : remaining.findIndex((c) => c.id === pickedId);
+      const idx = pickIdx >= 0 ? pickIdx : this.pickWeightedChoiceIdx(remaining);
+      choices.push(remaining[idx]);
+      shownIds.add(remaining[idx].id);
+      remaining.splice(idx, 1);
     }
     if (guaranteedAdded > 0) {
       this.ruleMinjunGuaranteeCount++;
@@ -6026,7 +6210,11 @@ export class GameScene {
         }
       }
     }
-    return candidates[this.pickWeightedChoiceIdx(candidates)];
+    const bagPool = new Map<string, number>();
+    for (const c of candidates) bagPool.set(c.id, Math.max(1, Math.round(this.choiceDrawWeight(c))));
+    const pickedId = this.cardBag.draw(bagPool, new Set(excludeIds), () => this.nextRand());
+    const found = pickedId === null ? undefined : candidates.find((c) => c.id === pickedId);
+    return found ?? candidates[this.pickWeightedChoiceIdx(candidates)];
   }
 
   /** 현재 표시 카드 목록을 보관·동기화한다 (제외 시 그 자리만 교체하기 위해) */
@@ -6274,7 +6462,7 @@ export class GameScene {
   private rerollLevelUp(): void {
     if (!this.levelUpPopupOpen || !this.cardPopup.isOpen || this.rerollsLeft <= 0) return;
     if (this.cardPopup.inputLocked()) {
-      showToast('팝업 350ms 입력 보호 구간입니다.');
+      showToast('잠시만요, 곧 선택할 수 있어요.');
       return;
     }
     this.rerollsLeft--;
@@ -6294,7 +6482,7 @@ export class GameScene {
     const target = this.currentLevelUpChoices[slot];
     if (!target || target.id === 'heal' || target.id.startsWith('evo:') || target.id.startsWith('fuse:')) return;
     if (this.cardPopup.inputLocked()) {
-      showToast('팝업 350ms 입력 보호 구간입니다.');
+      showToast('잠시만요, 곧 선택할 수 있어요.');
       return;
     }
     this.banishLeft--;
@@ -6332,7 +6520,7 @@ export class GameScene {
   private skipLevelUp(): void {
     if (!this.levelUpPopupOpen || !this.cardPopup.isOpen || this.skipLeft <= 0) return;
     if (this.cardPopup.inputLocked()) {
-      showToast('팝업 350ms 입력 보호 구간입니다.');
+      showToast('잠시만요, 곧 선택할 수 있어요.');
       return;
     }
     const lv = this.cfg.game.levelUp;
@@ -6450,7 +6638,7 @@ export class GameScene {
   private autoPickRemainingLevelUps(): void {
     if (!this.levelUpPopupOpen || !this.cardPopup.isOpen || this.pendingLevels < 2) return;
     if (this.cardPopup.inputLocked()) {
-      showToast('팝업 350ms 입력 보호 구간입니다.');
+      showToast('잠시만요, 곧 선택할 수 있어요.');
       return;
     }
     const total = this.pendingLevels;
@@ -6542,6 +6730,15 @@ export class GameScene {
     this.orbitInterceptTimer[fusionIdx] = 0;
     // 도감 발견: 합체 무기 (weapons[]의 fusionOnly 항목 id)
     this.markDiscovered('weapons', g.weapons[fusionIdx].id);
+    if (this.firstEvolutionSec < 0) this.firstEvolutionSec = Math.floor(this.gameTime);
+    logEvent('evolution', {
+      kind: 'fusion',
+      mode: this.analyticsMode(),
+      weaponId: g.weapons[a].id + '+' + g.weapons[b].id,
+      evolutionId: g.weapons[fusionIdx].id,
+      atSec: Math.floor(this.gameTime),
+      runEvolutionIndex: this.journalRun.evolutions + 1,
+    });
     // 무기 수 변화(제시 경량 무장 등)·장비 스탯 즉시 반영
     this.recomputeStats();
     this.startShake(6.75, 0.28);
@@ -6550,6 +6747,7 @@ export class GameScene {
     this.triggerPunchZoom();
     this.squashPlayer(0.22);
     this.showEvolutionStamp(f);
+    this.audio.playStampNoise(0.2);
     showToast('합체! ' + g.weapons[a].name + ' + ' + g.weapons[b].name + ' → ' + f.name);
     this.audio.playTone(g.tuning.endRunClearToneHz, g.tuning.endRunToneSec, g.tuning.endRunToneGain, 'triangle');
     this.hudCache = ''; this.updateHud(true);
@@ -6730,7 +6928,7 @@ export class GameScene {
       this.enemies.release(this.bossEnemyId);
       this.bossEnemyId = -1; this.bossDefIdx = -1; this.bossState = 0;
       this.hideBossIndicator();
-      showToast(oldDef.name + '이(가) 물러납니다…');
+      showToast(oldDef.name + ' 물러납니다…');
     }
     const a = this.nextRand() * Math.PI * 2;
     const off = this.cfg.game.tuning.bossSpawnOffsetPx;
@@ -6779,6 +6977,7 @@ export class GameScene {
     this.hudCache = '';
     // PR #122: 보스 등장 순간 — 미세 줌(펀치 줌)이 살짝 당겼다가 원복한다
     this.triggerPunchZoom();
+    this.audio.setBossMode(true);
     showToast('보스 등장! ' + def.name, 1);
   }
 
@@ -6786,6 +6985,7 @@ export class GameScene {
     const def = this.cfg.game.bosses[defIdx];
     // 처치 사실을 남긴다 — 복구한 판에서 이 보스만 재소환 대상에서 빠진다
     this.bossKilled[defIdx] = 1;
+    this.audio.setBossMode(false);
     this.bossEnemyId = -1; this.bossDefIdx = -1; this.bossState = 0;
     this.hideBossIndicator();
     document.getElementById('boss-hud')?.classList.add('hidden');
@@ -6803,6 +7003,8 @@ export class GameScene {
     this.effects.spawn(EFFECT_STAMP, x, y, 240, 0.65, true, Math.random());
     this.showEvolutionStamp({ stampText: '배달 완료 — ' + def.name + ' 격파!' });
     this.audio.playTone(784, 0.22, 0.08);
+    setTimeout(() => this.audio.playTone(988, 0.18, 0.06), 90);
+    setTimeout(() => this.audio.playTone(1319, 0.26, 0.06), 180);
     showToast(def.name + ' 처치! 소포 상자 ' + this.cfg.game.meta.bossChestCount + '개');
     if (def.stageId === this.stage().id && !this.overtimeActive && this.hp > 0) {
       // 이 맵의 13:00 최종 보스: 상자 3개 즉시 개봉 큐 → 전부 처리 후 클리어(연장 근무 선택 모달, +50 보너스)
@@ -6863,7 +7065,7 @@ export class GameScene {
           this.bossRepeat++;
           this.bossState = 1;
           this.bossStateTimer = def.telegraphSec;
-          showToast(def.name + '이(가) 다시 돌진을 준비합니다!');
+          showToast(def.name + ' 다시 돌진을 준비합니다!');
         } else { this.bossState = 0; this.bossRepeat = 0; }
       }
       return;
@@ -6907,7 +7109,7 @@ export class GameScene {
       case 'dash': { // 돌진 예고
         this.bossState = 1;
         this.bossStateTimer = def.telegraphSec;
-        showToast(def.name + '이(가) 돌진을 준비합니다!');
+        showToast(def.name + ' 돌진을 준비합니다!');
         break;
       }
       case 'parcelRain': { // 택배 비: 플레이어 주변 상공에서 낙하
@@ -6954,7 +7156,7 @@ export class GameScene {
             en.x[id] + Math.cos(a) * tun.bossSummonOffsetPx,
             en.y[id] + Math.sin(a) * tun.bossSummonOffsetPx);
         }
-        showToast(def.name + '이(가) ' + (def.summonToast ?? '부하들을 불러냅니다!'), 1);
+        showToast(def.name + ' — ' + (def.summonToast ?? '부하들을 불러냅니다!'), 1);
         break;
       }
       case 'aimedFan': { // 조준 부채꼴 탄막
@@ -7675,7 +7877,7 @@ export class GameScene {
       || this.chestRevealOpen || this.overtimeOfferOpen) {
       return false;
     }
-    if (this.dashCd > 0 || this.dashSec > 0) return true;
+    if (this.dashCd > 0 || this.dashSec > 0) { this.dashBufferSec = 0.12; return true; } // 게임필: 입력 버퍼
     const d = this.cfg.game.dash;
     // 방향: 현재 입력 이동 방향, 입력이 없으면 바라보는 방향 — 정규화
     let dx = this.input.moveX;
@@ -7732,6 +7934,7 @@ export class GameScene {
 
   /** 대시 상태·쿨타임·잔상·잉크 자국·버튼 표시 초기화 (런 리셋·종료 공용) */
   private clearDashState(): void {
+    this.dashBufferSec = 0;
     this.dashSec = 0;
     this.dashCd = 0;
     this.dashInvuln = 0;
@@ -7754,7 +7957,7 @@ export class GameScene {
    * .hidden으로 감춘다. PC·터치 모두 같은 버튼을 보여 주고, PC는 Space/Shift 키도 그대로 작동한다.
    */
   private updateDashHud(force = false): void {
-    const btn = document.getElementById('btn-dash') as HTMLButtonElement | null;
+    const btn = this.hudEl('btn-dash') as HTMLButtonElement | null;
     if (!btn) return;
     const effCd = this.effectiveDashCooldownSec();
     const ready = this.dashCd <= 0;
@@ -7771,9 +7974,9 @@ export class GameScene {
     btn.classList.toggle('hidden', !visible);
     btn.setAttribute('aria-label', '긴급 회피 대시 · ' + label);
     btn.title = '긴급 회피 대시 (Space / Shift 키) — ' + label;
-    const ring = document.getElementById('btn-dash-ring');
+    const ring = this.hudEl('btn-dash-ring');
     if (ring) ring.style.strokeDashoffset = (DASH_RING_LENGTH * (1 - ratio)).toFixed(2);
-    const sec = document.getElementById('btn-dash-sec');
+    const sec = this.hudEl('btn-dash-sec');
     if (sec) sec.textContent = ready ? '' : remain.toFixed(1);
   }
 
@@ -8204,7 +8407,7 @@ export class GameScene {
   /** 스킬 버튼 1개의 준비/쿨타임 링·남은 초·aria-label을 갱신 (슬롯 0=일반 · 1=궁극기) */
   private updateSkillButtonHud(slot: 0 | 1, def: CharacterSkillDef | null, cd: number,
     visible: boolean, force: boolean): void {
-    const btn = document.getElementById(slot === 0 ? 'btn-skill-normal' : 'btn-skill-ult') as HTMLButtonElement | null;
+    const btn = this.hudEl(slot === 0 ? 'btn-skill-normal' : 'btn-skill-ult') as HTMLButtonElement | null;
     if (!btn) return;
     const ready = cd <= 0;
     const effCd = def ? def.cooldownSec : 1;
@@ -8222,9 +8425,9 @@ export class GameScene {
     btn.classList.toggle('hidden', !visible);
     btn.setAttribute('aria-label', prefix + (name ? ' ' + name : '') + ' · ' + label + ' (' + keyName + ' 키)');
     btn.title = prefix + ' · ' + name + ' (' + keyName + ' 키) — ' + label + (def && def.desc ? ' · ' + def.desc : '');
-    const ring = document.getElementById(slot === 0 ? 'btn-skill-normal-ring' : 'btn-skill-ult-ring');
+    const ring = this.hudEl(slot === 0 ? 'btn-skill-normal-ring' : 'btn-skill-ult-ring');
     if (ring) ring.style.strokeDashoffset = (SKILL_RING_LENGTH * (1 - ratio)).toFixed(2);
-    const sec = document.getElementById(slot === 0 ? 'btn-skill-normal-sec' : 'btn-skill-ult-sec');
+    const sec = this.hudEl(slot === 0 ? 'btn-skill-normal-sec' : 'btn-skill-ult-sec');
     if (sec) sec.textContent = ready ? '' : remain.toFixed(1);
   }
 
@@ -8609,6 +8812,7 @@ export class GameScene {
     this.recomputeStats();
     this.startShake(f.shakeAmp, f.shakeSec);
     this.audio.playTone(f.toneHz, f.toneSec, f.toneGain, 'triangle');
+    this.audio.setFeverLayer(true);
     showToast('특급 피버 발동! ' + dur.toFixed(0) + '초간 이동·공격·경험치 상승', 1);
   }
 
@@ -8633,6 +8837,7 @@ export class GameScene {
         this.feverGauge = 0; // 지속 시간이 끝나면 게이지를 0으로 초기화하고 다시 충전 가능 상태
         this.feverDecayTimer = 0;
         this.recomputeStats(); // 이동 속도·쿨타임 배율 원복
+        this.audio.setFeverLayer(false);
         showToast('특급 피버 종료');
       }
       return;
@@ -8647,6 +8852,7 @@ export class GameScene {
 
   /** 피버 게이지·타이머·HUD 상태 초기화 (런 리셋·종료 공용) */
   private resetFever(): void {
+    this.audio.setFeverLayer(false);
     this.feverGauge = 0;
     this.feverActiveSec = 0;
     this.feverDecayTimer = 0;
@@ -8659,9 +8865,9 @@ export class GameScene {
    * 주황-황금 빛남(is-active). 렌더마다 불리므로 캐시 키 비교로 DOM 갱신을 줄인다.
    */
   private updateFeverHud(force = false): void {
-    const bar = document.getElementById('fever-bar');
-    const fill = document.getElementById('fever-fill');
-    const label = document.getElementById('fever-label');
+    const bar = this.hudEl('fever-bar');
+    const fill = this.hudEl('fever-fill');
+    const label = this.hudEl('fever-label');
     if (!bar || !fill || !label) return;
     const f = this.cfg.game.fever;
     const active = this.feverActiveSec > 0;
@@ -8674,7 +8880,7 @@ export class GameScene {
     if (!force && key === this.feverHudKey) return;
     this.feverHudKey = key;
     const text = active
-      ? '🔥 특급 피버 ' + this.feverActiveSec.toFixed(1) + 's'
+      ? '특급 피버 ' + this.feverActiveSec.toFixed(1) + 's'
       : '피버 ' + Math.round(pct) + '%';
     fill.style.width = pct + '%';
     label.textContent = text;
@@ -9816,6 +10022,7 @@ export class GameScene {
     }
     this.startShake(rt.burstShakeAmp, rt.burstShakeSec);
     this.audio.playTone(rt.burstToneHz, rt.burstToneSec, rt.burstToneGain, 'triangle');
+    if (hits >= 3) this.audio.playTone(rt.burstToneHz * 1.5, rt.burstToneSec * 1.4, rt.burstToneGain * 0.8, 'sine');
     // 4) 궤적을 비우고 쿨타임을 건다 (쿨타임 동안은 다시 닫혀도 터지지 않는다)
     this.routeCount = 0;
     this.routeCd = rt.cooldownSec;
@@ -12229,6 +12436,18 @@ export class GameScene {
     // 긴급 회피 타이머: 무적·쿨타임은 고정 스텝에서만 흐른다 (일시정지·팝업 중 정지)
     if (this.dashInvuln > 0) this.dashInvuln = Math.max(0, this.dashInvuln - dt);
     if (this.dashCd > 0) this.dashCd = Math.max(0, this.dashCd - dt);
+    // 게임필 대시 입력 버퍼: 쿨타임 직전에 누른 입력을 기억해 준비되는 순간 발동 (코요테 응용)
+    if (this.dashBufferSec > 0) {
+      this.dashBufferSec = Math.max(0, this.dashBufferSec - dt);
+      if (this.dashBufferSec > 0 && this.dashCd <= 0 && this.dashSec <= 0) {
+        this.dashBufferSec = 0;
+        this.requestDash();
+      }
+    }
+    if (this.stampStreakTimer > 0) {
+      this.stampStreakTimer = Math.max(0, this.stampStreakTimer - dt);
+      if (this.stampStreakTimer === 0) this.stampStreak = 0;
+    }
     for (let i = 0; i < this.dashTrailTtl.length; i++) {
       if (this.dashTrailTtl[i] > 0) this.dashTrailTtl[i] = Math.max(0, this.dashTrailTtl[i] - dt);
     }
@@ -12974,6 +13193,7 @@ export class GameScene {
     const magnetAll = this.magnetAllSec > 0;
     const magSpd = (magnetAll ? g.fieldItems.magnetSpeed : this.cfg.stamp.magnetSpeed) * dt;
     let gained = 0;
+    let collectedStamps = 0; // 게임필 줍기 연출용 수집 개수
     // 자석에 붙은 우표(전역 자석 중이면 모든 활성 우표)는 그리드 조회 범위 밖으로 밀려나도 계속 따라온다
     for (let i = 0; i < st.cap; i++) {
       if (st.active[i] === 0) continue;
@@ -12983,7 +13203,7 @@ export class GameScene {
       const dy = this.py - st.y[i];
       const dSq = dx * dx + dy * dy;
       if (dSq <= pickSq) {
-        gained += st.expValue[i];
+        gained += st.expValue[i]; collectedStamps++;
         st.release(i);
       } else {
         const invD = 1 / (Math.sqrt(dSq) || 1);
@@ -13005,7 +13225,7 @@ export class GameScene {
               const dy = this.py - st.y[s];
               const dSq = dx * dx + dy * dy;
               if (dSq <= pickSq) {
-                gained += st.expValue[s];
+                gained += st.expValue[s]; collectedStamps++;
                 st.release(s);
               } else if (dSq <= magSq) {
                 st.magnetized[s] = 1;
@@ -13022,6 +13242,23 @@ export class GameScene {
     // 피버 발동 중에는 획득 경험치 ×expMultiplier, 우표 묶음 패시브는 항상 ×expPassiveMul.
     // 소수 잔량은 버리지 않고 다음 획득에 더한다 (경험치 1개씩 주울 때도 배율이 실제로 적용되도록).
     if (gained > 0) {
+      // 게임필 줍기 연출 5단계 중 Pop·파티클·연속 획득 음정 상승 (판정 무변경, 연출 전용)
+      if (this.juiceOn() && collectedStamps > 0) {
+        this.stampStreak = Math.min(24, this.stampStreak + collectedStamps);
+        this.stampStreakTimer = 0.9;
+        const step = Math.min(12, this.stampStreak);
+        const penta = [0, 2, 4, 7, 9, 12, 14, 16, 19, 21, 24, 26, 28][step];
+        this.audio.playTone(660 * Math.pow(2, penta / 12), 0.09, 0.035, 'triangle');
+        const pc = this.cfg.particle;
+        const burst = Math.min(10, 2 + collectedStamps);
+        for (let k = 0; k < burst; k++) {
+          const a = this.nextRand() * Math.PI * 2;
+          const sp = pc.speedSpread * (0.35 + this.nextRand() * 0.5);
+          this.particles.spawn(this.px, this.py - 10, Math.cos(a) * sp, Math.sin(a) * sp - 40,
+            (pc.lifeMinSec + this.nextRand() * (pc.lifeMaxSec - pc.lifeMinSec)) * 0.55,
+            (this.nextRand() * this.cfg.colors.particles.length) | 0);
+        }
+      }
       const mult = this.expPassiveMul * (this.feverActiveSec > 0 ? this.cfg.game.fever.expMultiplier : 1);
       const total = gained * mult + this.feverExpCarry;
       const whole = Math.floor(total);
@@ -13403,6 +13640,21 @@ export class GameScene {
     drawRouteTrail(ctx, this.routeX, this.routeY, this.routeT, this.routeCount,
       this.gameTime, routeCfg.trailSec, routeCfg.trailAlpha, routeCfg.trailWidthPx,
       routeCdMul, camX, camY);
+    if (this.routeCd <= 0 && this.routeCount >= 10) {
+      let trailLen = 0;
+      for (let i = 1; i < this.routeCount; i++) trailLen += Math.hypot(this.routeX[i] - this.routeX[i - 1], this.routeY[i] - this.routeY[i - 1]);
+      if (trailLen >= this.effectiveRouteMinLoopLength()) {
+        for (let i = 0; i < this.routeCount - 2; i++) {
+          if (this.gameTime - this.routeT[i] < routeCfg.minLoopAgeSec) break;
+          const dist = Math.hypot(this.px - this.routeX[i], this.py - this.routeY[i]);
+          const hintRange = routeCfg.closureRadiusPx * 3.2;
+          if (dist <= hintRange) {
+            drawRouteClosureHint(ctx, this.routeX[i], this.routeY[i], this.px, this.py, this.gameTime, camX, camY, 1 - dist / hintRange * 0.6);
+            break;
+          }
+        }
+      }
+    }
     if (this.routeBurstTtl > 0) {
       drawRouteBurstOutline(ctx, this.routePolyX, this.routePolyY, this.routePolyCount,
         this.routeBurstTtl, routeCfg.burstEffectSec, camX, camY);
@@ -13522,12 +13774,34 @@ export class GameScene {
     // 반송왕 소인 찍기 예고 원
     if (this.bossState === 3 && this.bossDefIdx >= 0) {
       const r = this.cfg.game.bosses[this.bossDefIdx].aoeRadius;
-      ctx.fillStyle = 'rgba(220, 38, 38, 0.22)';
-      ctx.strokeStyle = 'rgba(220, 38, 38, 0.9)';
+      ctx.fillStyle = 'rgba(220, 38, 38, 0.28)';
+      ctx.beginPath();
+      ctx.arc(this.bossAoeX - camX, this.bossAoeY - camY, r, 0, Math.PI * 2);
+      ctx.fill();
+      // 가시성: 흰 외곽 링 + 붉은 링 이중으로 배경과 분리
+      ctx.strokeStyle = 'rgba(255, 247, 237, 0.95)';
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.arc(this.bossAoeX - camX, this.bossAoeY - camY, r, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.strokeStyle = 'rgba(220, 38, 38, 0.95)';
       ctx.lineWidth = 2;
       ctx.beginPath();
       ctx.arc(this.bossAoeX - camX, this.bossAoeY - camY, r, 0, Math.PI * 2);
-      ctx.fill(); ctx.stroke();
+      ctx.stroke();
+      // 게임필 시선 유도: 예고 진행 링이 중심으로 좁혀지며 남은 시간을 보여준다
+      const teleTotal = Math.max(0.01, this.cfg.game.bosses[this.bossDefIdx].postmarkTelegraphSec);
+      const teleRatio = Math.max(0, Math.min(1, this.bossStateTimer / teleTotal));
+      const pulse = 0.6 + 0.4 * Math.sin(this.gameTime * 10);
+      ctx.strokeStyle = 'rgba(255, 247, 237, ' + (0.55 + 0.4 * pulse).toFixed(2) + ')';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(this.bossAoeX - camX, this.bossAoeY - camY, Math.max(4, r * teleRatio), 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.fillStyle = 'rgba(220, 38, 38, ' + pulse.toFixed(2) + ')';
+      ctx.beginPath();
+      ctx.arc(this.bossAoeX - camX, this.bossAoeY - camY, 5 + pulse * 3, 0, Math.PI * 2);
+      ctx.fill();
     }
 
     const atlas = this.atlas;
@@ -13535,11 +13809,33 @@ export class GameScene {
 
     const st = this.stamps;
     const iconSheet = this.expStamps;
+    // 성능: 우표가 많으면 글로우를 정적 링 1개로 간소화 (펄스 sin·이중 arc 생략)
+    let stampActive = 0;
+    for (let i = 0; i < st.cap; i++) if (st.active[i] !== 0) stampActive++;
+    const stampGlowFull = stampActive <= STAMP_GLOW_FULL_MAX;
     for (let i = 0; i < st.cap; i++) {
       if (st.active[i] === 0) continue;
+      // P0 가시성: 경험치 우표 아래 청록 글로우 링 — 적(붉은 그림자)과 색으로 구분
+      const ex = st.x[i] - camX;
+      // 게임필 줍기 연출 Bob: 자석에 붙기 전 우표는 둥실 떠 있다 (렌더 전용)
+      const bobY = this.juiceOn() && st.magnetized[i] === 0
+        ? Math.sin(this.gameTime * 3.2 + i * 0.9) * 2.4 : 0;
+      const ey = st.y[i] - camY + bobY;
+      if (ex > -30 && ex < lw + 30 && ey > -30 && ey < lh + 30) {
+        if (stampGlowFull) {
+          const pulse = 0.5 + 0.5 * Math.sin(this.gameTime * 4 + i * 0.7);
+          ctx.fillStyle = 'rgba(45, 212, 191, ' + (0.16 + pulse * 0.12).toFixed(2) + ')';
+          ctx.beginPath(); ctx.arc(ex, ey, 13 + pulse * 2, 0, Math.PI * 2); ctx.fill();
+          ctx.strokeStyle = 'rgba(13, 148, 136, 0.85)'; ctx.lineWidth = 1.6;
+          ctx.beginPath(); ctx.arc(ex, ey, 11 + pulse * 2, 0, Math.PI * 2); ctx.stroke();
+        } else {
+          ctx.strokeStyle = 'rgba(13, 148, 136, 0.7)'; ctx.lineWidth = 1.4;
+          ctx.beginPath(); ctx.arc(ex, ey, 11, 0, Math.PI * 2); ctx.stroke();
+        }
+      }
       // 아이콘 아틀라스가 준비됐고 종류가 지정된 우표는 이미지로, 아니면 기존 사각형으로 그린다
-      if (iconSheet.draw(ctx, st.kind[i], st.x[i] - camX, st.y[i] - camY, lw, lh)) continue;
-      this.drawSprite(ctx, camX, camY, lw, lh, SPRITE_ID.STAMP_BASE + st.tier[i], st.x[i], st.y[i]);
+      if (iconSheet.draw(ctx, st.kind[i], ex, ey, lw, lh)) continue;
+      this.drawSprite(ctx, camX, camY, lw, lh, SPRITE_ID.STAMP_BASE + st.tier[i], st.x[i], st.y[i] + bobY);
     }
     // 필드 드롭 아이템 4종: 부유 애니메이션과 함께 스탬프 위·적 아래에 그린다
     const fit = this.fieldItems;
@@ -13594,10 +13890,19 @@ export class GameScene {
           cx += Math.sin(this.gameTime * 70) * 3.5;
           cy += Math.cos(this.gameTime * 63) * 2.5;
         }
-        ctx.fillStyle = 'rgba(42, 31, 29, 0.18)';
+        // P0 가시성: 적 발밑 그림자를 진하게 + 붉은 테두리 링으로 배경과 실루엣 분리
+        ctx.fillStyle = 'rgba(42, 31, 29, 0.34)';
         ctx.beginPath();
-        ctx.ellipse(cx, cy + height * 0.42, height * 0.32, height * 0.1, 0, 0, Math.PI * 2);
+        ctx.ellipse(cx, cy + height * 0.42, height * 0.36, height * 0.12, 0, 0, Math.PI * 2);
         ctx.fill();
+        // 성능: 적이 많으면 일반 적 링 생략 (보스·엘리트는 항상 표시)
+        if (en.boss[i] >= 0 || en.elite[i] === 1 || en.count <= ENEMY_RING_FULL_MAX) {
+          ctx.strokeStyle = en.boss[i] >= 0 ? 'rgba(176, 47, 30, 0.9)' : 'rgba(176, 47, 30, 0.45)';
+          ctx.lineWidth = en.boss[i] >= 0 ? 2.4 : 1.4;
+          ctx.beginPath();
+          ctx.ellipse(cx, cy + height * 0.42, height * 0.36, height * 0.12, 0, 0, Math.PI * 2);
+          ctx.stroke();
+        }
         // 이동 중이면 기본/이동 포즈 교대 (인덱스 위상 분산), 정지 시 기본 포즈.
         // 반전·이동 판정은 같은 히스테리시스를 쓴다: |vx| 8px/s를 넘을 때만 방향 전환,
         // 속력 8px/s 초과에서 이동 시작·2px/s 미만에서 정지 — 정지 근처 흔들림 방지.
@@ -13684,6 +13989,24 @@ export class GameScene {
         this.dashTrailX, this.dashTrailY, this.dashTrailTtl,
         camX, camY, tuning.playerSpriteHeightPx, this.dashDirX < 0,
         dcfg.afterimageAlpha, dcfg.afterimageMs / 1000, lw, lh);
+    }
+    // 게임필 다이제틱 UI: 체력을 발밑 링으로 표시 — HUD로 시선이 가지 않게 (렌더 전용)
+    if (this.started && !this.over && this.maxHp > 0) {
+      const hx = this.px - camX; const hy = this.py - camY + 26;
+      const ratio = Math.max(0, Math.min(1, this.hp / this.maxHp));
+      const lowPulse = ratio < 0.3 ? 0.55 + 0.45 * Math.sin(this.gameTime * 8) : 1;
+      ctx.save();
+      ctx.lineWidth = 4; ctx.lineCap = 'round';
+      ctx.strokeStyle = 'rgba(42, 31, 29, 0.35)';
+      ctx.beginPath(); ctx.ellipse(hx, hy, 24, 8, 0, 0, Math.PI * 2); ctx.stroke();
+      if (ratio > 0) {
+        ctx.globalAlpha = lowPulse;
+        ctx.strokeStyle = ratio < 0.3 ? '#dc2626' : ratio < 0.6 ? '#d97706' : '#0d9488';
+        ctx.beginPath();
+        ctx.ellipse(hx, hy, 24, 8, 0, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * ratio);
+        ctx.stroke();
+      }
+      ctx.restore();
     }
     // 플레이어 (i-frame 깜빡임 + 방향 표시)
     // 피격 포즈(Pose4 160ms) 구간은 깜빡임으로 숨기지 않는다 — 피격 피드백이 포즈로 보장되고,
@@ -14232,11 +14555,12 @@ export class GameScene {
     const bossHp = this.bossEnemyId >= 0 && this.enemies.active[this.bossEnemyId] === 1
       ? Math.ceil(this.enemies.hp[this.bossEnemyId]) : -1;
     const overtimeOn = this.overtimeActive;
+    const expNeed = this.expNeeded();
     // 상단 HUD 키에는 타이머·처치·체력 등 자주 바뀌는 값만 넣는다.
     // 빌드 HUD(무기·패시브·진화)는 전용 숫자 키로 분리해, 이 키가 바뀌어도
     // 빌드 DOM 전체를 다시 만들지 않는다 (renderBuildHud 참고).
     const key = timer + '|' + this.level + '|' + hpText + '|' + this.kills + '|' +
-      this.exp + '/' + this.expNeeded() +
+      this.exp + '/' + expNeed +
       '|' + this.save.data.commemorativeStamps + '|' + bossHp +
       '|' + (overtimeOn ? 'ot' : '') + '|' + (this.runQuickMode ? 'q' : '');
     if (!force && key === this.hudCache) {
@@ -14244,23 +14568,23 @@ export class GameScene {
       return;
     }
     this.hudCache = key;
-    document.getElementById('game-timer')!.textContent = timer;
+    this.hudEl('game-timer')!.textContent = timer;
     // HUD 타이머 옆 연장 근무 배지 — 연장 근무 중에만 보인다
-    document.getElementById('game-overtime-badge')?.classList.toggle('hidden', !overtimeOn);
+    this.hudEl('game-overtime-badge')?.classList.toggle('hidden', !overtimeOn);
     // 특급 배달(5분) HUD 칩 — 특급 배달 런에만 보인다
-    document.getElementById('quick-mode-chip')?.classList.toggle('hidden', !this.runQuickMode);
-    document.getElementById('game-level')!.textContent = '레벨 ' + this.level;
-    document.getElementById('game-hp-text')!.textContent = hpText;
-    document.getElementById('game-kills')!.textContent = '처치 ' + this.kills;
-    document.getElementById('game-stamps')!.textContent =
+    this.hudEl('quick-mode-chip')?.classList.toggle('hidden', !this.runQuickMode);
+    this.hudEl('game-level')!.textContent = '레벨 ' + this.level;
+    this.hudEl('game-hp-text')!.textContent = hpText;
+    this.hudEl('game-kills')!.textContent = '처치 ' + this.kills;
+    this.hudEl('game-stamps')!.textContent =
       '기념 우표 ' + this.save.data.commemorativeStamps;
     if (bossHp >= 0) {
-      document.getElementById('boss-hp-fill')!.style.width =
+      this.hudEl('boss-hp-fill')!.style.width =
         Math.max(0, bossHp / this.bossMaxHp * 100) + '%';
     }
-    document.getElementById('game-exp-fill')!.style.width =
-      Math.min(100, this.exp / this.expNeeded() * 100) + '%';
-    document.getElementById('game-hp-fill')!.style.width =
+    this.hudEl('game-exp-fill')!.style.width =
+      Math.min(100, this.exp / expNeed * 100) + '%';
+    this.hudEl('game-hp-fill')!.style.width =
       Math.max(0, this.hp / this.maxHp * 100) + '%';
     this.renderBuildHud();
   }
@@ -14292,7 +14616,7 @@ export class GameScene {
       }
     }
     if (!changed) return;
-    const el = document.getElementById('game-build');
+    const el = this.hudEl('game-build');
     if (!el) return;
     snap.set(this.weaponLevel, 0);
     snap.set(this.evolved, wLen);
@@ -14308,7 +14632,7 @@ export class GameScene {
     const visible = collapsible && !open ? BUILD_HUD_VISIBLE_LIMIT : total;
     const frag = document.createDocumentFragment();
     let shown = 0;
-    const addItem = (iconId: string, label: string, level: number, max: number, evolved: boolean, passive: boolean, weaponId?: string): void => {
+    const addItem = (iconId: string, label: string, level: number, max: number, evolved: boolean, passive: boolean, weaponId?: string, evoHint = ''): void => {
       if (shown >= visible) return;
       shown++;
       const item = document.createElement('div');
@@ -14339,6 +14663,15 @@ export class GameScene {
       lv.className = 'build-lv';
       lv.textContent = evolved ? '★' : String(level);
       item.appendChild(lv);
+      // P0 진화 힌트: 진화 임박 무기에 「진화」 배지
+      if (evoHint) {
+        item.classList.add('is-evo-near');
+        const badge = document.createElement('span');
+        badge.className = 'build-evo-badge';
+        badge.textContent = evoHint;
+        item.appendChild(badge);
+        item.title = (item.title || label) + ' · ' + evoHint;
+      }
       frag.appendChild(item);
     };
     // 슬롯 순서(획득 순)대로 그린다 — 합체 무기는 먼저 소모한 무기의 자리(첫 번째 슬롯)에 들어간다
@@ -14348,7 +14681,17 @@ export class GameScene {
       const evo = this.evolutionByWeapon[i];
       const evolved = this.evolved[i] === 1 && !!evo;
       const fused = this.isFusionWeaponIdx(i);
-      addItem(this.weaponDisplayIconId(i), this.weaponDisplayName(i), lv, g.weaponMaxLevel, evolved || fused, false, g.weapons[i].id);
+      // 진화 힌트 판정: 미진화 + 진화 레시피 존재 + (Lv.최대-1 이상이거나 패시브 보유)
+      let evoHint = '';
+      const evoDef = this.evolutionByWeapon[i];
+      if (evoDef && !evolved && !fused) {
+        const pIdx = this.evoPassiveIdx[i];
+        const passiveReady = pIdx >= 0 && this.passiveLevel[pIdx] >= 1;
+        if (lv >= g.weaponMaxLevel && passiveReady) evoHint = '진화 가능!';
+        else if (lv >= g.weaponMaxLevel - 1 && passiveReady) evoHint = '진화 임박';
+        else if (lv >= g.weaponMaxLevel && !passiveReady) evoHint = '재료 필요';
+      }
+      addItem(this.weaponDisplayIconId(i), this.weaponDisplayName(i), lv, g.weaponMaxLevel, evolved || fused, false, g.weapons[i].id, evoHint);
     }
     for (let i = 0; i < g.passives.length; i++) {
       const lv = this.passiveLevel[i];
@@ -15113,11 +15456,118 @@ export class GameScene {
   }
 
   /** 결과 화면의 무기별 최종 딜량 리포트를 그린다 (딜량 높은 순) */
+  /** P0 결과 공유 카드: 이번 판 빌드 요약 (배달원·무기·진화·패시브 칩) */
+  private buildBuildSummarySection(): HTMLElement {
+    const g = this.cfg.game;
+    const section = document.createElement('section');
+    section.className = 'pb-section build-summary';
+    section.id = 'death-build-summary';
+    const head = document.createElement('div');
+    head.className = 'pb-section-head';
+    const title = document.createElement('span');
+    title.className = 'pb-section-title';
+    title.textContent = '이번 판 빌드';
+    const right = document.createElement('span');
+    right.className = 'pb-sub';
+    const charName = g.characters[this.selectedCharacterIdx()].name;
+    right.textContent = charName + ' · 레벨 ' + this.level + ' · 처치 ' + this.kills;
+    head.append(title, right);
+    const chips = document.createElement('div');
+    chips.className = 'build-summary-chips';
+    for (const i of this.orderedOwnedWeaponIdx()) {
+      if (this.weaponLevel[i] <= 0) continue;
+      const chip = document.createElement('span');
+      const evolved = this.evolved[i] === 1 && !!this.evolutionByWeapon[i];
+      chip.className = 'build-summary-chip' + (evolved || this.isFusionWeaponIdx(i) ? ' is-evolved' : '');
+      chip.textContent = (evolved || this.isFusionWeaponIdx(i) ? '★ ' : '') +
+        this.weaponDisplayName(i) + ' Lv.' + this.weaponLevel[i];
+      chips.appendChild(chip);
+    }
+    for (let i = 0; i < g.passives.length; i++) {
+      if (this.passiveLevel[i] <= 0) continue;
+      const chip = document.createElement('span');
+      chip.className = 'build-summary-chip is-passive';
+      chip.textContent = g.passives[i].name + ' Lv.' + this.passiveLevel[i];
+      chips.appendChild(chip);
+    }
+    if (!chips.childElementCount) {
+      const chip = document.createElement('span');
+      chip.className = 'build-summary-chip';
+      chip.textContent = '보유 무기 없음';
+      chips.appendChild(chip);
+    }
+    // 결과 공유: Web Share API, 미지원 환경은 클립보드 복사 폴백
+    const shareBtn = document.createElement('button');
+    shareBtn.type = 'button';
+    shareBtn.className = 'build-summary-share';
+    shareBtn.textContent = '공유 카드 이미지 만들기';
+    shareBtn.addEventListener('click', async () => {
+      logEvent('share_click', { mode: this.analyticsMode(), level: this.level });
+      const lines = ['시간 우체국 ' + charName + ' · 레벨 ' + this.level + ' · 처치 ' + this.kills];
+      for (const chip of Array.from(chips.children)) lines.push(chip.textContent || '');
+      const text = lines.join('\n');
+      const weapons = Array.from(chips.children).map((c) => c.textContent || '').filter(Boolean);
+      const ok = await shareCardImage({
+        cleared: this.lastRunCleared, characterName: charName, stageName: this.stage().name,
+        modeName: this.quick()?.name ?? '정규 배달', level: this.level, kills: this.kills,
+        survivalSec: this.gameTime, weapons, letterTitle: this.runNewLetters[0]?.title,
+      }, text);
+      if (ok) { logEvent('share_result', { result: 'card_image' }); return; }
+      try {
+        if (navigator.share) {
+          await navigator.share({ title: '시간 우체국', text });
+          logEvent('share_result', { result: 'shared' });
+        } else {
+          await navigator.clipboard.writeText(text);
+          showToast('빌드를 복사했어요');
+          logEvent('share_result', { result: 'copied' });
+        }
+      } catch (_) {
+        logEvent('share_result', { result: 'cancelled' });
+      }
+    });
+    section.append(head, chips, shareBtn);
+    return section;
+  }
+
+
+  /** 클리어 보상: 답장 편지 봉투 연출 */
+  private buildLetterRewardSection(): HTMLElement | null {
+    if (!this.lastRunCleared) return null;
+    const completed = LETTERS.filter((l) => this.save.data.letters.completed.includes(l.id));
+    const fresh = this.runNewLetters[0];
+    const letter = fresh ?? (completed.length
+      ? completed[Math.max(0, this.save.data.totalClears - 1) % completed.length]
+      : nextIncompleteLetter(this.save.data.letters.completed));
+    if (!letter) return null;
+    const section = document.createElement('section');
+    section.className = 'pb-section letter-reward';
+    const env = document.createElement('div');
+    env.className = 'letter-envelope';
+    env.setAttribute('aria-label', '답장 편지 봉투');
+    const flap = document.createElement('div'); flap.className = 'letter-flap';
+    const seal = document.createElement('div'); seal.className = 'letter-seal'; seal.textContent = '完';
+    const to = document.createElement('div'); to.className = 'letter-to';
+    to.textContent = fresh ? '새 편지 완성!' : completed.length ? '답장이 도착했어요' : '다음 배달 예고';
+    const title = document.createElement('div'); title.className = 'letter-title';
+    title.textContent = '「' + letter.title + '」';
+    const excerpt = document.createElement('p'); excerpt.className = 'letter-excerpt';
+    excerpt.textContent = (fresh || completed.length)
+      ? letter.body.split('\n\n')[0].slice(0, 90) + '…'
+      : letter.blurb + ' — 소포를 배달해 조각을 모아 보세요.';
+    env.append(flap, seal, to, title, excerpt);
+    section.appendChild(env);
+    return section;
+  }
+
   private renderDeathReport(): void {
     const wrap = document.getElementById('death-report');
     if (!wrap) return;
     const total = this.totalWeaponDamage();
-    const parts: HTMLElement[] = [this.buildCharacterRuleResultRow()];
+    const parts: HTMLElement[] = [];
+    const letterReward = this.buildLetterRewardSection();
+    if (letterReward) parts.push(letterReward);
+    parts.push(this.buildBuildSummarySection(), this.buildCharacterRuleResultRow());
     // 이번 판에 새로 달성한 업적·신기록이 있으면 딜량 위에 먼저 보여 준다
     const journalSection = this.buildJournalResultSection();
     if (journalSection) parts.push(journalSection);

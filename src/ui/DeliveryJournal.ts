@@ -127,7 +127,20 @@ function buildMasteryCard(def: MasteryDef, completed: boolean, completedAtIso: s
   perkReward.className = 'journal-ach-reward journal-mastery-perk';
   perkReward.textContent = def.perk.label;
   rewards.append(titleReward, stampReward, perkReward);
-  card.append(head, foot, rewards);
+  // P1 퀘스트 체크리스트: 조건·보상을 체크 항목으로 명시
+  const checklist = document.createElement('ul');
+  checklist.className = 'quest-checklist';
+  const items = [
+    (completed ? '☑ ' : '☐ ') + '조건: ' + def.cond,
+    (completed ? '☑ ' : '☐ ') + '보상: 칭호 「' + def.title + '」 · 기념 우표 +' + def.rewardStamps,
+    (completed ? '☑ ' : '☐ ') + '전용 퍼크: ' + def.perk.label,
+  ];
+  for (const text of items) {
+    const li = document.createElement('li');
+    li.textContent = text;
+    checklist.appendChild(li);
+  }
+  card.append(head, foot, rewards, checklist);
 
   if (completedAtIso) {
     const at = new Date(completedAtIso);

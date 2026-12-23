@@ -41,6 +41,8 @@ export class EnemyPool {
   readonly aiDirY: Float32Array;
   private readonly freeStack: Int16Array;
   freeTop: number;
+  private readonly seq: Int32Array;
+  private nextSeq: number;
   constructor(cap: number, policy: PoolExhaustionPolicy) {
     this.cap = cap;
     this.policy = policy;
@@ -73,11 +75,25 @@ export class EnemyPool {
     this.freeStack = new Int16Array(cap);
     this.freeTop = cap;
     for (let i = 0; i < cap; i++) this.freeStack[i] = cap - 1 - i;
+    this.seq = new Int32Array(cap);
+    this.nextSeq = 1;
   }
 
   spawn(x: number, y: number, radius: number, speed: number, hp: number, kind: number): number {
-    if (this.freeTop === 0) return -1; // policy: skip
-    const id = this.freeStack[--this.freeTop];
+    let id: number;
+    if (this.freeTop === 0) {
+      if (this.policy !== 'recycleOldest' || this.cap === 0) return -1; // policy: skip
+      id = -1;
+      for (let i = 0; i < this.cap; i++) {
+        if (this.active[i] === 0 || this.boss[i] >= 0) continue; // 보스는 재사용하지 않는다
+        if (id < 0 || this.seq[i] < this.seq[id]) id = i;
+      }
+      if (id < 0) return -1;
+      this.count--; // 아래에서 다시 센다
+    } else {
+      id = this.freeStack[--this.freeTop];
+    }
+    this.seq[id] = this.nextSeq++;
     this.active[id] = 1;
     this.x[id] = x;
     this.y[id] = y;
@@ -108,7 +124,7 @@ export class EnemyPool {
   }
 
   release(id: number): void {
-    if (this.active[id] === 0) return;
+    if (id < 0 || id >= this.cap || this.active[id] === 0) return;
     this.active[id] = 0;
     // 슬롯 재사용 시 이전 적의 기믹 상태가 남지 않게 즉시 비운다
     this.aiState[id] = 0;
@@ -200,8 +216,19 @@ export class ProjectilePool {
   }
 
   spawn(x: number, y: number, vx: number, vy: number, radius: number, ttl: number): number {
-    if (this.freeTop === 0) return -1; // policy: skip
-    const id = this.freeStack[--this.freeTop];
+    let id: number;
+    if (this.freeTop === 0) {
+      if (this.policy !== 'recycleOldest' || this.cap === 0) return -1; // policy: skip
+      id = -1;
+      for (let i = 0; i < this.cap; i++) {
+        if (this.active[i] === 0) continue;
+        if (id < 0 || this.seq[i] < this.seq[id]) id = i;
+      }
+      if (id < 0) return -1;
+      this.count--;
+    } else {
+      id = this.freeStack[--this.freeTop];
+    }
     this.active[id] = 1;
     this.x[id] = x;
     this.y[id] = y;
@@ -245,7 +272,7 @@ export class ProjectilePool {
   }
 
   release(id: number): void {
-    if (this.active[id] === 0) return;
+    if (id < 0 || id >= this.cap || this.active[id] === 0) return;
     this.active[id] = 0;
     this.freeStack[this.freeTop++] = id;
     this.count--;
@@ -329,7 +356,7 @@ export class StampPool {
   }
 
   release(id: number): void {
-    if (this.active[id] === 0) return;
+    if (id < 0 || id >= this.cap || this.active[id] === 0) return;
     this.active[id] = 0;
     this.freeStack[this.freeTop++] = id;
     this.count--;
@@ -424,7 +451,7 @@ export class ParticlePool {
   }
 
   release(id: number): void {
-    if (this.active[id] === 0) return;
+    if (id < 0 || id >= this.cap || this.active[id] === 0) return;
     this.active[id] = 0;
     this.fifoUnlink(id);
     this.freeStack[this.freeTop++] = id;
@@ -529,7 +556,7 @@ export class DamageNumberPool {
   }
 
   release(id: number): void {
-    if (this.active[id] === 0) return;
+    if (id < 0 || id >= this.cap || this.active[id] === 0) return;
     this.active[id] = 0;
     this.fifoUnlink(id);
     this.freeStack[this.freeTop++] = id;
@@ -584,7 +611,7 @@ export class HazardZonePool {
     let oldestTtl = Infinity;
     for (let i = 0; i < this.cap; i++) {
       if (this.active[i] === 0) { slot = i; break; }
-      if (this.ttl[i] < oldestTtl) { oldestTtl = this.ttl[i]; slot = i; }
+      if (this.policy === 'recycleOldest' && this.ttl[i] < oldestTtl) { oldestTtl = this.ttl[i]; slot = i; }
     }
     if (slot < 0) return -1;
     if (this.active[slot] === 0) this.count++;
@@ -596,7 +623,7 @@ export class HazardZonePool {
   }
 
   releaseZone(id: number): void {
-    if (this.active[id] === 0) return;
+    if (id < 0 || id >= this.cap || this.active[id] === 0) return;
     this.active[id] = 0;
     this.count--;
   }
@@ -657,6 +684,7 @@ export class FieldItemPool {
   }
 
   spawn(x: number, y: number, kind: number, phase: number): number {
+    if (this.cap === 0) return -1;
     let slot = -1;
     for (let n = 0; n < this.cap; n++) {
       const i = (this.cursor + n) % this.cap;
@@ -683,7 +711,7 @@ export class FieldItemPool {
   }
 
   release(id: number): void {
-    if (this.active[id] === 0) return;
+    if (id < 0 || id >= this.cap || this.active[id] === 0) return;
     this.active[id] = 0;
     this.count--;
   }
@@ -740,6 +768,7 @@ export class DestructiblePool {
   }
 
   spawn(x: number, y: number, kind: number, hp: number, radius: number): number {
+    if (this.cap === 0) return -1;
     let id: number;
     if (this.freeTop === 0) {
       if (this.policy !== 'recycleOldest') return -1; // policy: skip
@@ -765,7 +794,7 @@ export class DestructiblePool {
   }
 
   release(id: number): void {
-    if (this.active[id] === 0) return;
+    if (id < 0 || id >= this.cap || this.active[id] === 0) return;
     this.active[id] = 0;
     this.freeStack[this.freeTop++] = id;
     this.count--;

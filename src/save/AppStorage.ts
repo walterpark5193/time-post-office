@@ -22,13 +22,13 @@
  *  「큐에 넣고 true」인 `save.save()` 반환값만 보고 지급 완료를 확정하면, 앱이 바로 종료될 때
  *  주문은 완료인데 우표가 사라질 수 있다(환불 분쟁).
  *
- *  키 목록(`APP_STORAGE_KEYS`)은 e-tech-prep-plan §2 전수(본게임 17 + 벤치 전용 3 = 20개).
+ *  키 목록(`APP_STORAGE_KEYS`)은 e-tech-prep-plan §2 전수(본게임 19 + 벤치 전용 3 = 22개).
  *  새 저장 키를 추가하면 여기에도 넣어야 preloadAll 이 읽는다.
  */
 
 /** 저장 키 전수 — engine.json save.* · Stages.ts · RunCheckpoint.ts · DailyChallenge.ts · GameScene.ts 의 키와 1:1 */
 export const APP_STORAGE_KEYS: readonly string[] = Object.freeze([
-  // 본게임 17개
+  // 본게임 19개
   'time_post_office_save_v1',
   'time_post_office_save_v1_backup',
   'time_post_office_save_v1_corrupt_stash',
@@ -46,6 +46,8 @@ export const APP_STORAGE_KEYS: readonly string[] = Object.freeze([
   'time_post_office_damage_number_v1',
   'time_post_office_screen_shake_v1',
   'time_post_office_juice_fx_v1',
+  'time_post_office_analytics_v1', // 로컬 지표 로깅(src/analytics/Analytics.ts)
+  'time_post_office_quick_build_v1', // 특급 시작 빌드 방향 선택
   // 벤치 전용 3개(?bench=1 — 토스 번들에서는 BenchScene 자체가 빠진다)
   'time_post_office_bench_save_v1',
   'time_post_office_bench_save_v1_backup',
@@ -93,6 +95,12 @@ const cache = new Map<string, string>();
 const pending = new Map<string, string | null>();
 
 let backend: StorageBackend = localStorageBackend;
+/** preload 완료 전에 쓴/지운 키 — 늦게 도착한 preload 값이 덮거나 되살리지 못하게 막는다(tombstone 포함). */
+const dirtyKeys = new Set<string>();
+/** 진행 중인 preload(중복 호출 합류용) · 완료 여부 — 타임아웃 반환 뒤에도 같은 읽기를 이어 본다. */
+let preloadRun: Promise<void> | null = null;
+let preloadComplete = false;
+let preloadStarted = false;
 /** 진행 중인 드레인(큐 소진) Promise — 하나만 돌린다(직렬 실행). */
 let drainRun: Promise<boolean> | null = null;
 let flushHooksInstalled = false;
@@ -111,6 +119,7 @@ export function hasItem(key: string): boolean {
 
 /** 캐시를 즉시 갱신하고 비동기 쓰기 큐에 넣는다(큐가 비어 있고 백엔드가 동기면 그 자리에서 기록된다). */
 export function setItem(key: string, value: string): void {
+  dirtyKeys.add(key);
   cache.set(key, value);
   pending.set(key, value);
   ensureDrain();
@@ -118,6 +127,7 @@ export function setItem(key: string, value: string): void {
 
 /** 캐시에서 지우고 삭제를 큐에 넣는다. */
 export function removeItem(key: string): void {
+  dirtyKeys.add(key); // 삭제도 dirty — preload 가 옛 값을 되살리면 안 된다
   cache.delete(key);
   pending.set(key, null);
   ensureDrain();
@@ -132,42 +142,62 @@ export function removeItem(key: string): void {
  * 게임은 캐시된 값/기본값으로 먼저 시작할 수 있다.
  */
 export async function preloadAll(timeoutMs: number = PRELOAD_TIMEOUT_MS): Promise<boolean> {
-  const load = (async (): Promise<void> => {
-    const rows = await Promise.all(APP_STORAGE_KEYS.map(async (key): Promise<[string, string | null]> => {
-      try {
-        const value = await backend.getItem(key);
-        return [key, typeof value === 'string' ? value : null];
-      } catch (_) {
-        return [key, null];
-      }
-    }));
-    for (const [key, value] of rows) {
-      // preload 가 끝나기 전에 메모리에 쓴 값이 있으면 덮지 않는다.
-      if (value !== null && !cache.has(key)) cache.set(key, value);
-    }
-  })();
-
-  let ok = true;
+  if (preloadComplete) return true;
+  preloadStarted = true;
+  if (!preloadRun) {
+    const loadBackend = backend;
+    preloadRun = (async (): Promise<void> => {
+      // 키별로 도착하는 즉시 캐시에 반영한다 — 느린 키 하나가 전체(특히 세이브)를 붙잡지 않게.
+      await Promise.all(APP_STORAGE_KEYS.map(async (key): Promise<void> => {
+        try {
+          const value = await loadBackend.getItem(key);
+          if (typeof value === 'string' && !dirtyKeys.has(key) && !cache.has(key)) {
+            cache.set(key, value);
+          }
+        } catch (_) {
+          /* 키별 실패 무시 — 그 키만 없는 것으로 처리 */
+        }
+      }));
+      // 토스 Storage 등 다른 백엔드로 교체된 경우: 백엔드에 없는 키만 같은 origin
+      // localStorage 에서 흡수한다. 실제 읽기가 끝난 뒤에만 — 타임아웃 시점에 흡수하면
+      // 늦게 도착할 백엔드 값을 옛 localStorage 값이 가로막는다.
+      if (loadBackend !== localStorageBackend) absorbLocalStorage();
+      preloadComplete = true;
+    })();
+    // 실패해도(내부에서 전부 잡으므로 사실상 없음) 다음 호출이 재시도할 수 있게 비운다.
+    void preloadRun.then(
+      () => { preloadRun = null; },
+      () => { preloadRun = null; },
+    );
+  }
+  const load = preloadRun;
   if (timeoutMs > 0 && Number.isFinite(timeoutMs)) {
     let timer: ReturnType<typeof setTimeout> | null = null;
     const timeout = new Promise<boolean>((resolve) => {
       timer = setTimeout(() => resolve(false), timeoutMs);
     });
-    const loaded = load.then(() => true, () => false);
-    ok = await Promise.race([loaded, timeout]);
+    const ok = await Promise.race([load.then(() => true, () => false), timeout]);
     if (timer !== null) clearTimeout(timer);
-  } else {
-    try {
-      await load;
-    } catch (_) {
-      ok = false;
-    }
+    return ok;
   }
+  try {
+    await load;
+    return true;
+  } catch (_) {
+    return false;
+  }
+}
 
-  // 토스 Storage 등 다른 백엔드로 교체된 경우: 백엔드에 없는 키만 같은 origin localStorage 에서 흡수한다.
-  // (백엔드에 이미 값이 있는 키는 절대 덮지 않는다 — 첫 실행 이전 웹 저장이 있는 경우의 구제용)
-  if (backend !== localStorageBackend) absorbLocalStorage();
-  return ok;
+/** preload 가 실제로 끝났는지 — 타임아웃으로 먼저 시작한 호출부가 덮어쓰기 전에 확인한다. */
+export function isPreloadComplete(): boolean {
+  // preload 를 아예 시작하지 않은 환경(단위 테스트 등)은 동기 백엔드로 보고 완료로 취급한다.
+  return preloadComplete || !preloadStarted;
+}
+
+/** preload 실제 완료를 기다린다(타임아웃 반환 뒤 늦게 도착한 세이브를 다시 읽는 용도). */
+export function whenPreloaded(): Promise<void> {
+  if (isPreloadComplete()) return Promise.resolve();
+  return preloadRun ?? Promise.resolve();
 }
 
 /** 백엔드 교체 — 추후 `@apps-in-toss/web-framework` Storage SDK 래퍼를 넘긴다. */
@@ -227,6 +257,10 @@ export function installFlushHooks(): void {
 export function resetForTests(): void {
   cache.clear();
   pending.clear();
+  dirtyKeys.clear();
+  preloadRun = null;
+  preloadComplete = false;
+  preloadStarted = false;
   backend = localStorageBackend;
   drainRun = null;
   flushHooksInstalled = false;
@@ -302,7 +336,7 @@ function absorbLocalStorage(): void {
     if (!ls) return;
     let absorbed = 0;
     for (const key of APP_STORAGE_KEYS) {
-      if (cache.has(key)) continue;
+      if (cache.has(key) || dirtyKeys.has(key)) continue;
       const value = ls.getItem(key);
       if (value === null) continue;
       cache.set(key, value);
@@ -325,6 +359,8 @@ export const AppStorage = {
   removeItem,
   hasItem,
   preloadAll,
+  isPreloadComplete,
+  whenPreloaded,
   flush,
   setBackend,
   getBackend,

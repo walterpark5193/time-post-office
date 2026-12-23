@@ -40,8 +40,17 @@ export class AudioUnlock {
   /** resume() 진행 중 표시 — tick 재시도와 제스처 unlock 이 겹치지 않게 한다. */
   private resumePending = false;
   private bgmStep = 0;
+  /** 마스터 체인: 동시 발음 클리핑 방지용 컴프레서 + 마스터 게인 */
+  private master: GainNode | null = null;
+  private activeVoices = 0;
+  private static readonly MAX_VOICES = 24;
   private bgmRootHz = 0;
   private bgmScale: readonly number[] = [];
+  private bossMode = false;
+  private feverLayer = false;
+  private tempoMul = 1;
+  private bgmTimeout: ReturnType<typeof setTimeout> | null = null;
+  private static readonly BOSS_SCALE: readonly number[] = [1, 1.189, 1.335, 1.498, 1.782, 2];
 
   constructor(audioCfg: AudioConfig) {
     this.cfg = audioCfg;
@@ -65,6 +74,12 @@ export class AudioUnlock {
           if (ctx.state === 'running') this.unlocked = true;
         };
         this.ctx = ctx;
+        const comp = ctx.createDynamicsCompressor();
+        comp.threshold.value = -18; comp.knee.value = 18; comp.ratio.value = 8;
+        comp.attack.value = 0.003; comp.release.value = 0.18;
+        const master = ctx.createGain(); master.gain.value = 0.9;
+        master.connect(comp); comp.connect(ctx.destination);
+        this.master = master;
       }
       const ctx = this.ctx;
 
@@ -168,30 +183,45 @@ export class AudioUnlock {
    * 420ms 간격으로 음계를 순환하고, 4스텝마다 루트 베이스를 깐다.
    * 음소거·일시정지·종료 시 stopBgm()으로 멈춘다.
    */
-  startBgm(rootHz: number, scale: readonly number[]): void {
+  startBgm(rootHz: number, scale: readonly number[], tempoMul = 1): void {
     this.stopBgm();
     if (this.bgmMuted || scale.length === 0) return;
-    this.bgmRootHz = rootHz;
-    this.bgmScale = scale;
-    this.bgmStep = 0;
+    this.bgmRootHz = rootHz; this.bgmScale = scale; this.tempoMul = tempoMul; this.bgmStep = 0;
     const tick = (): void => {
       if (this.ctx && !isRunning(this.ctx)) this.resumeQuietly();
       const step = this.bgmStep++;
-      const ratio = this.bgmScale[step % this.bgmScale.length];
-      this.playBgmTone(this.bgmRootHz * ratio, 0.38, 0.085, 'triangle');
-      if (step % 4 === 0) {
-        this.playBgmTone(this.bgmRootHz * 0.5, 0.8, 0.055, 'sine');
+      const scaleNow = this.bossMode ? AudioUnlock.BOSS_SCALE : this.bgmScale;
+      const bar = Math.floor(step / scaleNow.length);
+      const ratio = scaleNow[step % scaleNow.length];
+      if (this.bossMode) {
+        this.playBgmTone(this.bgmRootHz * ratio, 0.26, 0.07, 'sawtooth');
+        if (step % 2 === 0) this.playBgmTone(this.bgmRootHz * 0.5, 0.34, 0.09, 'square');
+        if (step % 8 === 6) this.playBgmTone(this.bgmRootHz * 2.378, 0.2, 0.04, 'sawtooth');
+      } else {
+        const octave = bar % 2 === 1 && step % 2 === 0 ? 2 : 1;
+        this.playBgmTone(this.bgmRootHz * ratio * octave, 0.38, 0.085, 'triangle');
+        if (bar >= 1 && step % 2 === 1) this.playBgmTone(this.bgmRootHz * ratio * 1.5, 0.3, 0.032, 'sine');
+        if (step % 4 === 0) this.playBgmTone(this.bgmRootHz * 0.5, 0.8, 0.055, 'sine');
       }
+      if (this.feverLayer) {
+        const arp = [2, 2.52, 3, 4][step % 4];
+        this.playBgmTone(this.bgmRootHz * arp, 0.16, 0.045, 'sine');
+        if (step % 4 === 2) this.playBgmTone(this.bgmRootHz * 6, 0.12, 0.025, 'triangle');
+      }
+      const baseMs = this.bossMode ? 280 : 420;
+      this.bgmTimeout = setTimeout(tick, baseMs / this.tempoMul / (this.feverLayer ? 1.12 : 1));
     };
     tick();
-    this.bgmTimer = setInterval(tick, 420);
   }
+  setBossMode(on: boolean): void { this.bossMode = on; }
+  setFeverLayer(on: boolean): void { this.feverLayer = on; }
 
   stopBgm(): void {
     if (this.bgmTimer !== null) {
       clearInterval(this.bgmTimer);
       this.bgmTimer = null;
     }
+    if (this.bgmTimeout !== null) { clearTimeout(this.bgmTimeout); this.bgmTimeout = null; }
   }
 
   /** 효과음·알림음 경로 — sfxMuted 로 막는다. */
@@ -206,19 +236,47 @@ export class AudioUnlock {
     this.playOsc(freq, durationSec, gainLevel, type);
   }
 
+  /** 도장 쾅 — 필터드 노이즈 버스트 (진화·합체 순간, 우체국 테마) */
+  playStampNoise(gainLevel = 0.16): void {
+    if (this.sfxMuted || !this.unlocked || !this.ctx || this.ctx.state !== 'running') return;
+    if (this.activeVoices >= AudioUnlock.MAX_VOICES) return;
+    try {
+      const ctx = this.ctx; const now = ctx.currentTime; const dur = 0.14;
+      const buffer = ctx.createBuffer(1, Math.floor(ctx.sampleRate * dur), ctx.sampleRate);
+      const data = buffer.getChannelData(0);
+      for (let i = 0; i < data.length; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / data.length);
+      const src = ctx.createBufferSource(); src.buffer = buffer;
+      const filter = ctx.createBiquadFilter(); filter.type = 'lowpass';
+      filter.frequency.setValueAtTime(900, now);
+      filter.frequency.exponentialRampToValueAtTime(180, now + dur);
+      const gain = ctx.createGain();
+      gain.gain.setValueAtTime(gainLevel, now);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+      src.connect(filter); filter.connect(gain);
+      gain.connect(this.master ?? ctx.destination);
+      this.activeVoices++;
+      src.onended = () => { this.activeVoices = Math.max(0, this.activeVoices - 1); };
+      src.start(now);
+    } catch (_) { /* 오디오 예외 무시 */ }
+  }
+
   private playOsc(freq: number, durationSec: number, gainLevel: number, type?: OscillatorType): void {
     if (!this.unlocked || !this.ctx || this.ctx.state !== 'running') return;
+    if (this.activeVoices >= AudioUnlock.MAX_VOICES) return;
     try {
       const now = this.ctx.currentTime;
       const osc = this.ctx.createOscillator();
       const gain = this.ctx.createGain();
       osc.type = type || 'sine';
       osc.frequency.setValueAtTime(freq, now);
-      gain.gain.setValueAtTime(gainLevel, now);
+      gain.gain.setValueAtTime(0.0001, now);
+      gain.gain.exponentialRampToValueAtTime(Math.max(gainLevel, 0.0002), now + Math.min(0.008, durationSec * 0.2));
       gain.gain.setValueAtTime(gainLevel, now + durationSec * 0.6);
       gain.gain.exponentialRampToValueAtTime(0.0001, now + durationSec);
       osc.connect(gain);
-      gain.connect(this.ctx.destination);
+      gain.connect(this.master ?? this.ctx.destination);
+      this.activeVoices++;
+      osc.onended = () => { this.activeVoices = Math.max(0, this.activeVoices - 1); };
       osc.start(now);
       osc.stop(now + durationSec);
     } catch (_) {

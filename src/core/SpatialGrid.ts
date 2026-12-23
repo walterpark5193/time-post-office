@@ -12,6 +12,7 @@ export class SpatialGrid {
   readonly entityCellX: Int32Array;
   readonly entityCellY: Int32Array;
   private frameStamp: number;
+  private readonly insertedStamp: Uint32Array;
   constructor(maxEntities: number, cellShift: number, tableSize: number) {
     this.cellShift = cellShift;
     this.tableSize = tableSize;
@@ -22,6 +23,7 @@ export class SpatialGrid {
     this.entityCellX = new Int32Array(maxEntities);
     this.entityCellY = new Int32Array(maxEntities);
     this.frameStamp = 1;
+    this.insertedStamp = new Uint32Array(maxEntities);
   }
 
   clear() {
@@ -33,6 +35,9 @@ export class SpatialGrid {
   }
 
   insert(idx: number, x: number, y: number): void {
+    if (idx < 0 || idx >= this.nextNode.length) return;
+    if (this.insertedStamp[idx] === this.frameStamp) return; // 같은 프레임 중복 insert 무시 (자기 순환 방지)
+    this.insertedStamp[idx] = this.frameStamp;
     const cx = Math.floor(x) >> this.cellShift;
     const cy = Math.floor(y) >> this.cellShift;
     this.entityCellX[idx] = cx;

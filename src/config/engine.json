@@ -178,15 +178,15 @@
       "startingWeaponLevel": 3,
       "expMultiplier": 1.4,
       "spawn": {
-        "intervalStartSec": 0.55,
+        "intervalStartSec": 0.45,
         "intervalEndSec": 0.30,
-        "batchStart": 2,
+        "batchStart": 3,
         "batchEnd": 5,
         "hpScalePerMinute": 1.10
       },
       "finalBossSpawnSec": 270,
-      "finalBossHpMultiplier": 0.40,
-      "rewardMultiplier": 0.45
+      "finalBossHpMultiplier": 0.32,
+      "rewardMultiplier": 0.6
     },
     "playerIframeSec": 0.5,
     "enemyContactCooldownSec": 0.4,
@@ -201,17 +201,17 @@
     "growthCooldown": [1, 1, 0.92, 0.92, 0.92, 0.82, 0.82, 0.72],
     "spawn": {
       "intervalStartSec": 0.55,
-      "intervalEndSec": 0.14,
+      "intervalEndSec": 0.20,
       "batchStart": 2,
-      "batchEnd": 10,
+      "batchEnd": 8,
       "ringExtraPx": 90,
-      "eliteFirstSec": 75,
+      "eliteFirstSec": 90,
       "eliteIntervalSec": 75,
-      "eliteHpMultiplier": 14,
+      "eliteHpMultiplier": 12,
       "eliteDamageMultiplier": 1.8,
       "eliteRadiusMultiplier": 1.7,
       "hpScalePerMinute": 0.55,
-      "speedScalePerMinute": 0.025,
+      "speedScalePerMinute": 0.02,
       "ringJitterPx": 60,
       "eliteExpA": 15,
       "eliteExpB": 20
@@ -336,7 +336,7 @@
         "hp": 195,
         "speed": 78,
         "damage": 21,
-        "exp": 5,
+        "exp": 7,
         "radius": 23.5,
         "unlockSec": 600,
         "spawnWeight": 30,
@@ -350,7 +350,7 @@
         "hp": 240,
         "speed": 92,
         "damage": 24,
-        "exp": 7,
+        "exp": 9,
         "radius": 24,
         "unlockSec": 690,
         "spawnWeight": 24,
@@ -448,7 +448,7 @@
         "hp": 185,
         "speed": 74,
         "damage": 20,
-        "exp": 5,
+        "exp": 7,
         "radius": 23.5,
         "unlockSec": 150,
         "spawnWeight": 42,
@@ -462,7 +462,7 @@
         "hp": 265,
         "speed": 82,
         "damage": 25,
-        "exp": 7,
+        "exp": 9,
         "radius": 25,
         "unlockSec": 240,
         "spawnWeight": 30,
@@ -574,7 +574,7 @@
         "hp": 210,
         "speed": 96,
         "damage": 23,
-        "exp": 6,
+        "exp": 8,
         "radius": 24,
         "unlockSec": 240,
         "spawnWeight": 34,
@@ -829,8 +829,8 @@
         "name": "증기 우산",
         "role": "엘리자베스 시작 무기 · 둔화 펄스",
         "behavior": "slowPulse",
-        "damage": 10,
-        "cooldownSec": 2,
+        "damage": 15,
+        "cooldownSec": 1.8,
         "projectileSpeed": 0,
         "radius": 195,
         "blastRadius": 195,
@@ -849,7 +849,7 @@
         "name": "잔상 검",
         "role": "레코 시작 무기 · 근접 충격파",
         "behavior": "radial",
-        "damage": 16,
+        "damage": 22,
         "cooldownSec": 1.5,
         "projectileSpeed": 0,
         "radius": 144,
@@ -869,8 +869,8 @@
         "name": "홀로그램 드론",
         "role": "노바 시작 무기 · 유도 드론",
         "behavior": "homing",
-        "damage": 8,
-        "cooldownSec": 0.9,
+        "damage": 10,
+        "cooldownSec": 0.8,
         "projectileSpeed": 540,
         "radius": 7.5,
         "blastRadius": 0,
@@ -2731,7 +2731,7 @@
         "durationSec": 8,
         "enemySpeedMul": 1.2,
         "spawnIntervalMul": 0.85,
-        "banner": "🔔 마감 벨 — 8초간 적이 몰려옵니다",
+        "banner": "마감 벨 — 8초간 적이 몰려옵니다",
         "startToneHz": 740,
         "endToneHz": 420,
         "toneSec": 0.28,
@@ -2749,7 +2749,7 @@
         "durationSec": 6,
         "windPlayerPxPerSec": 30,
         "windProjectilePxPerSec": 90,
-        "banner": "🍃 한양 돌풍",
+        "banner": "한양 돌풍",
         "startToneHz": 620,
         "endToneHz": 360,
         "toneSec": 0.18,
@@ -2770,7 +2770,7 @@
         "durationSec": 10,
         "enemySpeedMul": 0.85,
         "magnetRadiusMul": 1.5,
-        "banner": "🌪 모래폭풍 — 자석 범위가 넓어집니다",
+        "banner": "모래폭풍 — 자석 범위가 넓어집니다",
         "startToneHz": 220,
         "endToneHz": 160,
         "toneSec": 0.32,
@@ -2788,7 +2788,7 @@
         "durationSec": 6,
         "windPlayerPxPerSec": 27,
         "windProjectilePxPerSec": 80,
-        "banner": "🌊 대항해 항구 — 바닷바람이 밀려옵니다",
+        "banner": "대항해 항구 — 바닷바람이 밀려옵니다",
         "startToneHz": 520,
         "endToneHz": 320,
         "toneSec": 0.2,
@@ -2809,7 +2809,7 @@
         "durationSec": 8,
         "enemySpeedMul": 1.18,
         "spawnIntervalMul": 0.88,
-        "banner": "🛰 데이터 버스트 — 8초간 적이 몰려옵니다",
+        "banner": "데이터 버스트 — 8초간 적이 몰려옵니다",
         "startToneHz": 880,
         "endToneHz": 520,
         "toneSec": 0.24,
@@ -3496,7 +3496,7 @@
         "name": "반송 우편함 요새",
         "stampText": "반송 요새 가동",
         "desc": "궤도 열쇠 6개 · 0.25초마다 적 투사체 요격",
-        "damageMul": 1.6,
+        "damageMul": 1.45,
         "cooldownMul": 1,
         "countBonus": 1,
         "areaMul": 1,
@@ -3638,7 +3638,7 @@
         "name": "쌍날 반송 편지칼",
         "stampText": "쌍날 왕복 절단",
         "desc": "초고속 관통 왕복 칼날 다발 투척",
-        "damageMul": 1.9,
+        "damageMul": 1.65,
         "cooldownMul": 0.78,
         "countBonus": 3,
         "areaMul": 1.25,
@@ -3792,7 +3792,7 @@
         "name": "중력 고압 전신망",
         "stampText": "고압 전신망 개통",
         "desc": "고압 전신주 4기 전개 · 고화력 전류선 봉쇄",
-        "damageMul": 1.9,
+        "damageMul": 2.4,
         "cooldownMul": 0.76,
         "countBonus": 2,
         "areaMul": 1.3,
@@ -4012,9 +4012,9 @@
       }
     ],
     "meta": {
-      "clearStamps": 100,
-      "librarianBonusStamps": 50,
-      "deathStampsPerMinute": 5,
+      "clearStamps": 140,
+      "librarianBonusStamps": 60,
+      "deathStampsPerMinute": 8,
       "chestFallbackStamps": 15,
       "bossChestCount": 3,
       "upgrades": [
@@ -4023,294 +4023,294 @@
           "name": "특급 도장",
           "desc": "공격력 +3%/단계",
           "perLevel": 0.03,
-          "costs": [60, 100, 160, 240, 360]
+          "costs": [50, 90, 135, 180, 235]
         },
         {
           "id": "vitality",
           "name": "튼튼한 우편 가방",
           "desc": "최대 체력 +8%/단계",
           "perLevel": 0.08,
-          "costs": [60, 100, 160, 240, 360]
+          "costs": [50, 90, 135, 180, 235]
         },
         {
           "id": "speed",
           "name": "가벼운 배달화",
           "desc": "이동 속도 +2%/단계",
           "perLevel": 0.02,
-          "costs": [50, 85, 135, 200, 300]
+          "costs": [40, 75, 115, 150, 195]
         },
         {
           "id": "magnet",
           "name": "자석 우표첩 확장",
           "desc": "자석 범위 +12%/단계",
           "perLevel": 0.12,
-          "costs": [40, 70, 115, 175, 260]
+          "costs": [30, 65, 100, 130, 170]
         },
         {
           "id": "haste",
           "name": "숙련된 손놀림",
           "desc": "공격 쿨타임 -3%/단계",
           "perLevel": 0.03,
-          "costs": [60, 100, 160, 240, 360]
+          "costs": [50, 90, 135, 180, 235]
         },
         {
           "id": "crit",
           "name": "정밀한 저울",
           "desc": "치명타 확률 +2%/단계",
           "perLevel": 0.02,
-          "costs": [50, 85, 135, 200, 300]
+          "costs": [40, 75, 115, 150, 195]
         },
         {
           "id": "armor",
           "name": "두꺼운 제복",
           "desc": "받는 피해 -1/단계",
           "perLevel": 1,
-          "costs": [60, 100, 160]
+          "costs": [50, 90, 135]
         },
         {
           "id": "regen",
           "name": "따뜻한 보온병",
           "desc": "초당 체력 재생 +0.3/단계",
           "perLevel": 0.3,
-          "costs": [50, 85, 135, 200, 300]
+          "costs": [40, 75, 115, 150, 195]
         },
         {
           "id": "area",
           "name": "넓은 분류대",
           "desc": "모든 무기 공격 범위 +4%/단계",
           "perLevel": 0.04,
-          "costs": [40, 80, 140, 220, 320]
+          "costs": [30, 70, 120, 165, 210]
         },
         {
           "id": "exp",
           "name": "우표 감정서",
           "desc": "경험치 획득량 +5%/단계",
           "perLevel": 0.05,
-          "costs": [40, 80, 140, 220, 320]
+          "costs": [30, 70, 120, 165, 210]
         },
         {
           "id": "knockback",
           "name": "강화 완충재",
           "desc": "적 밀어내기 거리 +6%/단계",
           "perLevel": 0.06,
-          "costs": [35, 70, 120, 190, 280]
+          "costs": [30, 65, 100, 140, 180]
         },
         {
           "id": "crit_damage",
           "name": "선명한 인주",
           "desc": "치명타 피해 +8%p/단계 (기본 1.5배 → 최대 1.9배)",
           "perLevel": 0.08,
-          "costs": [45, 90, 160, 250, 360]
+          "costs": [35, 80, 135, 190, 235]
         },
         {
           "id": "fever_charge",
           "name": "피버 메신저",
           "desc": "특급 피버 게이지 획득 +10%/단계",
           "perLevel": 0.1,
-          "costs": [70, 115, 180, 270]
+          "costs": [55, 105, 155, 200]
         },
         {
           "id": "fever_duration",
           "name": "연장 근무",
           "desc": "특급 피버 지속 시간 +0.5초/단계",
           "perLevel": 0.5,
-          "costs": [60, 100, 160, 240]
+          "costs": [50, 90, 135, 180]
         },
         {
           "id": "night_express",
           "name": "야간 특급",
           "desc": "피버 중 공격력 +5%/단계",
           "perLevel": 0.05,
-          "costs": [90, 150, 240, 360]
+          "costs": [70, 135, 205, 270]
         },
         {
           "id": "heavy_parcel",
           "name": "특급 소포",
           "desc": "엘리트·보스에게 주는 피해 +6%/단계",
           "perLevel": 0.06,
-          "costs": [60, 100, 160, 240]
+          "costs": [50, 90, 135, 180]
         },
         {
           "id": "priority_delivery",
           "name": "우선 배달",
           "desc": "엘리트·보스 상대 치명타 확률 +3%/단계",
           "perLevel": 0.03,
-          "costs": [90, 150, 240, 360]
+          "costs": [70, 135, 205, 270]
         },
         {
           "id": "weak_spot",
           "name": "약점 간파",
           "desc": "치명타 피해 +6%p/단계",
           "perLevel": 0.06,
-          "costs": [70, 120, 190, 290]
+          "costs": [55, 110, 160, 220]
         },
         {
           "id": "sharp_scissors",
           "name": "예리한 가위",
           "desc": "치명타 시 적을 20%/단계 둔화 (1.2초)",
           "perLevel": 0.2,
-          "costs": [60, 100, 160]
+          "costs": [50, 90, 135]
         },
         {
           "id": "red_mark",
           "name": "붉은 낙인",
           "desc": "치명타 시 주변 적에게 치명타 피해의 20%/단계 전염",
           "perLevel": 0.2,
-          "costs": [90, 160, 280]
+          "costs": [70, 145, 240]
         },
         {
           "id": "golden_eye",
           "name": "황금 눈",
           "desc": "피버 중 치명타 확률 +3%/단계",
           "perLevel": 0.03,
-          "costs": [60, 100, 160, 240]
+          "costs": [50, 90, 135, 180]
         },
         {
           "id": "crit_boom",
           "name": "치명 폭발",
           "desc": "치명타로 적 처치 시 주변에 그 피해의 40%/단계 폭발",
           "perLevel": 0.4,
-          "costs": [90, 160, 280]
+          "costs": [70, 145, 240]
         },
         {
           "id": "umbrella",
           "name": "우산 챙기기",
           "desc": "적 탄환 차단 확률 +4%/단계",
           "perLevel": 0.04,
-          "costs": [55, 95, 150, 230]
+          "costs": [45, 85, 130, 170]
         },
         {
           "id": "emergency_ration",
           "name": "비상식량",
           "desc": "회복 소포 회복량 +12%/단계",
           "perLevel": 0.12,
-          "costs": [85, 150, 250]
+          "costs": [70, 135, 210]
         },
         {
           "id": "iron_box",
           "name": "강철 우편함",
           "desc": "피격 후 무적 시간 +0.1초/단계",
           "perLevel": 0.1,
-          "costs": [60, 100, 160]
+          "costs": [50, 90, 135]
         },
         {
           "id": "heal_stamp",
           "name": "회복 우표",
           "desc": "체력 50% 이하일 때 초당 체력 재생 +0.5/단계",
           "perLevel": 0.5,
-          "costs": [90, 160, 270]
+          "costs": [70, 145, 230]
         },
         {
           "id": "nimble_steps",
           "name": "민첩한 발놀림",
           "desc": "이동 속도 +2%/단계",
           "perLevel": 0.02,
-          "costs": [55, 90, 140, 210]
+          "costs": [45, 80, 120, 160]
         },
         {
           "id": "quick_pace",
           "name": "급한 발걸음",
           "desc": "대시 쿨타임 -4%/단계",
           "perLevel": 0.04,
-          "costs": [70, 115, 180, 270]
+          "costs": [55, 105, 155, 200]
         },
         {
           "id": "emergency_dodge",
           "name": "긴급 회피",
           "desc": "대시 무적 시간 +0.08초/단계",
           "perLevel": 0.08,
-          "costs": [60, 100, 160]
+          "costs": [50, 90, 135]
         },
         {
           "id": "afterimage_run",
           "name": "잔상 달리기",
           "desc": "대시 이동 속도 +12%/단계",
           "perLevel": 0.12,
-          "costs": [90, 160, 270]
+          "costs": [70, 145, 230]
         },
         {
           "id": "sprint",
           "name": "전력 질주",
           "desc": "피버 중 이동 속도 +4%/단계",
           "perLevel": 0.04,
-          "costs": [60, 100, 160]
+          "costs": [50, 90, 135]
         },
         {
           "id": "wind_ride",
           "name": "바람 타기",
           "desc": "이동 속도 +3%/단계",
           "perLevel": 0.03,
-          "costs": [90, 160, 270]
+          "costs": [70, 145, 230]
         },
         {
           "id": "honor_stamp",
           "name": "명예 우표",
           "desc": "클리어·사망 정산 기념 우표 +10%/단계",
           "perLevel": 0.1,
-          "costs": [70, 120, 190]
+          "costs": [55, 110, 160]
         },
         {
           "id": "lucky_stamp",
           "name": "행운의 우표",
           "desc": "필드 아이템 드롭 확률 +10%/단계",
           "perLevel": 0.1,
-          "costs": [55, 95, 150, 230]
+          "costs": [45, 85, 130, 170]
         },
         {
           "id": "thrifty_stamp",
           "name": "알뜰 우표",
           "desc": "필드 아이템 지속·회복 효과 +15%/단계",
           "perLevel": 0.15,
-          "costs": [85, 150, 250]
+          "costs": [70, 135, 210]
         },
         {
           "id": "golden_stamp",
           "name": "황금 우표",
           "desc": "엘리트·보스 처치 시 기념 우표 +1/단계",
           "perLevel": 1,
-          "costs": [60, 100, 160]
+          "costs": [50, 90, 135]
         },
         {
           "id": "stamp_collector",
           "name": "우표 수집가",
           "desc": "레벨업 필요 경험치 -4%/단계",
           "perLevel": 0.04,
-          "costs": [90, 160, 270]
+          "costs": [70, 145, 230]
         },
         {
           "id": "heavy_stamp",
           "name": "무거운 도장",
           "desc": "적 밀어내기 거리 +8%/단계",
           "perLevel": 0.08,
-          "costs": [70, 120, 190]
+          "costs": [55, 110, 160]
         },
         {
           "id": "loudspeaker",
           "name": "확성기",
           "desc": "모든 무기 공격 범위 +6%/단계",
           "perLevel": 0.06,
-          "costs": [60, 100, 160]
+          "costs": [50, 90, 135]
         },
         {
           "id": "horn",
           "name": "전령 나팔",
           "desc": "모든 무기 공격 범위 +8%/단계",
           "perLevel": 0.08,
-          "costs": [90, 160, 270]
+          "costs": [70, 145, 230]
         },
         {
           "id": "shock_absorb",
           "name": "충격 완화",
           "desc": "넉백된 적을 25%/단계 확률로 1.2초간 35% 둔화",
           "perLevel": 0.25,
-          "costs": [60, 100, 160]
+          "costs": [50, 90, 135]
         },
         {
           "id": "sorter_bot",
           "name": "분류 로봇",
           "desc": "공격 범위 +5%/단계 · 적 밀어내기 +5%/단계",
           "perLevel": 0.05,
-          "costs": [90, 160, 270]
+          "costs": [70, 145, 230]
         }
       ]
     },
@@ -4353,7 +4353,7 @@
           "post_clock_hand", "wax_torch", "barcode_scanner", "clock_pendulum", "letter_opener", "chrono_orb",
           "carrier_pigeon", "postcode_beacon"
         ],
-        "unlockCost": 150,
+        "unlockCost": 100,
         "desc": "붓으로 전방위를 긋는다",
         "passiveLabel": "고유 특성: 이동 속도 +10%",
         "trait": {
@@ -4382,7 +4382,7 @@
           "wax_torch", "parcel_cluster", "barcode_scanner", "deadline_stamp", "sticky_stamp_trail", "dry_ice_parcel",
           "zip_laser", "postcode_beacon"
         ],
-        "unlockCost": 200,
+        "unlockCost": 150,
         "desc": "리볼버 단일 저격",
         "passiveLabel": "고유 특성: 치명타 확률 +8%",
         "trait": {
@@ -4408,7 +4408,7 @@
           "telegraph_pole", "clock_pendulum", "decoy_mailbox", "deadline_stamp", "letter_opener", "dry_ice_parcel",
           "zip_laser", "weather_balloon"
         ],
-        "unlockCost": 250,
+        "unlockCost": 200,
         "desc": "증기 우산 둔화 펄스",
         "passiveLabel": "고유 특성: 최대 체력 +20% · 피해 -1",
         "trait": {
@@ -4436,7 +4436,7 @@
           "post_clock_hand", "wax_torch", "clock_pendulum", "decoy_mailbox", "letter_opener", "chrono_orb",
           "zip_laser", "weather_balloon"
         ],
-        "unlockCost": 300,
+        "unlockCost": 250,
         "desc": "잔상 검 근접 충격파",
         "passiveLabel": "고유 특성: 공격력 +10%",
         "trait": {
@@ -4462,7 +4462,7 @@
           "telegraph_pole", "post_clock_hand", "parcel_cluster", "barcode_scanner", "sticky_stamp_trail", "dry_ice_parcel",
           "carrier_pigeon", "postcode_beacon"
         ],
-        "unlockCost": 400,
+        "unlockCost": 300,
         "desc": "홀로그램 드론 유도 사격",
         "passiveLabel": "고유 특성: 공격 쿨타임 -8%",
         "trait": {
