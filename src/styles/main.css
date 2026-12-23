@@ -6141,18 +6141,19 @@ button:focus-visible, [tabindex]:focus-visible { outline: 3px solid var(--amber,
   body[data-app-mode="game"] #start-overlay[data-menu-screen="stage"] #stage-world-view .world-map {
     flex: 0 0 auto; width: min(70vw, 520px, calc(100dvh - 114px)); margin: 0;
   }
-  /* 세부 지도: 오른쪽 선택 카드를 납작하게 줄여 스크롤 없이 한 판에 */
-  #stage-detail-view { gap: 6px 14px; }
-  .detail-section { gap: 4px; }
+  /* 세부 지도: 오른쪽 선택 카드를 납작하게 줄이고 아래 여백을 줄여 스크롤 없이 한 판에 */
+  body[data-app-mode="game"] #start-overlay[data-menu-screen="stage"] .menu-box { padding-bottom: 8px; }
+  #stage-detail-view { gap: 5px 14px; }
+  .detail-section { gap: 3px; }
   .detail-section-label { font-size: 10.5px; }
-  #stage-detail-view .quick-mode-box .mode-seg-btn { min-height: 52px; padding: 4px 8px; }
-  .mode-node-title { font-size: 20px; }
+  #stage-detail-view .quick-mode-box .mode-seg-btn { min-height: 48px; padding: 3px 8px; }
+  .mode-node-title { font-size: 19px; }
   .stage-scene-banner { aspect-ratio: 8 / 2.55; }
   .stage-record-chips { margin-top: 6px; }
-  .night-toggle { min-height: 44px; padding: 5px 10px; }
+  .night-toggle { min-height: 44px; padding: 4px 10px; }
   .night-toggle-icon { width: 26px; height: 26px; }
   .night-toggle-sub { font-size: 11px; }
-  .daily-card { padding: 6px 10px 7px; gap: 4px; }
+  .daily-card { padding: 5px 10px 6px; gap: 3px; }
   .daily-card-meta { font-size: 12px; }
   .daily-start-btn { min-height: 44px; }
 }
