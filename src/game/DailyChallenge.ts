@@ -4,6 +4,7 @@
  * 매일 고정 배달원 · 고정 근무지 · 일일 변형 규칙 1종을 생성한다.
  * 저장은 SaveManager/체크포인트 v2와 분리된 localStorage 별도 키를 사용한다.
  */
+import { AppStorage } from '../save/AppStorage';
 
 export type DailyModifierId = 'express_rush' | 'heavy_mail' | 'rapid_dispatch' | 'glass_courier';
 
@@ -112,7 +113,7 @@ export function getTodayDailyChallenge(
 
 export function loadDailyRecord(todayKey: string): DailyRecord {
   try {
-    const raw = localStorage.getItem(DAILY_STORAGE_KEY);
+    const raw = AppStorage.getItem(DAILY_STORAGE_KEY);
     if (raw) {
       const parsed = JSON.parse(raw) as Partial<DailyRecord>;
       if (parsed.dateKey === todayKey) {
@@ -129,6 +130,6 @@ export function loadDailyRecord(todayKey: string): DailyRecord {
 
 export function saveDailyRecord(rec: DailyRecord): void {
   try {
-    localStorage.setItem(DAILY_STORAGE_KEY, JSON.stringify(rec));
+    AppStorage.setItem(DAILY_STORAGE_KEY, JSON.stringify(rec));
   } catch { /* ignore */ }
 }

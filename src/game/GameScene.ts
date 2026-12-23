@@ -2,6 +2,7 @@ import type {
   BossDef, CharacterDef, CharacterSkillDef, CharacterSkillSet, EngineConfig, EvolutionDef, FusionDef, MetaUpgradeDef, QuickModeConfig, SaveDiscovered, StageEnvDef, ViewportMetrics, WeaponDef
 } from '../config/types';
 import { SaveManager } from '../save/SaveManager';
+import { AppStorage } from '../save/AppStorage';
 import {
   getTodayDailyChallenge, loadDailyRecord, saveDailyRecord,
   DAILY_CLEAR_BONUS_STAMPS, type DailyChallengeInfo, type DailyModifierDef,
@@ -1222,7 +1223,7 @@ export class GameScene {
       maxElapsedSec: CHECKPOINT_MAX_ELAPSED_SEC,
     });
     try {
-      const rawUnlocks = window.localStorage.getItem(STAGE_UNLOCK_STORAGE_KEY);
+      const rawUnlocks = AppStorage.getItem(STAGE_UNLOCK_STORAGE_KEY);
       if (rawUnlocks) {
         const parsed: unknown = JSON.parse(rawUnlocks);
         if (Array.isArray(parsed)) {
@@ -1234,21 +1235,21 @@ export class GameScene {
         }
       }
       const savedStage = STAGES.findIndex(
-        (s) => s.id === window.localStorage.getItem(STAGE_STORAGE_KEY));
+        (s) => s.id === AppStorage.getItem(STAGE_STORAGE_KEY));
       // 잠긴 스테이지가 저장돼 있으면 본관으로 되돌린다
       if (savedStage >= 0 && this.unlockedStageIds.has(STAGES[savedStage].id)) {
         this.stageIdx = savedStage;
       }
       // 배경 음악·효과음 분리 저장 — 새 키가 없으면 옛 통합 키('off')를 둘 다로 마이그레이션한다
-      const legacySoundOff = window.localStorage.getItem(SOUND_STORAGE_KEY) === 'off';
-      const savedBgm = window.localStorage.getItem(BGM_STORAGE_KEY);
-      const savedSfx = window.localStorage.getItem(SFX_STORAGE_KEY);
+      const legacySoundOff = AppStorage.getItem(SOUND_STORAGE_KEY) === 'off';
+      const savedBgm = AppStorage.getItem(BGM_STORAGE_KEY);
+      const savedSfx = AppStorage.getItem(SFX_STORAGE_KEY);
       this.audio.setBgmMuted(savedBgm !== null ? savedBgm === 'off' : legacySoundOff);
       this.audio.setSfxMuted(savedSfx !== null ? savedSfx === 'off' : legacySoundOff);
-      this.effectDim = window.localStorage.getItem(EFFECT_DIM_STORAGE_KEY) === 'dim';
-      this.damageNumbers = window.localStorage.getItem(DAMAGE_NUMBER_STORAGE_KEY) !== 'off';
-      this.screenShake = window.localStorage.getItem(SCREEN_SHAKE_STORAGE_KEY) !== 'off';
-      this.juiceFx = window.localStorage.getItem(JUICE_FX_STORAGE_KEY) !== 'off';
+      this.effectDim = AppStorage.getItem(EFFECT_DIM_STORAGE_KEY) === 'dim';
+      this.damageNumbers = AppStorage.getItem(DAMAGE_NUMBER_STORAGE_KEY) !== 'off';
+      this.screenShake = AppStorage.getItem(SCREEN_SHAKE_STORAGE_KEY) !== 'off';
+      this.juiceFx = AppStorage.getItem(JUICE_FX_STORAGE_KEY) !== 'off';
     } catch (_) {
       // localStorage 접근 불가 환경에서는 기본값(본관·소리 켜짐) 유지
     }
@@ -1312,9 +1313,9 @@ export class GameScene {
     this.cardPopup = new PopupCardModal(cfg.ui.popupInputLockMs, (cardId) => this.applyChoice(cardId));
     this.bindLifecycle();
     this.bindUi();
-    try { this.nightSurcharge = localStorage.getItem(NIGHT_SURCHARGE_KEY) === '1'; } catch { this.nightSurcharge = false; }
+    try { this.nightSurcharge = AppStorage.getItem(NIGHT_SURCHARGE_KEY) === '1'; } catch { this.nightSurcharge = false; }
     try {
-      this.quickModeSelected = localStorage.getItem(QUICK_MODE_STORAGE_KEY) === cfg.game.quickMode.id;
+      this.quickModeSelected = AppStorage.getItem(QUICK_MODE_STORAGE_KEY) === cfg.game.quickMode.id;
     } catch { this.quickModeSelected = false; }
     this.syncQuickModeUi();
     this.syncMenuSelection();
@@ -1328,7 +1329,7 @@ export class GameScene {
     });
     document.getElementById('btn-night-surcharge')?.addEventListener('click', () => {
       this.nightSurcharge = !this.nightSurcharge;
-      try { localStorage.setItem(NIGHT_SURCHARGE_KEY, this.nightSurcharge ? '1' : '0'); } catch { /* ignore */ }
+      try { AppStorage.setItem(NIGHT_SURCHARGE_KEY, this.nightSurcharge ? '1' : '0'); } catch { /* ignore */ }
       this.syncNightSurchargeUi();
       showToast(this.nightSurcharge
         ? '야간 할증 켜짐 — 일반·엘리트 적 강화 · 클리어·연장 근무 보상 기념 우표 +60%'
@@ -1471,7 +1472,7 @@ export class GameScene {
 
   private persistStageUnlocks(): void {
     try {
-      window.localStorage.setItem(
+      AppStorage.setItem(
         STAGE_UNLOCK_STORAGE_KEY, JSON.stringify([...this.unlockedStageIds]));
     } catch (_) { /* 저장 불가 환경 무시 */ }
   }
@@ -1548,7 +1549,7 @@ export class GameScene {
         }
         this.stageIdx = idx;
         try {
-          window.localStorage.setItem(STAGE_STORAGE_KEY, stage.id);
+          AppStorage.setItem(STAGE_STORAGE_KEY, stage.id);
         } catch (_) { /* 저장 불가 환경 무시 */ }
         this.renderStageSelect();
         this.syncMenuSelection();
@@ -1640,7 +1641,7 @@ export class GameScene {
     document.getElementById('btn-bgm-toggle')?.addEventListener('click', async () => {
       this.audio.setBgmMuted(!this.audio.bgmMuted);
       try {
-        window.localStorage.setItem(BGM_STORAGE_KEY, this.audio.bgmMuted ? 'off' : 'on');
+        AppStorage.setItem(BGM_STORAGE_KEY, this.audio.bgmMuted ? 'off' : 'on');
       } catch (_) { /* 저장 불가 환경 무시 */ }
       if (!this.audio.bgmMuted) {
         await this.audio.unlock();
@@ -1653,7 +1654,7 @@ export class GameScene {
     document.getElementById('btn-sfx-toggle')?.addEventListener('click', async () => {
       this.audio.setSfxMuted(!this.audio.sfxMuted);
       try {
-        window.localStorage.setItem(SFX_STORAGE_KEY, this.audio.sfxMuted ? 'off' : 'on');
+        AppStorage.setItem(SFX_STORAGE_KEY, this.audio.sfxMuted ? 'off' : 'on');
       } catch (_) { /* 저장 불가 환경 무시 */ }
       // 효과음만 켤 때는 잠금 해제 확인음(효과음)이 울리도록 unlock 만 한다 — BGM 재시작은 건드리지 않는다
       if (!this.audio.sfxMuted) await this.audio.unlock();
@@ -1663,7 +1664,7 @@ export class GameScene {
     document.getElementById('btn-effect-toggle')?.addEventListener('click', () => {
       this.effectDim = !this.effectDim;
       try {
-        window.localStorage.setItem(EFFECT_DIM_STORAGE_KEY, this.effectDim ? 'dim' : 'normal');
+        AppStorage.setItem(EFFECT_DIM_STORAGE_KEY, this.effectDim ? 'dim' : 'normal');
       } catch (_) { /* 저장 불가 환경 무시 */ }
       this.renderStageSelect();
       showToast(this.effectDim ? '화면 효과 옅게 표시' : '화면 효과 보통 표시');
@@ -1671,7 +1672,7 @@ export class GameScene {
     document.getElementById('btn-damage-toggle')?.addEventListener('click', () => {
       this.damageNumbers = !this.damageNumbers;
       try {
-        window.localStorage.setItem(DAMAGE_NUMBER_STORAGE_KEY, this.damageNumbers ? 'on' : 'off');
+        AppStorage.setItem(DAMAGE_NUMBER_STORAGE_KEY, this.damageNumbers ? 'on' : 'off');
       } catch (_) { /* 저장 불가 환경 무시 */ }
       this.renderStageSelect();
       showToast(this.damageNumbers ? '데미지 숫자 켜짐' : '데미지 숫자 꺼짐');
@@ -1679,7 +1680,7 @@ export class GameScene {
     document.getElementById('btn-shake-toggle')?.addEventListener('click', () => {
       this.screenShake = !this.screenShake;
       try {
-        window.localStorage.setItem(SCREEN_SHAKE_STORAGE_KEY, this.screenShake ? 'on' : 'off');
+        AppStorage.setItem(SCREEN_SHAKE_STORAGE_KEY, this.screenShake ? 'on' : 'off');
       } catch (_) { /* 저장 불가 환경 무시 */ }
       if (!this.screenShake) { this.shakeTimeLeft = 0; this.shakeAmp = 0; this.shakeDur = 0; }
       this.renderStageSelect();
@@ -1689,7 +1690,7 @@ export class GameScene {
     document.getElementById('btn-juice-toggle')?.addEventListener('click', () => {
       this.juiceFx = !this.juiceFx;
       try {
-        window.localStorage.setItem(JUICE_FX_STORAGE_KEY, this.juiceFx ? 'on' : 'off');
+        AppStorage.setItem(JUICE_FX_STORAGE_KEY, this.juiceFx ? 'on' : 'off');
       } catch (_) { /* 저장 불가 환경 무시 */ }
       // OFF 시 여섯 이펙트의 잔류 상태(히트스톱·줌·찌그러짐·파동/잔해·비네트·HUD 펀치)를 즉시 비운다
       if (!this.juiceFx) this.resetJuiceState();
@@ -4397,7 +4398,7 @@ export class GameScene {
   private setQuickModeSelected(on: boolean): void {
     this.quickModeSelected = on;
     try {
-      window.localStorage.setItem(QUICK_MODE_STORAGE_KEY, on ? this.cfg.game.quickMode.id : RUN_MODE_NORMAL);
+      AppStorage.setItem(QUICK_MODE_STORAGE_KEY, on ? this.cfg.game.quickMode.id : RUN_MODE_NORMAL);
     } catch (_) { /* 저장 불가 환경 무시 */ }
     this.syncQuickModeUi();
     this.syncMenuSelection();
@@ -4741,6 +4742,8 @@ export class GameScene {
     this.applyPauseRecipeFocus();
     // 일시정지 모달을 여는 순간에도 체크포인트를 남긴다 (여기서 창을 닫아도 이어서 배달할 수 있다)
     this.writeCheckpoint();
+    // 메모리 캐시에 반영된 세이브·체크포인트 쓰기를 백엔드로 내보낸다(비동기 백엔드 대비 — 웹은 동기 기록).
+    void AppStorage.flush();
   }
 
   private resumeGame(): void {
@@ -4830,6 +4833,8 @@ export class GameScene {
       this.save.save();
       award = overtimeAward;
     }
+    // 런 종료 저장(우표·기록·업적)을 백엔드로 내보낸다 — 창을 바로 닫아도 남게.
+    void AppStorage.flush();
     const unlockedStageName = this.runUnlockedStageNames.length > 0
       ? this.runUnlockedStageNames.join(', ')
       : (this.checkStageUnlock() ?? '');
@@ -4983,7 +4988,7 @@ export class GameScene {
    */
   private writeCheckpointNightFlag(): void {
     try {
-      window.localStorage.setItem(NIGHT_CHECKPOINT_KEY, this.nightSurcharge ? '1' : '0');
+      AppStorage.setItem(NIGHT_CHECKPOINT_KEY, this.nightSurcharge ? '1' : '0');
     } catch (_) { /* 저장 불가 환경 무시 */ }
   }
 
@@ -5006,7 +5011,7 @@ export class GameScene {
   /** 런 종료·새 런 시작 시 즉시 폐기한다 (타이틀의 「이어서 배달」도 함께 숨긴다). */
   private clearCheckpoint(): void {
     this.checkpoint.clear();
-    try { window.localStorage.removeItem(NIGHT_CHECKPOINT_KEY); } catch (_) { /* 저장 불가 환경 무시 */ }
+    try { AppStorage.removeItem(NIGHT_CHECKPOINT_KEY); } catch (_) { /* 저장 불가 환경 무시 */ }
     this.checkpointAtSec = 0;
     this.checkpointMinute = 0;
     this.refreshResumeButton();
@@ -5066,13 +5071,13 @@ export class GameScene {
       // 저장 당시 출근했던 근무지다 — 이 런을 이어가는 동안만 유효하고,
       // 메타 세이브의 근무지 해금(unlockedStageIds)에는 영구 반영하지 않는다
       try {
-        window.localStorage.setItem(STAGE_STORAGE_KEY, cp.stageId);
+        AppStorage.setItem(STAGE_STORAGE_KEY, cp.stageId);
       } catch (_) { /* 저장 불가 환경 무시 */ }
     }
     // 이 런의 야간 할증 모드는 저장 시점 값으로 고정한다 — 메뉴 토글을 바꿔도 이어하기 런의
     // 배율·보상이 달라지지 않게(체크포인트 v2 스키마 무변경 · 별도 키). 키가 없는 옛 기록은 현재 토글 값을 쓴다.
     let lockedNight: string | null = null;
-    try { lockedNight = window.localStorage.getItem(NIGHT_CHECKPOINT_KEY); } catch (_) { /* 저장 불가 환경 무시 */ }
+    try { lockedNight = AppStorage.getItem(NIGHT_CHECKPOINT_KEY); } catch (_) { /* 저장 불가 환경 무시 */ }
     if (lockedNight === '1' || lockedNight === '0') this.nightSurcharge = lockedNight === '1';
     this.resetRun();
     this.applyCheckpoint(cp);
