@@ -5456,3 +5456,59 @@ body[data-app-mode="game"] #start-overlay[data-menu-screen="stage"] .menu-footer
   .dmg-recipe-drawer,
   .codex-recipe-drawer { padding: 6px 6px 7px; }
 }
+
+/* ── PR #122 타격 연출 6종 — 가장자리 비네트 · HUD 펀치 · 설정 버튼 ─────── */
+/* 화면 가장자리 비네트: 가운데는 완전 투명(시야 무영향), 바깥 테두리만 물든다.
+ * GameScene.updateJuiceVignette 가 배경(그라디언트 문자열)과 data-vignette 상태를 갱신한다. */
+#juice-vignette {
+  position: fixed;
+  inset: 0;
+  z-index: 14;
+  pointer-events: none;
+  background: none;
+}
+#juice-vignette.hidden { display: none; }
+@media (prefers-reduced-motion: reduce) {
+  #juice-vignette { display: none !important; }
+}
+
+/* HUD 펀치 — 피격 시 체력바 짧게 흔들림 */
+@keyframes hud-punch-hp {
+  0% { transform: translateX(0); }
+  15% { transform: translateX(-5px); }
+  32% { transform: translateX(4px); }
+  50% { transform: translateX(-3px); }
+  68% { transform: translateX(2px); }
+  84% { transform: translateX(-1px); }
+  100% { transform: translateX(0); }
+}
+#game-hp-track.hud-punch-hp {
+  animation: hud-punch-hp 280ms cubic-bezier(0.36, 0.07, 0.19, 0.97) 1;
+}
+/* HUD 펀치 — 레벨업·우표/콤보 칩 통 튀어오름 */
+@keyframes hud-punch-pop {
+  0% { transform: scale(1) translateY(0); }
+  28% { transform: scale(1.28) translateY(-3px); }
+  58% { transform: scale(0.94) translateY(0); }
+  100% { transform: scale(1) translateY(0); }
+}
+.hud-punch-pop {
+  animation: hud-punch-pop 300ms cubic-bezier(0.34, 1.56, 0.64, 1) 1;
+  transform-origin: center bottom;
+}
+@media (prefers-reduced-motion: reduce) {
+  #game-hp-track.hud-punch-hp,
+  .hud-punch-pop { animation: none !important; }
+}
+
+/* 타격 연출 토글 버튼 — 터치 영역 44px 이상 · 눌림 상태 표시 (aria-pressed) */
+#btn-juice-toggle {
+  min-height: 44px;
+  min-width: 96px;
+  touch-action: manipulation;
+}
+#btn-juice-toggle[aria-pressed="false"] {
+  color: var(--ink-3);
+  border-color: var(--rule);
+  background-color: var(--paper);
+}

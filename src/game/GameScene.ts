@@ -45,6 +45,7 @@ import { drawRouteBurstOutline, drawRouteTrail } from '../render/DeliveryRoute';
 import {
   drawBellPulse, drawWindStreaks, drawWindDirection, drawSandstormFog
 } from '../render/StageEnvFx';
+import { JuiceFxPool } from '../render/JuiceFx';
 import { InputManager } from '../input/InputManager';
 import { PopupCardModal } from '../ui/PopupGuard';
 import { applySkillIcon, getSkillIconFrame, getFusionSecondaryFrame, fusionIconParts, isEvoIconFallback, SKILL_ICONS_URL } from '../ui/SkillIcons';
@@ -52,7 +53,7 @@ import { createMetaIcon } from '../ui/MetaIcons';
 import { emitMenuSelection, MENU_SCREEN_EVENT } from '../ui/menuSelection';
 import { renderJournal, isJournalTab, type JournalTab } from '../ui/DeliveryJournal';
 import { appendHighlightedText, showToast } from '../utils/uiHelpers';
-import { STAGES, STAGE_STORAGE_KEY, STAGE_UNLOCK_STORAGE_KEY, SOUND_STORAGE_KEY, BGM_STORAGE_KEY, SFX_STORAGE_KEY, EFFECT_DIM_STORAGE_KEY, DAMAGE_NUMBER_STORAGE_KEY, SCREEN_SHAKE_STORAGE_KEY, type StageDef } from './Stages';
+import { STAGES, STAGE_STORAGE_KEY, STAGE_UNLOCK_STORAGE_KEY, SOUND_STORAGE_KEY, BGM_STORAGE_KEY, SFX_STORAGE_KEY, EFFECT_DIM_STORAGE_KEY, DAMAGE_NUMBER_STORAGE_KEY, SCREEN_SHAKE_STORAGE_KEY, JUICE_FX_STORAGE_KEY, type StageDef } from './Stages';
 import {
   buildRecordView, commitClear, commitRun, findNewlyUnlocked, formatDuration, type AchievementDef,
 } from './Journal';
@@ -242,6 +243,27 @@ const BOSS_SLOWMO_SEC = 0.45;
 const BOSS_SLOWMO_SCALE = 0.22;
 const KILL_STREAK_WINDOW_SEC = 4.0;
 const KILL_STREAK_MILESTONES = [50, 100, 200, 300, 500, 1000];
+/* ---- PR #122 타격 연출 6종 (설정 «타격 연출» 토글이 전부 끈다) ---- */
+/** 찰나 히트스톱(프레임 정지) — 엘리트 막타·보스·폭탄·합체/진화 순간에만. 최소 쿨다운 0.4초로 연달아 끊기지 않게 */
+const JUICE_HITSTOP_ELITE_SEC = 0.045;
+const JUICE_HITSTOP_BOSS_SEC = 0.06;
+const JUICE_HITSTOP_BOMB_SEC = 0.06;
+const JUICE_HITSTOP_FUSION_SEC = 0.055;
+const JUICE_HITSTOP_COOLDOWN_SEC = 0.4;
+/** 미세 줌(펀치 줌) — 카메라 1.04배로 당겼다가 부드럽게 원복 */
+const JUICE_ZOOM_AMT = 0.04;
+const JUICE_ZOOM_DUR = 0.26;
+/** 스쿼시 & 스트레치 지속(초)과 세기 */
+const JUICE_SQUASH_DUR = 0.24;
+const JUICE_SQUASH_PLAYER_AMP = 0.19;
+const JUICE_SQUASH_ENEMY_AMP = 0.15;
+/** 가장자리 비네트 — 이 체력 비율 이하에서 붉은 맥박 테두리 */
+const JUICE_VIGNETTE_HP_RATIO = 0.3;
+/** 소인 파동·종이 잔해를 남기는 특수 몹 id (고유 기믹 보유 9종 — 일반 몹 전체에는 남발하지 않는다) */
+const JUICE_SPECIAL_ENEMY_IDS: readonly string[] = [
+  'expired_stamp', 'runaway_cart', 'broken_hourglass', 'runaway_pabalma', 'steam_loco_mob',
+  'compass_crab', 'tumble_mail', 'data_packet', 'chrono_glitch'
+];
 /** 봉인 왁스 도장 장판 — 초당 피해 = 착탄 피해 × 이 배율 (0.5초 틱마다 절반씩) */
 const WAX_SEAL_ZONE_DPS_MUL = 0.35;
 /** 시간 우편 열차(cart 변형) — 화면을 끝까지 건넌 뒤 반대편에서 다시 건너는 횟수 기본값 */
@@ -410,6 +432,26 @@ export class GameScene {
   // 화면 흔들림(설정 + 효과) — 캔버스 카메라 오프셋에만 적용 (HUD·모달·시뮬레이션 무영향)
   private screenShake = true;
   private readonly prefersReducedMotion: boolean;
+  /* ---- PR #122 타격 연출 6종 (설정 «타격 연출» 토글 · localStorage JUICE_FX_STORAGE_KEY) ---- */
+  /** 타격 연출 토글 저장값 (기본 ON). prefers-reduced-motion 이면 ON 이어도 발동하지 않는다 */
+  private juiceFx = true;
+  /** 소인 파동·종이 잔해 풀 (고정 상한 8+48 — 후반 400마리에서도 늘지 않는다) */
+  private readonly juiceFxPool = new JuiceFxPool();
+  /** 히트스톱 잔여 시간(초) · 재발동 쿨다운(초) — tick()에서 실시간으로 흐른다 */
+  private juiceHitstopSec = 0;
+  private juiceHitstopCooldown = 0;
+  /** 미세 줌 잔여 시간(초) · 전체 시간(초) · 당김 배율 */
+  private juiceZoomSec = 0;
+  private juiceZoomDur = JUICE_ZOOM_DUR;
+  private juiceZoomAmt = JUICE_ZOOM_AMT;
+  /** 스쿼시 & 스트레치 — 플레이어 잔여 시간(초)·세기 */
+  private juicePlayerSquashSec = 0;
+  private juicePlayerSquashAmp = JUICE_SQUASH_PLAYER_AMP;
+  /** 스쿼시 & 스트레치 — 적 슬롯별 잔여 시간(초)·세기 (적 풀 크기, 생성자에서 할당) */
+  private readonly juiceEnemySquashSec: Float32Array;
+  private readonly juiceEnemySquashAmp: Float32Array;
+  /** 가장자리 비네트 DOM 캐시 키(문자열이 바뀔 때만 배경을 다시 쓴다) */
+  private juiceVignetteKey = '';
   private shakeAmp = 0; private shakeDur = 0; private shakeTimeLeft = 0;
   private critShakeCooldown = 0;
   /** 보스 격파 슬로우모션 피니시 · 연속 처치 콤보 마일스톤 (스칼라, 무할당) */
@@ -941,6 +983,8 @@ export class GameScene {
     this.enemyFaceLeft = new Uint8Array(cfg.pools.enemies);
     this.enemyMoving = new Uint8Array(cfg.pools.enemies);
     this.enemyPhase = new Float32Array(cfg.pools.enemies);
+    this.juiceEnemySquashSec = new Float32Array(cfg.pools.enemies);
+    this.juiceEnemySquashAmp = new Float32Array(cfg.pools.enemies);
     this.inkX = new Float32Array(cfg.game.tuning.inkPuddleMaxActive);
     this.inkY = new Float32Array(cfg.game.tuning.inkPuddleMaxActive);
     this.inkTtl = new Float32Array(cfg.game.tuning.inkPuddleMaxActive);
@@ -1158,6 +1202,7 @@ export class GameScene {
       this.effectDim = window.localStorage.getItem(EFFECT_DIM_STORAGE_KEY) === 'dim';
       this.damageNumbers = window.localStorage.getItem(DAMAGE_NUMBER_STORAGE_KEY) !== 'off';
       this.screenShake = window.localStorage.getItem(SCREEN_SHAKE_STORAGE_KEY) !== 'off';
+      this.juiceFx = window.localStorage.getItem(JUICE_FX_STORAGE_KEY) !== 'off';
     } catch (_) {
       // localStorage 접근 불가 환경에서는 기본값(본관·소리 켜짐) 유지
     }
@@ -1223,6 +1268,7 @@ export class GameScene {
     this.bindUi();
     try { this.nightSurcharge = localStorage.getItem(NIGHT_SURCHARGE_KEY) === '1'; } catch { this.nightSurcharge = false; }
     this.syncNightSurchargeUi();
+    this.syncJuiceToggleUi();
     document.getElementById('btn-night-surcharge')?.addEventListener('click', () => {
       this.nightSurcharge = !this.nightSurcharge;
       try { localStorage.setItem(NIGHT_SURCHARGE_KEY, this.nightSurcharge ? '1' : '0'); } catch { /* ignore */ }
@@ -1463,6 +1509,7 @@ export class GameScene {
     if (damageBtn) damageBtn.textContent = this.damageNumbers ? '숫자 켜짐' : '숫자 꺼짐';
     const shakeBtn = document.getElementById('btn-shake-toggle');
     if (shakeBtn) shakeBtn.textContent = this.screenShake ? '흔들림 켜짐' : '흔들림 꺼짐';
+    this.syncJuiceToggleUi();
   }
 
   private bindUi(): void {
@@ -1578,6 +1625,17 @@ export class GameScene {
       if (!this.screenShake) { this.shakeTimeLeft = 0; this.shakeAmp = 0; this.shakeDur = 0; }
       this.renderStageSelect();
       showToast(this.screenShake ? '화면 흔들림 켜짐' : '화면 흔들림 꺼짐');
+    });
+    // PR #122: 타격 연출 6종 별도 온/오프 — 기존 화면 흔들림 토글과 독립
+    document.getElementById('btn-juice-toggle')?.addEventListener('click', () => {
+      this.juiceFx = !this.juiceFx;
+      try {
+        window.localStorage.setItem(JUICE_FX_STORAGE_KEY, this.juiceFx ? 'on' : 'off');
+      } catch (_) { /* 저장 불가 환경 무시 */ }
+      // OFF 시 여섯 이펙트의 잔류 상태(히트스톱·줌·찌그러짐·파동/잔해·비네트·HUD 펀치)를 즉시 비운다
+      if (!this.juiceFx) this.resetJuiceState();
+      this.syncJuiceToggleUi();
+      showToast(this.juiceFx ? '타격 연출 켜짐' : '타격 연출 꺼짐');
     });
     document.getElementById('btn-chest-reveal-continue')?.addEventListener('click', () => {
       this.onChestRevealContinue();
@@ -2227,6 +2285,8 @@ export class GameScene {
     const granted = Math.floor(amount);
     this.save.addStamps(granted);
     this.runStampsGained += granted;
+    // PR #122 HUD 펀치 — 우표 칩 통 튀어오름
+    this.punchHud('game-stamps', 'hud-punch-pop');
     return granted;
   }
 
@@ -4094,6 +4154,7 @@ export class GameScene {
     document.getElementById('chest-reveal-modal')?.classList.add('hidden');
     document.getElementById('chest-reveal-modal')?.classList.remove('is-opening');
     this.shakeAmp = 0; this.shakeDur = 0; this.shakeTimeLeft = 0; this.critShakeCooldown = 0;
+    this.resetJuiceState(); // PR #122 타격 연출 잔류 상태 비우기
     this.bossSlowMoSec = 0; this.bossFinishPopupsPending = false;
     this.killStreak = 0; this.killStreakTimer = 0; this.lastStreakMilestone = 0;
     this.hideBossIndicator();
@@ -5087,10 +5148,17 @@ export class GameScene {
 
   private gainExp(amount: number): void {
     this.exp += amount;
+    const levelBefore = this.level;
     while (this.exp >= this.expNeeded()) {
       this.exp -= this.expNeeded();
       this.level++;
       this.pendingLevels++;
+    }
+    if (this.level > levelBefore) {
+      // PR #122: 레벨업 때 플레이어·주변 적이 살짝 찌그러졌다 탄성 있게 원복 + 레벨 칩 HUD 펀치
+      this.squashPlayer(0.22);
+      this.squashNearbyEnemies(320);
+      this.punchHud('game-level', 'hud-punch-pop');
     }
     this.pumpPopups();
   }
@@ -5298,6 +5366,10 @@ export class GameScene {
     this.journalRun.evolvedWeapons = evolvedCount;
     this.grantAchievements();
     this.startShake(6.75, 0.28);
+    // PR #122: 진화 순간 — 찰나 히트스톱 + 미세 줌 + 스쿼시 & 스트레치
+    this.triggerHitstop(JUICE_HITSTOP_FUSION_SEC);
+    this.triggerPunchZoom();
+    this.squashPlayer(0.22);
     this.showEvolutionStamp(evo);
     showToast('진화! ' + this.cfg.game.weapons[weaponIdx].name + ' → ' + evo.name);
     this.audio.playTone(this.cfg.game.tuning.endRunClearToneHz,
@@ -6054,6 +6126,10 @@ export class GameScene {
   private applyChoice(cardId: string): void {
     this.levelUpPopupOpen = false; this.updateLevelUpControls();
     this.audio.playTone(this.cfg.audio.cardToneHz, this.cfg.audio.toneDurationSec, this.cfg.audio.toneGain, 'triangle');
+    // PR #122: 카드 선택 완료로 배달 복귀 — 플레이어·주변 적 스쿼시와 레벨 칩 펀치가 함께 재생된다
+    this.squashPlayer(0.22);
+    this.squashNearbyEnemies(320);
+    this.punchHud('game-level', 'hud-punch-pop');
     if (this.applyChoiceEffect(cardId)) {
       this.pumpPopups();
       this.updateHud(true);
@@ -6185,6 +6261,10 @@ export class GameScene {
     // 무기 수 변화(제시 경량 무장 등)·장비 스탯 즉시 반영
     this.recomputeStats();
     this.startShake(6.75, 0.28);
+    // PR #122: 합체 순간 — 찰나 히트스톱 + 미세 줌 + 스쿼시 & 스트레치
+    this.triggerHitstop(JUICE_HITSTOP_FUSION_SEC);
+    this.triggerPunchZoom();
+    this.squashPlayer(0.22);
     this.showEvolutionStamp(f);
     showToast('합체! ' + g.weapons[a].name + ' + ' + g.weapons[b].name + ' → ' + f.name);
     this.audio.playTone(g.tuning.endRunClearToneHz, g.tuning.endRunToneSec, g.tuning.endRunToneGain, 'triangle');
@@ -6395,6 +6475,8 @@ export class GameScene {
     document.getElementById('boss-name')!.textContent = def.name;
     document.getElementById('boss-hud')!.classList.remove('hidden');
     this.hudCache = '';
+    // PR #122: 보스 등장 순간 — 미세 줌(펀치 줌)이 살짝 당겼다가 원복한다
+    this.triggerPunchZoom();
     showToast('보스 등장! ' + def.name, 1);
   }
 
@@ -6411,6 +6493,11 @@ export class GameScene {
       this.bossSlowMoSec = BOSS_SLOWMO_SEC;
       this.startShake(8.25, 0.32);
     }
+    // PR #122: 보스 격파 — 찰나 히트스톱 + 미세 줌 + 붉은 소인 파동·종이 잔해(보스 등급)
+    this.triggerHitstop(JUICE_HITSTOP_BOSS_SEC);
+    this.triggerPunchZoom();
+    this.spawnJuiceKillBurst(x, y, 2);
+    this.squashPlayer();
     this.effects.spawn(EFFECT_STAMP, x, y, 240, 0.65, true, Math.random());
     this.showEvolutionStamp({ stampText: '배달 완료 — ' + def.name + ' 격파!' });
     this.audio.playTone(784, 0.22, 0.08);
@@ -6633,6 +6720,8 @@ export class GameScene {
     }
     en.hp[id] -= dmg;
     en.hitFlash[id] = this.cfg.enemy.hitFlashSec;
+    // PR #122: 맞은 순간 적이 살짝 찌그러졌다 탄성 있게 원복 (스쿼시 & 스트레치)
+    this.squashEnemy(id);
     // 신규 노드 「예리한 가위」: 치명타 시 둔화 · 「붉은 낙인」: 치명타 시 주변 전염 (PR #121)
     if (isCrit && !flat) {
       const slow = Math.min(0.9, this.metaBonus('sharp_scissors'));
@@ -6695,6 +6784,9 @@ export class GameScene {
       const bossIdx = en.boss[id];
       const deadKind = en.kind[id];
       en.release(id);
+      // PR #122: 처치된 슬롯을 다음 적이 재사용할 때 이전 스쿼시 잔류가 남지 않게 비운다
+      this.juiceEnemySquashSec[id] = 0;
+      this.juiceEnemySquashAmp[id] = 0;
       // 신규 노드 「치명 폭발」: 치명타로 적을 처치하면 주변에 폭발 (PR #121)
       if (isCrit && !flat) {
         const boomRatio = this.metaBonus('crit_boom');
@@ -6704,6 +6796,16 @@ export class GameScene {
       this.tapeStick[id] = 0;
       this.dashInkHitCd[id] = 0;
       const deadId = this.cfg.game.enemies[deadKind]?.id;
+      // PR #122: 소인 파동·종이 잔해 — 엘리트·특수 몹 처치에만. 보스는 onBossDeath 에서.
+      // 일반 몹 전체에는 남발하지 않는다 (후반 400마리 렉 방지)
+      if (bossIdx < 0) {
+        if (wasElite) this.spawnJuiceKillBurst(ex, ey, 1);
+        else if (deadId !== undefined && JUICE_SPECIAL_ENEMY_IDS.indexOf(deadId) >= 0) {
+          this.spawnJuiceKillBurst(ex, ey, 0);
+        }
+        // PR #122: 찰나 히트스톱 — 엘리트 막타에만. 일반 몹 처치에는 걸지 않는다
+        if (wasElite) this.triggerHitstop(JUICE_HITSTOP_ELITE_SEC);
+      }
       // PR-A: 잉크 괴물·먹물 도깨비 사망 시 감속 웅덩이 (피해 없음, 동시 상한 유지)
       if (bossIdx < 0 && !wasElite
         && (deadId === 'ink_blob' || deadId === 'meokmul_dokkaebi' || deadId === 'barnacle_parcel')) {
@@ -6763,6 +6865,8 @@ export class GameScene {
             : ms >= 200 ? '특급 집배원 폭주!'
             : '특급 연속 배달!';
           showToast(ms + ' 연속 처치! — ' + tag, achievementToasted ? 2 : 1);
+          // PR #122 HUD 펀치 — 연속 처치(콤보) 칩 통 튀어오름
+          this.punchHud('game-kills', 'hud-punch-pop');
           break;
         }
       }
@@ -6980,6 +7084,9 @@ export class GameScene {
     // 숙련 의뢰: 실제로 피해가 들어간 횟수 (제시 — 한 대만 맞으면 끝)
     this.masteryRun.hitsTaken++;
     this.startShake(5.25, 0.22);
+    // PR #122: 피격 순간 — 플레이어 스쿼시 & 스트레치 + 체력바 HUD 펀치
+    this.squashPlayer();
+    this.punchHud('game-hp-track', 'hud-punch-hp');
     // 신규 노드 「강철 우편함」: 피격 후 무적 시간 가산 (PR #121)
     this.iframe = this.cfg.game.playerIframeSec + this.metaBonus('iron_box');
     this.poses.noteHit(); // 렌더 전용: 피격 포즈(Pose4)
@@ -7016,6 +7123,169 @@ export class GameScene {
     if (amp >= remaining) {
       this.shakeAmp = amp; this.shakeDur = durSec; this.shakeTimeLeft = durSec;
     }
+  }
+
+  /* ---------------- PR #122 타격 연출 6종 (히트스톱·비네트·미세 줌·스쿼시&스트레치·소인 파동/잔해·HUD 펀치) ---------------- */
+
+  /** 타격 연출이 지금 발동할 수 있는지 — 토글 ON + 모션 줄이기(reduced-motion) 아님 */
+  private juiceOn(): boolean {
+    return this.juiceFx && !this.prefersReducedMotion;
+  }
+
+  /** 설정 버튼(textContent·aria-pressed)을 저장값에 맞춘다 */
+  private syncJuiceToggleUi(): void {
+    const btn = document.getElementById('btn-juice-toggle');
+    if (!btn) return;
+    btn.textContent = this.juiceFx ? '연출 켜짐' : '연출 꺼짐';
+    btn.setAttribute('aria-pressed', this.juiceFx ? 'true' : 'false');
+  }
+
+  /**
+   * 타격 연출 OFF·런 초기화 — 여섯 이펙트의 잔류 상태를 전부 비운다.
+   * (히트스톱·미세 줌·스쿼시&스트레치·소인 파동/잔해·비네트·HUD 펀치)
+   */
+  private resetJuiceState(): void {
+    this.juiceHitstopSec = 0;
+    this.juiceHitstopCooldown = 0;
+    this.juiceZoomSec = 0;
+    this.juiceZoomAmt = JUICE_ZOOM_AMT;
+    this.juicePlayerSquashSec = 0;
+    this.juicePlayerSquashAmp = JUICE_SQUASH_PLAYER_AMP;
+    this.juiceEnemySquashSec.fill(0);
+    this.juiceEnemySquashAmp.fill(0);
+    this.juiceFxPool.clear();
+    this.juiceVignetteKey = '';
+    this.updateJuiceVignette();
+    this.clearHudPunches();
+  }
+
+  /** 찰나 히트스톱 — 재발동 쿨다운(0.4초) 중이면 무시해 연달아 끊기지 않게 한다 */
+  private triggerHitstop(sec: number): void {
+    if (!this.juiceOn() || this.juiceHitstopCooldown > 0) return;
+    this.juiceHitstopSec = Math.max(this.juiceHitstopSec, sec);
+    this.juiceHitstopCooldown = JUICE_HITSTOP_COOLDOWN_SEC;
+  }
+
+  /** 미세 줌(펀치 줌) — 1.04배로 당겼다가 부드럽게 원복. 남은 배율이 더 클 때만 덮어쓴다 */
+  private triggerPunchZoom(amt = JUICE_ZOOM_AMT): void {
+    if (!this.juiceOn()) return;
+    const cur = this.juiceZoomSec > 0 && this.juiceZoomDur > 0
+      ? this.juiceZoomAmt * (this.juiceZoomSec / this.juiceZoomDur) : 0;
+    if (amt >= cur) {
+      this.juiceZoomAmt = amt;
+      this.juiceZoomDur = JUICE_ZOOM_DUR;
+      this.juiceZoomSec = JUICE_ZOOM_DUR;
+    }
+  }
+
+  /** 스쿼시 & 스트레치 — 플레이어 */
+  private squashPlayer(amp = JUICE_SQUASH_PLAYER_AMP): void {
+    if (!this.juiceOn()) return;
+    this.juicePlayerSquashSec = JUICE_SQUASH_DUR;
+    this.juicePlayerSquashAmp = amp;
+  }
+
+  /** 스쿼시 & 스트레치 — 적 1체 (적 슬롯 id). 맞은 순간 살짝 찌그러졌다 탄성 있게 원복 */
+  private squashEnemy(id: number, amp = JUICE_SQUASH_ENEMY_AMP): void {
+    if (!this.juiceOn()) return;
+    if (id < 0 || id >= this.juiceEnemySquashSec.length) return;
+    this.juiceEnemySquashSec[id] = JUICE_SQUASH_DUR;
+    this.juiceEnemySquashAmp[id] = amp;
+  }
+
+  /** 레벨업 순간 — 플레이어 반경 안 적도 함께 살짝 찌그러뜨린다 */
+  private squashNearbyEnemies(radiusPx: number, amp = JUICE_SQUASH_ENEMY_AMP): void {
+    if (!this.juiceOn()) return;
+    const en = this.enemies;
+    const r2 = radiusPx * radiusPx;
+    for (let i = 0; i < en.cap; i++) {
+      if (en.active[i] === 0) continue;
+      const dx = en.x[i] - this.px; const dy = en.y[i] - this.py;
+      if (dx * dx + dy * dy <= r2) {
+        this.juiceEnemySquashSec[i] = JUICE_SQUASH_DUR;
+        this.juiceEnemySquashAmp[i] = amp;
+      }
+    }
+  }
+
+  /**
+   * 소인 파동·종이 잔해 — 엘리트(tier 1)·보스(tier 2)·특수 몹(tier 0) 처치 자리에만.
+   * 일반 몹 전체에 남발하지 않고, 화면 밖 멀리서 죽은 경우는 생략한다(후반 400마리 렉 방지).
+   */
+  private spawnJuiceKillBurst(x: number, y: number, tier: number): void {
+    if (!this.juiceOn()) return;
+    const lw = this.vp.logicalW; const lh = this.vp.logicalH;
+    const camX = this.px - lw * 0.5; const camY = this.py - lh * 0.5;
+    const margin = 180;
+    if (x < camX - margin || x > camX + lw + margin || y < camY - margin || y > camY + lh + margin) return;
+    const radius = tier >= 2 ? 150 : tier === 1 ? 96 : 62;
+    const count = tier >= 2 ? 18 : tier === 1 ? 11 : 6;
+    this.juiceFxPool.spawnKillBurst(x, y, radius, count, tier);
+  }
+
+  /** HUD 펀치 — 해당 HUD 요소에 CSS 애니메이션 클래스를 다시 붙여 한 번 재생 */
+  private punchHud(id: string, cls: string): void {
+    if (!this.juiceOn()) return;
+    const el = document.getElementById(id);
+    if (!el) return;
+    el.classList.remove(cls);
+    void el.offsetWidth; // 애니메이션 재시작
+    el.classList.add(cls);
+  }
+
+  /** HUD 펀치 잔류 클래스 제거 (OFF·런 초기화) */
+  private clearHudPunches(): void {
+    document.querySelectorAll('.hud-punch-hp, .hud-punch-pop').forEach((el) => {
+      el.classList.remove('hud-punch-hp', 'hud-punch-pop');
+    });
+  }
+
+  /**
+   * 가장자리 비네트 — 가운데는 완전 투명(시야 무영향), 바깥 테두리만 물든다.
+   * 저체력(30% 이하) = 붉은 맥박 / 보스 등장 = 먹빛 / 시간 정지 = 청록. 상태가 바뀔 때만 DOM을 쓴다.
+   */
+  private updateJuiceVignette(): void {
+    const el = document.getElementById('juice-vignette');
+    if (!el) return;
+    const active = this.juiceOn() && this.started && !this.over && !this.paused;
+    const hpRatio = this.maxHp > 0 ? this.hp / this.maxHp : 1;
+    const low = active && this.hp > 0 && hpRatio <= JUICE_VIGNETTE_HP_RATIO;
+    const bossOn = active && this.bossEnemyId >= 0 && this.enemies.active[this.bossEnemyId] === 1;
+    const stopOn = active && this.timeStopSec > 0;
+    if (!low && !bossOn && !stopOn) {
+      if (this.juiceVignetteKey !== 'off') {
+        this.juiceVignetteKey = 'off';
+        el.classList.add('hidden');
+        el.style.background = '';
+        el.dataset.vignette = 'off';
+      }
+      return;
+    }
+    // 붉은 맥박은 0.05 단위로 양자화한 알파로 캐시 키를 만든다 (매 프레임 DOM 쓰기 방지)
+    const pulse = low
+      ? Math.round((0.22 + 0.26 * (0.5 + 0.5 * Math.sin(this.gameTime * 5.6))) * 20) / 20 : 0;
+    const key = (low ? 'L' + pulse.toFixed(2) : '') + (bossOn ? 'B' : '') + (stopOn ? 'T' : '');
+    if (key === this.juiceVignetteKey) return;
+    this.juiceVignetteKey = key;
+    const layers: string[] = [];
+    if (low) {
+      // 56%까지 완전 투명 → 화면 가장자리만 인주 빨강
+      layers.push('radial-gradient(ellipse at center, rgba(176, 47, 30, 0) 56%, rgba(176, 47, 30, '
+        + (pulse * 0.85).toFixed(2) + ') 100%)');
+    }
+    if (bossOn) {
+      layers.push('radial-gradient(ellipse at center, rgba(20, 16, 13, 0) 58%, rgba(20, 16, 13, '
+        + (stopOn ? 0.42 : 0.36).toFixed(2) + ') 100%)');
+    }
+    if (stopOn) {
+      layers.push('radial-gradient(ellipse at center, rgba(30, 78, 84, 0) 58%, rgba(30, 78, 84, '
+        + (bossOn ? 0.5 : 0.42).toFixed(2) + ') 100%)');
+    }
+    el.style.background = layers.join(', ');
+    el.dataset.vignette = low
+      ? 'low-hp' + (bossOn ? '+boss' : '') + (stopOn ? '+time-stop' : '')
+      : (bossOn ? (stopOn ? 'boss+time-stop' : 'boss') : 'time-stop');
+    el.classList.remove('hidden');
   }
 
   /* ---------------- 긴급 회피(대시) ---------------- */
@@ -7306,6 +7576,9 @@ export class GameScene {
     }
     this.bombFlashTtl = fi.bombFlashSec;
     this.startShake(fi.bombShakeAmp, fi.bombShakeSec);
+    // PR #122: 폭탄 폭발 — 찰나 히트스톱 + 플레이어 스쿼시
+    this.triggerHitstop(JUICE_HITSTOP_BOMB_SEC);
+    this.squashPlayer(0.18);
     // 화면을 덮는 큰 소인 충격파 (시각 효과만) + 시야 곳곳 파티클
     this.effects.spawn(EFFECT_STAMP, this.px, this.py, Math.max(lw, lh) * 0.56, 0.46, true, Math.random());
     const pc = this.cfg.particle;
@@ -9131,6 +9404,7 @@ export class GameScene {
         }
         if (w.id === 'postmark_stamp') {
           this.effects.spawn(EFFECT_STAMP, this.px, this.py, radius, 0.42, evolved, Math.random());
+          this.squashPlayer(0.14); // PR #122: 도장 내려찍기 스쿼시 & 스트레치
         } else {
           this.effects.spawn(EFFECT_BLADE, this.px, this.py, radius, 0.34, evolved, Math.random());
         }
@@ -9620,6 +9894,7 @@ export class GameScene {
         this.effects.spawn(EFFECT_STAMP, this.px, this.py, r, 0.52, enhanced, Math.random());
         this.aoeDamage(this.px, this.py, r, dmg, w.knockback, w.slowFactor, w.slowSec, idx);
         this.startShake(4.8, 0.22);
+        this.squashPlayer(0.16); // PR #122: 파동 내려찍기 스쿼시 & 스트레치
         break;
       }
       case 'pendulum': {
@@ -11143,6 +11418,17 @@ export class GameScene {
       if (this.shakeTimeLeft <= 0) { this.shakeTimeLeft = 0; this.shakeAmp = 0; }
     }
     if (this.critShakeCooldown > 0) this.critShakeCooldown -= dt;
+    // PR #122 타격 연출 — 미세 줌·스쿼시&스트레치 타이머와 소인 파동/잔해 갱신 (고정 스텝)
+    if (this.juiceZoomSec > 0) this.juiceZoomSec = Math.max(0, this.juiceZoomSec - dt);
+    if (this.juicePlayerSquashSec > 0) this.juicePlayerSquashSec = Math.max(0, this.juicePlayerSquashSec - dt);
+    if (this.juiceEnemySquashSec.length > 0) {
+      const enSq = this.juiceEnemySquashSec;
+      const enAct = this.enemies.active;
+      for (let i = 0; i < enSq.length; i++) {
+        if (enSq[i] > 0) enSq[i] = enAct[i] === 0 ? 0 : Math.max(0, enSq[i] - dt);
+      }
+    }
+    if (this.juiceFxPool.rippleAlive > 0 || this.juiceFxPool.debrisAlive > 0) this.juiceFxPool.update(dt);
     // 필드 드롭 아이템 타이머: 폭탄 플래시·황금 모래시계(시간 정지)·전역 자석
     if (this.bombFlashTtl > 0) this.bombFlashTtl = Math.max(0, this.bombFlashTtl - dt);
     if (this.timeStopSec > 0) {
@@ -12173,7 +12459,20 @@ export class GameScene {
     const ctx = this.ctx;
     const vp = this.vp;
     const lw = vp.logicalW; const lh = vp.logicalH;
-    ctx.setTransform(vp.scaleX, 0, 0, vp.scaleY, 0, 0);
+    // PR #122 미세 줌(펀치 줌) — 보스 등장·처치·합체/진화 순간에만 1.04배로 당겼다가 부드럽게 원복.
+    // 화면 중심(lw/2, lh/2)을 고정한 채 월드·캔버스만 확대한다 (DOM HUD·모달 무영향)
+    let punchZoom = 1;
+    if (this.juiceOn() && this.started && !this.paused && !this.over
+      && this.juiceZoomSec > 0 && this.juiceZoomDur > 0) {
+      const k = Math.min(1, this.juiceZoomSec / this.juiceZoomDur);
+      punchZoom = 1 + this.juiceZoomAmt * k * k;
+    }
+    if (punchZoom > 1.0005) {
+      ctx.setTransform(vp.scaleX * punchZoom, 0, 0, vp.scaleY * punchZoom,
+        vp.scaleX * lw * 0.5 * (1 - punchZoom), vp.scaleY * lh * 0.5 * (1 - punchZoom));
+    } else {
+      ctx.setTransform(vp.scaleX, 0, 0, vp.scaleY, 0, 0);
+    }
     const atlasGap = Math.max(vp.scaleX, vp.scaleY) - this.atlas.scale;
     ctx.imageSmoothingEnabled = !vp.isIntegerScale || atlasGap > 0.05;
     const stage = this.stage();
@@ -12516,8 +12815,24 @@ export class GameScene {
         const speedSq = en.vx[i] * en.vx[i] + en.vy[i] * en.vy[i];
         if (speedSq > 144) this.enemyMoving[i] = 1;
         else if (speedSq < 9) this.enemyMoving[i] = 0;
-        this.artAtlas.draw(ctx, en.art[i], this.poses.enemy(i, this.enemyMoving[i] === 1), cx, cy, height,
-          this.enemyFaceLeft[i] === 1, en.hitFlash[i] > 0, lw, lh);
+        // PR #122 스쿼시 & 스트레치 — 맞은 순간 살짝 찌그러졌다 탄성 있게 원복 (발밑 기준 · 감쇠 진동)
+        const enSq = this.juiceOn() ? this.juiceEnemySquashSec[i] : 0;
+        if (enSq > 0) {
+          const sk = Math.min(1, enSq / JUICE_SQUASH_DUR);
+          const osc = Math.cos((1 - sk) * Math.PI * 2.5) * sk * sk;
+          const amp = this.juiceEnemySquashAmp[i];
+          const footY = cy + height * 0.5;
+          ctx.save();
+          ctx.translate(cx, footY);
+          ctx.scale(1 + amp * 0.85 * osc, 1 - amp * osc);
+          ctx.translate(-cx, -footY);
+          this.artAtlas.draw(ctx, en.art[i], this.poses.enemy(i, this.enemyMoving[i] === 1), cx, cy, height,
+            this.enemyFaceLeft[i] === 1, en.hitFlash[i] > 0, lw, lh);
+          ctx.restore();
+        } else {
+          this.artAtlas.draw(ctx, en.art[i], this.poses.enemy(i, this.enemyMoving[i] === 1), cx, cy, height,
+            this.enemyFaceLeft[i] === 1, en.hitFlash[i] > 0, lw, lh);
+        }
         // 일반 몹 고유 기믹 연출(경고 링·가속 잔상·시간 왜곡 링 — 렌더 전용)
         if (gimmickDef) {
           this.drawEnemyGimmickCue(ctx, cx, cy, height, gimmickDef.id,
@@ -12593,9 +12908,26 @@ export class GameScene {
         ctx.beginPath();
         ctx.ellipse(cx, cy + height * 0.42, height * 0.32, height * 0.1, 0, 0, Math.PI * 2);
         ctx.fill();
-        this.artAtlas.draw(ctx, ART_ID.CHARACTER_BASE + this.selectedCharacterIdx(),
-          this.poses.player(this.input.moveX !== 0 || this.input.moveY !== 0),
-          cx, cy, height, this.faceX < 0, false, lw, lh);
+        // PR #122 스쿼시 & 스트레치 — 피격·레벨업·도장/파동 내려찍기 순간 발밑 기준으로 찌그러졌다 원복
+        const pSq = this.juiceOn() ? this.juicePlayerSquashSec : 0;
+        if (pSq > 0) {
+          const sk = Math.min(1, pSq / JUICE_SQUASH_DUR);
+          const osc = Math.cos((1 - sk) * Math.PI * 2.5) * sk * sk;
+          const amp = this.juicePlayerSquashAmp;
+          const footY = cy + height * 0.5;
+          ctx.save();
+          ctx.translate(cx, footY);
+          ctx.scale(1 + amp * 0.85 * osc, 1 - amp * osc);
+          ctx.translate(-cx, -footY);
+          this.artAtlas.draw(ctx, ART_ID.CHARACTER_BASE + this.selectedCharacterIdx(),
+            this.poses.player(this.input.moveX !== 0 || this.input.moveY !== 0),
+            cx, cy, height, this.faceX < 0, false, lw, lh);
+          ctx.restore();
+        } else {
+          this.artAtlas.draw(ctx, ART_ID.CHARACTER_BASE + this.selectedCharacterIdx(),
+            this.poses.player(this.input.moveX !== 0 || this.input.moveY !== 0),
+            cx, cy, height, this.faceX < 0, false, lw, lh);
+        }
       } else {
         this.drawSprite(ctx, camX, camY, lw, lh, SPRITE_ID.PLAYER, this.px, this.py);
         ctx.fillStyle = this.cfg.colors.playerAccent;
@@ -12604,6 +12936,8 @@ export class GameScene {
         ctx.fill();
       }
     }
+    // PR #122 소인 파동·종이/우표 잔해 — 엘리트·보스·특수 몹 처치 자리에 퍼진다 (풀 상한 8+48)
+    if (this.juiceOn()) this.juiceFxPool.render(ctx, camX, camY, lw, lh);
     // 긴급 배달 미션 수취인 우체통 (적·플레이어 위 층 — 항상 목표가 보이도록)
     if (this.deliveryActive) {
       const gx = this.deliveryX - camX; const gy = this.deliveryY - camY;
@@ -12866,6 +13200,7 @@ export class GameScene {
       ctx.fill();
     }
     this.updateTimeStopUi();
+    this.updateJuiceVignette();
     this.updateFeverHud();
     this.updateDashHud();
     this.updateRuleChipHud();
@@ -14035,6 +14370,18 @@ export class GameScene {
     if (this.bossSlowMoSec > 0) {
       this.bossSlowMoSec = Math.max(0, this.bossSlowMoSec - clamped);
       slowMul = BOSS_SLOWMO_SCALE;
+    }
+    // PR #122 찰나 히트스톱 — 남은 시간 동안 시뮬레이션 누적을 멈추고 화면만 다시 그린다.
+    // 쿨다운은 실시간(clamped)으로 흐르고, 히트스톱 잔여 시간도 실시간으로 줄어든다.
+    if (this.juiceHitstopCooldown > 0) this.juiceHitstopCooldown = Math.max(0, this.juiceHitstopCooldown - clamped);
+    if (this.juiceHitstopSec > 0) {
+      this.juiceHitstopSec = Math.max(0, this.juiceHitstopSec - clamped);
+      this.render();
+      if (nowMs - this.lastHudMs >= this.cfg.ui.hudRefreshMs) {
+        this.lastHudMs = nowMs;
+        this.updateHud(false);
+      }
+      return;
     }
     const speed = this.cfg.game.debug.speeds[this.speedIdx];
     this.accumulator += clamped * speed * slowMul;

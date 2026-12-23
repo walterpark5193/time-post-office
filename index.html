@@ -23,6 +23,9 @@
 <!-- 메인 HTML5 Canvas 2D -->
 <canvas id="game-canvas" aria-label="시간 우체국 게임 화면"></canvas>
 
+<!-- 타격 연출: 화면 가장자리 비네트 (가운데는 투명 — GameScene이 체력·보스·시간 정지에 따라 색을 갱신) -->
+<div id="juice-vignette" class="hidden" aria-hidden="true"></div>
+
 <!-- 좌상단: 10초 벤치마크 계측 HUD (?bench=1 전용, 본게임에서 숨김) -->
 <aside id="bench-hud" class="hud-panel">
   <div class="hud-header">
@@ -446,6 +449,13 @@
           <div class="settings-item-desc">타격·보스·진화 시 화면 진동</div>
         </div>
         <button id="btn-shake-toggle" type="button" class="btn settings-toggle-btn">흔들림 켜짐</button>
+      </div>
+      <div class="settings-row">
+        <div>
+          <div class="settings-item-name">타격 연출</div>
+          <div class="settings-item-desc">히트스톱·비네트·미세 줌·찌그러짐·소인 파동·HUD 펀치</div>
+        </div>
+        <button id="btn-juice-toggle" type="button" class="btn settings-toggle-btn" aria-pressed="true">연출 켜짐</button>
       </div>
     </div>
 
