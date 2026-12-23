@@ -1408,7 +1408,7 @@ export class GameScene {
     vp.isIntegerScale = Math.abs(vp.scaleX - Math.round(vp.scaleX)) < 0.001 &&
       Math.abs(vp.scaleY - Math.round(vp.scaleY)) < 0.001;
     vp.isMobile = isMobile;
-    // 터치(모바일) 전용 UI — 대시 버튼은 이 클래스가 있을 때만 보인다(PC는 Space/Shift)
+    // 터치(모바일) 전용 UI — 대시·스킬 버튼은 PC에서도 보이고, 이 클래스는 키 캡 힌트·[열어보기] F 키 칩 등을 가린다
     document.body.classList.toggle('touch-ui', isMobile);
     // 회전·리사이즈 뒤에는 HUD 높이가 달라질 수 있어 배너 top·표시기 인셋을 다시 계산한다
     this.timeStopBannerTopDirty = true;
@@ -1725,7 +1725,7 @@ export class GameScene {
       e.preventDefault();
       this.openWeaponRecipeFromHud(String(slot.dataset.weaponId));
     });
-    // 모바일 긴급 회피 버튼: pointerdown으로 즉시 발동한다(click 지연 없음).
+    // 긴급 회피 버튼(PC·모바일 공용): pointerdown으로 즉시 발동한다(click 지연 없음).
     // 캔버스 밖 DOM이라 조이스틱 터치와 섞이지 않고, touch-action: none이라 더블탭 확대도 없다.
     const dashBtn = document.getElementById('btn-dash');
     if (dashBtn) {
@@ -7744,9 +7744,9 @@ export class GameScene {
   }
 
   /**
-   * 대시 버튼 HUD — 준비 완료/남은 쿨타임(초)과 원형 게이지·aria-label을 맞춘다.
+   * 대시 버튼 HUD — 준비 완료/남은 쿨타임(초)과 원형 게이지·aria-label·title을 맞춘다.
    * 렌더마다 불리므로 캐시 키로 DOM 갱신을 줄인다. 진행 중이 아니면(메뉴·사망·일시정지)
-   * .hidden으로 감춘다. PC(비터치)는 CSS가 버튼 자체를 숨기고 조작 안내만 남긴다.
+   * .hidden으로 감춘다. PC·터치 모두 같은 버튼을 보여 주고, PC는 Space/Shift 키도 그대로 작동한다.
    */
   private updateDashHud(force = false): void {
     const btn = document.getElementById('btn-dash') as HTMLButtonElement | null;
@@ -7765,6 +7765,7 @@ export class GameScene {
     btn.classList.toggle('is-ready', ready);
     btn.classList.toggle('hidden', !visible);
     btn.setAttribute('aria-label', '긴급 회피 대시 · ' + label);
+    btn.title = '긴급 회피 대시 (Space / Shift 키) — ' + label;
     const ring = document.getElementById('btn-dash-ring');
     if (ring) ring.style.strokeDashoffset = (DASH_RING_LENGTH * (1 - ratio)).toFixed(2);
     const sec = document.getElementById('btn-dash-sec');
@@ -8223,7 +8224,7 @@ export class GameScene {
   }
 
   /**
-   * 스킬 버튼 HUD — 대시 버튼과 같은 규칙(진행 중에만 표시, 터치에서만 CSS로 노출).
+   * 스킬 버튼 HUD — 대시 버튼과 같은 규칙(진행 중에만 표시, PC·터치 공통).
    * 렌더마다 불리므로 캐시 키로 DOM 갱신을 줄인다.
    */
   private updateSkillHud(force = false): void {
