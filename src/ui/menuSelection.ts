@@ -34,3 +34,15 @@ export const MENU_SCREEN_EVENT = 'tpo:menu-screen';
 export interface MenuScreenDetail {
   screen: string;
 }
+
+/**
+ * 뒤로가기 계약 — 상단 왼쪽 `← 뒤로` 한 곳에서만 발생한다.
+ * MenuController 가 한 화면을 물러나기 전에 이 이벤트를 취소 가능하게 던지고,
+ * 그 화면 안에 하위 단계(예: 맵 선택 세부 지도)가 있으면 GameScene 이
+ * preventDefault() 로 가로채 자기 단계만 한 스텝 되돌린다.
+ */
+export const MENU_BACK_EVENT = 'tpo:menu-back';
+
+export interface MenuBackDetail {
+  screen: string;
+}
