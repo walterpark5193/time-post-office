@@ -6,6 +6,7 @@ import {
 import { createDefaultLetters, sanitizeLetters } from '../game/Letters';
 import { createDefaultMastery, sanitizeMastery } from '../game/Mastery';
 import { STAGES } from '../game/Stages';
+import { AppStorage } from './AppStorage';
 
 /* =========================================================================
    [MODULE: src/save/SaveManager.ts]
@@ -27,6 +28,12 @@ import { STAGES } from '../game/Stages';
      — 기존 세이브는 빈 목록으로 병합된다. 빈 목록이면 도감의 모든 항목이 ???로 가려진다.
    - 런 중 addStamps는 동기 localStorage 쓰기를 묶어(debounce) 기록하고,
      페이지 숨김·종료 시점에 즉시 flush한다. 명시적 save()도 대기 중 저장을 함께 확정한다.
+   - 저장소 접근은 §AppStorage(src/save/AppStorage.ts)로 일원화했다 — 부팅 preloadAll() 의 메모리 캐시를
+     동기 getItem 으로 읽고, 쓰기는 캐시 즉시 반영 + 비동기 쓰기 큐로 나간다(웹은 localStorage 백엔드로 종전과 동일).
+     save() 의 bool 반환은 「큐에 넣음」까지다 — 실제 백엔드 기록 완료는 `await AppStorage.flush()` 로 확인한다
+     (인앱결제 지급 경로는 flush() 가 true 일 때만 지급을 확정한다 — AppStorage.ts 머리말 계약 참고).
+   - 저장 코드 가져오기(importCode) 보안 규칙: purchases(유료 권한)는 OR 합집합, 구매 기록이 있는
+     세이브를 가져올 때는 기념 우표 잔액을 덮어쓰지 않는다(유료 우표 복제 방지 — importCode 주석 참고).
    ========================================================================= */
 /** 런 중 기념 우표 지급을 묶어 저장하는 간격(ms) — 게임 수치가 아닌 저장 정책 상수 */
 const STAMP_SAVE_DEBOUNCE_MS = 800;
@@ -60,10 +67,10 @@ export class SaveManager {
   stashBeforeCorruptTest(): boolean {
     try {
       // Hark Minor: stash 가 이미 있으면 덮지 않는다 (두 번 눌러도 최초 원본 보존)
-      if (window.localStorage.getItem(this.corruptTestStashKey) !== null) return false;
-      const raw = window.localStorage.getItem(this.key);
+      if (AppStorage.getItem(this.corruptTestStashKey) !== null) return false;
+      const raw = AppStorage.getItem(this.key);
       if (raw === null) return false;
-      window.localStorage.setItem(this.corruptTestStashKey, raw);
+      AppStorage.setItem(this.corruptTestStashKey, raw);
       return true;
     } catch (_) {
       return false;
@@ -72,7 +79,7 @@ export class SaveManager {
 
   hasStash(): boolean {
     try {
-      return window.localStorage.getItem(this.corruptTestStashKey) !== null;
+      return AppStorage.getItem(this.corruptTestStashKey) !== null;
     } catch (_) {
       return false;
     }
@@ -81,10 +88,10 @@ export class SaveManager {
   /** 손상 테스트 전 stash 로 복원한다. 복원 후 stash 는 비운다. */
   restoreStash(): boolean {
     try {
-      const raw = window.localStorage.getItem(this.corruptTestStashKey);
+      const raw = AppStorage.getItem(this.corruptTestStashKey);
       if (raw === null) return false;
-      window.localStorage.setItem(this.key, raw);
-      window.localStorage.removeItem(this.corruptTestStashKey);
+      AppStorage.setItem(this.key, raw);
+      AppStorage.removeItem(this.corruptTestStashKey);
       this.load();
       return true;
     } catch (_) {
@@ -211,7 +218,7 @@ export class SaveManager {
       ? cur.unlockedCharacters.filter((v: unknown) => typeof v === 'string' && v.length > 0)
       : [];
     if (!unlocked.includes('minjun')) unlocked.unshift('minjun');
-    return {
+    const migrated: SaveData = {
       version: this.currentVersion,
       unlockedCharacters: unlocked,
       selectedCharacter: typeof cur.selectedCharacter === 'string' && unlocked.includes(cur.selectedCharacter)
@@ -236,11 +243,15 @@ export class SaveManager {
       },
       updatedAtIso: typeof cur.updatedAtIso === 'string' ? cur.updatedAtIso : def.updatedAtIso
     };
+    // 유료 권한(향후 v9 purchases) — 있으면 불리언 키만 보존한다(기본값에는 넣지 않아 v8 저장 JSON 은 그대로).
+    const purchases = readPurchases(cur);
+    if (purchases !== null) migrated.purchases = purchases;
+    return migrated;
   }
 
   backupCorruptedRaw(rawStr: string): void {
     try {
-      window.localStorage.setItem(this.backupKey, rawStr);
+      AppStorage.setItem(this.backupKey, rawStr);
     } catch (_) {
       // 저장소 용량 부족 시 예외 무시
     }
@@ -248,7 +259,7 @@ export class SaveManager {
 
   hasBackup(): boolean {
     try {
-      return window.localStorage.getItem(this.backupKey) !== null;
+      return AppStorage.getItem(this.backupKey) !== null;
     } catch (_) {
       return false;
     }
@@ -258,7 +269,7 @@ export class SaveManager {
     this.writeLockedFutureVersion = false;
     let rawStr = null;
     try {
-      rawStr = window.localStorage.getItem(this.key);
+      rawStr = AppStorage.getItem(this.key);
     } catch (_) {
       this.data = this.createDefault();
       return { status: 'default', message: '' };
@@ -309,6 +320,10 @@ export class SaveManager {
     return { status: 'ok', message: '' };
   }
 
+  /**
+   * 메모리 캐시를 갱신하고 AppStorage 쓰기 큐에 넣는다. 웹(localStorage 백엔드)에서는 큐가 비어 있을 때
+   * 그 자리에서 동기로 기록되므로 종전과 동일하다. 실제 백엔드 기록 완료는 `await AppStorage.flush()` 로 확인한다.
+   */
   save(): boolean {
     if (this.saveTimer !== null) {
       clearTimeout(this.saveTimer);
@@ -317,7 +332,7 @@ export class SaveManager {
     if (this.writeLockedFutureVersion) return false;
     try {
       this.data.updatedAtIso = new Date().toISOString();
-      window.localStorage.setItem(this.key, JSON.stringify(this.data));
+      AppStorage.setItem(this.key, JSON.stringify(this.data));
       return true;
     } catch (_) {
       return false;
@@ -333,7 +348,11 @@ export class SaveManager {
     if (this.writeLockedFutureVersion) return;
     if (!this.flushListenersBound && typeof window !== 'undefined') {
       this.flushListenersBound = true;
-      const flush = (): void => { if (this.saveTimer !== null) this.save(); };
+      const flush = (): void => {
+        if (this.saveTimer !== null) this.save();
+        // 묶어 저장한 값을 AppStorage 큐에서도 백엔드로 내보낸다(비동기 백엔드 대비 — 웹은 동기 기록).
+        void AppStorage.flush();
+      };
       window.addEventListener('pagehide', flush);
       document.addEventListener('visibilitychange', () => {
         if (document.hidden) flush();
@@ -443,10 +462,54 @@ export class SaveManager {
 
     const fromVersion = typeof parsed.version === 'number' ? parsed.version : 0;
     this.writeLockedFutureVersion = false;
-    this.data = this.migrate(parsed);
+
+    // ── 저장 코드 가져오기 보안 규칙 (하크 Minor — iap-product-plan §5.1) ──
+    //  ① purchases(유료 권한)는 가져온 코드로 덮어쓰지 않고 현재 기기 보유분과 OR 합집합한다
+    //     (결제 권한은 코드 가져오기로 사라지지 않는다).
+    //  ② 유료 우표 복제 방지 — 어느 쪽이든 구매 기록(purchases)이 있는 세이브를 가져올 때는
+    //     가져온 코드의 기념 우표 잔액으로 덮지 않고 현재 기기 잔액을 유지한다.
+    //     (다른 기기 코드를 반복 가져오기로 유료 우표를 불리거나 환불 회수를 우회하지 못하게.
+    //      주문 원장 time_post_office_orders_v1 은 SaveData 밖의 별도 키라 importCode 가 건드리지 않는다.)
+    //  ③ v8 이하의 순수 진행 데이터 코드(구매 기록 없음)는 종전과 동일하게 전체를 복원한다.
+    const merged = this.migrate(parsed);
+    const currentPurchases = readPurchases(this.data);
+    const incomingPurchases = readPurchases(parsed);
+    if (currentPurchases !== null || incomingPurchases !== null) {
+      const purchases = orMergePurchases(currentPurchases, incomingPurchases);
+      if (purchases !== undefined) merged.purchases = purchases;
+      merged.commemorativeStamps = this.data.commemorativeStamps;
+    }
+    this.data = merged;
     this.save();
     return { fromVersion, toVersion: this.data.version };
   }
+}
+
+/**
+ * purchases(유료 권한 — 향후 v9) 객체를 불리언 키만 골라 복사한다. 없으면 null.
+ * 지금 v8 세이브에는 이 필드가 없어서 — 존재만으로도 「구매 기록이 있는 세이브」로 본다.
+ */
+function readPurchases(raw: unknown): Record<string, boolean> | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const p = (raw as Record<string, unknown>).purchases;
+  if (!p || typeof p !== 'object' || Array.isArray(p)) return null;
+  const out: Record<string, boolean> = {};
+  for (const [k, v] of Object.entries(p as Record<string, unknown>)) {
+    if (typeof v === 'boolean') out[k] = v;
+  }
+  return out;
+}
+
+/** 두 purchases 를 OR 합집합한다 — 어느 한쪽에라도 있는 키를 모두 남기고 true 우선. */
+function orMergePurchases(
+  current: Record<string, boolean> | null,
+  incoming: Record<string, boolean> | null,
+): Record<string, boolean> | undefined {
+  if (current === null && incoming === null) return undefined;
+  const keys = new Set<string>([...Object.keys(current ?? {}), ...Object.keys(incoming ?? {})]);
+  const out: Record<string, boolean> = {};
+  for (const k of keys) out[k] = Boolean(current?.[k]) || Boolean(incoming?.[k]);
+  return out;
 }
 
 /** 도감 발견 기본값(v8): 모든 목록이 빈 배열 — 도감의 모든 항목이 미발견 상태에서 시작한다 */

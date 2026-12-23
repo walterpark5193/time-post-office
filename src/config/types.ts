@@ -309,6 +309,12 @@ export interface SaveData {
   bestMobileAvgFps: number;
   lastCardChoice: string;
   settings: SaveSettings;
+  /**
+   * 유료 권한(앱인토스 인앱결제) — v9에서 정식 필드가 된다. 현재 v8 기본값에는 넣지 않고,
+   * 저장 코드 가져오기(OR 병합)·유료 우표 복제 방지 규칙에서만 선택 필드로 다룬다.
+   * 예: { adFree: boolean; starterPack: boolean; stampBoost: boolean }
+   */
+  purchases?: Record<string, boolean>;
   updatedAtIso: string;
 }
 

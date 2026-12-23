@@ -27,6 +27,7 @@
  *   · mode               — 'normal' = 정규 배달(15분) · game.quickMode.id('express') = 특급 배달(5분).
  *                           모드를 섞어 복구하지 않도록 저장한다. 이 필드가 없는 구 체크포인트는 정규로 본다.
  */
+import { AppStorage } from './AppStorage';
 
 /** 체크포인트 저장 키 — 메타 세이브 키(time_post_office_save_v1)와 별개 */
 export const RUN_CHECKPOINT_KEY = 'time_post_office_run_checkpoint_v1';
@@ -376,7 +377,7 @@ export class RunCheckpointStore {
   read(): RunCheckpoint | null {
     let raw: string | null = null;
     try {
-      raw = window.localStorage.getItem(RUN_CHECKPOINT_KEY);
+      raw = AppStorage.getItem(RUN_CHECKPOINT_KEY);
     } catch (_) {
       return null;
     }
@@ -401,7 +402,7 @@ export class RunCheckpointStore {
 
   write(cp: RunCheckpoint): boolean {
     try {
-      window.localStorage.setItem(RUN_CHECKPOINT_KEY, JSON.stringify(cp));
+      AppStorage.setItem(RUN_CHECKPOINT_KEY, JSON.stringify(cp));
       return true;
     } catch (_) {
       return false;
@@ -410,14 +411,14 @@ export class RunCheckpointStore {
 
   clear(): void {
     try {
-      window.localStorage.removeItem(RUN_CHECKPOINT_KEY);
+      AppStorage.removeItem(RUN_CHECKPOINT_KEY);
     } catch (_) { /* 저장 불가 환경 무시 */ }
   }
 
   /** 저장된 원본 문자열을 그대로 읽는다 — 검증 스위트가 스키마 필드를 직접 확인할 때 쓴다 */
   raw(): string | null {
     try {
-      return window.localStorage.getItem(RUN_CHECKPOINT_KEY);
+      return AppStorage.getItem(RUN_CHECKPOINT_KEY);
     } catch (_) {
       return null;
     }

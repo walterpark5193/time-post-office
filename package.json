@@ -11,6 +11,7 @@
     "build": "tsc --noEmit && vite build",
     "build:toss": "tsc --noEmit && VITE_BUILD_TARGET=toss vite build",
     "preview": "vite preview --host",
+    "test:storage": "node --experimental-strip-types --test tests/app-storage.test.ts",
     "subset-font": "node scripts/subset-font.mjs"
   },
   "devDependencies": {

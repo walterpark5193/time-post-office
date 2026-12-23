@@ -1,6 +1,7 @@
 import './styles/main.css';
 import { CONFIG } from './config/loadConfig';
 import { startMainGame } from './core/Engine';
+import { AppStorage } from './save/AppStorage';
 
 declare global {
   interface Window {
@@ -27,8 +28,14 @@ function clearBootFallback(): void {
  * [MODULE: src/main.ts]
  * ?bench=1 쿼리일 때만 벤치 씬을 동적 import 한다.
  * → 프로덕션 본게임 번들에 벤치 코드(BenchScene·BenchMetrics·벤치 HUD)가 들어가지 않는다.
+ * 게임 시작 전에 AppStorage.preloadAll() 로 저장 키 전수를 비동기로 읽어 메모리 캐시에 올린다
+ * (SaveManager.load()·GameScene 생성자가 동기 getItem 으로 바로 읽을 수 있게 — 실패·시간 초과여도
+ *  캐시된 값/기본값으로 게임은 멈추지 않는다).
  */
 async function bootstrap(): Promise<void> {
+  AppStorage.installFlushHooks();
+  // 저장소 preload — GameScene 생성(SaveManager.load) 전에 반드시 끝낸다.
+  await AppStorage.preloadAll();
   const params = new URLSearchParams(window.location.search);
   // ?bench=1 벤치 씬(동적 import) — 토스 타깃에서는 __ENABLE_BENCH__=false 상수로 접혀 제외된다.
   if (__ENABLE_BENCH__ && params.get('bench') === '1') {

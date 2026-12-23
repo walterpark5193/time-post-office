@@ -1,6 +1,7 @@
 import type { EngineConfig, ViewportMetrics } from '../config/types';
 import { AudioUnlock } from '../audio/AudioUnlock';
 import { SaveManager } from '../save/SaveManager';
+import { AppStorage } from '../save/AppStorage';
 import { SpatialGrid } from '../core/SpatialGrid';
 import {
   DamageNumberPool,
@@ -522,7 +523,7 @@ export class BenchScene {
       corruptTestBtn.addEventListener('click', () => {
         try {
           const stashed = this.save.stashBeforeCorruptTest();
-          window.localStorage.setItem(this.cfg.save.benchStorageKey, '{BROKEN_JSON:::');
+          AppStorage.setItem(this.cfg.save.benchStorageKey, '{BROKEN_JSON:::');
           const res = this.save.load();
           this.renderSaveSummary();
           showToast(
