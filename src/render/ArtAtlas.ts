@@ -4,10 +4,11 @@ import { ART_POSE } from './PoseAnim';
 
 /* =========================================================================
    [MODULE: src/render/ArtAtlas.ts]
-   실제 아트 아틀라스 v2 — 캐릭터 6종×4포즈 + 적(일반 26종·엘리트 2종·보스 4종)×2포즈 = 88프레임
-   (2048×2816, 셀 256×256, 8열×11행, 256색 팔레트 + 알파).
+   실제 아트 아틀라스 v2 — 캐릭터 6종×4포즈 + 적(일반 26종·엘리트 2종·보스 8종)×2포즈 = 96프레임
+   (2048×3072, 셀 256×256, 8열×12행, 256색 팔레트 + 알파).
    - 일반 적 26종 = 본관(시간 우체국 본관) 10종 + 조선 한양 4종 + 서부 황야 4종 + 대항해 항구 4종 + 미래 궤도 우체국 4종, 맵별 전용 스폰.
-     8행(y=1792)=조선 한양 4종, 9행(y=2048)=서부 황야 4종, 10행(y=2304)=대항해 항구 4종(PR #116), 11행(y=2560)=미래 궤도 우체국 4종(PR #116).
+     8행(y=1792)=조선 한양 4종, 9행(y=2048)=서부 황야 4종, 10행(y=2304)=대항해 항구 4종(PR #116), 11행(y=2560)=미래 궤도 우체국 4종(PR #116),
+     12행(y=2816)=맵별 13:00 최종 보스 4종(통금 파발대감·황야 특급 기관장·폭풍의 우편선장·영원의 우체국장, PR #127).
    - 프레임 좌표·셀 원점은 atlas-v2.json 단일 출처 (아트 합성 산출물 그대로).
    - 렌더는 trim이 아니라 **셀(256×256) 기준**이다:
        배율 = 표시 높이 ÷ 해당 개체 Pose1 trim 높이
@@ -27,8 +28,8 @@ export const ART_ID = {
   CHARACTER_BASE: 0, // 0..5 민준/한결/제시/엘리자베스/레코/노바
   ENEMY_BASE: 6,     // 6..31 본관 10종 + 조선 한양 4종 + 서부 황야 4종 + 대항해 항구 4종(bottle_mail..cannon_beacon) + 미래 궤도 우체국 4종(data_packet..chrono_glitch)
   ELITE_BASE: 32,    // 32..33 반송된 소포/녹슨 우체통
-  BOSS_BASE: 34,     // 34..37 분류기 골렘/반송왕/보관소 감시자/망각의 사서
-  COUNT: 38
+  BOSS_BASE: 34,     // 34..41 분류기 골렘/반송왕/보관소 감시자/망각의 사서 + 맵별 최종 보스 4종(PR #127)
+  COUNT: 42
 };
 
 const CELL = 256;
@@ -122,11 +123,20 @@ const OBJECT_FRAMES: readonly (readonly [string, string, string, string])[] = [
   ['enemy10-archive-warden', 'enemy10-archive-warden-move',
     'enemy10-archive-warden', 'enemy10-archive-warden'],
   ['enemy8-librarian-of-oblivion', 'enemy8-librarian-of-oblivion-move',
-    'enemy8-librarian-of-oblivion', 'enemy8-librarian-of-oblivion']
+    'enemy8-librarian-of-oblivion', 'enemy8-librarian-of-oblivion'],
+  // PR #127 — 맵별 13:00 최종 보스 4종(12행 y=2816)
+  ['enemy33-curfew-pabaldaegam', 'enemy33-curfew-pabaldaegam-move',
+    'enemy33-curfew-pabaldaegam', 'enemy33-curfew-pabaldaegam'],
+  ['enemy34-prairie-express-conductor', 'enemy34-prairie-express-conductor-move',
+    'enemy34-prairie-express-conductor', 'enemy34-prairie-express-conductor'],
+  ['enemy35-storm-post-captain', 'enemy35-storm-post-captain-move',
+    'enemy35-storm-post-captain', 'enemy35-storm-post-captain'],
+  ['enemy36-eternal-postmaster', 'enemy36-eternal-postmaster-move',
+    'enemy36-eternal-postmaster', 'enemy36-eternal-postmaster']
 ];
 
-/** 아틀라스가 정확히 덮어야 하는 고유 프레임 수 — 캐릭터 24 + 일반 적 52 + 엘리트 4 + 보스 8 = 88 */
-const UNIQUE_FRAME_COUNT = 88;
+/** 아틀라스가 정확히 덮어야 하는 고유 프레임 수 — 캐릭터 24 + 일반 적 52 + 엘리트 4 + 보스 16 = 96 */
+const UNIQUE_FRAME_COUNT = 96;
 
 interface AtlasFrame {
   x: number; y: number; w: number; h: number;
@@ -218,7 +228,7 @@ export class ArtAtlas {
       this.anchorX[id] = idle.x - idle.cell[0] + idle.w * 0.5;
       this.anchorY[id] = idle.y - idle.cell[1] + idle.h;
     }
-    // 프레임 테이블(캐릭터 24 + 적 24 + 보스 8)을 정확히 덮는지 한 번만 확인
+    // 프레임 테이블(캐릭터 24 + 일반 적 52 + 엘리트 4 + 보스 16)을 정확히 덮는지 한 번만 확인
     if (seen.size !== UNIQUE_FRAME_COUNT) {
       throw new Error('[atlas-v2.json] 프레임 테이블이 ' + UNIQUE_FRAME_COUNT + '종이 아닙니다: ' + seen.size);
     }
@@ -310,7 +320,7 @@ export class ArtAtlas {
   /**
    * 흰색 실루엣 베이킹 (피격 플래시용, 로드 후 1회).
    * 플래시 대상은 적·엘리트·보스 프레임(기본·이동)뿐이라 아틀라스 전체가 아닌
-   * 대상 프레임 수만큼의 셀만 베이킹한다 (현재 48프레임 = 24개체×2포즈, 7×7 격자).
+   * 대상 프레임 수만큼의 셀만 베이킹한다 (현재 72프레임 = 36개체×2포즈, 9×8 격자).
    * 격자는 프레임 수에서 계산하므로 ART_ID가 늘어도 셀이 잘리지 않는다.
    */
   private bakeFlash(): void {

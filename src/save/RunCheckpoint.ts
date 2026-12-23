@@ -15,6 +15,8 @@
  * v2(PR #66 사후 리뷰 Major 3·Minor 3)에서 늘어난 필드
  *   · bossKilled[]        — 보스별 처치 여부. 복구 시 **처치한 보스만** 재소환에서 뺀다
  *                           (미처치 보스를 elapsedSec 만으로 건너뛰던 익스플로잇 차단).
+ *                           PR #127(맵별 13:00 최종 보스 4종)으로 bosses 4종→8종이 되어 길이가 8이 됐다 —
+ *                           구 체크포인트(길이 4)는 길이 검증에서 오류 없이 폐기된다(clear, 버전 2 유지).
  *   · destructStampsThisRun / parcelStampsThisRun — 판당 우표 상한(각 12) 소진량. 복구로
  *                           상한이 리셋되던 무한 파밍 차단.
  *   · resumeCount         — 이 런에 이미 쓴 복구 횟수(0~2). 3번째 복구를 막는 판당 상한.
@@ -200,7 +202,7 @@ function readBanishedIds(raw: unknown, rules: CheckpointRules): string[] | null 
   return out;
 }
 
-/** 보스별 처치 여부 — engine.json bosses 길이와 같은 boolean 배열만 받는다 */
+/** 보스별 처치 여부 — engine.json bosses 길이와 같은 boolean 배열만 받는다 (현재 8종 — PR #127) */
 function readBossKilled(raw: unknown, rules: CheckpointRules): boolean[] | null {
   if (!Array.isArray(raw) || raw.length !== rules.bossCount) return null;
   const out: boolean[] = [];

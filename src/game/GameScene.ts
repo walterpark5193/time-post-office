@@ -85,8 +85,9 @@ import {
  *   레벨업 카드 후보 구성 같은 비핫패스에서만 할당한다.
  * - 무기/패시브/적 수치는 전부 engine.json game 섹션 데이터 테이블.
  * - 진화: 무기 Lv.8 + 대응 패시브 Lv.1 이상 + 소포 상자(엘리트·보스 드롭).
- * - 보스: 3:30 분류기 골렘 / 7:00 반송왕 / 10:00 보관소 감시자 / 13:00 망각의 사서(최종). 메타: 기념 우표·캐릭터 해금(SaveManager v3).
- * - 아트: atlas-v2 72프레임(캐릭터 6×4포즈·적 일반 18종(본관 10·한양 4·서부 4)/엘리트 2종/보스 4종×2포즈) + 좌우 반전. 포즈 선택은
+ * - 보스: 3:30 분류기 골렘 / 7:00 반송왕 / 10:00 보관소 감시자(모든 맵 공통) + 13:00 맵별 전용 최종 보스 5종
+ *   (본관 망각의 사서 · 조선 한양 통금 파발대감 · 서부 황야 황야 특급 기관장 · 대항해 항구 폭풍의 우편선장 · 미래 궤도 영원의 우체국장). 메타: 기념 우표·캐릭터 해금(SaveManager v3).
+ * - 아트: atlas-v2 96프레임(캐릭터 6×4포즈·적 일반 26종(본관 10·한양 4·서부 4·항구 4·궤도 4)/엘리트 2종/보스 8종×2포즈) + 좌우 반전. 포즈 선택은
  *   렌더 계층 타이머(PoseAnim)만 사용하고 시뮬레이션 수치는 건드리지 않는다.
  *   로드 전에는 플레이스홀더 폴백.
  * - 스테이지 3종(본관/조선 한양/서부 황야): 배경 색감·바닥 패턴·BGM과 스폰되는 일반 적 구성이 맵별로 완전히 다르다
@@ -3113,26 +3114,86 @@ export class GameScene {
     const phase1 = Math.round(g.tuning.bossPhase1HpRatio * 100);
     const phase2 = Math.round(g.tuning.bossPhase2HpRatio * 100);
     const bossFound = g.bosses.filter((b) => this.isDiscovered('bosses', b.id)).length;
-    const bossGrid = addSection('boss', 'is-boss-group',
-      '보스 · 모든 근무지 ' + g.bosses.length + '종', bossFound, g.bosses.length);
-    for (const b of g.bosses) {
-      const at = timeLabel(b.spawnSec);
-      let desc: string;
+    const bossWrap = document.createElement('section');
+    bossWrap.className = 'codex-enemy-section';
+    bossWrap.dataset.stage = 'boss';
+    const bossHead = document.createElement('h3');
+    bossHead.className = 'codex-subhead is-boss-group';
+    const bossTitle = document.createElement('span');
+    bossTitle.className = 'codex-subhead-title';
+    bossTitle.textContent = '보스 · 모든 근무지 ' + g.bosses.length + '종';
+    const bossCount = document.createElement('span');
+    bossCount.className = 'codex-subhead-count';
+    bossCount.textContent = '발견 ' + bossFound + '/' + g.bosses.length + '종';
+    bossHead.append(bossTitle, bossCount);
+    const bossGroups = document.createElement('div');
+    bossGroups.className = 'codex-boss-groups';
+    bossWrap.append(bossHead, bossGroups);
+    wrap.appendChild(bossWrap);
+
+    const bossDesc = (b: typeof g.bosses[number], at: string): string => {
       if (b.id === 'sorting_golem') {
-        desc = '모든 근무지에서 ' + at + '에 등장하는 첫 보스. 돌진·조준 부채꼴 탄막·택배 비를 사용하며, 체력 '
+        return '모든 근무지 ' + at + '에 등장하는 첫 보스. 돌진·조준 부채꼴 탄막·택배 비를 사용하며, 체력 '
           + phase1 + '%·' + phase2 + '%에서 공격이 빨라집니다.';
       } else if (b.id === 'return_king') {
-        desc = '모든 근무지에서 ' + at + '에 등장하는 보스. 돌진·소포 낙하·도장 공격을 사용하며, 체력 '
+        return '모든 근무지 ' + at + '에 등장하는 보스. 돌진·소포 낙하·도장 찍기를 사용하며, 체력 '
           + phase1 + '%·' + phase2 + '%에서 공격이 빨라집니다.';
       } else if (b.id === 'archive_warden') {
-        desc = '모든 근무지에서 ' + at + '에 등장하는 후반 보스. 도장 찍기·방사형 탄막·소환·조준 부채꼴 공격을 사용하며, 체력 '
+        return '모든 근무지 ' + at + '에 등장하는 후반 보스. 도장 찍기·방사형 탄막·소환·조준 부채꼴을 사용하며, 체력 '
           + phase1 + '%·' + phase2 + '%에서 공격이 빨라집니다.';
       } else if (b.id === 'forgetting_librarian') {
-        desc = '모든 근무지에서 ' + at + '에 등장하는 최종 보스. 방사형 탄막, 소환, 조준 부채꼴 공격을 사용합니다. 물리치면 즉시 배달 완료!';
-      } else {
-        desc = '모든 근무지에서 ' + at + '에 등장하는 보스.';
+        return '시간 우체국 본관의 최종 보스. ' + at + '에 등장해 방사형 탄막·소환·조준 부채꼴을 사용합니다. 물리치면 즉시 배달 완료!';
+      } else if (b.id === 'curfew_pabaldaegam') {
+        return '조선 한양 거리의 최종 보스. ' + at + '에 등장해 빠른 연속 돌진·조준 부채꼴·도장 찍기를 사용합니다. 물리치면 즉시 배달 완료!';
+      } else if (b.id === 'prairie_express_conductor') {
+        return '서부 황야의 최종 보스. ' + at + '에 등장해 돌진·석탄 택배 비·부하 소환을 사용합니다. 물리치면 즉시 배달 완료!';
+      } else if (b.id === 'storm_post_captain') {
+        return '대항해 항구의 최종 보스. ' + at + '에 등장해 도장 찍기·방사형 탄막·부하 소환·조준 부채꼴을 사용합니다. 물리치면 즉시 배달 완료!';
+      } else if (b.id === 'eternal_postmaster') {
+        return '미래 궤도 우체국의 최종 보스. ' + at + '에 등장해 방사형 탄막·조준 부채꼴·부하 소환·도장 찍기·돌진을 사용합니다. 물리치면 즉시 배달 완료!';
       }
-      addCard(bossGrid, 'boss', b.name, b.artFrame, desc, this.isDiscovered('bosses', b.id), 'boss');
+      return (b.stageId ? '이 맵의 최종 보스. ' : '모든 근무지에서 ') + at + '에 등장하는 보스.';
+    };
+
+    // 보스 8종 = 모든 근무지 공통 3종 + 맵별 13:00 최종 보스 1종(5개 맵) — 맵별 구분으로 묶어 보여 준다
+    const addBossGroup = (groupId: string, headingClass: string, title: string, list: number[]): void => {
+      let found = 0;
+      for (const i of list) if (this.isDiscovered('bosses', g.bosses[i].id)) found++;
+      const sub = document.createElement('section');
+      sub.className = 'codex-enemy-section codex-boss-group';
+      sub.dataset.bossGroup = groupId;
+      const head = document.createElement('h4');
+      head.className = 'codex-subhead is-stage ' + headingClass;
+      const titleEl = document.createElement('span');
+      titleEl.className = 'codex-subhead-title';
+      titleEl.textContent = title;
+      const countEl = document.createElement('span');
+      countEl.className = 'codex-subhead-count';
+      countEl.textContent = '발견 ' + found + '/' + list.length + '종';
+      head.append(titleEl, countEl);
+      const grid = document.createElement('div');
+      grid.className = 'codex-list codex-grid-enemies';
+      sub.append(head, grid);
+      bossGroups.appendChild(sub);
+      for (const i of list) {
+        const b = g.bosses[i];
+        addCard(grid, 'boss', b.name, b.artFrame, bossDesc(b, timeLabel(b.spawnSec)),
+          this.isDiscovered('bosses', b.id), b.stageId ?? 'common');
+      }
+    };
+    const commonBosses: number[] = [];
+    for (let i = 0; i < g.bosses.length; i++) {
+      if (g.bosses[i].stageId === undefined) commonBosses.push(i);
+    }
+    if (commonBosses.length > 0) {
+      addBossGroup('common', 'is-boss-group', '모든 근무지 공통 · 보스 ' + commonBosses.length + '종', commonBosses);
+    }
+    for (const stage of STAGES) {
+      const list: number[] = [];
+      for (let i = 0; i < g.bosses.length; i++) {
+        if (g.bosses[i].stageId === stage.id) list.push(i);
+      }
+      addBossGroup(stage.id, 'is-stage-' + stage.id, stage.name + ' · 최종 보스 ' + list.length + '종', list);
     }
     return wrap;
   }
@@ -3894,6 +3955,9 @@ export class GameScene {
     mkBtn('btn-debug-boss', '반송왕 소환', () => { if (this.started && !this.over) this.spawnBoss(bossIdx('return_king')); });
     mkBtn('btn-debug-warden', '보관소 감시자 소환', () => { if (this.started && !this.over) this.spawnBoss(bossIdx('archive_warden')); });
     mkBtn('btn-debug-librarian', '사서 소환', () => { if (this.started && !this.over) this.spawnBoss(bossIdx('forgetting_librarian')); });
+    mkBtn('btn-debug-final-boss', '최종 보스 소환', () => {
+      if (this.started && !this.over) this.spawnBoss(this.finalBossIdx(this.stage().id));
+    });
     mkBtn('btn-debug-evolve', '진화 강제', () => {
       if (!this.started || this.over) return;
       // 보유 첫 무기를 Lv.8 + 대응 패시브 Lv.1로 만들고 상자 지급
@@ -4948,14 +5012,19 @@ export class GameScene {
 
     // 이미 처치한 보스만 재소환에서 뺀다 — 미처치 보스는 elapsedSec 이 spawnSec 을 넘었어도 다시 등장한다
     // (사서·반송왕을 일시정지→새로고침으로 건너뛰던 익스플로잇 차단. 살아 있던 보스는 HP 전량으로 재소환된다)
+    // 이 맵에 등장하는 보스(공통 + 맵 전용 최종 보스)만 복원 대상 — 다른 맵 전용 보스 인덱스는 스폰 루프에서 걸러진다
+    const cpStageId = this.stage().id;
     for (let i = 0; i < g.bosses.length; i++) {
+      if (!this.bossInStage(i, cpStageId)) continue;
       this.bossKilled[i] = cp.bossKilled[i] ? 1 : 0;
       this.bossSpawned[i] = this.bossKilled[i] === 1 ? 1 : 0;
     }
-    // 후순위 보스 등장 시각을 지난 복구라면 선순위 보스는 슬롯이 밀려난 뒤다 — 미처치
+    // 같은 맵의 후순위 보스 등장 시각을 지난 복구라면 선순위 보스는 슬롯이 밀려난 뒤다 — 미처치
     // 기록이어도 다시 소환하지 않는다 (같은 프레임 소환→「물러납니다」 토스트 방지, PR #68 사후 리뷰 Minor)
-    for (let i = 0; i < g.bosses.length - 1; i++) {
+    for (let i = 0; i < g.bosses.length; i++) {
+      if (!this.bossInStage(i, cpStageId)) continue;
       for (let j = i + 1; j < g.bosses.length; j++) {
+        if (!this.bossInStage(j, cpStageId)) continue;
         if (cp.elapsedSec >= g.bosses[j].spawnSec) { this.bossSpawned[i] = 1; break; }
       }
     }
@@ -6278,15 +6347,16 @@ export class GameScene {
     const g = this.cfg.game;
     // 보스 슬롯 예약: 아직 등장하지 않은 보스가 있으면 적 풀 마지막 1칸을 비워 둔다.
     // (보스가 살아 있으면 다음 보스는 그 슬롯을 교체하므로 예약 불필요)
+    const stage = this.stage();
     if (this.bossEnemyId < 0) {
       let bossPending = false;
       for (let i = 0; i < g.bosses.length; i++) {
+        if (!this.bossInStage(i, stage.id)) continue;
         if (this.bossSpawned[i] === 0) { bossPending = true; break; }
       }
       if (bossPending && this.enemies.count >= this.enemies.cap - 1) return -1;
     }
     const minutes = this.gameTime / 60;
-    const stage = this.stage();
     // PR #114: 맵별 일반 적 완전 분리 — spawnWeightMul <= 0인 적은 해금 시각과 무관하게 스폰 후보에서 제외한다.
     // (본관은 본관 10종만, 한양은 한양 4종, 서부는 서부 4종만 나온다)
     // 강제 종류(스테이지 시간대 이벤트)도 그 맵에 없는 적이면 무시하고 정상 추첨으로 돌린다.
@@ -6418,11 +6488,22 @@ export class GameScene {
 
   /* ---------------- 보스 ---------------- */
 
+  /** 이 보스가 해당 스테이지에 등장하는가 — stageId 없는 공통 보스는 모든 맵, stageId 있는 보스는 그 맵 전용(13:00 최종). */
+  private bossInStage(defIdx: number, stageId: string): boolean {
+    const def = this.cfg.game.bosses[defIdx];
+    return def !== undefined && (def.stageId === undefined || def.stageId === stageId);
+  }
+
+  /** 그 스테이지의 13:00 최종 보스(stageId 전용 보스) 인덱스 — 없으면 -1 */
+  private finalBossIdx(stageId: string): number {
+    return this.cfg.game.bosses.findIndex((b) => b.stageId === stageId);
+  }
+
   private spawnBoss(defIdx: number): void {
     const def = this.cfg.game.bosses[defIdx];
     if (!def) return;
     if (this.bossEnemyId >= 0) {
-      // 보스 슬롯은 1개 — 후순위 보스(13:00 사서) 등장 시 남은 선순위 보스
+      // 보스 슬롯은 1개 — 후순위 보스(13:00 최종 보스) 등장 시 남은 선순위 보스
       // (반송왕)는 보상 없이 퇴장시키고 HUD를 교체한다. 같은/선순위 보스 재소환은 무시.
       if (defIdx <= this.bossDefIdx) return;
       const oldDef = this.cfg.game.bosses[this.bossDefIdx];
@@ -6502,8 +6583,8 @@ export class GameScene {
     this.showEvolutionStamp({ stampText: '배달 완료 — ' + def.name + ' 격파!' });
     this.audio.playTone(784, 0.22, 0.08);
     showToast(def.name + ' 처치! 소포 상자 ' + this.cfg.game.meta.bossChestCount + '개');
-    if (def.id === 'forgetting_librarian' && !this.overtimeActive && this.hp > 0) {
-      // 사서: 상자 3개 즉시 개봉 큐 → 전부 처리 후 클리어(연장 근무 선택 모달, +50 보너스)
+    if (def.stageId === this.stage().id && !this.overtimeActive && this.hp > 0) {
+      // 이 맵의 13:00 최종 보스: 상자 3개 즉시 개봉 큐 → 전부 처리 후 클리어(연장 근무 선택 모달, +50 보너스)
       // 피니시 슬로우모션이 남아 있으면 개봉 모달을 바로 열지 않는다 — 열면 paused로 동결되어
       // 소인이 모달에 가리고 슬로우모션이 연장 근무 시작까지 밀린다. 모션이 끝나면 fixedUpdate에서 pumpPopups.
       // reduced-motion이면 슬로우모션이 없으므로(bossSlowMoSec=0) 여기서 바로 연다.
@@ -11586,8 +11667,10 @@ export class GameScene {
       // PR-B 스테이지 스폰 이벤트 (예고 3초 → 발동, 보스전 중이면 연기)
       this.updateSpawnEvents();
 
-      // 보스 스폰 (7:00 반송왕 / 13:00 망각의 사서)
+      // 보스 스폰 — 공통 보스(3:30·7:00·10:00) + 이 맵 전용 13:00 최종 보스만
+      const bossStageId = this.stage().id;
       for (let i = 0; i < g.bosses.length; i++) {
+        if (!this.bossInStage(i, bossStageId)) continue;
         if (this.bossSpawned[i] === 0 && this.gameTime >= g.bosses[i].spawnSec) {
           this.spawnBoss(i);
         }
