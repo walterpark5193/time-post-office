@@ -56,6 +56,7 @@ import { createMetaIcon } from '../ui/MetaIcons';
 import { emitMenuSelection, MENU_SCREEN_EVENT } from '../ui/menuSelection';
 import { renderJournal, isJournalTab, type JournalTab } from '../ui/DeliveryJournal';
 import { shareCardImage } from '../ui/ShareCard';
+import { WORLD_NODE_POS, routePathD, routeSegmentState, stageIconSvg, stageSceneSvg, worldMapDecorSvg } from '../ui/stageMapArt';
 import { appendHighlightedText, showToast } from '../utils/uiHelpers';
 import { STAGES, STAGE_STORAGE_KEY, STAGE_UNLOCK_STORAGE_KEY, SOUND_STORAGE_KEY, BGM_STORAGE_KEY, SFX_STORAGE_KEY, EFFECT_DIM_STORAGE_KEY, DAMAGE_NUMBER_STORAGE_KEY, SCREEN_SHAKE_STORAGE_KEY, JUICE_FX_STORAGE_KEY, type StageDef } from './Stages';
 import {
@@ -436,6 +437,8 @@ export class GameScene {
   private spawnTimer = 0; private eliteTimer = 0; private eliteCount = 0;
   private rngState = 0x9e3779b9;
   private stageIdx = 0;
+  /** 맵 선택 화면 단계 — world=전체 원형 지도(세부 단계 숨김), detail=세부 지도(모드 노선) */
+  private stageMapView: 'world' | 'detail' = 'world';
   /** 야간 할증 모드 활성 여부 (체크포인트 v2 무변경, localStorage 별도 키) */
   private nightSurcharge = false;
   /** 5분 퀵 모드 「특급 배달」 — 메뉴에서 고른 모드(저장값)와 이번 런에 적용된 모드 */
@@ -1358,6 +1361,10 @@ export class GameScene {
     this.syncMenuSelection();
     this.syncNightSurchargeUi();
     this.syncJuiceToggleUi();
+    document.getElementById('btn-stage-back')?.addEventListener('click', () => {
+      this.stageMapView = 'world';
+      this.renderStageSelect();
+    });
     document.getElementById('btn-mode-normal')?.addEventListener('click', () => {
       if (this.quickModeSelected) this.setQuickModeSelected(false);
     });
@@ -1574,67 +1581,159 @@ export class GameScene {
       + Math.round(stage.unlockReachSec / 60) + '분 도달 시 해금';
   }
 
+  /**
+   * 맵 선택 2단계 렌더 — 전체 원형 지도(world) ↔ 세부 지도(detail).
+   * world: 양피지 원형 지도 위에 근무지 5곳을 마을 노드로 놓고 점선 노선으로 잇는다.
+   *        세부 단계(정규/특급/야간/일일)는 이 화면에 보이지 않는다.
+   * detail: 고른 근무지의 풍경 배너 + 모드 노선(기존 토글 박스를 그대로 품는다).
+   */
   private renderStageSelect(): void {
     const wrap = document.getElementById('stage-select');
     if (!wrap) return;
     wrap.textContent = '';
-    // P1 챕터 진행: 근무지 5곳 소인 스탬프 지도 (해금=테두리, 클리어=소인 채움)
-    const chapterMap = document.createElement('div');
-    chapterMap.className = 'chapter-map';
-    chapterMap.setAttribute('aria-label', '근무지 챕터 진행');
+    const worldView = document.getElementById('stage-world-view');
+    const detailView = document.getElementById('stage-detail-view');
+    const guide = document.getElementById('stage-guide');
+    const startBtn = document.getElementById('btn-start-bench');
+    const inDetail = this.stageMapView === 'detail';
+    worldView?.classList.toggle('hidden', inDetail);
+    detailView?.classList.toggle('hidden', !inDetail);
+    if (guide) {
+      guide.textContent = inDetail
+        ? '세부 지도 · 배달 방식을 골라 출발하세요'
+        : '전체 지도 · 근무지를 눌러 세부 배달로 이동 · 이전 구역 10분 생존 시 다음 해금';
+    }
+    // 전체 지도에서는 출발 버튼을 숨긴다 — 근무지를 골라 세부 지도로 들어가야 출발한다
+    startBtn?.classList.toggle('hidden', !inDetail);
+
+    // ── 전체 원형 지도 ──
+    const map = document.createElement('div');
+    map.className = 'world-map';
+    map.setAttribute('role', 'group');
+    map.setAttribute('aria-label', '전체 지도 — 근무지 선택');
+    const decor = document.createElement('div');
+    decor.className = 'world-map-decor-wrap';
+    decor.innerHTML = worldMapDecorSvg();
+    map.appendChild(decor);
+    // 노선 (SVG 점선/실선)
+    const NS = 'http://www.w3.org/2000/svg';
+    const routeSvg = document.createElementNS(NS, 'svg');
+    routeSvg.setAttribute('class', 'world-map-route');
+    routeSvg.setAttribute('viewBox', '0 0 100 100');
+    routeSvg.setAttribute('aria-hidden', 'true');
+    for (let i = 0; i < STAGES.length - 1; i++) {
+      const prev = STAGES[i];
+      const rec = this.save.data.records.stages[prev.id];
+      const state = routeSegmentState(!!rec && rec.clears > 0, this.isStageUnlocked(i + 1));
+      const path = document.createElementNS(NS, 'path');
+      path.setAttribute('d', routePathD(WORLD_NODE_POS[i], WORLD_NODE_POS[i + 1], i % 2 === 0 ? 7 : -7));
+      path.setAttribute('class', 'world-route-seg is-' + state);
+      routeSvg.appendChild(path);
+    }
+    map.appendChild(routeSvg);
+    // 다음 목적지(해금됐지만 미클리어인 첫 근무지)에 도전 깃발
+    const frontierIdx = STAGES.findIndex((stage, idx) => {
+      const rec = this.save.data.records.stages[stage.id];
+      return this.isStageUnlocked(idx) && !(rec && rec.clears > 0);
+    });
     STAGES.forEach((stage, idx) => {
       const unlocked = this.isStageUnlocked(idx);
       const rec = this.save.data.records.stages[stage.id];
       const cleared = !!rec && rec.clears > 0;
-      const node = document.createElement('div');
-      node.className = 'chapter-node' + (cleared ? ' is-cleared' : unlocked ? ' is-unlocked' : ' is-locked')
-        + (idx === this.stageIdx ? ' is-current' : '');
-      const stamp = document.createElement('span');
-      stamp.className = 'chapter-stamp';
-      stamp.textContent = cleared ? '完' : unlocked ? String(idx + 1) : '?';
-      const label = document.createElement('span');
-      label.className = 'chapter-label';
-      label.textContent = unlocked ? stage.name : '???';
-      node.append(stamp, label);
-      chapterMap.appendChild(node);
-      if (idx < STAGES.length - 1) {
-        const link = document.createElement('span');
-        link.className = 'chapter-link' + (cleared ? ' is-done' : '');
-        chapterMap.appendChild(link);
-      }
-    });
-    wrap.appendChild(chapterMap);
-    STAGES.forEach((stage, idx) => {
-      const unlocked = this.isStageUnlocked(idx);
+      const pos = WORLD_NODE_POS[idx];
       const btn = document.createElement('button');
       btn.type = 'button';
-      btn.className = 'char-btn' + (idx === this.stageIdx ? ' selected' : '')
-        + (unlocked ? '' : ' locked');
-      const era = document.createElement('div'); era.className = 'char-era'; era.textContent = stage.era;
-      const name = document.createElement('div'); name.className = 'char-name'; name.textContent = stage.name;
-      const sub = document.createElement('div'); sub.className = 'char-sub'; sub.textContent = stage.desc;
-      const cost = document.createElement('div'); cost.className = 'char-cost';
-      if (!unlocked) {
-        cost.textContent = '잠김 · ' + this.stageUnlockText(stage);
-      } else {
-        cost.textContent = idx === this.stageIdx ? '선택됨' : '눌러서 선택';
+      btn.className = 'world-node'
+        + (cleared ? ' is-cleared' : unlocked ? ' is-unlocked' : ' is-locked')
+        + (idx === this.stageIdx ? ' is-current' : '')
+        + (idx === STAGES.length - 1 ? ' is-final' : '');
+      btn.style.left = pos.x + '%';
+      btn.style.top = pos.y + '%';
+      btn.setAttribute('aria-label', unlocked
+        ? stage.name + ' — ' + stage.era + (cleared ? ' · 클리어 완료' : '') + ' · 눌러서 세부 지도 열기'
+        : '잠긴 근무지 — ' + this.stageUnlockText(stage));
+      const medallion = document.createElement('span');
+      medallion.className = 'world-node-medallion';
+      medallion.style.background = unlocked ? stage.floor : '';
+      medallion.innerHTML = stageIconSvg(stage.pattern);
+      const stamp = document.createElement('span');
+      stamp.className = 'world-node-stamp';
+      stamp.textContent = cleared ? '完' : unlocked ? String(idx + 1) : '?';
+      medallion.appendChild(stamp);
+      if (idx === frontierIdx) {
+        const flag = document.createElement('span');
+        flag.className = 'world-node-flag';
+        flag.textContent = '도전';
+        medallion.appendChild(flag);
       }
-      btn.appendChild(era); btn.appendChild(name); btn.appendChild(sub); btn.appendChild(cost);
+      const label = document.createElement('span');
+      label.className = 'world-node-label';
+      label.textContent = unlocked ? stage.name : '???';
+      const era = document.createElement('span');
+      era.className = 'world-node-era';
+      era.textContent = unlocked ? stage.era : '잠김';
+      btn.append(medallion, label, era);
       btn.addEventListener('click', () => {
         if (!unlocked) {
-          showToast(cost.textContent);
+          showToast('잠김 · ' + this.stageUnlockText(stage));
           return;
         }
         this.stageIdx = idx;
         try {
           AppStorage.setItem(STAGE_STORAGE_KEY, stage.id);
         } catch (_) { /* 저장 불가 환경 무시 */ }
+        this.stageMapView = 'detail';
         this.renderStageSelect();
         this.syncMenuSelection();
         this.render();
       });
-      wrap.appendChild(btn);
+      map.appendChild(btn);
     });
+    const caption = document.createElement('p');
+    caption.className = 'world-map-caption';
+    caption.textContent = '마을에서 마을로, 우체국이 이어진다 — 노선을 따라 중심의 궤도 우체국까지';
+    wrap.append(map, caption);
+
+    // ── 세부 지도 머리 (풍경 배너 + 기록) ──
+    const head = document.getElementById('stage-detail-head');
+    if (head) {
+      head.textContent = '';
+      const stage = this.stage();
+      const rec = this.save.data.records.stages[stage.id];
+      const banner = document.createElement('div');
+      banner.className = 'stage-scene-banner';
+      banner.innerHTML = stageSceneSvg(stage.pattern, stage.floor);
+      const title = document.createElement('div');
+      title.className = 'stage-detail-title';
+      const nameEl = document.createElement('span');
+      nameEl.className = 'stage-detail-name';
+      nameEl.textContent = stage.name;
+      const eraEl = document.createElement('span');
+      eraEl.className = 'stage-detail-era';
+      eraEl.textContent = stage.era;
+      title.append(nameEl, eraEl);
+      const desc = document.createElement('p');
+      desc.className = 'stage-detail-desc';
+      desc.textContent = stage.desc;
+      const record = document.createElement('p');
+      record.className = 'stage-detail-record mono';
+      if (rec && (rec.clears > 0 || rec.bestSurvivalSec > 0)) {
+        const best = Math.floor(rec.bestSurvivalSec / 60) + ':'
+          + String(rec.bestSurvivalSec % 60).padStart(2, '0');
+        record.textContent = '클리어 ' + rec.clears + '회 · 최고 생존 ' + best
+          + (rec.bestKills > 0 ? ' · 최고 처치 ' + rec.bestKills : '');
+      } else {
+        record.textContent = '아직 배달 기록이 없어요 — 첫 배달을 떠나 보세요';
+      }
+      head.append(banner, title, desc, record);
+      const next = STAGES[this.stageIdx + 1];
+      if (next && !this.isStageUnlocked(this.stageIdx + 1)) {
+        const hint = document.createElement('p');
+        hint.className = 'stage-detail-hint';
+        hint.textContent = '다음 근무지는 ' + this.stageUnlockText(next);
+        head.appendChild(hint);
+      }
+    }
     const bgmBtn = document.getElementById('btn-bgm-toggle');
     if (bgmBtn) { bgmBtn.textContent = this.audio.bgmMuted ? '음악 꺼짐' : '음악 켜짐'; bgmBtn.setAttribute('aria-pressed', this.audio.bgmMuted ? 'false' : 'true'); }
     const sfxBtn = document.getElementById('btn-sfx-toggle');
@@ -1973,7 +2072,12 @@ export class GameScene {
     window.addEventListener(MENU_SCREEN_EVENT, (e: Event) => {
       const detail = (e as CustomEvent<{ screen?: string }>).detail;
       if (detail?.screen === 'title') this.refreshResumeButton();
-      if (detail?.screen === 'stage') this.renderDailyChallengeCard();
+      if (detail?.screen === 'stage') {
+        // 맵 선택은 전체 지도부터 — 판을 마친 뒤 해금·클리어 소인이 바뀌었을 수 있어 다시 그린다
+        this.stageMapView = 'world';
+        this.renderStageSelect();
+        this.renderDailyChallengeCard();
+      }
       // 스킬 트리 화면에 들어올 때마다 다시 그린다 — 판을 마친 뒤 기념 우표 잔액·해금 상태가 바뀌었을 수 있다
       if (detail?.screen === 'upgrades') {
         const pill = document.getElementById('meta-stamps');
