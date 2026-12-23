@@ -209,3 +209,5 @@ export const SFX_STORAGE_KEY = 'time_post_office_sfx_v1';
 export const EFFECT_DIM_STORAGE_KEY = 'time_post_office_effect_dim_v1';
 export const DAMAGE_NUMBER_STORAGE_KEY = 'time_post_office_damage_number_v1';
 export const SCREEN_SHAKE_STORAGE_KEY = 'time_post_office_screen_shake_v1';
+/** PR #122: 타격 연출 6종(히트스톱·비네트·미세 줌·스쿼시&스트레치·소인 파동/잔해·HUD 펀치) 온/오프 저장 키 */
+export const JUICE_FX_STORAGE_KEY = 'time_post_office_juice_fx_v1';
