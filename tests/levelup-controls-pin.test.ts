@@ -65,7 +65,7 @@ test('진화·합체 조합표 — 하단 details 띠 제거 · 모달 머리 �
   // 옛 하단 details 제거
   assert.equal(occurrences(html, 'levelup-recipe-panel'), 0, '옛 #levelup-recipe-panel 이 남아 있다');
   assert.equal(occurrences(html, 'levelup-recipe-summary'), 0, '옛 #levelup-recipe-summary 가 남아 있다');
-  assert.ok(!html.includes('진화·합체 조합표 보기'), '옛 「진화·합체 조합표 보기」 summary 문구가 남아 있다');
+  assert.ok(!html.includes('승급·결합 조합표 보기'), '옛 「진화·합체 조합표 보기」 summary 문구가 남아 있다');
   assert.ok(!css.includes('.levelup-recipe {'), '옛 .levelup-recipe 띠 CSS 가 남아 있다');
   assert.ok(!css.includes('.levelup-recipe-summary'), '옛 .levelup-recipe-summary CSS 가 남아 있다');
   // 머리 행 안 버튼 — h2 다음, 44×44 · 인라인 SVG · aria-label/title · 점 span
@@ -74,8 +74,8 @@ test('진화·합체 조합표 — 하단 details 띠 제거 · 모달 머리 �
   const b = buttonById('btn-levelup-recipes');
   assert.ok(head.includes('id="btn-levelup-recipes"'), '조합표 아이콘이 레벨업 모달 머리 행에 없다');
   assert.ok(b.includes('class="btn icon-btn levelup-recipe-btn hidden"'), '#btn-levelup-recipes 클래스가 다르다(초기 숨김)');
-  assert.ok(b.includes('aria-label="진화·합체 조합표"'), '#btn-levelup-recipes aria-label 이 다르다');
-  assert.ok(b.includes('title="진화·합체 조합표"'), '#btn-levelup-recipes title 이 다르다');
+  assert.ok(b.includes('aria-label="승급·결합 조합표"'), '#btn-levelup-recipes aria-label 이 다르다');
+  assert.ok(b.includes('title="승급·결합 조합표"'), '#btn-levelup-recipes title 이 다르다');
   assert.ok(b.includes('<svg viewBox="0 0 24 24"'), '#btn-levelup-recipes 에 인라인 SVG 가 없다');
   assert.ok(b.includes('aria-hidden="true"'), '조합표 아이콘이 aria-hidden 이 아니다');
   assert.ok(!EMOJI.test(b), '#btn-levelup-recipes 에 이모지가 있다');
@@ -86,7 +86,7 @@ test('진화·합체 조합표 — 하단 details 띠 제거 · 모달 머리 �
   assert.ok(modalAt > html.indexOf('id="card-popup-modal"'), '조합표 팝업이 레벨업 모달 뒤가 아니다');
   assert.ok(modalAt < html.indexOf('id="codex-quick-modal"'), '조합표 팝업이 도감 미니 팝업 앞에 있다');
   assert.ok(html.includes('id="levelup-recipe-title"'), '조합표 팝업 제목이 없다');
-  assert.ok(html.includes('>진화·합체 조합표</h2>'), '조합표 팝업 제목 문구가 다르다');
+  assert.ok(html.includes('>승급·결합 조합표</h2>'), '조합표 팝업 제목 문구가 다르다');
   assert.ok(html.includes('id="levelup-recipe-body"'), '조합표 팝업 본문이 없다');
   assert.ok(html.includes('id="btn-levelup-recipe-close"'), '조합표 팝업 닫기 버튼이 없다');
   // 렌더 — 보유·미보유 조합식 강조 그대로 + 0건 숨김 + 합체 재료 등장 점
@@ -96,7 +96,7 @@ test('진화·합체 조합표 — 하단 details 띠 제거 · 모달 머리 �
   assert.ok(body.includes("row.className = 'lr-row lr-row-recipe' + (isMatch ? ' is-match' : '');"), '매칭 행 강조가 사라졌다');
   assert.ok(body.includes("row.className = 'lr-row lr-row-recipe is-locked' + (isMatch ? ' is-match' : '');"), '미보유 매칭 행 강조가 사라졌다');
   assert.ok(body.includes("badge.className = 'lr-tag' + (hasPassive ? ' is-ready' : '');"), '진화 태그 강조가 사라졌다');
-  assert.ok(body.includes("if (badge.textContent === '합체 재료 등장!') fusionMatch = true;"), '「합체 재료 등장!」 점 판정이 없다');
+  assert.ok(body.includes("if (badge.textContent === '결합 재료 등장!') fusionMatch = true;"), '「결합 재료 등장!」 점 판정이 없다');
   assert.ok(body.includes('if (isMatch) fusionMatch = true;'), '미보유 합체 「합체 재료 등장!」 점 판정이 없다');
   assert.ok(body.includes("dot.classList.toggle('hidden', !fusionMatch);"), '점 표시 토글이 없다');
   assert.ok(body.includes("btn.classList.remove('hidden');"), '조합식이 있으면 아이콘을 보여 줘야 한다');
@@ -146,15 +146,15 @@ test('레벨업 조합표 아이콘 — 부품마다 applySkillIcon(무기 id ·
 
 test('「짝」 표기 제거 — 진화 재료 · 합체 재료 · 등장! · 미보유 유지 · 일시정지 「재료 필요」', () => {
   const body = stripComments(methodBody(game, 'private renderLevelUpRecipes(): void {'));
-  assert.ok(body.includes("badge.textContent = hasPassive ? '보조 보유' : (isMatch ? '진화 재료 등장!' : '진화 재료');"),
-    '진화 행 배지가 «보조 보유 / 진화 재료 등장! / 진화 재료» 가 아니다');
-  assert.ok(body.includes("badge.textContent = ready ? '합체 가능!' : (hasA && hasB ? '양쪽 보유' : (isMatch ? '합체 재료 등장!' : '합체 재료'));"),
-    '합체 행 배지가 «합체 가능! / 양쪽 보유 / 합체 재료 등장! / 합체 재료» 가 아니다');
-  assert.ok(body.includes("badge.textContent = isMatch ? '진화 재료 등장!' : '미보유';"),
-    '미보유 진화 행 배지가 «진화 재료 등장! / 미보유» 가 아니다');
-  assert.ok(body.includes("badge.textContent = isMatch ? '합체 재료 등장!' : '미보유';"),
-    '미보유 합체 행 배지가 «합체 재료 등장! / 미보유» 가 아니다');
-  assert.equal(occurrences(body, '합체 재료 등장!'), 3, '「합체 재료 등장!」 이 점 판정 + 합체 행 배지 + 미보유 합체 행 배지 세 곳에 없다');
+  assert.ok(body.includes("badge.textContent = hasPassive ? '보조 보유' : (isMatch ? '승급 재료 등장!' : '승급 재료');"),
+    '승급 행 배지가 «보조 보유 / 승급 재료 등장! / 승급 재료» 가 아니다');
+  assert.ok(body.includes("badge.textContent = ready ? '결합 가능!' : (hasA && hasB ? '양쪽 보유' : (isMatch ? '결합 재료 등장!' : '결합 재료'));"),
+    '결합 행 배지가 «결합 가능! / 양쪽 보유 / 결합 재료 등장! / 결합 재료» 가 아니다');
+  assert.ok(body.includes("badge.textContent = isMatch ? '승급 재료 등장!' : '미보유';"),
+    '미보유 승급 행 배지가 «승급 재료 등장! / 미보유» 가 아니다');
+  assert.ok(body.includes("badge.textContent = isMatch ? '결합 재료 등장!' : '미보유';"),
+    '미보유 결합 행 배지가 «결합 재료 등장! / 미보유» 가 아니다');
+  assert.equal(occurrences(body, '결합 재료 등장!'), 3, '「결합 재료 등장!」 이 점 판정 + 결합 행 배지 + 미보유 결합 행 배지 세 곳에 없다');
   assert.ok(!body.includes('카드 등장!'), '옛 「카드 등장!」 표기가 남아 있다');
   // 일시정지 조합표·HUD 드로어 「짝 필요」 → 「재료 필요」
   const fusionRow = stripComments(methodBody(game, 'private buildFusionRecipeRow(fi: number, maskUnowned: boolean): HTMLElement {'));
@@ -164,7 +164,7 @@ test('「짝」 표기 제거 — 진화 재료 · 합체 재료 · 등장! · �
   assert.ok(pause.includes("(hasA && hasB ? '양쪽 보유' : '재료 필요')"), '일시정지 조합표 미보유 합체 행이 「재료 필요」가 아니다');
   // 화면 문구에 「짝」 문자열이 남지 않는다 (GameScene.ts · index.html · PopupGuard.ts)
   const code = stripComments(game);
-  for (const phrase of ['진화 짝', '합체 짝', '짝 등장', '짝 필요']) {
+  for (const phrase of ['승급 짝', '결합 짝', '짝 등장', '짝 필요']) {
     assert.ok(!code.includes(phrase), `GameScene.ts 에 옛 문구 «${phrase}» 가 남아 있다`);
   }
   const literal = /['"`][^'"`\n]*짝[^'"`\n]*['"`]/;
@@ -636,12 +636,12 @@ test('「선택 가능」 배지(#card-lock-badge) 삭제 — PopupGuard 는 dat
 test('합체 카드 sub — 「Lv.8 고정 · 진화 불가」 문구 제거, f.desc 1줄만', () => {
   const pool = stripComments(methodBody(game, 'private levelUpPool(): Choice[] {'));
   assert.ok(pool.includes('sub: f.desc,'), '합체 카드 sub 이 f.desc 1줄이 아니다');
-  assert.ok(!pool.includes('고정 · 진화 불가'), '「Lv.8 고정 · 진화 불가」 문구가 남아 있다');
-  assert.ok(!game.includes("'\\nLv.' + g.weaponMaxLevel + ' 고정 · 진화 불가'"), '합체 카드 2줄 문구 조립이 남아 있다');
-  assert.ok(!pool.includes('추가 진화 불가'), '「추가 진화 불가」 문구가 남아 있다');
-  assert.ok(!pool.includes('두 무기의 진화는 사라집니다'), '「두 무기의 진화는 사라집니다」 문구가 남아 있다');
+  assert.ok(!pool.includes('고정 · 승급 불가'), '「Lv.8 고정 · 진화 불가」 문구가 남아 있다');
+  assert.ok(!game.includes("'\\nLv.' + g.weaponMaxLevel + ' 고정 · 승급 불가'"), '합체 카드 2줄 문구 조립이 남아 있다');
+  assert.ok(!pool.includes('추가 승급 불가'), '「추가 진화 불가」 문구가 남아 있다');
+  assert.ok(!pool.includes('두 무기의 승급은 사라집니다'), '「두 무기의 진화는 사라집니다」 문구가 남아 있다');
   // 합체 카드 태그·아이콘은 그대로
-  assert.ok(pool.includes("tag: '합체',"), '합체 카드 태그가 사라졌다');
+  assert.ok(pool.includes("tag: '결합',"), '합체 카드 태그가 사라졌다');
   assert.ok(pool.includes("iconId: 'fuse:' + f.weaponA + '+' + f.weaponB"), '합체 카드 아이콘이 사라졌다');
 });
 

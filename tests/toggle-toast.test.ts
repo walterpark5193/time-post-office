@@ -80,7 +80,7 @@ test('토스트 시스템과 남길 토스트(오류·잠금 피드백·디버�
   assert.ok(/\bshowToast\(/.test(game), '남은 showToast 호출이 없다');
   // PR #148 토스트 대정리: 시작 안내·진화 알림형 토스트는 사라지고, 오류·잠금 피드백과 디버그 토스트만 남는다
   assert.ok(!game.includes("' 배달 시작!'"), '배달 시작 토스트가 남아 있다');
-  assert.ok(!game.includes("showToast('진화! '"), '진화 토스트가 남아 있다');
+  assert.ok(!game.includes("showToast('승급! '"), '진화 토스트가 남아 있다');
   assert.ok(game.includes("showToast('잠김 · ' + this.stageUnlockText(stage))"), '잠김 피드백 토스트가 없다');
   assert.ok(game.includes("showToast('디버그: 적 '"), '디버그 토스트가 없다');
   const toastBox = fs.readFileSync(path.join(root, 'index.html'), 'utf8');

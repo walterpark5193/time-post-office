@@ -52,7 +52,7 @@ test('레벨업 무기 카드 sub — 역할 · 피해 · 재사용 1줄, 진화
   assert.ok(!code.includes('evolutionHintForWeapon'), '무기 카드에 진화 힌트 호출이 남아 있다');
   assert.ok(!code.includes('fusionHintForWeapon'), '무기 카드에 합체 힌트 호출이 남아 있다');
   assert.ok(!code.includes('(1레벨 기준)'), '「(1레벨 기준)」 문구가 남아 있다');
-  assert.ok(!code.includes('진화 「'), '진화 힌트 문구가 남아 있다');
+  assert.ok(!code.includes('승급 「'), '진화 힌트 문구가 남아 있다');
   // 힌트 메서드 자체가 제거됐다 (미사용 코드 없음)
   assert.ok(!game.includes('private evolutionHintForWeapon'), 'evolutionHintForWeapon 메서드가 남아 있다');
   assert.ok(!game.includes('private fusionHintForWeapon'), 'fusionHintForWeapon 메서드가 남아 있다');
@@ -71,23 +71,23 @@ test('레벨업 무기 카드 sub — 역할 · 피해 · 재사용 1줄, 진화
 test('레벨업 합체 카드 sub — f.desc 1줄 (Lv.8 고정 · 진화 불가 · 재료 나열·사라집니다 없음)', () => {
   const code = stripComments(methodBody(game, 'private levelUpPool(): Choice[] {'));
   assert.ok(code.includes('sub: f.desc,'), '합체 카드 sub 이 f.desc 1줄이 아니다');
-  assert.ok(!code.includes('Lv.') && !code.includes('진화 불가') && !code.includes('고정 ·'),
+  assert.ok(!code.includes('Lv.') && !code.includes('승급 불가') && !code.includes('고정 ·'),
     '합체 카드에 「Lv.8 고정 · 진화 불가」 문구가 남아 있다');
-  assert.ok(!code.includes('추가 진화 불가'), '「추가 진화 불가」 문구가 남아 있다');
-  assert.ok(!code.includes('두 무기의 진화는 사라집니다'), '「두 무기의 진화는 사라집니다」 문구가 남아 있다');
-  assert.ok(!code.includes("→ 합체 · Lv."), '재료 무기 나열 문구가 남아 있다');
+  assert.ok(!code.includes('추가 승급 불가'), '「추가 진화 불가」 문구가 남아 있다');
+  assert.ok(!code.includes('두 무기의 승급은 사라집니다'), '「두 무기의 진화는 사라집니다」 문구가 남아 있다');
+  assert.ok(!code.includes("→ 결합 · Lv."), '재료 무기 나열 문구가 남아 있다');
   assert.ok(engine.game.weaponMaxLevel === 8 && FUS.length > 0);
   for (const f of FUS.slice(0, 3)) {
     assert.equal(typeof f.desc, 'string');
     assert.ok(f.desc.length > 0);
-    assert.ok(!f.desc.includes('진화 불가'), '데이터 설명에 진화 불가 문구가 들어 있다');
+    assert.ok(!f.desc.includes('승급 불가'), '데이터 설명에 진화 불가 문구가 들어 있다');
   }
 });
 
 test('보조 장비 카드 evoMats 제거 — Choice·PopupGuard·CSS 에 「진화 재료」 아이콘 줄 없음', () => {
   const code = stripComments(methodBody(game, 'private levelUpPool(): Choice[] {'));
   assert.ok(!code.includes('evoMats'), 'levelUpPool 이 evoMats 를 싣고 있다');
-  assert.ok(!code.includes('진화 재료'), '카드에 진화 재료 문구가 남아 있다');
+  assert.ok(!code.includes('승급 재료'), '카드에 진화 재료 문구가 남아 있다');
   // 보조 장비 카드 sub 은 p.desc 그대로
   assert.ok(code.includes("name: p.name, sub: p.desc,"), '보조 장비 카드 sub 이 p.desc 가 아니다');
   // Choice 인터페이스에서 제거
@@ -97,7 +97,7 @@ test('보조 장비 카드 evoMats 제거 — Choice·PopupGuard·CSS 에 「진
   const pg = stripComments(popup);
   assert.ok(!pg.includes('evoMats'), 'PopupGuard 가 evoMats 를 렌더링한다');
   assert.ok(!pg.includes('card-evo-mats'), 'PopupGuard 에 .card-evo-mats 가 남아 있다');
-  assert.ok(!pg.includes('진화 재료'), 'PopupGuard 에 「진화 재료」 문구가 남아 있다');
+  assert.ok(!pg.includes('승급 재료'), 'PopupGuard 에 「진화 재료」 문구가 남아 있다');
   // CSS 제거
   assert.ok(!css.includes('.card-evo-mats'), 'CSS 에 .card-evo-mats 가 남아 있다');
   assert.ok(!css.includes('.evo-mat {'), 'CSS 에 .evo-mat 이 남아 있다');
@@ -105,7 +105,7 @@ test('보조 장비 카드 evoMats 제거 — Choice·PopupGuard·CSS 에 「진
 
 test('진화 선택 카드(openEvolutionChoice) — 「stampText」 · 패시브명과 함께 진화 1줄 유지', () => {
   const fn = stripComments(methodBody(game, 'private openEvolutionChoice(candidates: number[]): void {'));
-  assert.ok(fn.includes("sub: '「' + evo.stampText + '」 · ' + (passive ? passive.name : '') + '과 함께 진화',"),
+  assert.ok(fn.includes("sub: '「' + evo.stampText + '」 · ' + (passive ? passive.name : '') + '과 함께 승급',"),
     '진화 선택 카드 문구가 바뀌었다');
   assert.ok(!fn.includes('evolutionHintForWeapon') && !fn.includes('fusionHintForWeapon'));
   // 팝업을 새로 열기 전 도감 팝업이 열려 있었다면 닫는다
@@ -225,7 +225,7 @@ test('팝업 내용 — 무기·합체는 도감 드로어 재사용, 보조 장
   const head = stripComments(methodBody(game, 'private fillQuickCodexHead(iconId: string, name: string, kinds: Array<\'evo\' | \'fusion\' | \'route\'>): void {'));
   assert.ok(head.includes("badge.className = 'codex-badge ' + (kind === 'evo' ? 'is-evo' : kind === 'fusion' ? 'is-fusion' : 'is-route');"));
   assert.ok(head.includes("badge.prepend(createCodexBadgeIcon(kind));"), '팝업 배지에 도감 배지 아이콘이 없다');
-  assert.ok(head.includes("badge.textContent = kind === 'evo' ? '진화' : kind === 'fusion' ? '합체' : '배달 노선';"));
+  assert.ok(head.includes("badge.textContent = kind === 'evo' ? '승급' : kind === 'fusion' ? '결합' : '배달 노선';"));
   // 미발견 가림 — 보조 장비 팝업의 진화 무기 목록도 isDiscovered 규칙
   const links = stripComments(methodBody(game, 'private buildQuickCodexPassiveLinks(passiveIdx: number): HTMLElement {'));
   assert.ok(links.includes('const mats = this.evolutionMatsForPassive(passiveIdx);'), '진화 재료를 evolutionMatsForPassive 로 모으지 않는다');

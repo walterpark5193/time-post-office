@@ -1193,7 +1193,7 @@
       {
         "id": "ink_circuit",
         "name": "먹빛 전신 회선",
-        "role": "합체 · 연쇄 폭딜 — 전보 번개 + 만년필 잉크 채찍",
+        "role": "결합 · 연쇄 폭딜 — 전보 번개 + 만년필 잉크 채찍",
         "behavior": "chain",
         "damage": 20,
         "cooldownSec": 1.1,
@@ -1215,7 +1215,7 @@
       {
         "id": "return_fortress",
         "name": "반송 우편함 요새",
-        "role": "합체 · 궤도 방어 — 회전 우편함 열쇠 + 반송 도장 방패",
+        "role": "결합 · 궤도 방어 — 회전 우편함 열쇠 + 반송 도장 방패",
         "behavior": "orbit",
         "damage": 14,
         "cooldownSec": 0.5,
@@ -1236,7 +1236,7 @@
       {
         "id": "ink_seal_route",
         "name": "먹빛 봉인 노선",
-        "role": "합체 · 봉인 장판 — 잉크 웅덩이 + 소포 테이프 롤",
+        "role": "결합 · 봉인 장판 — 잉크 웅덩이 + 소포 테이프 롤",
         "behavior": "trail",
         "damage": 6,
         "cooldownSec": 1.3,
@@ -1258,7 +1258,7 @@
       {
         "id": "national_mail_net",
         "name": "전국 집배망",
-        "role": "합체 · 노선 소환 — 견습 집배원 + 배달 표지판",
+        "role": "결합 · 노선 소환 — 견습 집배원 + 배달 표지판",
         "behavior": "summon",
         "damage": 11,
         "cooldownSec": 0.85,
@@ -1761,7 +1761,7 @@
       {
         "id": "bounce_stamp_bomb",
         "name": "특급 탄성 폭탄",
-        "role": "합체 · 특급 탄성 폭탄 — 반송 고무공 + 우표 폭탄",
+        "role": "결합 · 특급 탄성 폭탄 — 반송 고무공 + 우표 폭탄",
         "behavior": "bounce",
         "damage": 14,
         "cooldownSec": 1.5,
@@ -1782,7 +1782,7 @@
       {
         "id": "express_pigeon_wing",
         "name": "특급 우편 비둘기 편대",
-        "role": "합체 · 특급 우편 비둘기 편대 — 우편 비둘기 + 편지 비행기",
+        "role": "결합 · 특급 우편 비둘기 편대 — 우편 비둘기 + 편지 비행기",
         "behavior": "summon",
         "damage": 11,
         "cooldownSec": 0.72,
@@ -1803,7 +1803,7 @@
       {
         "id": "decoy_postmark_trap",
         "name": "도장 유인 함정",
-        "role": "합체 · 도장 유인 함정 — 미끼 우체통 + 도장 스탬프",
+        "role": "결합 · 도장 유인 함정 — 미끼 우체통 + 도장 스탬프",
         "behavior": "decoy",
         "damage": 34,
         "cooldownSec": 5,
@@ -1824,7 +1824,7 @@
       {
         "id": "compass_gold_coin",
         "name": "방위 황금 도탄",
-        "role": "합체 · 방위 황금 도탄 — 우표 동전 + 나침반 바늘",
+        "role": "결합 · 방위 황금 도탄 — 우표 동전 + 나침반 바늘",
         "behavior": "ricochet",
         "damage": 16,
         "cooldownSec": 1.35,
@@ -1845,7 +1845,7 @@
       {
         "id": "chrono_mail_orbit",
         "name": "시간 순환 구체",
-        "role": "합체 · 시간 순환 구체 — 시간 구체 + 우편 마차",
+        "role": "결합 · 시간 순환 구체 — 시간 구체 + 우편 마차",
         "behavior": "orbit",
         "damage": 13,
         "cooldownSec": 1.6,
@@ -1866,7 +1866,7 @@
       {
         "id": "chrono_vortex_tube",
         "name": "시간 흡인 소용돌이",
-        "role": "합체 · 시간 흡인 소용돌이 — 우편 튜브 소용돌이 + 모래시계",
+        "role": "결합 · 시간 흡인 소용돌이 — 우편 튜브 소용돌이 + 모래시계",
         "behavior": "vortex",
         "damage": 8,
         "cooldownSec": 3.4,
@@ -1887,7 +1887,7 @@
       {
         "id": "red_barcode_exec",
         "name": "적색 일괄 처형기",
-        "role": "합체 · 적색 일괄 처형기 — 바코드 스캐너 + 빨간 펜 레이저",
+        "role": "결합 · 적색 일괄 처형기 — 바코드 스캐너 + 빨간 펜 레이저",
         "behavior": "mark",
         "damage": 15,
         "cooldownSec": 1.45,
@@ -1908,7 +1908,7 @@
       {
         "id": "twin_return_blade",
         "name": "쌍날 반송 편지칼",
-        "role": "합체 · 쌍날 반송 편지칼 — 레터 오프너 + 반송 엽서",
+        "role": "결합 · 쌍날 반송 편지칼 — 레터 오프너 + 반송 엽서",
         "behavior": "boomerang",
         "damage": 17,
         "cooldownSec": 1.4,
@@ -1929,7 +1929,7 @@
       {
         "id": "frost_registered_mine",
         "name": "빙결 폭발 지뢰망",
-        "role": "합체 · 빙결 폭발 지뢰망 — 드라이아이스 소포 + 등기 봉투 지뢰",
+        "role": "결합 · 빙결 폭발 지뢰망 — 드라이아이스 소포 + 등기 봉투 지뢰",
         "behavior": "mine",
         "damage": 30,
         "cooldownSec": 2.8,
@@ -1950,7 +1950,7 @@
       {
         "id": "conveyor_auto_turret",
         "name": "컨베이어 자동 포대",
-        "role": "합체 · 컨베이어 자동 포대 — 자동 분류 포탑 + 소포 컨베이어",
+        "role": "결합 · 컨베이어 자동 포대 — 자동 분류 포탑 + 소포 컨베이어",
         "behavior": "turret",
         "damage": 13,
         "cooldownSec": 4.2,
@@ -1971,7 +1971,7 @@
       {
         "id": "stratosphere_airdrop",
         "name": "하늘 가득 폭격",
-        "role": "합체 · 하늘 가득 폭격 — 기상 우편 풍선 + 항공 낙하 소포",
+        "role": "결합 · 하늘 가득 폭격 — 기상 우편 풍선 + 항공 낙하 소포",
         "behavior": "artillery",
         "damage": 34,
         "cooldownSec": 2.7,
@@ -1992,7 +1992,7 @@
       {
         "id": "bell_ink_sanctuary",
         "name": "울림 먹향 성역",
-        "role": "합체 · 울림 먹향 성역 — 먹향로 + 우편 자전거 벨",
+        "role": "결합 · 울림 먹향 성역 — 먹향로 + 우편 자전거 벨",
         "behavior": "aura",
         "damage": 7,
         "cooldownSec": 0.55,
@@ -2013,7 +2013,7 @@
       {
         "id": "typewriter_zip_beam",
         "name": "전신 광학 속사포",
-        "role": "합체 · 전신 광학 속사포 — 우편번호 레이저 + 전신 타자기",
+        "role": "결합 · 전신 광학 속사포 — 우편번호 레이저 + 전신 타자기",
         "behavior": "beam",
         "damage": 20,
         "cooldownSec": 0.95,
@@ -2034,7 +2034,7 @@
       {
         "id": "missile_cluster_salvo",
         "name": "유도 집속 미사일",
-        "role": "합체 · 유도 집속 미사일 — 집속 소포 + 우체통 미사일",
+        "role": "결합 · 유도 집속 미사일 — 집속 소포 + 우체통 미사일",
         "behavior": "cluster",
         "damage": 19,
         "cooldownSec": 2.1,
@@ -2055,7 +2055,7 @@
       {
         "id": "wax_deadline_verdict",
         "name": "붉은 마감 선고",
-        "role": "합체 · 붉은 마감 선고 — 마감 도장 + 봉인 왁스 도장",
+        "role": "결합 · 붉은 마감 선고 — 마감 도장 + 봉인 왁스 도장",
         "behavior": "wipe",
         "damage": 44,
         "cooldownSec": 6.2,
@@ -2076,7 +2076,7 @@
       {
         "id": "chrono_train_sweep",
         "name": "시간 특급 대시침",
-        "role": "합체 · 시간 특급 대시침 — 우체국 시곗바늘 + 시간 우편 열차",
+        "role": "결합 · 시간 특급 대시침 — 우체국 시곗바늘 + 시간 우편 열차",
         "behavior": "sweep",
         "damage": 14,
         "cooldownSec": 2.6,
@@ -2097,7 +2097,7 @@
       {
         "id": "flaming_paper_blade",
         "name": "화염 양면 재단기",
-        "role": "합체 · 화염 양면 재단기 — 재단기 칼날 + 밀랍 토치",
+        "role": "결합 · 화염 양면 재단기 — 재단기 칼날 + 밀랍 토치",
         "behavior": "slash",
         "damage": 22,
         "cooldownSec": 1.35,
@@ -2119,7 +2119,7 @@
       {
         "id": "grand_spring_pendulum",
         "name": "태엽 대진자",
-        "role": "합체 · 태엽 대진자 — 시계 추 + 태엽 스프링",
+        "role": "결합 · 태엽 대진자 — 시계 추 + 태엽 스프링",
         "behavior": "pendulum",
         "damage": 20,
         "cooldownSec": 2.2,
@@ -2140,7 +2140,7 @@
       {
         "id": "thunder_weight_grid",
         "name": "중력 고압 전신망",
-        "role": "합체 · 중력 고압 전신망 — 전신주 + 황동 추",
+        "role": "결합 · 중력 고압 전신망 — 전신주 + 황동 추",
         "behavior": "tether",
         "damage": 10,
         "cooldownSec": 3.2,
@@ -2161,7 +2161,7 @@
       {
         "id": "sticky_postcode_net",
         "name": "접착 우편번호 결계",
-        "role": "합체 · 접착 우편번호 결계 — 우편번호 신호등 + 접착 우표 띠",
+        "role": "결합 · 접착 우편번호 결계 — 우편번호 신호등 + 접착 우표 띠",
         "behavior": "route-link",
         "damage": 16,
         "cooldownSec": 0.85,

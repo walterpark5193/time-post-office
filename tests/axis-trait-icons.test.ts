@@ -191,9 +191,9 @@ test('레벨업·진화 선택 카드 축 태그 — 글자 앞 인라인 SVG + 
 /* ③ 도감 무기 카드 분류 배지 3종 */
 test('도감 무기 카드 분류 배지 — 진화·합체·배달 노선 앞 인라인 SVG 아이콘, 배지 글자 유지', () => {
   const codex = stripComments(methodBody(game, 'private buildCodexWeapons(): HTMLElement {'));
-  assert.equal(occurrences(codex, "badge.textContent = '진화';\n        badge.prepend(createCodexBadgeIcon('evo'));"), 1,
+  assert.equal(occurrences(codex, "badge.textContent = '승급';\n        badge.prepend(createCodexBadgeIcon('evo'));"), 1,
     '진화 배지 아이콘이 없다');
-  assert.equal(occurrences(codex, "badge.textContent = '합체';\n      badge.prepend(createCodexBadgeIcon('fusion'));"), 1,
+  assert.equal(occurrences(codex, "badge.textContent = '결합';\n      badge.prepend(createCodexBadgeIcon('fusion'));"), 1,
     '합체 배지 아이콘이 없다');
   assert.equal(occurrences(codex, "routeBadge.textContent = '배달 노선';\n        routeBadge.prepend(createCodexBadgeIcon('route'));"), 2,
     '진화·합체 카드 배달 노선 배지 아이콘이 없다');

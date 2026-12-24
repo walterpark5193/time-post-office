@@ -188,7 +188,7 @@ function buildTotalCard(view: RecordView): HTMLElement {
   addStat(stats, '긴급 배달 완료', view.totalDeliveries.toLocaleString('ko-KR') + '회');
   addStat(stats, '필드 아이템 획득', view.totalFieldItems.toLocaleString('ko-KR') + '개');
   addStat(stats, '특급 피버 발동', view.totalFevers.toLocaleString('ko-KR') + '회');
-  addStat(stats, '무기 진화', view.totalEvolutions.toLocaleString('ko-KR') + '회');
+  addStat(stats, '무기 승급', view.totalEvolutions.toLocaleString('ko-KR') + '회');
   addStat(stats, '한 판 최다 처치', view.bestKills.toLocaleString('ko-KR') + '체');
   // 「보유 기념 우표」는 상단 우표 표(#meta-stamps)와 중복이라 적지 않는다 (2026-12-24 동현 님 지시)
   return card;
