@@ -58,8 +58,9 @@ test('레벨업 무기 카드 sub — 역할 · 피해 · 재사용 1줄, 진화
   assert.ok(!game.includes('private fusionHintForWeapon'), 'fusionHintForWeapon 메서드가 남아 있다');
   assert.equal(occurrences(stripComments(game), 'evolutionHintForWeapon'), 0);
   assert.equal(occurrences(stripComments(game), 'fusionHintForWeapon'), 0);
-  // fuseReady 배지는 유지
-  assert.ok(code.includes('fuseReady: this.fusionReadyForWeaponCard(i)'), '합체 가능 배지가 제거됐다');
+  // 「결합 가능」 배지(.card-fuse-ready)는 제거 — 이제 같은 조합식 색 테두리(recipeGroup)가 표시를 맡는다 (PR #164)
+  assert.ok(!code.includes('fuseReady'), '옛 fuseReady 배지 필드가 남아 있다');
+  assert.ok(!game.includes('fusionReadyForWeaponCard'), '옛 fusionReadyForWeaponCard 메서드가 남아 있다');
   // 데이터 — 모든 비합체 무기는 빠짐없이 역할·피해·재사용 문구가 만들어진다
   const normal = W.filter((w) => w.fusionOnly !== true);
   assert.ok(normal.length > 0);

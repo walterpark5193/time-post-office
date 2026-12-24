@@ -53,6 +53,7 @@ import {
 } from '../render/StageEnvFx';
 import { JuiceFxPool } from '../render/JuiceFx';
 import { ShuffleBag } from './ShuffleBag';
+import { assignLevelUpRecipeColors, type RecipeColorResult } from './LevelUpRecipeColor';
 import {
   allShownPinned, hasPinnedCard, isPinnableCardId, LEVELUP_PIN_PER_RUN, rerollPinnedChoices, togglePinnedSlotWithCharge,
 } from './LevelUpPin';
@@ -154,8 +155,8 @@ interface EvoMat {
 
 interface Choice {
   id: string; tag: string; axis?: string; axisIcon?: string; name: string; sub: string; iconId?: string;
-  /** 레벨업 카드 「합체 가능」 배지 — 합체 재료이고 상대 무기를 이미 보유 중이며 합체 미완·미진화일 때 */
-  fuseReady?: boolean;
+  /** 레벨업 카드 조합식 색 묶음 번호(0..2) — 같은 승급·결합 조합식에 엮인 카드가 2장 이상 뜰 때만. 없으면 -1 */
+  recipeGroup?: number;
 }
 
 /** 무기 하나로 진행할 수 있는 조합식 묶음 — 일시정지·상단 HUD·도감 드로어 공용 */
@@ -472,6 +473,8 @@ export class GameScene {
   private readonly banishedIds: string[] = [];
   /** 현재 레벨업 팝업에 표시 중인 카드 — 제외 시 그 자리만 새 후보로 교체한다 */
   private readonly currentLevelUpChoices: Choice[] = [];
+  /** 지금 뜬 카드의 조합식 색 묶음 — 카드 테두리(data-recipe-group)와 조합표 팝업 행이 같은 색을 쓴다 */
+  private currentLevelUpRecipeColors: RecipeColorResult = { cardGroups: [], recipeGroups: {} };
   /** 현재 카드 팝업이 레벨업인지 (소포 상자 진화 선택에서는 리롤 버튼 숨김) */
   private levelUpPopupOpen = false;
   /** 레벨업 카드 고정(핀) — 슬롯 인덱스별 고정 여부. 새로 고정하면 판당 잠금 횟수 1 차감·해제는 차감 없음, 리롤 시 고정 슬롯 유지, 팝업이 닫히면 전부 해제 */
@@ -2926,16 +2929,18 @@ export class GameScene {
 
   /**
    * 조합 한 칸: [작은 아이콘 + 이름] (무기 / 보조 장비 / 진화 무기 공용).
-   * unknown=true(도감 미발견 재료·결과)면 실제 아이콘·이름 대신 ? / ???로 가린다.
+   * unknown=true(도감 미발견 재료·결과)면 실제 아이콘·이름 대신 ? 박스 하나만 둔다 (??? 글자 중복 없음).
    */
   private makeCodexRecipePart(iconId: string, name: string, extraClass = '', unknown = false): HTMLElement {
     const part = document.createElement('span');
     part.className = 'codex-part' + (extraClass ? ' ' + extraClass : '') + (unknown ? ' is-unknown' : '');
     part.appendChild(unknown ? this.createCodexUnknownIcon('sm') : this.createCodexIcon(iconId, 'sm'));
-    const nameEl = document.createElement('span');
-    nameEl.className = 'codex-part-name';
-    nameEl.textContent = unknown ? '???' : name;
-    part.appendChild(nameEl);
+    if (!unknown) {
+      const nameEl = document.createElement('span');
+      nameEl.className = 'codex-part-name';
+      nameEl.textContent = name;
+      part.appendChild(nameEl);
+    }
     return part;
   }
 
@@ -2947,8 +2952,7 @@ export class GameScene {
     wrap.className = 'codex-weapon-sections';
     const evoHeading = document.createElement('h3');
     evoHeading.className = 'codex-subhead is-evo';
-    evoHeading.textContent = '승급 무기 — 무기 Lv.' + g.weaponMaxLevel
-      + ' + 보조 장비 Lv.1 + 소포 상자';
+    evoHeading.textContent = '승급 무기';
     wrap.appendChild(evoHeading);
     const grid = document.createElement('div');
     grid.className = 'codex-list codex-grid-weapons';
@@ -3027,20 +3031,26 @@ export class GameScene {
         plus.textContent = '+';
         req.appendChild(plus);
         req.appendChild(passiveKnown ? this.createCodexIcon(evo.passiveId, 'sm') : this.createCodexUnknownIcon('sm'));
-        const reqName = document.createElement('span');
-        reqName.className = 'codex-evo-req-name';
-        reqName.textContent = passiveKnown ? passiveName : '???';
-        req.appendChild(reqName);
+        // 미발견 보조 장비는 ? 박스 하나만 — ??? 글자를 겹쳐 그리지 않는다
+        if (passiveKnown) {
+          const reqName = document.createElement('span');
+          reqName.className = 'codex-evo-req-name';
+          reqName.textContent = passiveName;
+          req.appendChild(reqName);
+        }
         link.append(arrow, req);
         path.appendChild(link);
 
         const evoNode = document.createElement('div');
         evoNode.className = 'codex-evo-node codex-part-evo' + (evoKnown ? '' : ' is-unknown');
         evoNode.appendChild(evoKnown ? this.createCodexIcon('evo:' + w.id, 'xl') : this.createCodexUnknownIcon('xl'));
-        const evoLabel = document.createElement('span');
-        evoLabel.className = 'codex-evo-node-label';
-        evoLabel.textContent = evoKnown ? evo.name : '???';
-        evoNode.appendChild(evoLabel);
+        // 승급 결과 미발견도 ? 박스 하나만 (??? 라벨 없음)
+        if (evoKnown) {
+          const evoLabel = document.createElement('span');
+          evoLabel.className = 'codex-evo-node-label';
+          evoLabel.textContent = evo.name;
+          evoNode.appendChild(evoLabel);
+        }
         path.appendChild(evoNode);
         card.appendChild(path);
         const routePrefix = this.isRouteLinkWeapon(w) ? '배달 노선 · ' : '';
@@ -3070,8 +3080,7 @@ export class GameScene {
     // 진화와 별도 「합체」 분류 — 두 무기 Lv.8 → 합체 무기 (패시브 불필요 · Lv.8 고정 · 추가 진화 불가)
     const heading = document.createElement('h3');
     heading.className = 'codex-subhead is-fusion';
-    heading.textContent = '결합 무기 — 두 무기 Lv.' + g.weaponMaxLevel
-      + ' (패시브 불필요 · Lv.' + g.weaponMaxLevel + ' 고정 · 추가 승급 불가)';
+    heading.textContent = '결합 무기';
     wrap.appendChild(heading);
     const fgrid = document.createElement('div');
     fgrid.className = 'codex-list codex-grid-weapons codex-grid-fusions';
@@ -3137,10 +3146,13 @@ export class GameScene {
         const node = document.createElement('div');
         node.className = 'codex-fusion-node' + (extraClass ? ' ' + extraClass : '') + (nodeKnown ? '' : ' is-unknown');
         node.appendChild(nodeKnown ? this.createCodexIcon(iconId, 'xl') : this.createCodexUnknownIcon('xl'));
-        const nodeName = document.createElement('span');
-        nodeName.className = 'codex-fusion-node-name';
-        nodeName.textContent = nodeKnown ? label : '???';
-        node.appendChild(nodeName);
+        // 미발견 재료·결과는 ? 박스 하나만 — ??? 글자를 겹쳐 그리지 않는다
+        if (nodeKnown) {
+          const nodeName = document.createElement('span');
+          nodeName.className = 'codex-fusion-node-name';
+          nodeName.textContent = label;
+          node.appendChild(nodeName);
+        }
         path.appendChild(node);
       };
       const appendOp = (text: string, extraClass: string): void => {
@@ -6788,25 +6800,6 @@ export class GameScene {
     return new Set(ch ? ch.preferredWeaponIds : []);
   }
 
-  /**
-   * 레벨업 카드 「합체 가능」 배지 판정 — 이 무기가 합체 재료이고,
-   * 같은 합체 쌍의 상대 무기를 이미 보유 중이며, 합체 미완·둘 다 미진화일 때.
-   * (합체 카드 등장 조건인 양쪽 Lv.8 여부와 별개로, 상대를 이미 들고 있으면 배지를 붙인다)
-   */
-  private fusionReadyForWeaponCard(weaponIdx: number): boolean {
-    for (const fi of this.fusionIdxList) {
-      const a = this.fusionPairA[fi];
-      const b = this.fusionPairB[fi];
-      if (a !== weaponIdx && b !== weaponIdx) continue;
-      if (this.weaponLevel[fi] > 0) continue; // 이미 합체 완료
-      const other = a === weaponIdx ? b : a;
-      if (other < 0 || this.weaponLevel[other] <= 0) continue; // 상대 미보유
-      if (this.evolved[weaponIdx] === 1 || this.evolved[other] === 1) continue; // 진화하면 합체 불가
-      return true;
-    }
-    return false;
-  }
-
   /** 레벨업 후보 풀 (현재 빌드 상태 기준 — 리롤·제외 후에도 같은 상태로 재구성된다) */
   private levelUpPool(): Choice[] {
     const g = this.cfg.game;
@@ -6832,8 +6825,7 @@ export class GameScene {
           ? this.evolutionByWeapon[i]!.name : w.name,
         sub: w.role + ' · 피해 ' + w.damage + ' · 재사용 ' + w.cooldownSec + '초',
         iconId: this.evolved[i] === 1 && this.evolutionByWeapon[i]
-          ? 'evo:' + w.id : w.id,
-        fuseReady: this.fusionReadyForWeaponCard(i)
+          ? 'evo:' + w.id : w.id
       });
     }
     for (let i = 0; i < g.passives.length; i++) {
@@ -7013,10 +7005,27 @@ export class GameScene {
     return found ?? candidates[this.pickWeightedChoiceIdx(candidates)];
   }
 
+  /** 조합식 색 계산에 쓰는 이번 판 진행 상태 (승급 보조·승급 완료·결합 완료·합체 쌍) */
+  private levelUpRecipeContext() {
+    const fusionPairs = this.fusionIdxList.map((fi) => ({
+      fi, a: this.fusionPairA[fi], b: this.fusionPairB[fi],
+    }));
+    return {
+      evoPassiveIdx: this.evoPassiveIdx,
+      evolved: this.evolved,
+      weaponLevel: this.weaponLevel,
+      fusionPairs,
+    };
+  }
+
   /** 현재 표시 카드 목록을 보관·동기화한다 (제외 시 그 자리만 교체하기 위해) */
   private setCurrentLevelUpChoices(choices: readonly Choice[]): void {
     this.currentLevelUpChoices.length = 0;
     for (const c of choices) this.currentLevelUpChoices.push(c);
+    // 같은 승급·결합 조합식에 엮인 카드끼리 같은 색 — 조합표 팝업 행도 이 색을 따라간다
+    const colors = assignLevelUpRecipeColors(choices.map((c) => c.id), this.levelUpRecipeContext());
+    this.currentLevelUpRecipeColors = colors;
+    for (let i = 0; i < choices.length; i++) choices[i].recipeGroup = colors.cardGroups[i] ?? -1;
   }
 
   /**
@@ -7124,7 +7133,7 @@ export class GameScene {
     const g = this.cfg.game;
     const offeredIds = new Set(this.currentLevelUpChoices.map((c) => c.id));
     const rows: HTMLElement[] = [];
-    let fusionMatch = false; // 「합체 재료 등장!」 행이 하나라도 있으면 아이콘에 점 표시
+    let fusionMatch = false; // 결합 재료가 카드에 등장한 행이 하나라도 있으면 아이콘에 점 표시
 
     // 조합식 부품 한 칸 — [아이콘 + 이름]. 모르는(미보유·미진화·미합체) 부품은 아이콘 없이 '?'만 둔다.
     const makePart = (iconId: string | null, name: string | null): HTMLElement => {
@@ -7166,6 +7175,14 @@ export class GameScene {
       parts.append(a, makeOp('+'), b, makeOp('→', true), c);
       return parts;
     };
+    // 지금 뜬 카드와 같은 조합식인 행 — 카드와 같은 색 번호를 행의 부품 박스에 입힌다(배지·분홍 배경 없음)
+    const applyRecipeColor = (row: HTMLElement, recipeKey: string): void => {
+      const group = this.currentLevelUpRecipeColors.recipeGroups[recipeKey];
+      if (typeof group === 'number' && group >= 0) {
+        row.classList.add('is-recipe-linked');
+        row.dataset.recipeGroup = String(group);
+      }
+    };
 
     // 1) 보유 무기의 1:1 진화 보조 장비
     for (let i = 0; i < g.weapons.length; i++) {
@@ -7176,19 +7193,16 @@ export class GameScene {
       if (pIdx < 0) continue;
       const pDef = g.passives[pIdx];
       const hasPassive = this.passiveLevel[pIdx] > 0;
-      const isMatch = offeredIds.has('p:' + pIdx);
       const evolved = this.evolved[i] === 1;
       const row = document.createElement('div');
-      row.className = 'lr-row lr-row-recipe' + (isMatch ? ' is-match' : '');
+      row.className = 'lr-row lr-row-recipe';
       const parts = makeParts(
         makePart(g.weapons[i].id, g.weapons[i].name),
         makePart(hasPassive ? pDef.id : null, hasPassive ? pDef.name : null),
         makePart(evolved ? 'evo:' + g.weapons[i].id : null, evolved ? evo.name : null),
       );
-      const badge = document.createElement('span');
-      badge.className = 'lr-tag' + (hasPassive ? ' is-ready' : '');
-      badge.textContent = hasPassive ? '보조 보유' : (isMatch ? '승급 재료 등장!' : '승급 재료');
-      row.append(parts, badge);
+      row.append(parts);
+      applyRecipeColor(row, 'evo:' + i);
       rows.push(row);
     }
 
@@ -7211,20 +7225,17 @@ export class GameScene {
       // 상대 무기를 미보유 상태이고 현재 배달원 선호 풀에도 없으면 표시 생략
       if (!(hasA && hasB) && !prefSet.has(partnerDef.id)) continue;
       const isMatch = !(hasA && hasB) && offeredIds.has('w:' + partnerIdx);
-      const ready = hasA && hasB && this.weaponLevel[a] >= g.weaponMaxLevel && this.weaponLevel[b] >= g.weaponMaxLevel;
+      if (isMatch) fusionMatch = true; // 결합 재료가 카드에 등장 → 조합표 아이콘 점 표시
       const done = this.weaponLevel[fi] > 0;
       const row = document.createElement('div');
-      row.className = 'lr-row lr-row-recipe' + (isMatch ? ' is-match' : '');
+      row.className = 'lr-row lr-row-recipe';
       const parts = makeParts(
         makePart(hasA ? g.weapons[a].id : null, hasA ? g.weapons[a].name : null),
         makePart(hasB ? g.weapons[b].id : null, hasB ? g.weapons[b].name : null),
         makePart(done ? 'fuse:' + f.weaponA + '+' + f.weaponB : null, done ? f.name : null),
       );
-      const badge = document.createElement('span');
-      badge.className = 'lr-tag is-fusion' + (ready ? ' is-ready' : '');
-      badge.textContent = ready ? '결합 가능!' : (hasA && hasB ? '양쪽 보유' : (isMatch ? '결합 재료 등장!' : '결합 재료'));
-      if (badge.textContent === '결합 재료 등장!') fusionMatch = true;
-      row.append(parts, badge);
+      row.append(parts);
+      applyRecipeColor(row, 'fusion:' + fi);
       rows.push(row);
     }
 
@@ -7239,19 +7250,16 @@ export class GameScene {
       if (pIdx < 0) continue;
       const pDef = g.passives[pIdx];
       const ownsPassive = this.passiveLevel[pIdx] > 0;
-      const isMatch = offeredIds.has('w:' + i);
       const row = document.createElement('div');
-      row.className = 'lr-row lr-row-recipe is-locked' + (isMatch ? ' is-match' : '');
+      row.className = 'lr-row lr-row-recipe is-locked';
       // 미보유 무기·진화 결과는 '?', 보유 중인 보조 장비만 아이콘·이름
       const parts = makeParts(
         makePart(null, null),
         makePart(ownsPassive ? pDef.id : null, ownsPassive ? pDef.name : null),
         makePart(null, null),
       );
-      const badge = document.createElement('span');
-      badge.className = 'lr-tag ' + (isMatch ? 'is-match' : 'is-locked');
-      badge.textContent = isMatch ? '승급 재료 등장!' : '미보유';
-      row.append(parts, badge);
+      row.append(parts);
+      applyRecipeColor(row, 'evo:' + i);
       lockedRows.push(row);
     }
     // 3-2) 둘 다 미보유인 무기+무기 합체 레시피
@@ -7272,17 +7280,15 @@ export class GameScene {
       const ownedB = this.weaponLevel[b] > 0 || this.evolved[b] === 1;
       const done = this.weaponLevel[fi] > 0;
       const row = document.createElement('div');
-      row.className = 'lr-row lr-row-recipe is-locked' + (isMatch ? ' is-match' : '');
+      row.className = 'lr-row lr-row-recipe is-locked';
       const parts = makeParts(
         makePart(ownedA ? g.weapons[a].id : null, ownedA ? g.weapons[a].name : null),
         makePart(ownedB ? g.weapons[b].id : null, ownedB ? g.weapons[b].name : null),
         makePart(done ? 'fuse:' + f.weaponA + '+' + f.weaponB : null, done ? f.name : null),
       );
-      const badge = document.createElement('span');
-      badge.className = 'lr-tag ' + (isMatch ? 'is-match' : 'is-locked');
-      badge.textContent = isMatch ? '결합 재료 등장!' : '미보유';
       if (isMatch) fusionMatch = true;
-      row.append(parts, badge);
+      row.append(parts);
+      applyRecipeColor(row, 'fusion:' + fi);
       lockedRows.push(row);
     }
 

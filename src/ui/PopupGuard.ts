@@ -152,7 +152,7 @@ export class PopupCardModal {
   }
 
   /** 레벨업 3지선다 등 동적 카드 내용으로 교체한다 (카드 개수는 3개 고정). */
-  setCards(cards: ReadonlyArray<{ id: string; tag: string; axis?: string; axisIcon?: string; name: string; sub: string; iconId?: string; fuseReady?: boolean }>): void {
+  setCards(cards: ReadonlyArray<{ id: string; tag: string; axis?: string; axisIcon?: string; name: string; sub: string; iconId?: string; recipeGroup?: number }>): void {
     for (let i = 0; i < this.cards.length; i++) {
       const btn = this.cards[i];
       const card = cards[i];
@@ -161,6 +161,8 @@ export class PopupCardModal {
       if (!card) {
         btn.classList.add('hidden');
         btn.dataset.cardId = '';
+        btn.classList.remove('is-recipe-linked');
+        delete btn.dataset.recipeGroup;
         if (cell && cell.classList.contains('card-cell')) cell.classList.add('hidden');
         continue;
       }
@@ -169,9 +171,13 @@ export class PopupCardModal {
       btn.dataset.cardId = card.id;
       const tag = btn.querySelector('.card-tag');
       const axis = btn.querySelector<HTMLElement>('.card-axis');
-      const fuseReady = btn.querySelector<HTMLElement>('.card-fuse-ready');
       const name = btn.querySelector('.card-name');
       const sub = btn.querySelector<HTMLElement>('.card-sub');
+      // 조합식 색 묶음 — 같은 승급·결합 조합식에 엮인 카드가 2장 이상 뜨면 같은 색 번호(0..2) 테두리
+      const recipeGroup = typeof card.recipeGroup === 'number' ? card.recipeGroup : -1;
+      btn.classList.toggle('is-recipe-linked', recipeGroup >= 0);
+      if (recipeGroup >= 0) btn.dataset.recipeGroup = String(recipeGroup);
+      else delete btn.dataset.recipeGroup;
       if (tag) tag.textContent = card.tag;
       if (axis) {
         const hasAxis = typeof card.axis === 'string' && card.axis.length > 0;
@@ -186,10 +192,6 @@ export class PopupCardModal {
         }
         axis.classList.toggle('hidden', !hasAxis);
       }
-      // 합체 가능 배지 — 합체 재료 무기이고 상대 무기를 이미 보유 중일 때(행동 축 태그는 그대로 유지)
-      // 문구 「합체 가능」은 현행 유지 확정(PR #82 결정 기록) — 실플레이에서 오해가 보이면 후속에서 「합체 재료」 검토.
-      if (fuseReady) fuseReady.classList.toggle('hidden', card.fuseReady !== true);
-      btn.classList.toggle('has-fuse-ready', card.fuseReady === true);
       if (name) name.textContent = card.name;
       if (sub) {
         sub.textContent = '';
