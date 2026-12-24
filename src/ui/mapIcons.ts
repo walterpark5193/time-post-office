@@ -224,7 +224,8 @@ export function renderStampsPill(el: HTMLElement, stamps: number, clears: number
 }
 
 /**
- * 하단 선택 요약 — [배달원 초상] · [근무지 마을 우표] · [모드 아이콘 + 시간]
+ * 하단 선택 요약 — [배달원 초상] · [근무지 마을 우표]
+ * 모드 아이콘·시간은 바로 위 모드 카드(정규 15분 / 특급 5분)와 중복이라 그리지 않는다.
  * 전체 문구(배달원 · 근무지 · 모드)는 aria-label/title 로만 남긴다.
  */
 export function renderRunSummary(el: HTMLElement, sel: MenuSelectionDetail): void {
@@ -239,15 +240,6 @@ export function renderRunSummary(el: HTMLElement, sel: MenuSelectionDetail): voi
     el.textContent = label;
     return;
   }
-  const express = sel.express === true;
-  const mode = document.createElement('span');
-  mode.className = 'run-summary-mode';
-  mode.setAttribute('aria-hidden', 'true');
-  mode.appendChild(createMapIcon(express ? 'bolt' : 'clock'));
-  const val = document.createElement('b');
-  val.className = 'run-summary-num mono';
-  val.textContent = express ? '5' : '15';
-  mode.appendChild(val);
   el.classList.add('run-summary-icons');
-  el.append(createCharPortrait(sel.characterIdx, 30), createIconSep(), createStageStamp(sel.stageIdx, 30), createIconSep(), mode);
+  el.append(createCharPortrait(sel.characterIdx, 30), createIconSep(), createStageStamp(sel.stageIdx, 30));
 }

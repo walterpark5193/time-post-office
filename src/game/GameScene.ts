@@ -2304,6 +2304,8 @@ export class GameScene {
       }
       btn.className = 'char-btn' + (ch.id === selectedId ? ' selected' : '') +
         (unlocked ? '' : ' locked');
+      // 선택 상태는 테두리(청록) + 「선택」 도장으로 보인다 — 접근성용 토글 상태도 함께 남긴다
+      if (unlocked) btn.setAttribute('aria-pressed', ch.id === selectedId ? 'true' : 'false');
       // 잠긴 캐릭터는 정체·무기·설명을 가린다 (Walter 요청). 해금 조건(char-cost)만 남겨
       // 목표를 알 수 있게 한다. 해금되면 다음 렌더부터 원래 문구가 그대로 나온다.
       const era = document.createElement('div');
@@ -2359,9 +2361,13 @@ export class GameScene {
       // 선호 무기 목록은 화면에 표시하지 않는다 (동현 님 2026-12-21 피드백).
       // 레벨업 후보 풀을 정하는 preferredWeaponIds 로직은 그대로 유지한다.
       const cost = document.createElement('div'); cost.className = 'char-cost';
-      cost.textContent = ch.id === selectedId ? '선택됨'
-        : unlocked ? '해금됨 · 눌러서 선택'
-        : '해금: 기념 우표 ' + ch.unlockCost + '개';
+      if (ch.id === selectedId) {
+        // 선택 카드는 도장 + 테두리만으로 충분하다 — 카드 하단 자리는 빈 채로 두어 높이를 맞춘다
+        cost.setAttribute('aria-hidden', 'true');
+      } else {
+        cost.textContent = unlocked ? '해금됨 · 눌러서 선택'
+          : '해금: 기념 우표 ' + ch.unlockCost + '개';
+      }
       if (!unlocked) {
         btn.setAttribute('aria-label', '잠긴 배달원 · 해금: 기념 우표 ' + ch.unlockCost + '개');
       }
@@ -2371,7 +2377,7 @@ export class GameScene {
       btn.appendChild(cost);
       btn.addEventListener('click', () => {
         if (this.save.isUnlocked(ch.id)) {
-          // 선택 강조 스타일 + 하단 요약으로 충분히 알 수 있어 토스트는 띄우지 않는다
+          // 선택 강조 스타일(청록 테두리 + 「선택」 도장)로 충분히 알 수 있어 토스트는 띄우지 않는다
           this.save.selectCharacter(ch.id);
         } else if (this.save.data.commemorativeStamps < ch.unlockCost) {
           showToast('기념 우표가 부족합니다 (' + this.save.data.commemorativeStamps +
@@ -2823,8 +2829,8 @@ export class GameScene {
     wrap.className = 'codex-weapon-sections';
     const evoHeading = document.createElement('h3');
     evoHeading.className = 'codex-subhead is-evo';
-    evoHeading.textContent = '진화 ' + g.evolutions.length + '종 — 무기 Lv.' + g.weaponMaxLevel
-      + ' + 보조 장비 Lv.1 + 소포 상자 → 진화 무기';
+    evoHeading.textContent = '진화 무기 — 무기 Lv.' + g.weaponMaxLevel
+      + ' + 보조 장비 Lv.1 + 소포 상자';
     wrap.appendChild(evoHeading);
     const grid = document.createElement('div');
     grid.className = 'codex-list codex-grid-weapons';
@@ -2935,8 +2941,8 @@ export class GameScene {
     // 진화와 별도 「합체」 분류 — 두 무기 Lv.8 → 합체 무기 (패시브 불필요 · Lv.8 고정 · 추가 진화 불가)
     const heading = document.createElement('h3');
     heading.className = 'codex-subhead is-fusion';
-    heading.textContent = '합체 ' + this.fusionIdxList.length + '종 — 두 무기 Lv.' + g.weaponMaxLevel
-      + ' → 합체 무기 (패시브 불필요 · Lv.' + g.weaponMaxLevel + ' 고정 · 추가 진화 불가)';
+    heading.textContent = '합체 무기 — 두 무기 Lv.' + g.weaponMaxLevel
+      + ' (패시브 불필요 · Lv.' + g.weaponMaxLevel + ' 고정 · 추가 진화 불가)';
     wrap.appendChild(heading);
     const fgrid = document.createElement('div');
     fgrid.className = 'codex-list codex-grid-weapons codex-grid-fusions';
@@ -15273,7 +15279,7 @@ export class GameScene {
     return out;
   }
 
-  private buildStatHead(titleText: string, total: number, subText = ''): HTMLElement {
+  private buildStatHead(titleText: string, total: number, subText = '', rightExtra: HTMLElement | null = null): HTMLElement {
     const head = document.createElement('div');
     head.className = 'pb-section-head';
     const title = document.createElement('span');
@@ -15290,7 +15296,14 @@ export class GameScene {
       b.textContent = this.fmtDamage(total);
       right.append(b);
     }
-    head.append(title, right);
+    if (rightExtra) {
+      const group = document.createElement('span');
+      group.className = 'pb-head-right';
+      group.append(right, rightExtra);
+      head.append(title, group);
+    } else {
+      head.append(title, right);
+    }
     return head;
   }
 
@@ -15984,49 +15997,14 @@ export class GameScene {
     return box;
   }
 
-  /** 결과 화면의 무기별 최종 딜량 리포트를 그린다 (딜량 높은 순) */
-  /** P0 결과 공유 카드: 이번 판 빌드 요약 (배달원·무기·진화·패시브 칩) */
-  private buildBuildSummarySection(): HTMLElement {
+  /**
+   * 결과 화면 공유 아이콘 — 「무기별 최종 딜량」 헤더 오른쪽 (인라인 SVG · 44×44 터치 영역).
+   * 결과 공유: Web Share API, 미지원 환경은 클립보드 복사 폴백.
+   * 공유 카드 목록은 칩 DOM 대신 보유 무기(진화·합체 표기 포함) + 보조 장비에서 직접 만든다.
+   */
+  private buildResultShareButton(): HTMLButtonElement {
     const g = this.cfg.game;
-    const section = document.createElement('section');
-    section.className = 'pb-section build-summary';
-    section.id = 'death-build-summary';
-    const head = document.createElement('div');
-    head.className = 'pb-section-head';
-    const title = document.createElement('span');
-    title.className = 'pb-section-title';
-    title.textContent = '이번 판 빌드';
-    // 2026-12-24 동현 님 지시: 배달원·레벨·처치는 바로 위 4칸 수치와 중복이라 헤더에는 제목 + 공유 아이콘만 남긴다
     const charName = g.characters[this.selectedCharacterIdx()].name;
-    const headRight = document.createElement('span');
-    headRight.className = 'pb-head-right';
-    head.append(title, headRight);
-    const chips = document.createElement('div');
-    chips.className = 'build-summary-chips';
-    for (const i of this.orderedOwnedWeaponIdx()) {
-      if (this.weaponLevel[i] <= 0) continue;
-      const chip = document.createElement('span');
-      const evolved = this.evolved[i] === 1 && !!this.evolutionByWeapon[i];
-      chip.className = 'build-summary-chip' + (evolved || this.isFusionWeaponIdx(i) ? ' is-evolved' : '');
-      chip.textContent = (evolved || this.isFusionWeaponIdx(i) ? '★ ' : '') +
-        this.weaponDisplayName(i) + ' Lv.' + this.weaponLevel[i];
-      chips.appendChild(chip);
-    }
-    for (let i = 0; i < g.passives.length; i++) {
-      if (this.passiveLevel[i] <= 0) continue;
-      const chip = document.createElement('span');
-      chip.className = 'build-summary-chip is-passive';
-      chip.textContent = g.passives[i].name + ' Lv.' + this.passiveLevel[i];
-      chips.appendChild(chip);
-    }
-    if (!chips.childElementCount) {
-      const chip = document.createElement('span');
-      chip.className = 'build-summary-chip';
-      chip.textContent = '보유 무기 없음';
-      chips.appendChild(chip);
-    }
-    // 결과 공유: Web Share API, 미지원 환경은 클립보드 복사 폴백
-    // 「이번 판 빌드」 헤더 오른쪽의 작은 공유 아이콘 버튼 (인라인 SVG · 44×44 터치 영역)
     const shareBtn = document.createElement('button');
     shareBtn.type = 'button';
     shareBtn.className = 'build-summary-share';
@@ -16039,10 +16017,20 @@ export class GameScene {
       + '</svg>';
     shareBtn.addEventListener('click', async () => {
       logEvent('share_click', { mode: this.analyticsMode(), level: this.level });
-      const lines = ['시간 우체국 ' + charName + ' · 레벨 ' + this.level + ' · 처치 ' + this.kills];
-      for (const chip of Array.from(chips.children)) lines.push(chip.textContent || '');
+      const weapons: string[] = [];
+      for (const i of this.orderedOwnedWeaponIdx()) {
+        if (this.weaponLevel[i] <= 0) continue;
+        const evolved = this.evolved[i] === 1 && !!this.evolutionByWeapon[i];
+        weapons.push((evolved || this.isFusionWeaponIdx(i) ? '★ ' : '')
+          + this.weaponDisplayName(i) + ' Lv.' + this.weaponLevel[i]);
+      }
+      for (let i = 0; i < g.passives.length; i++) {
+        if (this.passiveLevel[i] <= 0) continue;
+        weapons.push(g.passives[i].name + ' Lv.' + this.passiveLevel[i]);
+      }
+      if (!weapons.length) weapons.push('보유 무기 없음');
+      const lines = ['시간 우체국 ' + charName + ' · 레벨 ' + this.level + ' · 처치 ' + this.kills, ...weapons];
       const text = lines.join('\n');
-      const weapons = Array.from(chips.children).map((c) => c.textContent || '').filter(Boolean);
       const ok = await shareCardImage({
         cleared: this.lastRunCleared, characterName: charName, stageName: this.stage().name,
         modeName: this.quick()?.name ?? '정규 배달', level: this.level, kills: this.kills,
@@ -16062,7 +16050,36 @@ export class GameScene {
         logEvent('share_result', { result: 'cancelled' });
       }
     });
-    headRight.append(shareBtn);
+    return shareBtn;
+  }
+
+  /**
+   * 결과 화면의 「이번 판 빌드」 요약 — 보유한 보조 장비 패시브 칩만 그린다.
+   * 무기 이름·레벨은 바로 아래 「무기별 최종 딜량」과 중복이라 칩을 만들지 않는다(2026-12-24 동현 님 지시).
+   * 보유한 보조 장비가 없으면 섹션 자체를 그리지 않는다.
+   */
+  private buildBuildSummarySection(): HTMLElement | null {
+    const g = this.cfg.game;
+    const chips = document.createElement('div');
+    chips.className = 'build-summary-chips';
+    for (let i = 0; i < g.passives.length; i++) {
+      if (this.passiveLevel[i] <= 0) continue;
+      const chip = document.createElement('span');
+      chip.className = 'build-summary-chip is-passive';
+      chip.textContent = g.passives[i].name + ' Lv.' + this.passiveLevel[i];
+      chips.appendChild(chip);
+    }
+    if (!chips.childElementCount) return null;
+    const section = document.createElement('section');
+    section.className = 'pb-section build-summary';
+    section.id = 'death-build-summary';
+    const head = document.createElement('div');
+    head.className = 'pb-section-head';
+    const title = document.createElement('span');
+    title.className = 'pb-section-title';
+    title.textContent = '이번 판 빌드';
+    // 2026-12-24 동현 님 지시: 배달원·레벨·처치는 바로 위 4칸 수치와 중복이라 헤더에는 제목만 남긴다
+    head.append(title);
     section.append(head, chips);
     return section;
   }
@@ -16104,7 +16121,8 @@ export class GameScene {
     const parts: HTMLElement[] = [];
     const letterReward = this.buildLetterRewardSection();
     if (letterReward) parts.push(letterReward);
-    parts.push(this.buildBuildSummarySection());
+    const buildSummary = this.buildBuildSummarySection();
+    if (buildSummary) parts.push(buildSummary);
     const ruleRow = this.buildCharacterRuleResultRow();
     if (ruleRow) parts.push(ruleRow);
     // 이번 판에 새로 달성한 업적·신기록이 있으면 딜량 위에 먼저 보여 준다
@@ -16113,7 +16131,8 @@ export class GameScene {
     const section = document.createElement('section');
     section.className = 'pb-section';
     section.id = 'death-dmg-section';
-    section.append(this.buildStatHead('무기별 최종 딜량', total), this.buildDamageList(total));
+    // 공유 아이콘은 어느 판에서나 항상 보이도록 「무기별 최종 딜량」 헤더 오른쪽에 둔다
+    section.append(this.buildStatHead('무기별 최종 딜량', total, '', this.buildResultShareButton()), this.buildDamageList(total));
     parts.push(section);
     wrap.replaceChildren(...parts);
     wrap.scrollTop = 0;
