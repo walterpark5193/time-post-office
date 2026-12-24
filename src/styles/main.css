@@ -1513,35 +1513,14 @@ body:not([data-app-mode="game"]) .menu-hero.title-hero {
   .card-grid { grid-template-columns: 1fr; }
 }
 
-/* 카드 한 장 = 선택 버튼 + 제외 버튼 (버튼 안에 버튼을 넣지 않는 구조) */
+/* 카드 한 장 = 선택 버튼 + 도감 보기 버튼 (버튼 안에 버튼을 넣지 않는 구조) */
 .card-cell {
+  position: relative;
   display: grid;
   grid-template-rows: minmax(0, 1fr) auto;
   gap: 4px;
 }
 .card-cell.hidden { display: none; }
-.card-banish-btn {
-  justify-self: end;
-  font-family: var(--font-sans);
-  font-size: 10.5px;
-  font-weight: 800;
-  letter-spacing: 0.1em;
-  font-variant-numeric: tabular-nums;
-  padding: 3px 12px;
-  min-height: 0;
-  background-color: var(--paper);
-  background-image: none;
-  color: var(--ink-3);
-  border: 1px solid var(--rule);
-  border-radius: 2px;
-  box-shadow: none;
-  cursor: pointer;
-  transition: color 0.12s ease, border-color 0.12s ease, opacity 0.12s ease;
-}
-.card-banish-btn:hover:not(:disabled) { color: var(--red); border-color: var(--red); }
-.card-banish-btn:active:not(:disabled) { transform: translateY(1px); }
-.card-banish-btn:disabled { opacity: 0.4; cursor: not-allowed; }
-.card-banish-btn.hidden { display: none; }
 
 .card-btn {
   text-align: left;
@@ -1736,25 +1715,39 @@ body:not([data-app-mode="game"]) .menu-hero.title-hero {
   background-color: var(--ink);
   color: var(--paper-hi);
 }
-/* 카드 제외 남은 횟수 — 카드 아래 오른쪽 정렬 작은 안내 (차단 아이콘 + 「제외」 + 숫자 배지) */
-.card-banish-state {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 4px;
-  font-family: var(--font-sans);
-  font-size: 11.5px;
-  font-weight: 700;
-  letter-spacing: 0.04em;
-  font-variant-numeric: tabular-nums;
-  color: var(--ink-3);
-  margin: 8px 0 0;
-  line-height: 1;
+/* 하단 [잠금] · [제외 N] 모드 토글 행 — 2열 컴팩트 행, 아래 [다시 뽑기]/[건너뛰기] 행 바로 위 (2×2 배치) */
+.card-mode-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-top: 10px;
 }
-.card-banish-state svg {
+.card-mode-row.hidden { display: none; }
+.card-mode-btn {
+  width: 100%;
+  margin: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 8px 10px;
+  font-size: 14px;
+  font-weight: 800;
+  letter-spacing: 0.03em;
+  white-space: nowrap;
+  background-color: var(--paper);
+  background-image: none;
+  color: var(--ink-2);
+  border: 1px solid var(--rule-strong);
+  box-shadow: none;
+}
+.card-mode-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+.card-mode-btn.hidden { display: none; }
+.card-mode-ico {
   display: block;
-  width: 14px;
-  height: 14px;
+  width: 16px;
+  height: 16px;
   flex: 0 0 auto;
   fill: none;
   stroke: currentColor;
@@ -1762,18 +1755,32 @@ body:not([data-app-mode="game"]) .menu-hero.title-hero {
   stroke-linecap: round;
   stroke-linejoin: round;
 }
-.card-banish-state svg .ico-accent { stroke: var(--red); }
-.card-banish-state .action-count-badge {
-  height: 18px;
-  min-width: 18px;
-  padding: 0 5px;
-  font-size: 11px;
+.card-mode-ico .ico-accent { stroke: var(--red); }
+.card-mode-label { line-height: 1; }
+.card-mode-btn .action-count-badge {
   background-color: var(--paper-lo);
   color: var(--ink);
   border: 1px solid var(--rule);
 }
-.card-banish-state.is-empty { opacity: 0.55; }
-.card-banish-state.hidden { display: none; }
+/* 켜진 모드 — [잠금] 황동 테두리·압정 인주 빨강 / [제외] 인주 빨강 테두리·배지 */
+#btn-mode-pin.is-active {
+  color: var(--ink);
+  border-color: var(--brass);
+  background-color: #efe3c6;
+  box-shadow: inset 0 0 0 1px rgba(154, 122, 58, 0.4);
+}
+#btn-mode-pin.is-active .card-mode-ico { color: var(--red); fill: rgba(176, 47, 30, 0.22); }
+#btn-mode-banish.is-active {
+  color: var(--red-dark);
+  border-color: var(--red);
+  background-color: rgba(176, 47, 30, 0.1);
+  box-shadow: inset 0 0 0 1px rgba(176, 47, 30, 0.3);
+}
+#btn-mode-banish.is-active .action-count-badge {
+  background-color: var(--red);
+  color: var(--paper-hi);
+  border-color: var(--red-dark);
+}
 @media (max-width: 540px) {
   /* 레벨업 모달(390×844): 카드 3장 + 아이콘 액션 + 컴팩트 2열 버튼 + 조합표까지 스크롤 없이 한 화면에 */
   #card-popup-modal { padding: 10px; }
@@ -1784,8 +1791,7 @@ body:not([data-app-mode="game"]) .menu-hero.title-hero {
   #card-popup-modal .card-grid { gap: 6px; }
   #card-popup-modal .card-cell { gap: 2px; }
   #card-popup-modal .card-btn { padding: 8px; }
-  #card-popup-modal .card-banish-btn { padding: 2px 10px; }
-  #card-popup-modal .card-banish-state { margin-top: 6px; }
+  #card-popup-modal .card-mode-row { margin-top: 6px; gap: 6px; }
   #card-popup-modal .card-tools { margin-top: 6px; gap: 6px; }
   #card-popup-modal .levelup-recipe { margin-top: 6px; }
 }
@@ -6339,7 +6345,6 @@ button { min-height: 44px; }
 .skill-btn, .dash-btn { min-width: 56px; min-height: 56px; }
 button:focus-visible, [tabindex]:focus-visible { outline: 3px solid var(--amber, var(--brass)); outline-offset: 2px; }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition-duration: 0.01ms !important; } }
-.card-banish-btn { min-height: 44px !important; }
 .build-evo-badge { font-size: 10.5px; }
 
 /* UX 전수 점검 (2026-12-24): 모바일 세로·터치·토스트 보정 */
@@ -6836,50 +6841,18 @@ button:focus-visible, [tabindex]:focus-visible { outline: 3px solid var(--amber,
 /* 모달 닫기 ✕ — 머리 오른쪽 정사각 아이콘 */
 .modal-head-row .icon-btn { flex: 0 0 auto; }
 
-/* 카드 선택 「제외」 — 카드 오른쪽 위 모서리의 차단 아이콘 (아래 버튼 줄이 차지하던 높이를 카드에 돌려준다) */
-.card-cell { position: relative; }
-.card-banish-btn {
-  position: absolute;
-  top: 5px;
-  right: 5px;
-  z-index: 2;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 44px;
-  min-width: 44px;
-  height: 44px;
-  padding: 0;
-  justify-self: auto;
-  font-size: 0;
-  letter-spacing: 0;
-}
-.card-banish-btn svg {
-  display: block;
-  width: 21px;
-  height: 21px;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1.7;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-.card-banish-btn svg .ico-accent { stroke: var(--red); }
-#card-popup-modal .card-banish-btn { padding: 0; }
-.card-cell:has(.card-banish-btn:not(.hidden)) .card-head { padding-right: 40px; }
 @media (max-width: 540px) {
   #game-hud .btn.icon-btn { min-width: 44px; min-height: 44px; padding: 0; }
   .menu-back-btn { padding: 0; }
 }
 
-/* ── 레벨업 카드 「도감 보기」 버튼 + 인게임 무기 도감 미니 팝업 (2026-12-24) ──
-   카드 위의 44×44 아이콘 버튼 — 테두리·배경 없는 심플한 펄친 책(도감) 아이콘.
-   모바일(390×844)은 카드 오른쪽 위 제외 버튼(.card-banish-btn) 왼쪽에 가로로 나란히,
-   데스크톱 3열 카드(160px)는 제외 버튼 열과 글자가 부딪하지 않게 카드 오른쪽 아래 모서리에 둔다.
+/* ── 레벨업 카드 「도감 보기」 버튼 하나만 (2026-12-24 개편 · 잠금/제외는 하단 모드 토글) ──
+   카드 오른쪽에는 44×44 펼친 책(도감) 아이콘 하나만 둔다 — 테두리·배경 없는 심플 스타일.
+   카드 머리글 오른쪽 여백은 책 아이콘 1개 폭(40px)만 비워 글자 가독성을 회복한다.
    선택 버튼(.card-btn) 바깥 형제라 카드 선택과 겹치지 않는다. */
 .card-codex-btn {
   position: absolute;
-  bottom: 5px;
+  top: 5px;
   right: 5px;
   z-index: 2;
   display: inline-flex;
@@ -6912,81 +6885,69 @@ button:focus-visible, [tabindex]:focus-visible { outline: 3px solid var(--amber,
   stroke-linecap: round;
   stroke-linejoin: round;
 }
-/* 데스크톱: 버튼이 앉는 오른쪽 아래 44px 기둥을 본문(.card-sub) 오른쪽 여백으로 비워 둔다 */
-.card-cell:has(.card-codex-btn:not(.hidden)) .card-sub { padding-right: 44px; }
-/* 모바일(390×844): 카드가 넓어 제외 버튼 왼쪽 위 모서리에 가로로 나란히 — 탭 영역 44×44 두 칸 */
-@media (max-width: 540px) {
-  #card-popup-modal .card-codex-btn { top: 5px; bottom: auto; right: 49px; }
-  #card-popup-modal .card-cell:has(.card-codex-btn:not(.hidden)) .card-head { padding-right: 86px; }
-  #card-popup-modal .card-cell:has(.card-codex-btn:not(.hidden)) .card-sub { padding-right: 0; }
+/* 넓은 화면: 3열 카드가 159px로 좁아 태그·제목이 책 아이콘 밑으로 흐르던 문제 — 카드 팝업만 넓혀 가독성 회복 */
+@media (min-width: 700px) {
+  #card-popup-modal .modal-box { max-width: 720px; }
 }
 
-/* ── 레벨업 카드 「고정(핀)」 버튼 (2026-12-24) ─────────────────────────────
-   압정 아이콘 44×44 토글 — 테두리·배경 없는 심플 스타일, 횟수 차감 없는 자유 토글(잠금 ↔ 잠금 해제).
-   무기·합체·보조 장비 카드에만 표시(회복·진화 선택 카드 숨김).
-   데스크톱: 카드 오른쪽 44px 기둥 가운데(제외 위 · 도감 아래), 머리글 오른쪽 여백 44px.
-   모바일: 우상단 아이콘 줄 [고정][도감][제외] 가로 44px ×3, 머리글 오른쪽 여백 130px.
-   합체 카드처럼 제외 버튼이 없는 카드는 [고정][도감]을 오른쪽 끝으로 붙인다. */
-.card-pin-btn {
+/* 책 아이콘 1개 폭(오른쪽 5px + 44px = 49px)만 머리글 오른쪽 여백으로 비운다 (카드 안쪽 10px + 40px = 50px) */
+.card-cell:has(.card-codex-btn:not(.hidden)) .card-head { padding-right: 40px; }
+
+/* ── 레벨업 카드 「고정됨」 상태 배지 (2026-12-24) ─────────────────────────────
+   버튼이 아닌 시각 표시만 남긴다 — 황동 테두리(.is-pinned) + 좌상단 썸네일 모서리의
+   작은 인주 빨강 압정 배지(.card-pin-mark, pointer-events: none → 탭은 카드로 통과).
+   고정·해제는 하단 [잠금] 모드 토글을 켜고 카드를 탭해서 한다. */
+.card-pin-mark {
   position: absolute;
-  top: 50%;
-  right: 5px;
-  transform: translateY(-50%);
-  z-index: 2;
+  top: 5px;
+  left: 5px;
+  z-index: 3;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 44px;
-  min-width: 44px;
-  height: 44px;
-  min-height: 44px;
-  padding: 0;
-  background-color: transparent;
-  background-image: none;
-  border: 0;
-  border-radius: 0;
-  box-shadow: none;
-  color: var(--ink-3);
-  cursor: pointer;
-  transition: color 0.12s ease, transform 0.06s ease;
+  width: 20px;
+  height: 20px;
+  border-radius: 999px;
+  background-color: var(--paper-hi);
+  border: 1px solid var(--red);
+  color: var(--red);
+  pointer-events: none;
 }
-.card-pin-btn:hover { color: var(--ink); }
-.card-pin-btn:active { transform: translateY(calc(-50% + 1px)); }
-.card-pin-btn.hidden { display: none; }
-.card-pin-btn svg {
+.card-pin-mark.hidden { display: none; }
+.card-pin-mark svg {
   display: block;
-  width: 21px;
-  height: 21px;
-  fill: none;
+  width: 12px;
+  height: 12px;
+  fill: rgba(176, 47, 30, 0.25);
   stroke: currentColor;
-  stroke-width: 1.7;
+  stroke-width: 1.9;
   stroke-linecap: round;
   stroke-linejoin: round;
-  transition: fill 0.12s ease;
 }
-/* 고정됨 — 인주 빨강 압정(머리 채움) */
-.card-pin-btn.is-pinned { color: var(--red); }
-.card-pin-btn.is-pinned svg { fill: rgba(176, 47, 30, 0.22); }
-/* 고정된 카드 테두리 — 황동 실선으로 은은하게 강조 */
+
+/* ── 카드 탭 모드(잠금·제외) — 대상이 아닌 카드(회복·진화·합체)는 흐림 ── */
+.card-cell.is-mode-target .card-btn {
+  border-color: var(--teal);
+  box-shadow: inset 0 0 0 1px rgba(44, 90, 96, 0.35);
+}
+/* 고정된 카드 테두리는 모드 대상 표시(청록)보다 황동이 우선한다 */
 .card-cell.is-pinned .card-btn {
   border-color: var(--brass);
   box-shadow: inset 0 0 0 1px rgba(154, 122, 58, 0.4);
 }
-/* 핀 버튼과 머리글 글자 사이 여백 — 데스크톱 40px(모바일은 아래 미디어에서)
-   (버튼 오른쪽 5px + 폭 44px = 왼쪽 49px · 머리글은 카드 안쪽 여백 10px + 40px = 50px 이라 1px 여유) */
-.card-cell:has(.card-pin-btn:not(.hidden)) .card-head { padding-right: 40px; }
-/* 데스크톱 카드가 짧아도 제외·고정·도감 세 버튼(44×3)이 겹치지 않게 최소 높이 확보 */
-@media (min-width: 541px) {
-  #card-popup-modal .card-cell { min-height: 150px; }
+.card-cell.is-pinned.is-mode-target .card-btn {
+  border-color: var(--brass);
+  box-shadow: inset 0 0 0 1px rgba(154, 122, 58, 0.4);
 }
-@media (max-width: 540px) {
-  #card-popup-modal .card-pin-btn { top: 5px; transform: none; right: 93px; }
-  #card-popup-modal .card-pin-btn:active { transform: translateY(1px); }
-  /* 제외 버튼이 없는 카드(합체)는 [고정][도감]을 오른쪽 끝으로 당긴다 */
-  #card-popup-modal .card-cell:has(.card-banish-btn.hidden) .card-pin-btn { right: 49px; }
-  #card-popup-modal .card-cell:has(.card-banish-btn.hidden) .card-codex-btn { right: 5px; }
-  #card-popup-modal .card-cell:has(.card-pin-btn:not(.hidden)) .card-head { padding-right: 130px; }
-  #card-popup-modal .card-cell:has(.card-pin-btn:not(.hidden)):has(.card-banish-btn.hidden) .card-head { padding-right: 86px; }
+.card-cell.is-mode-blocked .card-btn {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+.card-cell.is-mode-blocked .card-btn:hover:not([data-locked="true"]) {
+  transform: none;
+  box-shadow: none;
+  background-color: var(--paper-hi);
+  border-color: var(--rule);
 }
 
 /* 인게임 무기 도감 미니 팝업 — 레벨업 모달(z40) · AI 고지(47) 위, 토스트(60) 아래 */

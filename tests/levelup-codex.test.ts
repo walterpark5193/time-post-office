@@ -4,7 +4,7 @@
  * ① 레벨업 카드 문구 간소화 (levelUpPool):
  *   - 무기 카드 sub = `역할 · 피해 N · 재사용 N초` 1줄 — 진화·합체 힌트(evolutionHintForWeapon /
  *     fusionHintForWeapon) 호출·메서드 없음, 「(1레벨 기준)」 없음.
- *   - 합체 카드 sub = `f.desc` + `Lv.8 고정 · 진화 불가` 2줄 — 재료 나열·「추가 진화 불가」·「사라집니다」 없음.
+ *   - 합체 카드 sub = `f.desc` 1줄 — 「Lv.8 고정 · 진화 불가」·재료 나열·「추가 진화 불가」·「사라집니다」 없음 (2026-12-24 개편).
  *   - 보조 장비 카드 = p.desc 그대로, evoMats(「진화 재료」 아이콘 줄) 없음 — Choice·PopupGuard·CSS 에서 제거.
  * ② 인게임 무기 도감 미니 팝업 (#codex-quick-modal):
  *   - 레벨업 카드 3칸(.card-cell)에 44×44 도감 버튼(.card-codex-btn, aria-label "<이름> 도감 보기", title "도감 보기") —
@@ -68,18 +68,19 @@ test('레벨업 무기 카드 sub — 역할 · 피해 · 재사용 1줄, 진화
   }
 });
 
-test('레벨업 합체 카드 sub — f.desc + Lv.8 고정 · 진화 불가 2줄 (재료 나열·사라집니다 없음)', () => {
+test('레벨업 합체 카드 sub — f.desc 1줄 (Lv.8 고정 · 진화 불가 · 재료 나열·사라집니다 없음)', () => {
   const code = stripComments(methodBody(game, 'private levelUpPool(): Choice[] {'));
-  assert.ok(code.includes("sub: f.desc + '\\nLv.' + g.weaponMaxLevel + ' 고정 · 진화 불가',"),
-    '합체 카드 sub 이 2줄 간소화 문구가 아니다');
+  assert.ok(code.includes('sub: f.desc,'), '합체 카드 sub 이 f.desc 1줄이 아니다');
+  assert.ok(!code.includes('Lv.') && !code.includes('진화 불가') && !code.includes('고정 ·'),
+    '합체 카드에 「Lv.8 고정 · 진화 불가」 문구가 남아 있다');
   assert.ok(!code.includes('추가 진화 불가'), '「추가 진화 불가」 문구가 남아 있다');
   assert.ok(!code.includes('두 무기의 진화는 사라집니다'), '「두 무기의 진화는 사라집니다」 문구가 남아 있다');
   assert.ok(!code.includes("→ 합체 · Lv."), '재료 무기 나열 문구가 남아 있다');
   assert.ok(engine.game.weaponMaxLevel === 8 && FUS.length > 0);
   for (const f of FUS.slice(0, 3)) {
-    const lines = `${f.desc}\nLv.8 고정 · 진화 불가`.split('\n');
-    assert.equal(lines.length, 2);
-    assert.equal(lines[0], f.desc);
+    assert.equal(typeof f.desc, 'string');
+    assert.ok(f.desc.length > 0);
+    assert.ok(!f.desc.includes('진화 불가'), '데이터 설명에 진화 불가 문구가 들어 있다');
   }
 });
 
@@ -134,12 +135,13 @@ test('index.html — #codex-quick-modal 구조(머리 아이콘·배지·이름�
   assert.ok(html.includes('data-screen="codex"'), '메인 메뉴 도감 화면이 사라졌다');
 });
 
-test('버튼·팝업 CSS — 44×44 · 테두리/배경 없는 아이콘 버튼 · z-index 48(레벨업 모달 40 위) · 모바일 우상단 나란히', () => {
+test('버튼·팝업 CSS — 44×44 · 테두리/배경 없는 아이콘 버튼 · 카드 오른쪽 위 모서리 하나 · 머리글 여백 40px · z-index 48(레벨업 모달 40 위)', () => {
   const btnRule = css.slice(css.indexOf('.card-codex-btn {'), css.indexOf('.card-codex-btn {') + 700);
   assert.ok(btnRule.includes('width: 44px;') && btnRule.includes('height: 44px;') && btnRule.includes('min-width: 44px;') && btnRule.includes('min-height: 44px;'),
     '.card-codex-btn 이 44×44 가 아니다');
   assert.ok(btnRule.includes('background-color: transparent;') && btnRule.includes('border: 0;'), '도감 버튼이 테두리/배경 없는 심플 아이콘이 아니다');
   assert.ok(btnRule.includes('position: absolute;'), '도감 버튼이 카드 위 절대 배치가 아니다');
+  assert.ok(btnRule.includes('top: 5px;') && btnRule.includes('right: 5px;'), '도감 버튼이 카드 오른쪽 위 모서리가 아니다');
   assert.ok(css.includes('.card-codex-btn svg {') && css.includes('stroke-width: 1.7;'), '도감 아이콘 선 스타일이 없다');
   // z-index: 레벨업 모달(.overlay z40) 위
   const quickRule = css.slice(css.indexOf('#codex-quick-modal {'), css.indexOf('#codex-quick-modal {') + 200);
@@ -147,12 +149,12 @@ test('버튼·팝업 CSS — 44×44 · 테두리/배경 없는 아이콘 버튼 
   assert.ok(z > 40, `#codex-quick-modal z-index(${z})가 레벨업 모달(40) 위가 아니다`);
   const overlayRule = css.slice(css.indexOf('.overlay {'), css.indexOf('.overlay {') + 120);
   assert.ok(overlayRule.includes('z-index: 40;'));
-  // 모바일(390×844)은 제외 버튼 왼쪽에 가로 나란히 — 두 44px 버튼이 겹치지 않게 오른쪽 여백 86px
-  const media = css.slice(css.indexOf('@media (max-width: 540px) {\n  #card-popup-modal .card-codex-btn'));
-  assert.ok(media.includes('#card-popup-modal .card-codex-btn { top: 5px; bottom: auto; right: 49px; }'), '모바일 도감 버튼 위치가 제외 버튼(오른쪽 5px·폭 44px) 왼쪽이 아니다');
-  assert.ok(media.includes('#card-popup-modal .card-cell:has(.card-codex-btn:not(.hidden)) .card-head { padding-right: 86px; }'), '모바일 카드 머리글이 도감 버튼 자리를 비우지 않는다');
-  // 데스크톱은 본문 오른쪽 44px 를 비운다
-  assert.ok(css.includes('.card-cell:has(.card-codex-btn:not(.hidden)) .card-sub { padding-right: 44px; }'), '데스크톱 카드 본문이 도감 버튼 자리를 비우지 않는다');
+  // 카드 오른쪽은 책 아이콘 하나뿐 — 머리글 오른쪽 여백 40px(아이콘 1개 폭), 2·3버튼 나란히 배치 없음
+  assert.ok(css.includes('.card-cell:has(.card-codex-btn:not(.hidden)) .card-head { padding-right: 40px; }'),
+    '카드 머리글 오른쪽 여백이 책 아이콘 1개 폭(40px)이 아니다');
+  assert.ok(!css.includes('#card-popup-modal .card-codex-btn { top: 5px; bottom: auto; right: 49px; }'),
+    '옛 모바일 2버튼 나란히 도감 버튼 위치가 남아 있다');
+  assert.ok(!css.includes('padding-right: 86px;'), '옛 2버튼 머리글 여백이 남아 있다');
 });
 
 test('도감 버튼 바인딩 — 카드 선택과 겹치지 않게 stopPropagation → openQuickCodex, 회복·진화 카드 제외', () => {
@@ -166,11 +168,11 @@ test('도감 버튼 바인딩 — 카드 선택과 겹치지 않게 stopPropagat
     '도감 버튼 표시 대상(무기·보조 장비·합체)이 바뀌었다');
   assert.ok(sync.includes("if (usable) btn.setAttribute('aria-label', card.name + ' 도감 보기');"), 'aria-label 이 "이름 도감 보기" 가 아니다');
   assert.ok(sync.includes("btn.classList.toggle('hidden', !usable);"));
-  // updateLevelUpControls 가 syncCodexButtons 를 부른다 (열기·리롤·제외 때마다 갱신)
+  // updateLevelUpControls 가 모드 토글·도감 버튼을 동기화한다 (열기·리롤·제외 때마다 갱신)
   const ctrl = stripComments(methodBody(game, 'private updateLevelUpControls(): void {'));
-  assert.ok(ctrl.includes('this.syncBanishButtons();\n    this.syncCodexButtons();'), 'updateLevelUpControls 가 도감 버튼을 동기화하지 않는다');
+  assert.ok(ctrl.includes('this.syncLevelUpModeButtons();\n    this.syncCodexButtons();'), 'updateLevelUpControls 가 도감 버튼을 동기화하지 않는다');
   // 도감 버튼은 <button> 안이 아니라 .card-cell 안 형제다
-  const cell = html.slice(html.indexOf('<div class="card-cell">'), html.indexOf('</div>', html.indexOf('data-banish-slot="0"')));
+  const cell = html.slice(html.indexOf('<div class="card-cell">'), html.indexOf('</div>', html.indexOf('data-pin-mark-slot="0"')));
   const cardBtnEnd = cell.indexOf('</button>');
   const codexAt = cell.indexOf('card-codex-btn');
   assert.ok(cardBtnEnd > 0 && codexAt > cardBtnEnd, '도감 버튼이 카드 <button> 안에 중첩됐다');

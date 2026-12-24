@@ -474,6 +474,8 @@ export class GameScene {
   private levelUpPopupOpen = false;
   /** 레벨업 카드 고정(핀) — 슬롯 인덱스별 고정 여부. 횟수 차감 없는 자유 토글, 리롤 시 고정 슬롯 유지, 팝업이 닫히면 전부 해제 */
   private readonly pinnedLevelUpSlots = new Set<number>();
+  /** 레벨업 카드 탭 모드 — normal(선택) · pin(잠금 토글) · banish(제외) · 상호배타, 열기·리롤·닫기·전환 때 normal 로 초기화 */
+  private levelUpCardMode: 'normal' | 'pin' | 'banish' = 'normal';
   /** 인게임 무기 도감 미니 팝업(#codex-quick-modal) 열림 — 레벨업 선택 상태는 그대로 둔다 */
   private quickCodexOpen = false;
   private started = false; private paused = true; private over = false;
@@ -1412,6 +1414,8 @@ export class GameScene {
       () => this.requestDash(), () => this.requestParcelOpen(), (slot) => this.requestSkill(slot));
     this.dailyInfo = this.todayDailyInfo();
     this.cardPopup = new PopupCardModal(cfg.ui.popupInputLockMs, (cardId) => this.applyChoice(cardId));
+    // 잠금·제외 모드에서는 카드 탭을 선택 대신 모드 동작(고정 토글·제외)으로 가로챈다
+    this.cardPopup.interceptCardTap = (cardId) => this.handleLevelUpModeCardTap(cardId);
     this.bindLifecycle();
     this.bindUi();
     try { this.nightSurcharge = AppStorage.getItem(NIGHT_SURCHARGE_KEY) === '1'; } catch { this.nightSurcharge = false; }
@@ -2092,26 +2096,18 @@ export class GameScene {
     document.getElementById('btn-card-reroll')?.addEventListener('click', () => this.rerollLevelUp());
     document.getElementById('btn-card-skip')?.addEventListener('click', () => this.skipLevelUp());
     document.getElementById('btn-card-auto-all')?.addEventListener('click', () => this.autoPickRemainingLevelUps());
-    // 카드별 제외 버튼 — 카드 <button> 바깥(같은 .card-cell 안)이라 중첩 버튼이 아니다.
-    for (const btn of document.querySelectorAll<HTMLButtonElement>('#card-list .card-banish-btn')) {
-      btn.addEventListener('click', () => this.banishLevelUpCard(Number(btn.dataset.banishSlot)));
-    }
-    // 카드별 도감 버튼 — 카드 <button> 바깥(같은 .card-cell 안)이라 중첩 버튼이 아니다.
+    // 도감 버튼 — 카드 <button> 바깥(같은 .card-cell 안)이라 중첩 버튼이 아니다.
     // 클릭해도 카드 선택(pointerdown/up 무장)과 겹치지 않게 stopPropagation 으로만 도감 팝업을 연다.
+    // 어느 모드(잠금·제외)에서나 그대로 열린다 — 모드에서 카드 탭은 PopupCardModal 이 가로챈다.
     for (const btn of document.querySelectorAll<HTMLButtonElement>('#card-list .card-codex-btn')) {
       btn.addEventListener('click', (e: MouseEvent) => {
         e.stopPropagation();
         this.openQuickCodex(Number(btn.dataset.codexSlot));
       });
     }
-    // 카드별 고정(핀) 버튼 — 카드 <button> 바깥 형제. 클릭해도 카드 선택과 겹치지 않게 stopPropagation.
-    // 횟수 차감 없는 자유 토글(잠금 ↔ 잠금 해제) — 선택창이 열린 동안 몇 번이고 누를 수 있다.
-    for (const btn of document.querySelectorAll<HTMLButtonElement>('#card-list .card-pin-btn')) {
-      btn.addEventListener('click', (e: MouseEvent) => {
-        e.stopPropagation();
-        this.togglePinLevelUpCard(Number(btn.dataset.pinSlot));
-      });
-    }
+    // 하단 모드 토글 2열 — [잠금](고정 자유 토글) · [제외](카드 탭 = 제외), 상호배타 · 다시 누르면 normal
+    document.getElementById('btn-mode-pin')?.addEventListener('click', () => this.toggleLevelUpCardMode('pin'));
+    document.getElementById('btn-mode-banish')?.addEventListener('click', () => this.toggleLevelUpCardMode('banish'));
     // 인게임 도감 미니 팝업 닫기 — ✕ 버튼 · 배경 클릭 · ESC(캡처) · 뒤로가기 이벤트
     document.getElementById('btn-codex-quick-close')?.addEventListener('click', () => this.closeQuickCodex());
     const quickCodexModal = document.getElementById('codex-quick-modal');
@@ -4742,6 +4738,7 @@ export class GameScene {
     this.clearSkillState();
     this.rerollsLeft = 3;
     this.pinnedLevelUpSlots.clear(); // 카드 고정(핀)도 판 단위 — 새 판에서 비운다
+    this.resetLevelUpCardMode();
     // 제외·건너뛰기: 판당 횟수와 제외 목록은 판 단위로만 유지된다
     this.banishLeft = this.cfg.game.levelUp.banishPerRun;
     this.skipLeft = this.cfg.game.levelUp.skipPerRun;
@@ -6106,6 +6103,7 @@ export class GameScene {
     this.input.resetAll();
     this.accumulator = 0; this.lastRafMs = 0;
     this.pinnedLevelUpSlots.clear();
+    this.resetLevelUpCardMode();
     if (this.cardPopup.isOpen) this.cardPopup.close();
     this.closeQuickCodex();
     modal.classList.remove('hidden');
@@ -6433,6 +6431,7 @@ export class GameScene {
     // 표시 카드(evo:i)로 currentLevelUpChoices 동기화 — 직전 레벨업 카드가 남지 않게 (PR #82)
     // levelUpPopupOpen=false 라 리롤·제외 버튼은 기존 가드대로 숨김.
     this.pinnedLevelUpSlots.clear();
+    this.resetLevelUpCardMode();
     this.setCurrentLevelUpChoices(choices);
     this.levelUpPopupOpen = false; this.updateLevelUpControls();
     this.cardPopup.setCards(choices);
@@ -6824,7 +6823,7 @@ export class GameScene {
         axis: this.weaponAxisLabel(w),
         axisIcon: axisIconForWeapon(w) ?? undefined,
         name: f.name,
-        sub: f.desc + '\nLv.' + g.weaponMaxLevel + ' 고정 · 진화 불가',
+        sub: f.desc,
         iconId: 'fuse:' + f.weaponA + '+' + f.weaponB
       });
     }
@@ -7006,6 +7005,7 @@ export class GameScene {
 
   private openLevelUp(): void {
     this.pinnedLevelUpSlots.clear(); // 새 레벨업 선택창 — 카드 고정(핀) 초기화, 횟수 차감 없음
+    this.resetLevelUpCardMode();
     const choices = this.drawLevelUpChoices(this.levelUpPool(), []);
     this.setCurrentLevelUpChoices(choices);
     // 지금 처리 중인 회차의 레벨 — 대량 레벨업 때 this.level 은 최종 레벨이라 회차별로 올라가게 계산한다
@@ -7049,22 +7049,15 @@ export class GameScene {
         + ' · 체력 +' + lv.skipHealAmount;
       skip.disabled = this.skipLeft <= 0;
     }
-    const state = document.getElementById('card-banish-state');
-    if (state) {
-      state.classList.toggle('hidden', !this.levelUpPopupOpen);
-      this.setActionCountBadge(state, this.banishLeft);
-      state.setAttribute('aria-label', '카드 제외 남은 ' + this.banishLeft + '회');
-      state.classList.toggle('is-empty', this.banishLeft <= 0);
-    }
     const autoAll = document.getElementById('btn-card-auto-all') as HTMLButtonElement | null;
     if (autoAll) {
       // 다중 레벨업(남은 2회 이상)일 때만 — 남은 회차를 한 번에 자동 선택한다
       autoAll.classList.toggle('hidden', !(this.levelUpPopupOpen && this.pendingLevels >= 2));
       autoAll.textContent = '남은 ' + this.pendingLevels + '회 자동 선택';
     }
-    this.syncBanishButtons();
+    this.syncLevelUpModeButtons();
     this.syncCodexButtons();
-    this.syncPinButtons();
+    this.syncPinMarks();
     this.renderLevelUpRecipes();
   }
 
@@ -7215,15 +7208,9 @@ export class GameScene {
     body.replaceChildren(...allRows);
   }
 
-  /** 카드별 제외 버튼 — 회복 카드·비레벨업 팝업에서는 숨기고, 횟수를 다 쓰면 비활성 */
-  private syncBanishButtons(): void {
-    for (const btn of document.querySelectorAll<HTMLButtonElement>('#card-list .card-banish-btn')) {
-      const card = this.currentLevelUpChoices[Number(btn.dataset.banishSlot)];
-      const usable = this.levelUpPopupOpen && !!card && card.id !== 'heal'
-        && !card.id.startsWith('evo:') && !card.id.startsWith('fuse:');
-      btn.classList.toggle('hidden', !usable);
-      btn.disabled = this.banishLeft <= 0;
-    }
+  /** 레벨업 카드 제외 가능 여부 — 무기(w:)·보조 장비(p:)만 (합체·회복·진화 선택 카드는 제외 불가) */
+  private isBanishableChoice(card: Choice): boolean {
+    return card.id !== 'heal' && !card.id.startsWith('evo:') && !card.id.startsWith('fuse:');
   }
 
   /** 레벨업 카드 고정 가능 여부 — 무기(w:)·합체(fuse:)·보조 장비(p:) 카드만 (회복·진화 선택 카드 없음) */
@@ -7231,21 +7218,116 @@ export class GameScene {
     return isPinnableCardId(card.id);
   }
 
-  /** 카드별 고정(핀) 버튼 — 고정 가능한 카드에만 보이고, 슬롯별 고정 상태를 버튼·카드 테두리에 반영 */
-  private syncPinButtons(): void {
-    for (const btn of document.querySelectorAll<HTMLButtonElement>('#card-list .card-pin-btn')) {
-      const slot = Number(btn.dataset.pinSlot);
-      const card = this.currentLevelUpChoices[slot];
-      const usable = this.levelUpPopupOpen && !!card && this.isPinnableChoice(card);
-      const pinned = usable && this.pinnedLevelUpSlots.has(slot);
-      btn.classList.toggle('hidden', !usable);
-      btn.classList.toggle('is-pinned', pinned);
-      btn.setAttribute('aria-pressed', pinned ? 'true' : 'false');
-      btn.setAttribute('aria-label', usable && card ? card.name + (pinned ? ' 고정 해제' : ' 고정') : '고정');
-      btn.title = pinned ? '고정 해제' : '고정';
-      const cell = btn.closest('.card-cell');
-      if (cell) cell.classList.toggle('is-pinned', pinned);
+  /** 지금 표시 중인 카드로 그 모드를 켤 수 있는지 — 레벨업 팝업에서만, 대상 카드가 1장 이상 있어야 한다 */
+  private levelUpModeAvailable(mode: 'pin' | 'banish'): boolean {
+    if (!this.levelUpPopupOpen) return false;
+    const cards = this.currentLevelUpChoices;
+    if (mode === 'pin') return cards.some((c) => this.isPinnableChoice(c));
+    return this.banishLeft > 0 && cards.some((c) => this.isBanishableChoice(c));
+  }
+
+  /** [잠금]·[제외] 모드 토글 — 상호배타(normal | pin | banish). 같은 버튼을 다시 누르면 normal */
+  private toggleLevelUpCardMode(mode: 'pin' | 'banish'): void {
+    if (!this.levelUpPopupOpen || !this.cardPopup.isOpen || !this.levelUpModeAvailable(mode)) return;
+    this.levelUpCardMode = this.levelUpCardMode === mode ? 'normal' : mode;
+    this.updateLevelUpControls();
+  }
+
+  /** 모드 초기화 — 팝업을 열고 닫거나 리롤·제외·선택할 때 항상 normal 로 돌아간다 */
+  private resetLevelUpCardMode(): void {
+    this.levelUpCardMode = 'normal';
+  }
+
+  /**
+   * 모드 상태에서 카드 탭 — PopupCardModal 이 선택(close→applyChoice) 대신 이걸 먼저 부른다.
+   * pin: 고정 자유 토글(횟수 차감 없음 · 모드 유지), banish: 카드 제외(성공 시 normal 자동 복귀).
+   * 불가 카드(회복·진화·합체)는 무시하고 팝업을 유지한다. 처리했으면 true — 카드 선택으로 넘어가지 않는다.
+   */
+  private handleLevelUpModeCardTap(cardId: string): boolean {
+    if (!this.levelUpPopupOpen || !this.cardPopup.isOpen || this.levelUpCardMode === 'normal') return false;
+    const slot = this.currentLevelUpChoices.findIndex((c) => c.id === cardId);
+    if (slot < 0) return false;
+    const card = this.currentLevelUpChoices[slot];
+    if (!card) return false;
+    if (this.levelUpCardMode === 'pin') {
+      if (this.isPinnableChoice(card)) this.togglePinLevelUpCard(slot);
+      return true;
     }
+    if (this.isBanishableChoice(card)) this.banishLevelUpCard(slot);
+    return true;
+  }
+
+  /**
+   * 하단 [잠금]·[제외 N] 모드 토글 상태 · 모달 안내 1줄 · 카드별 모드 대상 흐림을 한 번에 동기화한다.
+   * 레벨업 팝업이 아니거나(진화 선택 등) 대상 카드가 없으면 모드를 normal 로 되돌리고 행을 숨긴다.
+   */
+  private syncLevelUpModeButtons(): void {
+    const active = this.levelUpPopupOpen;
+    if (!active) this.levelUpCardMode = 'normal';
+    else if (this.levelUpCardMode !== 'normal' && !this.levelUpModeAvailable(this.levelUpCardMode)) this.levelUpCardMode = 'normal';
+
+    const pinAvailable = this.levelUpModeAvailable('pin');
+    const banishAvailable = active && this.currentLevelUpChoices.some((c) => this.isBanishableChoice(c));
+    const pinBtn = document.getElementById('btn-mode-pin') as HTMLButtonElement | null;
+    const banishBtn = document.getElementById('btn-mode-banish') as HTMLButtonElement | null;
+    const row = document.getElementById('card-mode-row');
+    if (pinBtn) {
+      pinBtn.classList.toggle('hidden', !pinAvailable);
+      const on = pinAvailable && this.levelUpCardMode === 'pin';
+      pinBtn.classList.toggle('is-active', on);
+      pinBtn.setAttribute('aria-pressed', on ? 'true' : 'false');
+      pinBtn.title = on ? '다시 누르면 잠금 모드를 끕니다' : '켜고 카드를 눌러 고정·해제';
+    }
+    if (banishBtn) {
+      banishBtn.classList.toggle('hidden', !banishAvailable);
+      const on = banishAvailable && this.levelUpCardMode === 'banish';
+      banishBtn.classList.toggle('is-active', on);
+      banishBtn.setAttribute('aria-pressed', on ? 'true' : 'false');
+      banishBtn.setAttribute('aria-label', '제외 모드 (남은 ' + this.banishLeft + '회)');
+      this.setActionCountBadge(banishBtn, this.banishLeft);
+      banishBtn.disabled = this.banishLeft <= 0;
+      banishBtn.title = this.banishLeft <= 0 ? '제외 횟수를 다 썼어요'
+        : on ? '다시 누르면 제외 모드를 끕니다' : '켜고 카드를 눌러 제외';
+    }
+    if (row) row.classList.toggle('hidden', !(active && (pinAvailable || banishAvailable)));
+
+    // 모달 상단 안내 1줄 — 모드에 따라 바뀐다
+    const desc = document.getElementById('card-popup-desc');
+    if (desc) {
+      desc.textContent = this.levelUpCardMode === 'pin'
+        ? '잠글 카드를 눌러 고정·해제하세요 (차감 없음)'
+        : this.levelUpCardMode === 'banish'
+          ? '제외할 카드를 누르세요 (남은 ' + this.banishLeft + '회)'
+          : '원하는 카드를 눌러 선택하세요.';
+    }
+    // 모드 상태 표시 + 대상이 아닌 카드(회복·진화·합체)는 흐림
+    const modal = document.getElementById('card-popup-modal');
+    if (modal) {
+      modal.classList.toggle('card-mode-pin', active && this.levelUpCardMode === 'pin');
+      modal.classList.toggle('card-mode-banish', active && this.levelUpCardMode === 'banish');
+    }
+    Array.from(document.querySelectorAll<HTMLElement>('#card-list .card-cell')).forEach((cell, slot) => {
+      const card = this.currentLevelUpChoices[slot];
+      const visible = active && !!card;
+      const targetable = this.levelUpCardMode === 'pin' ? (visible && this.isPinnableChoice(card))
+        : this.levelUpCardMode === 'banish' ? (visible && this.isBanishableChoice(card))
+          : false;
+      cell.classList.toggle('is-mode-target', visible && this.levelUpCardMode !== 'normal' && targetable);
+      cell.classList.toggle('is-mode-blocked', visible && this.levelUpCardMode !== 'normal' && !targetable);
+    });
+  }
+
+  /** 고정된 카드의 상태 표시 — 버튼 없이 시각 표시만 (.is-pinned 황동 테두리 + 좌상단 인주 빨강 압정 배지) */
+  private syncPinMarks(): void {
+    Array.from(document.querySelectorAll<HTMLElement>('#card-list .card-cell')).forEach((cell, slot) => {
+      const card = this.currentLevelUpChoices[slot];
+      const pinned = this.levelUpPopupOpen && !!card && this.isPinnableChoice(card) && this.pinnedLevelUpSlots.has(slot);
+      cell.classList.toggle('is-pinned', pinned);
+      const mark = cell.querySelector<HTMLElement>('.card-pin-mark');
+      if (mark) mark.classList.toggle('hidden', !pinned);
+      const btn = cell.querySelector<HTMLButtonElement>('.card-btn');
+      if (btn) btn.dataset.pinned = pinned ? 'true' : 'false';
+    });
   }
 
   /**
@@ -7285,6 +7367,7 @@ export class GameScene {
     );
     if (!result.spent) return;
     this.rerollsLeft--;
+    this.resetLevelUpCardMode(); // 리롤하면 모드는 normal 로 복귀
     // 고정 슬롯 정리 — 실제로 유지된 슬롯만 남긴다
     this.pinnedLevelUpSlots.clear();
     for (const i of result.pinnedSlots) this.pinnedLevelUpSlots.add(i);
@@ -7307,6 +7390,7 @@ export class GameScene {
       return;
     }
     this.banishLeft--;
+    this.resetLevelUpCardMode(); // 1회 제외 후 자동으로 normal 모드 복귀 (오작동 방지)
     this.pinnedLevelUpSlots.delete(slot); // 제외한 카드의 고정은 자동 해제
     // 숙련 의뢰: 카드 제외 사용 횟수 (레코 — 이건 내 취향이 아니다)
     this.masteryRun.banishesUsed++;
@@ -7345,6 +7429,7 @@ export class GameScene {
     }
     const lv = this.cfg.game.levelUp;
     this.skipLeft--;
+    this.resetLevelUpCardMode();
     this.pinnedLevelUpSlots.clear(); // 건너뛰기로 선택창을 닫으면 고정 초기화
     // 숙련 의뢰: 건너뛰기 사용 횟수 (레코 — 이건 내 취향이 아니다)
     this.masteryRun.skipsUsed++;
@@ -7415,6 +7500,7 @@ export class GameScene {
 
   private applyChoice(cardId: string): void {
     this.closeQuickCodex();
+    this.resetLevelUpCardMode();
     this.pinnedLevelUpSlots.clear(); // 카드 선택으로 선택창을 닫으면 고정 초기화
     this.levelUpPopupOpen = false; this.updateLevelUpControls();
     this.audio.playTone(this.cfg.audio.cardToneHz, this.cfg.audio.toneDurationSec, this.cfg.audio.toneGain, 'triangle');
@@ -7488,6 +7574,7 @@ export class GameScene {
       this.applyChoiceEffect(best.id);
       this.pendingLevels--;
     }
+    this.resetLevelUpCardMode();
     this.pinnedLevelUpSlots.clear(); // 자동 선택으로 선택창을 닫으면 고정 초기화
     this.levelUpPopupOpen = false;
     this.updateLevelUpControls();
