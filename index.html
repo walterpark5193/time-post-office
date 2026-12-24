@@ -231,9 +231,13 @@
     <!-- 무기별 최종 딜량 리포트 (GameScene이 동적 생성) -->
     <div id="death-report" class="death-report modal-scroll"></div>
     <div class="stack-col death-actions">
+      <!-- 보상형 ② 결과 2배 버튼 (E10) — baseAward ≥ 1 · 판당 1회 · 일일 특급 비활성 · 광고 미지원/웹이면 숨김 -->
+      <button id="btn-ad-double" type="button" class="btn ad-double-btn hidden">광고 보고 우표 2배 받기 (+0장)</button>
       <button id="btn-restart" type="button" class="btn btn-primary">다시 배달하기</button>
       <button id="btn-to-select" type="button" class="btn btn-menu-sub">배달원 선택으로</button>
     </div>
+    <!-- 전면 광고 안내 (E10) — 노출 가능한 판이면 미리 알려 준다(가이드: 예상 가능) -->
+    <p id="ad-interstitial-notice" class="ad-notice hidden">다음 판 준비 중에 짧은 광고가 나올 수 있어요</p>
   </div>
 </div>
 
@@ -482,6 +486,9 @@
       </div>
     </section>
 
+    <!-- 앱인토스 배너 광고 슬롯 (E10) — 메뉴 화면 맨 아래(안전 영역 위). 웹·미부착·광고 제거 패스면 숨김(공간 0) -->
+    <div id="toss-banner-menu" class="toss-banner-slot hidden" aria-label="광고"></div>
+
   </div>
 </div>
 
@@ -603,6 +610,20 @@
     <div class="stack-col exit-confirm-actions">
       <button id="btn-exit-continue" type="button" class="btn btn-primary exit-confirm-choice">계속 달리기</button>
       <button id="btn-exit-leave" type="button" class="btn btn-menu-sub exit-confirm-choice">나가기</button>
+    </div>
+  </div>
+</div>
+
+<!-- 보상형 ① 사망 부활 모달 (E10) — 체력 0 직후 endRun 앞에서 표시.
+     판당 1회 · 일일 특급 비활성 · 웹/광고 미지원이면 아예 뜨지 않는다. 리워드는 userEarnedReward 때만 지급. -->
+<div id="ad-revive-modal" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="ad-revive-title" aria-describedby="ad-revive-desc">
+  <div class="modal-box sm ad-revive-box">
+    <div class="pill" id="ad-revive-pill">광고 부활</div>
+    <h2 id="ad-revive-title" class="modal-title">한 번 더 달릴까요?</h2>
+    <p id="ad-revive-desc" class="modal-desc">광고를 보면 체력 50%로 이어서 달립니다 (한 판에 1회)</p>
+    <div class="stack-col ad-revive-actions">
+      <button id="btn-ad-revive-watch" type="button" class="btn btn-primary ad-revive-choice">광고 보고 이어 달리기</button>
+      <button id="btn-ad-revive-skip" type="button" class="btn btn-menu-sub ad-revive-choice">여기서 마치기</button>
     </div>
   </div>
 </div>

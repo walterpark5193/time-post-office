@@ -2,6 +2,10 @@ import type {
   BossDef, CharacterDef, CharacterSkillDef, CharacterSkillSet, EngineConfig, EvolutionDef, FusionDef, MetaUpgradeDef, QuickModeConfig, SaveDiscovered, StageEnvDef, ViewportMetrics, WeaponDef
 } from '../config/types';
 import { SaveManager } from '../save/SaveManager';
+import {
+  AdController, computeBaseAward, doubleAwardBonus,
+  AD_REVIVE_BULLET_CLEAR_RADIUS_PX, AD_REVIVE_ENEMY_KNOCK_RADIUS_PX, AD_REVIVE_ENEMY_KNOCK_DISTANCE_PX,
+} from './AdController';
 import { AppStorage } from '../save/AppStorage';
 import { logEvent } from '../analytics/Analytics';
 import {
@@ -391,6 +395,17 @@ export class GameScene {
   private iframe = 0;
   /** 전설 「회생 우표」 이번 판 사용 여부 — resetRun 에서 false, 발동 시 true (PR #119) */
   private reviveUsed = false;
+  /** 앱인토스 광고 컨트롤러 (PR E — E10) — 보상형 부활·결과 2배, 전면, 배너 정책 */
+  private readonly ad: AdController;
+  /** 광고 부활 모달(#ad-revive-modal)이 열려 있는지 — 닫을 수 없는 팝업 · 시뮬레이션 정지 */
+  private adReviveOfferOpen = false;
+  /** 결과 화면 이번 판 기본 정산 우표(2배 대상 — 일일 첫 클리어 +50 · 업적 보상 제외) */
+  private runBaseAward = 0;
+  /** 결과 화면 문구 재생성용 — 표시 중인 총 우표(+2배 포함) · 해금 안내 · 연장 근무 정보 */
+  private resultAwardTotal = 0;
+  private resultUnlockedStageName = '';
+  private resultWasOvertime = false;
+  private resultOvertimeSec = 0;
   private faceX = 1; private faceY = 0;
   // 긴급 회피(대시) — engine.json game.dash. 쿨타임은 발동 순간부터 흐른다
   /** 남은 대시 지속 시간(초) · 남은 쿨타임(초) · 남은 무적 시간(초) */
@@ -1284,6 +1299,14 @@ export class GameScene {
       parcelStampCapPerRun: cfg.game.addresseeParcel.stampCapPerRun,
       maxElapsedSec: CHECKPOINT_MAX_ELAPSED_SEC,
     });
+    // 앱인토스 광고 컨트롤러 (E10) — 웹은 브리지가 없어 모든 기능이 no-op 폴백(광고 UI 미표시)
+    this.ad = new AdController(this.save, {
+      bannerDom: {
+        getSlot: () => document.getElementById('toss-banner-menu'),
+        showSlot: () => document.getElementById('toss-banner-menu')?.classList.remove('hidden'),
+        hideSlot: () => document.getElementById('toss-banner-menu')?.classList.add('hidden'),
+      },
+    });
     try {
       const rawUnlocks = AppStorage.getItem(STAGE_UNLOCK_STORAGE_KEY);
       if (rawUnlocks) {
@@ -1402,6 +1425,8 @@ export class GameScene {
     if (saveLoadRes.message) showToast(saveLoadRes.message, 1);
     // 첫 실행 1회 AI 고지 (E13) — settings.aiNoticeSeen 이 true 면 다시 뜨지 않는다
     this.maybeShowAiNotice();
+    // 앱인토스 배너 (E10) — 메뉴 화면에서만 부착(웹·브리지 없음은 no-op, 슬롯 숨김 유지)
+    this.syncAdBanner();
     if (!AppStorage.isPreloadComplete()) {
       void AppStorage.whenPreloaded().then(() => {
         // 늦게 도착한 실제 세이브 반영 — 메뉴 상태일 때만 다시 읽어 진행 중 런을 건드리지 않는다.
@@ -1509,17 +1534,26 @@ export class GameScene {
     });
     // 앱인토스 Android 뒤로가기(backEvent) — 웹(브리지 없음)에서는 에러 없는 no-op(false)
     subscribeBackEvent(() => this.handleBackEvent());
-    window.addEventListener('pagehide', () => unsubscribeBackEvent());
+    window.addEventListener('pagehide', () => {
+      unsubscribeBackEvent();
+      // 앱인토스 광고 — 표시 중 구독 정리·배너 제거 (E10)
+      this.ad.dispose();
+    });
     document.addEventListener('visibilitychange', () => {
-      if (document.hidden && this.started && !this.paused && !this.over) {
+      if (document.hidden && this.started && !this.paused && !this.over && !this.adSuppressAutoPause()) {
         this.pauseGame('다른 화면으로 이동해 자동으로 일시정지되었습니다.');
       }
     });
     window.addEventListener('blur', () => {
-      if (this.started && !this.paused && !this.over) {
+      if (this.started && !this.paused && !this.over && !this.adSuppressAutoPause()) {
         this.pauseGame('다른 창으로 이동해 자동으로 일시정지되었습니다.');
       }
     });
+  }
+
+  /** 광고(부활 모달·전체 화면 광고) 중에는 자동 일시정지를 끈다 — 광고 오버레이로 인한 blur/visibilitychange 대비 */
+  private adSuppressAutoPause(): boolean {
+    return this.adReviveOfferOpen || this.ad.isShowing();
   }
 
   private stage(): StageDef {
@@ -1873,6 +1907,8 @@ export class GameScene {
       }
       document.getElementById('start-overlay')!.classList.add('hidden');
       document.getElementById('game-hud')!.classList.remove('hidden');
+      // 인게임 진입 — 메뉴 배너 내림 (E10)
+      this.syncAdBanner();
       // 이번 런의 배달 모드를 메뉴 선택으로 고정한다 (런 중 메뉴 토글이 바뀌어도 이 런은 그대로)
       this.runQuickMode = this.quickModeSelected;
       this.runQuickBuildDir = this.quickBuildDirSelected;
@@ -1907,6 +1943,8 @@ export class GameScene {
       this.startDailyRun();
       document.getElementById('start-overlay')!.classList.add('hidden');
       document.getElementById('game-hud')!.classList.remove('hidden');
+      // 인게임 진입 — 메뉴 배너 내림 (E10)
+      this.syncAdBanner();
       this.started = true; this.paused = false; this.lastRafMs = 0; this.accumulator = 0;
       this.syncDebugPanel();
       this.startStageBgm();
@@ -2091,42 +2129,17 @@ export class GameScene {
       document.getElementById('pause-modal')?.classList.add('hidden');
       this.endRun(true);
     });
+    // 결과 화면 버튼은 전면 광고(E10)를 감싼다 — 조건을 만족할 때만 표시하고, 실패해도 바로 진행한다
     document.getElementById('btn-restart')!.addEventListener('click', () => {
-      document.getElementById('death-overlay')!.classList.add('hidden');
-      if (this.dailyRunActive) {
-        // 다시 배달하기: 오늘(날짜가 바뀌었으면 그 날) 일일 구성으로 고정 시드를 다시 놓고 출격한다
-        this.startDailyRun();
-      } else {
-        this.clearCheckpoint();
-        this.resetRun();
-      }
-      this.markStartWeaponDiscovered();
-      this.paused = false; this.lastRafMs = 0; this.accumulator = 0;
-      this.syncDebugPanel();
-      this.startStageBgm();
+      void this.ad.maybeShowInterstitial(() => this.restartFromResult());
     });
     document.getElementById('btn-to-select')!.addEventListener('click', () => {
-      document.getElementById('death-overlay')!.classList.add('hidden');
-      document.getElementById('game-hud')!.classList.add('hidden');
-      document.getElementById('start-overlay')!.classList.remove('hidden');
-      this.hideExitConfirm();
-      this.started = false; this.paused = true;
-      // 일일 런 로컬 상태를 먼저 지워 메뉴 요약·다음 출격이 일반 선택으로 돌아가게 한다
-      this.clearDailyState();
-      this.syncDebugPanel();
-      this.updateDashHud(true);
-      this.audio.stopBgm();
-      // 복구로만 열렸던 근무지라면(미해금) 선택 화면에 잠긴 카드가 '선택됨'으로 남지 않게 되돌린다
-      if (!this.isStageUnlocked(this.stageIdx)) {
-        const unlockedIdx = STAGES.findIndex((s) => this.unlockedStageIds.has(s.id));
-        this.stageIdx = unlockedIdx >= 0 ? unlockedIdx : 0;
-      }
-      this.renderStageSelect();
-      this.renderCharacterSelect();
-      this.syncMenuSelection();
-      this.resetRun();
-      this.refreshResumeButton();
+      void this.ad.maybeShowInterstitial(() => this.returnToSelectFromResult());
     });
+    // 보상형 ② 결과 2배 버튼 · 보상형 ① 부활 모달 버튼 (E10)
+    document.getElementById('btn-ad-double')?.addEventListener('click', () => { void this.onAdDoubleClick(); });
+    document.getElementById('btn-ad-revive-watch')?.addEventListener('click', () => { void this.onAdReviveWatch(); });
+    document.getElementById('btn-ad-revive-skip')?.addEventListener('click', () => this.declineAdRevive());
     // 게임 중 잠금 해제 재시도 — iOS WebKit 은 사용자 활성화를 touchend/click 기준으로
     // 주는 경우가 있어 pointerdown·pointerup 양쪽에 같은 핸들러를 건다.
     // 한 번 풀리면 두 리스너 모두 해제한다.
@@ -4535,6 +4548,11 @@ export class GameScene {
     // 직전 런·메뉴 전환에서 남은 묶어 저장(도감 발견 등)을 먼저 확정한다
     this.save.flushScheduledSave();
     if (!preserveDaily) this.clearDailyState();
+    // 광고 (E10): 판당 사용 플래그(부활·2배)와 보상형 시청 기록을 초기화하고 인게임 배너를 내린다
+    this.closeAdReviveModal();
+    this.ad.onRunStart();
+    this.runBaseAward = 0;
+    this.resultAwardTotal = 0;
     this.rngState = ((Date.now() ^ Math.floor(performance.now() * 1000)) >>> 0) || 0x9e3779b9; // 매 런 재시딩 (일일은 뒤에서 고정 시드 덮어씀)
     this.enemies.clear(); this.projectiles.clear(); this.stamps.clear();
     this.particles.clear(); this.dmgNums.clear(); this.zones.clearZones(); this.inkTtl.fill(0);
@@ -5080,7 +5098,7 @@ export class GameScene {
 
   private togglePause(): void {
     if (!this.started || this.over || this.cardPopup.isOpen || this.chestRevealOpen
-      || this.overtimeOfferOpen || this.parcelOpenOfferOpen) return;
+      || this.overtimeOfferOpen || this.parcelOpenOfferOpen || this.adReviveOfferOpen) return;
     if (this.paused) this.resumeGame();
     else this.pauseGame('잠시 배달을 멈췄습니다.');
   }
@@ -5156,7 +5174,7 @@ export class GameScene {
       settingsOpen,
       exitConfirmOpen: !!exitConfirmModal && !exitConfirmModal.classList.contains('hidden'),
       blockingModalOpen: this.cardPopup.isOpen || this.chestRevealOpen || this.overtimeOfferOpen
-        || this.parcelOpenOfferOpen || this.unlockConfirmCharId !== null,
+        || this.parcelOpenOfferOpen || this.unlockConfirmCharId !== null || this.adReviveOfferOpen,
     };
   }
 
@@ -5253,6 +5271,8 @@ export class GameScene {
       nightSurcharge: this.nightSurcharge,
     });
     this.over = true; this.paused = true;
+    // 광고 (E10): 판 종료 1회 — runsFinished++ 저장 (전면 빈도 계산). 이 판이 일일 특급이었는지도 기억
+    this.ad.onRunFinished(this.dailyRunActive);
     this.pauseRecipeFocusWeapon = null;
     this.bossFinishPopupsPending = false;
     this.timeStopSec = 0; this.magnetAllSec = 0; this.bombFlashTtl = 0;
@@ -5277,18 +5297,26 @@ export class GameScene {
     this.input.resetAll();
     // 메타 보상 (1회만): 클리어 100 (+사서 처치 50) / 사망 floor(생존 분 × 5)
     let award = 0;
+    let baseAward = 0;
     if (!this.metaAwarded) {
       this.metaAwarded = true;
       const meta = this.cfg.game.meta;
-      award = clearedFinal
-        ? meta.clearStamps + (librarianBonus ? meta.librarianBonusStamps : 0)
-        : Math.floor(this.gameTime / 60) * meta.deathStampsPerMinute;
-      if (this.nightSurcharge && award > 0) award = Math.round(award * NIGHT_STAMP_MUL);
-      // 신규 노드 「명예 우표」: 클리어·사망 정산 기념 우표 가산 (PR #121)
-      if (award > 0) award = Math.round(award * (1 + this.metaBonus('honor_stamp')));
-      // 특급 배달(5분) 보상 배율 — 정규의 60%(engine.json rewardMultiplier). 최종 우표에 반올림 적용한다
       const runQuick = this.quick();
-      if (runQuick && award > 0) award = Math.round(award * runQuick.rewardMultiplier);
+      // 2배 대상 baseAward — 클리어/사망 기본 + 사서 처치 + 야간 할증 + 명예 우표 + 특급 0.45 배율.
+      // 일일 첫 클리어 +50 · 업적 보상은 여기 포함되지 않는다 (PR E §6.3)
+      baseAward = computeBaseAward({
+        cleared: clearedFinal,
+        librarianBonus,
+        gameTime: this.gameTime,
+        clearStamps: meta.clearStamps,
+        librarianBonusStamps: meta.librarianBonusStamps,
+        deathStampsPerMinute: meta.deathStampsPerMinute,
+        nightSurcharge: this.nightSurcharge,
+        nightMul: NIGHT_STAMP_MUL,
+        honorBonus: this.metaBonus('honor_stamp'),
+        quickRewardMultiplier: runQuick ? runQuick.rewardMultiplier : null,
+      });
+      award = baseAward;
       // 일일 특급 배달 정산(레코드 저장 + 첫 클리어 +50) — 연장 근무 경로와 함께 정확히 1회
       award += this.settleDailyClear(clearedFinal);
       const d = this.save.data;
@@ -5322,27 +5350,24 @@ export class GameScene {
       this.grantAchievements(false);
       this.save.save();
       award = overtimeAward;
+      // 연장 근무 종료 정산도 결과 2배 1회 대상 (일일 특급은 버튼 비활성)
+      baseAward = overtimeAward;
     }
+    // 결과 화면 2배 대상 금액 — 결과 화면이 끝날 때까지 보관한다
+    this.runBaseAward = baseAward;
     // 런 종료 저장(우표·기록·업적)을 백엔드로 내보낸다 — 창을 바로 닫아도 남게.
     void AppStorage.flush();
     const unlockedStageName = this.runUnlockedStageNames.length > 0
       ? this.runUnlockedStageNames.join(', ')
       : (this.checkStageUnlock() ?? '');
-    const mm = Math.floor(this.gameTime / 60);
-    const ss = Math.floor(this.gameTime % 60);
-    let desc = '생존 ' + mm + '분 ' + ss + '초';
-    if (wasOvertime) {
-      const om = Math.floor(overtimeSec / 60);
-      const os = Math.floor(overtimeSec % 60);
-      desc += ' (연장 근무 ' + om + '분 ' + os + '초)';
-    }
-    desc += ' · 레벨 ' + this.level + ' · 처치 ' + this.kills + '체' +
-      ' · 기념 우표 +' + award + ' (보유 ' + this.save.data.commemorativeStamps + '개)'
-      + (unlockedStageName ? ' · 새 스테이지 해금: ' + unlockedStageName : '')
-      + this.nextUnlockGoalText();
+    // 결과 문구는 2배 받기 뒤에도 다시 그린다 — 구성 요소를 보관하고 refreshResultDesc() 로 생성
+    this.resultUnlockedStageName = unlockedStageName;
+    this.resultWasOvertime = wasOvertime;
+    this.resultOvertimeSec = overtimeSec;
+    this.resultAwardTotal = award;
     document.getElementById('death-pill')!.textContent = clearedFinal ? '배달 완료 영수증' : '반송장';
     document.getElementById('death-title')!.textContent = clearedFinal ? '새벽 배달 완료!' : '배달 실패… 반송 처리';
-    document.getElementById('death-desc')!.textContent = desc;
+    this.refreshResultDesc();
     // 특급 배달(5분)로 끝난 판은 결과 화면 상단에 모드·보상 배율 배지를 띄운다
     const runQuickBadge = this.quick();
     const modeBadge = document.getElementById('death-mode-badge');
@@ -5355,6 +5380,8 @@ export class GameScene {
     this.hudCache = '';
     this.renderDeathReport();
     document.getElementById('death-overlay')!.classList.remove('hidden');
+    // 결과 화면 광고 UI — 2배 버튼(광고 보고 우표 2배 받기) · 전면 안내 문구 · 전면/보상형 미리 로드 (E10)
+    this.setupResultAdUi();
     const t = this.cfg.game.tuning;
     this.audio.playTone(clearedFinal ? t.endRunClearToneHz : t.endRunFailToneHz,
       t.endRunToneSec, t.endRunToneGain, 'triangle');
@@ -5378,6 +5405,142 @@ export class GameScene {
     });
     this.renderDailyChallengeCard();
     return firstClear ? DAILY_CLEAR_BONUS_STAMPS : 0;
+  }
+
+  /* ---------------- 결과 화면 광고 UI · 전면 · 배너 (E10) ---------------- */
+
+  /** 결과 문구(#death-desc)를 현재 보유 우표·총 표시 우표로 다시 그린다 (2배 받기 뒤 갱신용) */
+  private refreshResultDesc(): void {
+    const mm = Math.floor(this.gameTime / 60);
+    const ss = Math.floor(this.gameTime % 60);
+    let desc = '생존 ' + mm + '분 ' + ss + '초';
+    if (this.resultWasOvertime) {
+      const om = Math.floor(this.resultOvertimeSec / 60);
+      const os = Math.floor(this.resultOvertimeSec % 60);
+      desc += ' (연장 근무 ' + om + '분 ' + os + '초)';
+    }
+    desc += ' · 레벨 ' + this.level + ' · 처치 ' + this.kills + '체' +
+      ' · 기념 우표 +' + this.resultAwardTotal + ' (보유 ' + this.save.data.commemorativeStamps + '개)'
+      + (this.resultUnlockedStageName ? ' · 새 스테이지 해금: ' + this.resultUnlockedStageName : '')
+      + this.nextUnlockGoalText();
+    document.getElementById('death-desc')!.textContent = desc;
+  }
+
+  /** 결과 화면 광고 UI — 2배 버튼·전면 안내 문구 갱신 + 광고 미리 로드 */
+  private setupResultAdUi(): void {
+    this.refreshResultAdUi();
+    if (this.ad.canOfferDouble({ over: true, isDaily: this.dailyRunActive, baseAward: this.runBaseAward })) {
+      this.ad.preloadRewarded();
+    }
+    if (this.ad.canShowInterstitial()) this.ad.preloadInterstitial();
+  }
+
+  /** 2배 버튼과 전면 안내 문구를 현재 정책 상태·사용 플래그로 다시 그린다 */
+  private refreshResultAdUi(): void {
+    const isDaily = this.dailyRunActive;
+    const canDouble = this.ad.canOfferDouble({ over: true, isDaily, baseAward: this.runBaseAward });
+    const btn = document.getElementById('btn-ad-double') as HTMLButtonElement | null;
+    if (btn) {
+      if (this.ad.getDoubleAdUsed()) {
+        // 판당 1회 사용 완료 — 버튼을「받기 완료」로 바꿔 보여 준다
+        btn.classList.remove('hidden');
+        btn.disabled = true;
+        btn.textContent = '받기 완료';
+      } else if (canDouble) {
+        btn.classList.remove('hidden');
+        btn.disabled = false;
+        btn.textContent = '광고 보고 우표 2배 받기 (+' + this.runBaseAward + '장)';
+      } else {
+        btn.classList.add('hidden');
+        btn.disabled = false;
+      }
+    }
+    // 전면 안내 — 노출 가능한 판(광고 제거 패스 미보유 · 2판 이상 · 2판 간격 · 보상형 미시청 · 일일 아님)
+    const canInterstitial = this.ad.canShowInterstitial();
+    document.getElementById('ad-interstitial-notice')?.classList.toggle('hidden', !canInterstitial);
+  }
+
+  /** 보상형 ② 결과 2배 클릭 — userEarnedReward 를 받았을 때만 baseAward 만큼 한 번 더 지급 */
+  private async onAdDoubleClick(): Promise<void> {
+    if (!this.over || this.ad.isShowing() || this.ad.getDoubleAdUsed()) return;
+    const btn = document.getElementById('btn-ad-double') as HTMLButtonElement | null;
+    if (btn) {
+      btn.disabled = true;
+      btn.textContent = '광고 불러오는 중…';
+    }
+    const res = await this.ad.requestDouble();
+    if (!this.over) return;
+    if (res === 'rewarded') {
+      const bonus = doubleAwardBonus(this.runBaseAward);
+      if (bonus > 0) {
+        this.save.addStamps(bonus);
+        this.save.save();
+        void AppStorage.flush();
+        this.resultAwardTotal += bonus;
+        this.refreshResultDesc();
+      }
+      this.refreshResultAdUi(); // 「받기 완료」 + 같은 결과 화면 전면 금지(안내 숨김)
+      showToast('우표 +' + bonus + '장을 더 받았어요!');
+      return;
+    }
+    if (res === 'busy') {
+      this.refreshResultAdUi();
+      return;
+    }
+    if (res === 'dismissed') showToast('광고를 끝까지 봐야 우표를 받을 수 있어요');
+    else showToast('광고를 불러오지 못했어요');
+    // 실패·중도 닫기 → 다시 시도 가능(제한 지면·재고 부족 쿨다운이면 버튼이 숨겨진다)
+    this.refreshResultAdUi();
+  }
+
+  /** 결과 화면 [다시 배달하기] — (전면 광고 뒤) 다음 판 시작 */
+  private restartFromResult(): void {
+    document.getElementById('death-overlay')!.classList.add('hidden');
+    if (this.dailyRunActive) {
+      // 다시 배달하기: 오늘(날짜가 바뀌었으면 그 날) 일일 구성으로 고정 시드를 다시 놓고 출격한다
+      this.startDailyRun();
+    } else {
+      this.clearCheckpoint();
+      this.resetRun();
+    }
+    this.markStartWeaponDiscovered();
+    this.paused = false; this.lastRafMs = 0; this.accumulator = 0;
+    this.syncDebugPanel();
+    this.startStageBgm();
+    this.syncAdBanner();
+  }
+
+  /** 결과 화면 [배달원 선택으로] — (전면 광고 뒤) 메뉴로 복귀 */
+  private returnToSelectFromResult(): void {
+    document.getElementById('death-overlay')!.classList.add('hidden');
+    document.getElementById('game-hud')!.classList.add('hidden');
+    document.getElementById('start-overlay')!.classList.remove('hidden');
+    this.hideExitConfirm();
+    this.started = false; this.paused = true;
+    // 일일 런 로컬 상태를 먼저 지워 메뉴 요약·다음 출격이 일반 선택으로 돌아가게 한다
+    this.clearDailyState();
+    this.syncDebugPanel();
+    this.updateDashHud(true);
+    this.audio.stopBgm();
+    // 복구로만 열렸던 근무지라면(미해금) 선택 화면에 잠긴 카드가 '선택됨'으로 남지 않게 되돌린다
+    if (!this.isStageUnlocked(this.stageIdx)) {
+      const unlockedIdx = STAGES.findIndex((s) => this.unlockedStageIds.has(s.id));
+      this.stageIdx = unlockedIdx >= 0 ? unlockedIdx : 0;
+    }
+    this.renderStageSelect();
+    this.renderCharacterSelect();
+    this.syncMenuSelection();
+    this.resetRun();
+    this.refreshResumeButton();
+    this.syncAdBanner();
+  }
+
+  /** 메뉴 화면(타이틀·배달원·근무지·강화·도감·기록)이 보일 때만 배너를 붙인다 — 인게임·결과 화면 미표시 */
+  private syncAdBanner(): void {
+    const startOverlay = document.getElementById('start-overlay');
+    const menuVisible = !!startOverlay && !startOverlay.classList.contains('hidden');
+    const wantBanner = menuVisible && !this.started && !this.over;
+    this.ad.syncBanner(wantBanner);
   }
 
   /* ---------------- 「이어서 배달」 체크포인트 ---------------- */
@@ -5440,6 +5603,9 @@ export class GameScene {
       destructStampsThisRun: this.destructStampsThisRun,
       parcelStampsThisRun: this.parcelStampsThisRun,
       resumeCount: this.resumeCount,
+      // v3 필수 필드(하크 Major 4) — 부활 직후 일시정지 → 이어서 배달 복구로 판당 1회가 리셋되지 않게
+      reviveAdUsed: this.ad.getReviveAdUsed(),
+      doubleAdUsed: this.ad.getDoubleAdUsed(),
       // 숙련 의뢰 카운터 — 복구한 런에서도 같은 판정이 이어진다 (무기 수는 equipment 에서 파생)
       mastery: {
         parcelsDelivered: this.masteryRun.parcelsDelivered,
@@ -5462,7 +5628,7 @@ export class GameScene {
     if (this.dailyRunActive) return false;
     if (!this.started || this.over || this.hp <= 0) return false;
     if (this.pendingLevels > 0 || this.cardPopup.isOpen || this.chestRevealOpen
-      || this.overtimeOfferOpen || this.parcelOpenOfferOpen) return false;
+      || this.overtimeOfferOpen || this.parcelOpenOfferOpen || this.adReviveOfferOpen) return false;
     const ok = this.checkpoint.write(this.buildCheckpoint());
     if (ok) {
       this.writeCheckpointNightFlag();
@@ -5578,6 +5744,8 @@ export class GameScene {
     this.syncNightSurchargeUi();
     document.getElementById('start-overlay')!.classList.add('hidden');
     document.getElementById('game-hud')!.classList.remove('hidden');
+    // 인게임 진입 — 메뉴 배너 내림 (E10)
+    this.syncAdBanner();
     this.started = true; this.paused = false; this.lastRafMs = 0; this.accumulator = 0;
     this.hudCache = '';
     this.updateHud(true);
@@ -5611,6 +5779,8 @@ export class GameScene {
     this.rngState = cp.rngState >>> 0;
     // 복구를 썼다 — 저장본의 사용 횟수 + 1 (2회를 다 쓰면 더는 복구할 수 없다)
     this.resumeCount = cp.resumeCount + 1;
+    // 체크포인트 v3 필수 필드 — 판당 광고 부활·2배 사용 여부를 되살린다(복구로 판당 1회가 리셋되지 않게, Major 4)
+    this.ad.applyCheckpointFlags(cp.reviveAdUsed, cp.doubleAdUsed);
     // 판당 상한 소진량도 같이 되살린다 (새 런 0에서 다시 시작하면 파괴물·소포 우표를 무한히 반복 수급할 수 있다)
     this.destructStampsThisRun = cp.destructStampsThisRun;
     this.parcelStampsThisRun = cp.parcelStampsThisRun;
@@ -7959,10 +8129,124 @@ export class GameScene {
         this.hudCache = '';
         return;
       }
+      // 보상형 광고 ① 사망 부활 (E10 · 판당 1회) — 전설 체크 다음 · endRun(false) 앞에서 모달을 제시한다.
+      // (endRun 은 over=true · 보상 확정 · 체크포인트 삭제를 하므로 반드시 그 전에 물어야 한다)
+      if (this.ad.canOfferRevive({ over: this.over, isDaily: this.dailyRunActive })) {
+        this.openAdReviveOffer();
+        return;
+      }
       this.hp = 0;
       this.endRun(false);
     }
     this.hudCache = '';
+  }
+
+  /* ---------------- 보상형 광고 ① 사망 부활 (E10) ---------------- */
+
+  /**
+   * 사망 부활 모달 제시 — hp <= 0 직후 endRun 앞에서만 부른다.
+   * 광고 표시 전까지 시뮬레이션을 멈추고(모달 중 일시정지) 입력을 막는다. 보상형 광고를 미리 로드한다.
+   */
+  private openAdReviveOffer(): void {
+    this.adReviveOfferOpen = true;
+    this.paused = true;
+    this.audio.stopBgm();
+    this.input.resetAll();
+    this.accumulator = 0; this.lastRafMs = 0;
+    const btn = document.getElementById('btn-ad-revive-watch') as HTMLButtonElement | null;
+    if (btn) {
+      btn.disabled = false;
+      btn.textContent = '광고 보고 이어 달리기';
+    }
+    document.getElementById('ad-revive-modal')?.classList.remove('hidden');
+    this.ad.preloadRewarded();
+    this.hudCache = '';
+  }
+
+  /** 부활 모달 닫기(공통) — 모달 요소·버튼 상태만 되돌린다 */
+  private closeAdReviveModal(): void {
+    this.adReviveOfferOpen = false;
+    document.getElementById('ad-revive-modal')?.classList.add('hidden');
+    const btn = document.getElementById('btn-ad-revive-watch') as HTMLButtonElement | null;
+    if (btn) {
+      btn.disabled = false;
+      btn.textContent = '광고 보고 이어 달리기';
+    }
+  }
+
+  /** [광고 보고 이어 달리기] — userEarnedReward 를 실제로 받았을 때만 부활을 지급한다 */
+  private async onAdReviveWatch(): Promise<void> {
+    if (!this.adReviveOfferOpen || this.ad.isShowing()) return;
+    const btn = document.getElementById('btn-ad-revive-watch') as HTMLButtonElement | null;
+    if (btn) {
+      btn.disabled = true;
+      btn.textContent = '광고 불러오는 중…';
+    }
+    const res = await this.ad.requestRevive();
+    if (!this.adReviveOfferOpen) return; // 그 사이 판이 끝났다면 무시
+    if (res === 'busy') return;
+    if (res === 'rewarded') {
+      this.grantAdRevive();
+      return;
+    }
+    // 중도 닫기(dismissed) · 실패 · 취소 → 기존 endRun(false)
+    if (res === 'dismissed') showToast('광고를 끝까지 봐야 이어서 달릴 수 있어요');
+    else showToast('광고를 불러오지 못했어요');
+    this.closeAdReviveModal();
+    this.hp = 0;
+    this.endRun(false);
+  }
+
+  /** [여기서 마치기] — 광고 거절 → 기존 endRun(false) */
+  private declineAdRevive(): void {
+    if (!this.adReviveOfferOpen) return;
+    this.closeAdReviveModal();
+    this.hp = 0;
+    this.endRun(false);
+  }
+
+  /**
+   * 보상형 부활 지급 — hp = round(maxHp × 0.5) · 무적 2초(REVIVE_HP_RATIO · REVIVE_IFRAME_SEC 재사용)
+   * · 반경 320px 적 탄환 제거 + 반경 260px 적 넉백 220px · reviveAdUsed = true(컨트롤러).
+   */
+  private grantAdRevive(): void {
+    this.closeAdReviveModal();
+    this.hp = Math.round(this.maxHp * REVIVE_HP_RATIO);
+    this.iframe = REVIVE_IFRAME_SEC;
+    this.applyAdRevivePush();
+    this.startShake(4, 0.25);
+    showToast('이어서 달립니다!', 1);
+    this.paused = false; this.lastRafMs = 0; this.accumulator = 0;
+    this.hudCache = '';
+    this.updateHud(true);
+    if (this.started) this.startStageBgm();
+    // 부활 직후 체크포인트를 즉시 남긴다 — reviveAdUsed=true 가 저장돼 판당 1회가 유지된다 (Major 4)
+    this.writeCheckpoint();
+    void AppStorage.flush();
+  }
+
+  /** 부활 충격파 — 반경 320px 적 탄환 제거 · 반경 260px 적을 220px 밖으로 밀어낸다 */
+  private applyAdRevivePush(): void {
+    const pr = this.projectiles;
+    const clearSq = AD_REVIVE_BULLET_CLEAR_RADIUS_PX * AD_REVIVE_BULLET_CLEAR_RADIUS_PX;
+    for (let p = 0; p < pr.cap; p++) {
+      if (pr.active[p] === 0 || pr.hostile[p] !== 1) continue;
+      const dx = pr.x[p] - this.px; const dy = pr.y[p] - this.py;
+      if (dx * dx + dy * dy <= clearSq) pr.release(p);
+    }
+    const en = this.enemies;
+    const pushSq = AD_REVIVE_ENEMY_KNOCK_RADIUS_PX * AD_REVIVE_ENEMY_KNOCK_RADIUS_PX;
+    for (let id = 0; id < en.cap; id++) {
+      if (en.active[id] === 0) continue;
+      const dx = en.x[id] - this.px; const dy = en.y[id] - this.py;
+      const dSq = dx * dx + dy * dy;
+      if (dSq > pushSq) continue;
+      const d = Math.max(1, Math.sqrt(dSq));
+      en.x[id] += dx / d * AD_REVIVE_ENEMY_KNOCK_DISTANCE_PX;
+      en.y[id] += dy / d * AD_REVIVE_ENEMY_KNOCK_DISTANCE_PX;
+    }
+    // 연출: 소인 충격파 링(수치·판정 무관)
+    this.effects.spawn(EFFECT_STAMP, this.px, this.py, AD_REVIVE_BULLET_CLEAR_RADIUS_PX, 0.45, true, Math.random());
   }
 
   /** 화면 흔들림 예약 — 진행 중인 흔들림보다 약하면 무시한다. (렌더 전용, 시뮬레이션 무영향) */

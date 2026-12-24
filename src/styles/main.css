@@ -1446,6 +1446,57 @@ body:not([data-app-mode="game"]) .menu-hero.title-hero {
 .ai-notice-actions { gap: 8px; }
 .ai-notice-actions .ai-notice-choice { width: 100%; min-height: 46px; }
 
+/* ── 앱인토스 인앱 광고 UI (PR E — E10) ── */
+/* 보상형 ① 사망 부활 모달 — 판당 1회 · 웹/광고 미지원이면 열리지 않는다 */
+#ad-revive-modal { z-index: 44; padding: 14px; }
+#ad-revive-modal .ad-revive-box { max-width: 340px; padding: 18px 18px 16px; background-image: var(--grain); }
+#ad-revive-pill {
+  border: 2px solid var(--brass);
+  color: var(--ink-2);
+  background-color: rgba(154, 122, 58, 0.12);
+  font-size: 10.5px;
+  letter-spacing: 0.18em;
+  border-radius: 1px;
+}
+#ad-revive-title { margin-bottom: 4px; }
+#ad-revive-desc { margin: 0 0 14px; font-size: 13px; line-height: 1.6; word-break: keep-all; overflow-wrap: anywhere; }
+.ad-revive-actions { gap: 8px; }
+.ad-revive-actions .ad-revive-choice { width: 100%; min-height: 46px; }
+.ad-revive-actions #btn-ad-revive-skip { min-height: 44px; font-size: 13px; }
+
+/* 보상형 ② 결과 2배 버튼 — [다시 배달하기] 위 · 결과 문구 아래 (0,2,0 특이도 — 모바일 .btn 44px 규칙을 이긴다) */
+.death-actions .ad-double-btn {
+  width: 100%;
+  min-height: 46px;
+  font-weight: 800;
+  color: #3b2a10;
+  background-color: #f3e2b8;
+  border: 1.5px solid var(--brass);
+}
+.death-actions .ad-double-btn:hover { background-color: #ecd394; }
+.death-actions .ad-double-btn:disabled { opacity: 0.85; cursor: default; }
+
+/* 전면 광고 사전 안내 한 줄 (결과 화면 하단) */
+.ad-notice {
+  margin: 10px 0 0;
+  padding: 0;
+  text-align: center;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--ink-2);
+  opacity: 0.85;
+}
+
+/* 메뉴 하단 배너 슬롯 — SDK 가 렌더(onAdRendered)한 뒤에만 보이며 웹·미부착·광고 제거 패스면 공간 0 */
+.toss-banner-slot {
+  width: 100%;
+  margin-top: 10px;
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+  box-sizing: border-box;
+}
+.toss-banner-slot.hidden { display: none; }
+.toss-banner-slot > * { max-width: 100%; }
+
 /* ── 레벨업 카드 · 카드 가드 ─────────────────────────────────────────── */
 .lock-track {
   width: 100%;

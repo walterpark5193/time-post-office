@@ -26,13 +26,22 @@
  * 추가(PR #130 5분 퀵 모드, version 2 유지 — 선택 필드)
  *   · mode               — 'normal' = 정규 배달(15분) · game.quickMode.id('express') = 특급 배달(5분).
  *                           모드를 섞어 복구하지 않도록 저장한다. 이 필드가 없는 구 체크포인트는 정규로 본다.
+ *
+ * v3(PR E 광고, 하크 Major 4) — 판당 광고 사용 플래그를 **필수 필드**로 추가
+ *   · reviveAdUsed       — 이번 판에서 보상형 광고 부활을 이미 썼는지. 부활 직후 일시정지 → 체크포인트 →
+ *                           「이어서 배달」 복구로 판당 1회가 리셋되지 않게 한다.
+ *   · doubleAdUsed       — 이번 판에서 결과 2배 광고를 이미 썼는지(결과 화면 전용 · 향후 복구 경로 보호).
+ *   · v2 기록(필드 없음)은 used=true 로 마이그레이션한다 — 구 기록으로 복구해 부활·2배를 다시 쓰는 길을
+ *     막기 위함이다(진행 데이터는 그대로 보존). v3 기록에서 두 필드가 빠지거나 불리언이 아니면 폐기한다.
  */
 import { AppStorage } from './AppStorage';
 
 /** 체크포인트 저장 키 — 메타 세이브 키(time_post_office_save_v1)와 별개 */
 export const RUN_CHECKPOINT_KEY = 'time_post_office_run_checkpoint_v1';
 /** 체크포인트 스키마 버전 — 형식이 바뀌면 올리고 sanitize 규칙도 함께 고친다 */
-export const RUN_CHECKPOINT_VERSION = 2;
+export const RUN_CHECKPOINT_VERSION = 3;
+/** 이전 스키마 버전(v2) — reviveAdUsed·doubleAdUsed 필드가 없다. used=true 로 v3 로 승격한다 */
+export const RUN_CHECKPOINT_VERSION_V2 = 2;
 /** 정규 배달(15분) 체크포인트 mode 값 — 필드가 없는 구 기록도 정규로 본다 */
 export const RUN_MODE_NORMAL = 'normal';
 /**
@@ -115,6 +124,10 @@ export interface RunCheckpoint {
   parcelStampsThisRun: number;
   /** 이 런에 이미 쓴 복구 횟수 (0~MAX_RUN_RESUMES) — 3번째 복구를 막는다 */
   resumeCount: number;
+  /** 이번 판에서 광고 부활을 이미 썼는지 — v3 필수 필드(구 v2 기록은 true 로 마이그레이션) */
+  reviveAdUsed: boolean;
+  /** 이번 판에서 결과 2배 광고를 이미 썼는지 — v3 필수 필드(구 v2 기록은 true 로 마이그레이션) */
+  doubleAdUsed: boolean;
   /** 숙련 의뢰 추적 카운터 */
   mastery: RunCheckpointMastery;
 }
@@ -252,7 +265,10 @@ function readMastery(raw: unknown): RunCheckpointMastery | null {
 export function sanitizeRunCheckpoint(raw: unknown, rules: CheckpointRules): RunCheckpoint | null {
   if (!isObj(raw)) return null;
   // 버전 불일치(구버전 v1·누락·문자열)는 폐기 — 형식이 다르면 필드 의미를 신뢰할 수 없다
-  if (raw.version !== RUN_CHECKPOINT_VERSION) return null;
+  // v2 는 v3 로 마이그레이션한다(필드 없는 구 기록 → reviveAdUsed·doubleAdUsed = true).
+  const rawVersion = raw.version;
+  if (rawVersion !== RUN_CHECKPOINT_VERSION && rawVersion !== RUN_CHECKPOINT_VERSION_V2) return null;
+  const isV2 = rawVersion === RUN_CHECKPOINT_VERSION_V2;
 
   const { charId, stageId } = raw;
   if (typeof charId !== 'string' || !rules.characterIds.includes(charId)) return null;
@@ -319,6 +335,18 @@ export function sanitizeRunCheckpoint(raw: unknown, rules: CheckpointRules): Run
   if (!isIntIn(raw.destructStampsThisRun, 0, rules.destructStampCapPerRun)) return null;
   if (!isIntIn(raw.parcelStampsThisRun, 0, rules.parcelStampCapPerRun)) return null;
   if (!isIntIn(raw.resumeCount, 0, MAX_RUN_RESUMES)) return null;
+  // v3 필수 필드 — 광고 부활·2배 사용 여부. v2 구 기록은 「이미 씀(true)」으로 마이그레이션해
+  // 복구로 판당 1회가 리셋되지 않게 한다. v3 에서 빠졌거나 불리언이 아니면 폐기.
+  let reviveAdUsed: boolean;
+  let doubleAdUsed: boolean;
+  if (isV2) {
+    reviveAdUsed = true;
+    doubleAdUsed = true;
+  } else {
+    if (typeof raw.reviveAdUsed !== 'boolean' || typeof raw.doubleAdUsed !== 'boolean') return null;
+    reviveAdUsed = raw.reviveAdUsed;
+    doubleAdUsed = raw.doubleAdUsed;
+  }
 
   // 숙련 의뢰 카운터: v2 부터 필수 — 없거나 틀리면 폐기
   const mastery = readMastery(raw.mastery);
@@ -368,6 +396,8 @@ export function sanitizeRunCheckpoint(raw: unknown, rules: CheckpointRules): Run
     destructStampsThisRun: raw.destructStampsThisRun as number,
     parcelStampsThisRun: raw.parcelStampsThisRun as number,
     resumeCount: raw.resumeCount as number,
+    reviveAdUsed,
+    doubleAdUsed,
     mastery,
   };
 }
