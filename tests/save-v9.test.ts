@@ -10,7 +10,7 @@
  *   · load(): 저장된 v8 원본 → migrated + v9 재저장
  *   · importCode(): v9 기본(모두 false)↔기본은 우표까지 복원 / 유료 권한(true)이 어느 쪽에든 있으면 잔액 동결·가져온 권한 불신
  *   · AI 고지 1회 플래그: aiNoticeSeen true 저장 → 재로드 유지
- *   · index.html: 설정 「게임 정보」 섹션 문구 · 첫 실행 #ai-notice-modal · 공개 저장소 금지 정보(사업자번호·전화·주민번호) 없음 · 버전 = package.json
+ *   · index.html: 설정 「게임 정보」 섹션 문구 · 문의 이메일 summergleam.cs@gmail.com(일반 텍스트, mailto/외부 링크 없음) · 첫 실행 #ai-notice-modal · 공개 저장소 금지 정보(사업자번호·전화·주민번호) 없음 · 버전 = package.json
  *   · public/fonts/OFL.txt: SIL Open Font License 1.1 전문(Pretendard 저작권 고지 포함)
  */
 import test from 'node:test';
@@ -181,7 +181,10 @@ test('index.html — 설정 「게임 정보」 섹션: 제작·문의·버전·
   const section = html.slice(from, to);
   assert.ok(section.includes('게임 정보'));
   assert.ok(section.includes('썸머글림(Summer Gleam)'));
-  assert.ok(section.includes('출시 시 안내 예정'));
+  assert.ok(section.includes('<dd id="game-info-contact">summergleam.cs@gmail.com</dd>'), '문의 이메일 표기가 다르다');
+  // 문의 이메일은 일반 텍스트 그대로 — mailto: 링크·외부 링크(a/url)를 만들지 않는다(앱인토스 E7 외부 링크 0)
+  assert.ok(!/mailto:|<a\b|\.game-info-row[^\n]*id="game-info-contact"[^\n]*<a\b/i.test(section), '게임 정보 섹션에 링크가 들어갔다');
+  assert.ok(!section.includes('출시 시 안내 예정'), '이전 문의 문구가 남아 있다');
   assert.ok(section.includes(`>v${pkg.version}<`), '버전 표기가 package.json 버전과 다르다');
   assert.ok(section.includes('Pretendard — Copyright 2021 The Pretendard Project Authors, SIL Open Font License 1.1'));
   assert.ok(section.includes('Web Audio API 절차 합성(외부 음원 없음)'));
