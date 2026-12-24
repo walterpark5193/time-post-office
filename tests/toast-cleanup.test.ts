@@ -170,9 +170,13 @@ test('결과 화면 줄글 #death-desc 를 없애고 핵심 수치 4칸 그리�
   assert.ok(!html.includes('death-desc'), 'index.html 에 #death-desc 가 남아 있다');
   assert.ok(!game.includes('death-desc'), 'GameScene 에 death-desc 참조가 남아 있다');
   for (const id of ['death-stats', 'death-stat-survival', 'death-stat-level', 'death-stat-kills',
-    'death-stat-stamps', 'death-stat-owned', 'death-stat-overtime', 'death-unlocks']) {
+    'death-stat-stamps', 'death-stat-owned', 'death-stat-overtime']) {
     assert.ok(html.includes(`id="${id}"`), `index.html 에 #${id} 가 없다`);
   }
+  // 결과 화면 해금 칩(#death-unlocks)은 제거됐다 (2026-12-24 동현 님 지시)
+  assert.ok(!html.includes('death-unlocks'), 'index.html 에 #death-unlocks 가 남아 있다');
+  assert.ok(!game.includes('death-unlocks'), 'GameScene 에 death-unlocks 참조가 남아 있다');
+  assert.ok(!css.includes('death-unlock'), 'CSS 에 death-unlock 규칙이 남아 있다');
   assert.equal((html.match(/class="death-stat(?: |")/g) ?? []).length, 4, '수치 칸이 4개가 아니다');
   for (const label of ['>생존<', '>레벨<', '>처치<', '>우표<']) {
     assert.ok(html.includes(label), `수치 라벨이 없다: ${label}`);
@@ -191,10 +195,10 @@ test('결과 수치 갱신은 4칸 칸값과 보유 우표를 갱신하고 2배 
     "setText('death-stat-kills', this.kills.toLocaleString('ko-KR'));",
     "setText('death-stat-stamps', '+' + this.resultAwardTotal.toLocaleString('ko-KR'));",
     "setText('death-stat-owned', '보유 ' + this.save.data.commemorativeStamps.toLocaleString('ko-KR'));",
-    'this.renderResultUnlockChips();',
   ]) {
     assert.ok(fn.includes(piece), `refreshResultStats 에 빠진 갱신이 있다: ${piece}`);
   }
+  assert.ok(!fn.includes('renderResultUnlockChips'), 'refreshResultStats 가 제거된 해금 칩을 그리고 있다');
   assert.ok(methodBody(game, 'private endRun(').includes('this.refreshResultStats();'), 'endRun 이 수치를 그리지 않는다');
   const doubleFn = methodBody(game, 'private async onAdDoubleClick()');
   const addAt = doubleFn.indexOf('this.resultAwardTotal += bonus;');
@@ -204,16 +208,14 @@ test('결과 수치 갱신은 4칸 칸값과 보유 우표를 갱신하고 2배 
   assert.ok(!game.includes('nextUnlockGoalText'), '옛 nextUnlockGoalText(줄글)가 남아 있다');
 });
 
-test('다음 해금 안내는 짧은 칩으로 압축한다', () => {
-  const fn = methodBody(game, 'private renderResultUnlockChips(): void');
-  assert.ok(fn.includes("'해금 완료 · ' + this.resultUnlockedStageName"), '새 스테이지 해금 칩이 없다');
-  assert.ok(fn.includes("'다음 맵 · ' + lockedStage.name + ' (' + prevShort + ' ' + mins + '분)'"), '다음 맵 칩 문구가 없다');
-  assert.ok(fn.includes("'해금 가능 · 배달원 (우표 ' + cost + ')'"), '해금 가능 배달원 칩이 없다');
-  assert.ok(fn.includes("'다음 배달원 · 우표 ' + cost + ' (' + (cost - have) + '개 부족)'"), '부족 배달원 칩이 없다');
-  assert.ok(fn.includes('stageShortName(prev.pattern)'), '이전 맵 이름이 짧은 이름이 아니다');
-  assert.ok(!fn.includes('ch.name'), '잠긴 배달원 이름이 노출된다');
-  assert.ok(css.includes('.death-unlock-chip.is-ready'), '강조 칩 스타일이 없다');
-  assert.ok(css.includes('.death-unlock-chip.is-new'), '해금 완료 칩 스타일이 없다');
+test('결과 화면 해금 칩을 없애되 런 종료 시 해금 판정(저장)은 그대로 수행한다', () => {
+  assert.ok(!game.includes('renderResultUnlockChips'), '해금 칩 렌더 메서드가 남아 있다');
+  assert.ok(!game.includes('resultUnlockedStageName'), '해금 칩용 필드가 남아 있다');
+  for (const text of ['다음 맵 · ', '다음 배달원 · ', '해금 가능 · 배달원', '해금 완료 · ']) {
+    assert.ok(!game.includes(text), `해금 칩 문구가 남아 있다: ${text}`);
+  }
+  const endRun = methodBody(game, 'private endRun(');
+  assert.ok(endRun.includes('this.checkStageUnlock();'), 'endRun 의 해금 판정 호출이 사라졌다');
 });
 
 test('스페셜리스트 고유 규칙은 보장·선택 0회면 숨기고 1회 이상만 간결하게 보여 준다', () => {

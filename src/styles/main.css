@@ -3553,42 +3553,6 @@ body.touch-ui #btn-parcel-open .parcel-open-key { display: none; }
   .death-stat-value { font-size: 15px; }
 }
 
-/* 결과 화면 「다음 해금」 칩 — 긴 문장을 짧은 한 줄 행으로 압축 */
-.death-unlocks {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 5px;
-  margin: 0 0 9px;
-}
-.death-unlocks.hidden { display: none !important; }
-.death-unlock-chip {
-  display: inline-flex;
-  align-items: center;
-  min-height: 24px;
-  padding: 3px 9px;
-  border: 1px solid var(--rule-strong);
-  border-radius: 2px;
-  background-color: var(--paper-lo);
-  color: var(--ink-2);
-  font-size: 11px;
-  font-weight: 700;
-  line-height: 1.35;
-  word-break: keep-all;
-  overflow-wrap: anywhere;
-}
-.death-unlock-chip.is-ready {
-  border-color: var(--brass);
-  background-color: rgba(154, 122, 58, 0.16);
-  color: #3b2a10;
-  font-weight: 800;
-}
-.death-unlock-chip.is-new {
-  border-color: var(--red);
-  background-color: rgba(176, 47, 30, 0.08);
-  color: var(--red-dark);
-  font-weight: 800;
-}
 /* 반송장 — 붉은 도장 */
 #death-pill {
   border: 2px solid var(--red);
@@ -6073,7 +6037,14 @@ body[data-app-mode="game"] #start-overlay[data-menu-screen="stage"] .menu-footer
 /* 퀘스트 체크리스트 (챕터 지도는 맵 선택 2단계로 발전해 아래 world-map 이 대체) */
 .quest-checklist { list-style:none; margin:8px 0 2px; padding:8px 10px; border:1px dashed rgba(120,90,50,.45); border-radius:8px; background:rgba(247,240,225,.55); font-size:12px; line-height:1.7; color:var(--ink-2); }
 
-.build-summary-share { margin-top:8px; font-size:12px; font-weight:800; padding:6px 12px; border-radius:2px; border:1px solid var(--red-dark); background:var(--red); color:var(--cream); cursor:pointer; }
+/* 결과 빌드 헤더 — 제목 왼쪽, 나머지(요약 + 공유 아이콘) 오른쪽 */
+.pb-head-right { display: inline-flex; align-items: center; gap: 6px; flex: 0 0 auto; }
+.build-summary .pb-section-head { align-items: center; }
+.build-summary-share { display: inline-flex; align-items: center; justify-content: center; width: 44px; min-width: 44px; height: 44px; min-height: 44px; margin: 0; padding: 0; border-radius: 2px; border: 1px solid var(--rule-strong); background-color: var(--paper-lo); background-image: var(--grain); color: var(--ink); cursor: pointer; transition: color 0.12s ease, border-color 0.12s ease, background-color 0.12s ease; }
+.build-summary-share:hover { color: var(--red-dark); border-color: var(--ink); background-color: #faf4e7; }
+.build-summary-share:active { transform: translateY(1px); }
+.build-summary-share svg { display: block; width: 21px; height: 21px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.build-summary-share svg .ico-accent { stroke: var(--red); }
 
 /* 접근성: 터치 타깃 최소 44px + 키보드 포커스 가시성 */
 button { min-height: 44px; }
@@ -6523,4 +6494,92 @@ button:focus-visible, [tabindex]:focus-visible { outline: 3px solid var(--amber,
   .daily-start-btn { min-height: 44px; }
   .run-summary-icons { gap: 6px; min-height: 28px; }
   .run-summary-icons .atlas-crop { --crop: 26px !important; }
+}
+
+/* ── 아이콘 버튼 (2026-12-24 PR: 결과 화면 정리 + 버튼 아이콘화) ────────────
+ * 먹 선 아이콘 + 인주 빨강 포인트(홈 아이콘 바와 같은 stroke 1.7), 터치 44×44 이상.
+ * 아이콘만 있는 버튼은 aria-label·title 로 이름을 남긴다. */
+.icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0;
+  line-height: 1;
+}
+.icon-btn > svg,
+.icon-label-btn > svg {
+  display: block;
+  width: 22px;
+  height: 22px;
+  flex: 0 0 auto;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.icon-label-btn {
+  gap: 6px;
+  padding-left: 12px;
+  padding-right: 12px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+}
+.icon-label-btn > svg { width: 20px; height: 20px; }
+.icon-btn > svg .ico-accent { stroke: var(--red); }
+
+/* 상단 HUD 일시정지 — 글자 없이 일시정지 아이콘만, 44×44 터치 */
+#game-hud .btn.icon-btn { min-width: 44px; min-height: 44px; padding: 0; }
+#game-hud .btn.icon-btn > svg { width: 19px; height: 19px; }
+
+/* 메뉴 상단 뒤로 — 화살표 아이콘만 (상단 왼쪽 한 곳, 44px) */
+.menu-back-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  min-width: 44px;
+  min-height: 44px;
+}
+.menu-back-btn > svg { width: 22px; height: 22px; }
+
+/* 모달 닫기 ✕ — 머리 오른쪽 정사각 아이콘 */
+.modal-head-row .icon-btn { flex: 0 0 auto; }
+
+/* 카드 선택 「제외」 — 카드 오른쪽 위 모서리의 차단 아이콘 (아래 버튼 줄이 차지하던 높이를 카드에 돌려준다) */
+.card-cell { position: relative; }
+.card-banish-btn {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  min-width: 44px;
+  height: 44px;
+  padding: 0;
+  justify-self: auto;
+  font-size: 0;
+  letter-spacing: 0;
+}
+.card-banish-btn svg {
+  display: block;
+  width: 21px;
+  height: 21px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.card-banish-btn svg .ico-accent { stroke: var(--red); }
+#card-popup-modal .card-banish-btn { padding: 0; }
+.card-cell:has(.card-banish-btn:not(.hidden)) .card-head { padding-right: 40px; }
+@media (max-width: 540px) {
+  #game-hud .btn.icon-btn { min-width: 44px; min-height: 44px; padding: 0; }
+  .menu-back-btn { padding: 0; }
 }

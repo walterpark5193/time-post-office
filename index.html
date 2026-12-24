@@ -90,7 +90,9 @@
     <span id="game-hp-text">체력 100/100</span>
     <span id="game-kills">처치 0</span>
     <span id="game-stamps">기념 우표 0</span>
-    <button id="btn-game-pause" type="button" class="btn">일시정지</button>
+    <button id="btn-game-pause" type="button" class="btn icon-btn" aria-label="일시정지" title="일시정지">
+      <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="6.9" y="5" width="3.7" height="14" rx="1.2" fill="currentColor" stroke="none"/><rect x="13.4" y="5" width="3.7" height="14" rx="1.2" fill="currentColor" stroke="none"/></svg>
+    </button>
   </div>
   <div id="game-hp-track"><div id="game-hp-fill"></div></div>
   <!-- 연속 처치 피버 게이지: 평소 충전률 → 발동 중 주황-황금 카운트다운 -->
@@ -247,8 +249,6 @@
           <span class="death-stat-sub" id="death-stat-owned">보유 0</span>
         </div>
       </div>
-      <!-- 다음 해금 — 결과 화면이 짧은 칩으로 채운다 (잠긴 배달원 이름은 노출하지 않음) -->
-      <div id="death-unlocks" class="death-unlocks hidden"></div>
     </div>
     <!-- 무기별 최종 딜량 리포트 (GameScene이 동적 생성) -->
     <div id="death-report" class="death-report modal-scroll"></div>
@@ -256,7 +256,10 @@
       <!-- 보상형 ② 결과 2배 버튼 (E10) — baseAward ≥ 1 · 판당 1회 · 일일 특급 비활성 · 광고 미지원/웹이면 숨김 -->
       <button id="btn-ad-double" type="button" class="btn ad-double-btn hidden">광고 보고 우표 2배 받기 (+0장)</button>
       <button id="btn-restart" type="button" class="btn btn-primary">다시 배달하기</button>
-      <button id="btn-to-select" type="button" class="btn btn-menu-sub">배달원 선택으로</button>
+      <button id="btn-to-select" type="button" class="btn btn-menu-sub icon-label-btn" aria-label="배달원 선택으로" title="배달원 선택으로">
+        <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="8.4" r="4"/><path d="M4.8 20c.6-3.6 3.5-6 7.2-6s6.6 2.4 7.2 6"/></svg>
+        <span>배달원</span>
+      </button>
     </div>
     <!-- 전면 광고 안내 (E10) — 노출 가능한 판이면 미리 알려 준다(가이드: 예상 가능) -->
     <p id="ad-interstitial-notice" class="ad-notice hidden">다음 판 준비 중에 짧은 광고가 나올 수 있어요</p>
@@ -272,7 +275,9 @@
 
     <!-- 본게임 전용 상단 탐색 바 (뒤로 / 화면 제목 / 보유 기념 우표) -->
     <header class="menu-topbar menu-only">
-      <button id="btn-menu-back" type="button" class="btn menu-back-btn hidden">← 뒤로</button>
+      <button id="btn-menu-back" type="button" class="btn menu-back-btn icon-btn hidden" aria-label="뒤로" title="뒤로">
+        <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M19.2 12H5"/><path d="M5 12l5.6-5.6M5 12l5.6 5.6"/></svg>
+      </button>
       <div id="menu-step-title" class="menu-step-title"></div>
       <div id="meta-stamps" class="mono menu-stamp-pill" role="img" aria-label="기념 우표 0개 · 클리어 0회"></div>
     </header>
@@ -476,7 +481,10 @@
       </p>
       <div id="meta-upgrades" class="skill-tree"></div>
       <div class="menu-footer-bar menu-only">
-        <button id="btn-upgrades-done" type="button" class="btn btn-menu-sub">메인 화면으로</button>
+        <button id="btn-upgrades-done" type="button" class="btn btn-menu-sub icon-label-btn" aria-label="메인 화면으로" title="메인 화면으로">
+          <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4.2 11.4 12 4.4l7.8 7"/><path d="M6.4 10.4v8.1c0 .6.5 1.1 1.1 1.1h9c.6 0 1.1-.5 1.1-1.1v-8.1"/><path d="M10.2 19.6v-5.1h3.6v5.1"/></svg>
+          <span>메인</span>
+        </button>
       </div>
     </section>
 
@@ -491,7 +499,10 @@
       </div>
       <div id="codex-body" class="codex-body modal-scroll" role="tabpanel" tabindex="0"></div>
       <div class="menu-footer-bar menu-only codex-footer">
-        <button id="btn-codex-done" type="button" class="btn btn-menu-sub">메인 화면으로</button>
+        <button id="btn-codex-done" type="button" class="btn btn-menu-sub icon-label-btn" aria-label="메인 화면으로" title="메인 화면으로">
+          <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4.2 11.4 12 4.4l7.8 7"/><path d="M6.4 10.4v8.1c0 .6.5 1.1 1.1 1.1h9c.6 0 1.1-.5 1.1-1.1v-8.1"/><path d="M10.2 19.6v-5.1h3.6v5.1"/></svg>
+          <span>메인</span>
+        </button>
       </div>
     </section>
 
@@ -504,7 +515,10 @@
       </div>
       <div id="journal-body" class="codex-body journal-body" role="tabpanel" tabindex="0"></div>
       <div class="menu-footer-bar menu-only codex-footer journal-footer">
-        <button id="btn-journal-done" type="button" class="btn btn-primary">메인 화면으로</button>
+        <button id="btn-journal-done" type="button" class="btn btn-primary icon-label-btn" aria-label="메인 화면으로" title="메인 화면으로">
+          <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4.2 11.4 12 4.4l7.8 7"/><path d="M6.4 10.4v8.1c0 .6.5 1.1 1.1 1.1h9c.6 0 1.1-.5 1.1-1.1v-8.1"/><path d="M10.2 19.6v-5.1h3.6v5.1"/></svg>
+          <span>메인</span>
+        </button>
       </div>
     </section>
 
@@ -519,7 +533,9 @@
   <div class="modal-box modal-scroll">
     <div class="modal-head-row">
       <h2 class="modal-title" id="settings-title" style="margin:0;">설정</h2>
-      <button id="btn-close-settings" type="button" class="btn">닫기</button>
+      <button id="btn-close-settings" type="button" class="btn icon-btn" aria-label="닫기" title="닫기">
+        <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6.4 6.4 17.6 17.6M17.6 6.4 6.4 17.6"/></svg>
+      </button>
     </div>
 
     <div class="settings-section">
@@ -675,7 +691,9 @@
           </div>
           <div class="card-sub">잠금이 풀린 뒤 카드를 눌러 선택합니다.</div>
         </button>
-        <button type="button" class="card-banish-btn hidden" data-banish-slot="0" title="이 카드를 이번 판 후보에서 제외">제외</button>
+        <button type="button" class="card-banish-btn hidden" data-banish-slot="0" title="이 카드를 이번 판 후보에서 제외" aria-label="제외">
+          <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="8.4"/><path class="ico-accent" d="M6.1 17.9 17.9 6.1"/></svg>
+        </button>
       </div>
       <div class="card-cell">
         <button type="button" data-card-id="magnet_boost" data-locked="true" class="card-btn">
@@ -690,7 +708,9 @@
           </div>
           <div class="card-sub">잠금 중 실수로 눌리는 입력을 막습니다.</div>
         </button>
-        <button type="button" class="card-banish-btn hidden" data-banish-slot="1" title="이 카드를 이번 판 후보에서 제외">제외</button>
+        <button type="button" class="card-banish-btn hidden" data-banish-slot="1" title="이 카드를 이번 판 후보에서 제외" aria-label="제외">
+          <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="8.4"/><path class="ico-accent" d="M6.1 17.9 17.9 6.1"/></svg>
+        </button>
       </div>
       <div class="card-cell">
         <button type="button" data-card-id="stamp_bonus" data-locked="true" class="card-btn">
@@ -705,7 +725,9 @@
           </div>
           <div class="card-sub">선택 시 기념 우표 +5 저장 연동</div>
         </button>
-        <button type="button" class="card-banish-btn hidden" data-banish-slot="2" title="이 카드를 이번 판 후보에서 제외">제외</button>
+        <button type="button" class="card-banish-btn hidden" data-banish-slot="2" title="이 카드를 이번 판 후보에서 제외" aria-label="제외">
+          <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="8.4"/><path class="ico-accent" d="M6.1 17.9 17.9 6.1"/></svg>
+        </button>
       </div>
     </div>
     <p id="card-banish-state" class="card-banish-state hidden">카드 제외 남은 5회</p>
@@ -789,7 +811,9 @@
   <div class="modal-box lg">
     <div class="modal-head-row">
       <h2 class="modal-title" style="margin:0;">저장 기록 관리</h2>
-      <button id="btn-close-save" type="button" class="btn">닫기</button>
+      <button id="btn-close-save" type="button" class="btn icon-btn" aria-label="닫기" title="닫기">
+        <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6.4 6.4 17.6 17.6M17.6 6.4 6.4 17.6"/></svg>
+      </button>
     </div>
     <div id="save-summary" class="info-box mono" style="margin-bottom:10px;"></div>
     <label for="save-code-input" style="display:block; font-size:11.5px; font-weight:700; color:var(--ink-2); margin-bottom:4px;">저장 코드</label>
@@ -813,7 +837,9 @@
   <div class="modal-box xl">
     <div class="modal-head-row">
       <h2 class="modal-title" style="margin:0;">Vite + TypeScript 멀티 파일 저장소 구성</h2>
-      <button id="btn-close-vite" type="button" class="btn">닫기</button>
+      <button id="btn-close-vite" type="button" class="btn icon-btn" aria-label="닫기" title="닫기">
+        <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6.4 6.4 17.6 17.6M17.6 6.4 6.4 17.6"/></svg>
+      </button>
     </div>
     <div class="tab-row">
       <button type="button" data-tab="pkg" class="vite-tab active">package.json</button>
