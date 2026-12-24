@@ -2230,6 +2230,14 @@ export class GameScene {
     }
   }
 
+  /**
+   * 「배달 노선」 계열 무기 판정 — behavior === 'route-link' 하나로만 분류한다.
+   * 진화형은 기본 무기의 behavior 를 그대로 이어받고(진화 데이터에 behavior 가 없다), 합체 무기도 포함된다.
+   */
+  private isRouteLinkWeapon(w: WeaponDef): boolean {
+    return w.behavior === 'route-link';
+  }
+
   /** 무기 30종 구분용 행동 축 태그 (레벨업·진화 선택 카드 표기 전용) */
   private weaponAxisLabel(w: WeaponDef): string {
     switch (w.behavior) {
@@ -2249,7 +2257,7 @@ export class GameScene {
       case 'knockback': return '넉백';
       case 'intercept': return '요격';
       case 'artillery': return '낙하·폭발';
-      case 'route-link': return '노선';
+      case 'route-link': return '배달 노선';
       case 'bounce': return '반사';
       case 'vortex': return '흡인';
       case 'aura': return '오라';
@@ -2899,6 +2907,13 @@ export class GameScene {
         badge.textContent = '진화';
         badgeRow.appendChild(badge);
       }
+      // 「배달 노선」 계열 무기 표시 — 발견 전(??? 가림) 카드에는 배지를 숨긴다
+      if (known && this.isRouteLinkWeapon(w)) {
+        const routeBadge = document.createElement('span');
+        routeBadge.className = 'codex-badge is-route';
+        routeBadge.textContent = '배달 노선';
+        badgeRow.appendChild(routeBadge);
+      }
       const name = document.createElement('div');
       name.className = 'codex-name';
       name.textContent = known ? w.name : '???';
@@ -2956,8 +2971,9 @@ export class GameScene {
         evoNode.appendChild(evoLabel);
         path.appendChild(evoNode);
         card.appendChild(path);
+        const routePrefix = this.isRouteLinkWeapon(w) ? '배달 노선 · ' : '';
         card.setAttribute('aria-label', known
-          ? w.name + ' — 진화 카드 · ' + w.role + ' · 기본 무기 ' + w.name + ' + '
+          ? w.name + ' — 진화 카드 · ' + routePrefix + w.role + ' · 기본 무기 ' + w.name + ' + '
             + (passiveKnown ? passiveName : '???') + ' → ' + (evoKnown ? evo.name : '???')
           : '??? — 아직 손에 넣지 못한 무기입니다.');
       } else {
@@ -2968,8 +2984,9 @@ export class GameScene {
         none.textContent = '진화 없음';
         recipe.appendChild(none);
         card.appendChild(recipe);
+        const routePrefix = this.isRouteLinkWeapon(w) ? '배달 노선 · ' : '';
         card.setAttribute('aria-label', known
-          ? w.name + ' — ' + w.role + ' · 진화 없음'
+          ? w.name + ' — ' + routePrefix + w.role + ' · 진화 없음'
           : '??? — 아직 손에 넣지 못한 무기입니다.');
       }
       // 카드 탭 → 진행 가능한 조합표(진화 + 참여 합체 전부) 인라인 드로어 — 미발견 카드는 열리지 않는다
@@ -3017,10 +3034,18 @@ export class GameScene {
       const badge = document.createElement('span');
       badge.className = 'codex-badge is-fusion';
       badge.textContent = '합체';
+      badgeRow.appendChild(badge);
+      // 「배달 노선」 계열 합체 무기 표시 — 발견 전 카드에는 배지를 숨긴다
+      if (known && this.isRouteLinkWeapon(w)) {
+        const routeBadge = document.createElement('span');
+        routeBadge.className = 'codex-badge is-route';
+        routeBadge.textContent = '배달 노선';
+        badgeRow.appendChild(routeBadge);
+      }
       const name = document.createElement('div');
       name.className = 'codex-name';
       name.textContent = known ? f.name : '???';
-      badgeRow.append(badge, name);
+      badgeRow.appendChild(name);
       const desc = document.createElement('div');
       desc.className = 'codex-desc';
       if (known) appendHighlightedText(desc, f.desc);
@@ -3079,8 +3104,9 @@ export class GameScene {
           ? '현재 배달원(' + curChar.name + ') 합체 가능'
           : '현재 배달원(' + curChar.name + ')은 합체 불가';
         card.append(charsRow, fusionNote);
+        const routePrefix = this.isRouteLinkWeapon(w) ? '배달 노선 · ' : '';
         card.setAttribute('aria-label',
-          f.name + ' — 합체 카드 · 합체 조합: ' + wa.name + ' + ' + wb.name + ' → ' + f.name
+          f.name + ' — 합체 카드 · ' + routePrefix + '합체 조합: ' + wa.name + ' + ' + wb.name + ' → ' + f.name
           + ' · 합체 가능 배달원 ' + eligibleChars.length + '명');
         // 합체 카드 탭 → 합체 조합식 + 재료 무기 정보(각 재료의 진화 조합) 드로어
         this.makeCodexCardTappable(card, () => this.buildCodexFusionDrawer(fi));

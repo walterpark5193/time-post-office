@@ -4364,9 +4364,16 @@ body[data-app-mode="game"] #start-overlay[data-menu-screen="journal"] [data-scre
   color: var(--teal);
   background-color: rgba(44, 90, 96, 0.08);
 }
+/* 「배달 노선」 계열 무기 — 황동 「배달 노선」 배지(진화 청록·합체 빨강과 구분) */
+.codex-badge.is-route {
+  border-color: var(--brass);
+  color: #6b501e;
+  background-color: rgba(154, 122, 58, 0.14);
+}
 /* 무기 카드의 분류 배지(진화·합체)는 캡션 크기 이상으로 — 카드 모양 구분의 1차 신호 */
 .codex-badge.is-evo,
-.codex-badge.is-fusion {
+.codex-badge.is-fusion,
+.codex-badge.is-route {
   font-size: var(--fs-caption);
   padding: 1px 6px;
 }
