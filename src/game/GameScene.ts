@@ -57,6 +57,7 @@ import { InputManager } from '../input/InputManager';
 import { PopupCardModal } from '../ui/PopupGuard';
 import { applySkillIcon, getSkillIconFrame, getFusionSecondaryFrame, fusionIconParts, isEvoIconFallback, SKILL_ICONS_URL } from '../ui/SkillIcons';
 import { createMetaIcon } from '../ui/MetaIcons';
+import { axisIconForWeapon, createCodexBadgeIcon } from '../ui/axisIcons';
 import { emitMenuSelection, MENU_BACK_EVENT, MENU_SCREEN_EVENT } from '../ui/menuSelection';
 import type { MenuControllerHandle } from '../ui/MenuController';
 import { closeScreen, isTossScreenAvailable, resolveBackAction, subscribeBackEvent, unsubscribeBackEvent, type BackAction, type BackRoutingState } from '../platform/screen';
@@ -149,7 +150,7 @@ interface EvoMat {
 }
 
 interface Choice {
-  id: string; tag: string; axis?: string; name: string; sub: string; iconId?: string;
+  id: string; tag: string; axis?: string; axisIcon?: string; name: string; sub: string; iconId?: string;
   /** 레벨업 카드 「합체 가능」 배지 — 합체 재료이고 상대 무기를 이미 보유 중이며 합체 미완·미진화일 때 */
   fuseReady?: boolean;
   /** 레벨업 보조 장비 카드의 「진화 재료」 목록 — 텍스트 대신 무기 아이콘(기본 → 진화)으로 표시한다 */
@@ -2373,18 +2374,28 @@ export class GameScene {
         trait.textContent = '???'; // 잠긴 배달원은 기존 ??? 가림 유지 (아이콘·라벨 없음)
       }
       // 고유 규칙 2줄째 — engine.json 의 rule 수치를 읽어 동적 표시
-      // 해금 배달원은 HUD 규칙 칩과 같은 rule_<배달원 id> 아이콘을 텍스트 앞에 붙인다 (PR #82 Minor 1)
+      // 해금 배달원은 특성 줄과 한 쌍으로 읽히는 청록 밴드:
+      //   [rule_<배달원 id> 스킬 아이콘] + 「고유 규칙」 라벨 칩 + 문구 (2026-12-24)
+      // 접두 「고유 규칙:」는 라벨 칩으로 옮기고 본문에는 값만 — 전체 문구는 aria-label 로 전한다.
       const rule = document.createElement('div');
-      rule.className = 'char-rule' + (unlocked ? '' : ' obscured');
+      rule.className = 'char-rule' + (unlocked ? ' is-rich' : ' obscured');
       if (unlocked) {
+        const ruleDesc = this.formatCharacterRuleDesc(ch);
+        rule.setAttribute('aria-label', ruleDesc);
         const ruleIco = document.createElement('span');
         ruleIco.className = 'skill-icon char-rule-ico';
         ruleIco.setAttribute('aria-hidden', 'true');
         if (applySkillIcon(ruleIco, 'rule_' + ch.id)) rule.appendChild(ruleIco);
+        const ruleColon = ruleDesc.indexOf(':');
+        const ruleLabel = ruleColon > 0 ? ruleDesc.slice(0, ruleColon).trim() : '고유 규칙';
+        const ruleValue = ruleColon > 0 ? ruleDesc.slice(ruleColon + 1).trim() : ruleDesc;
+        const ruleLabelEl = document.createElement('span');
+        ruleLabelEl.className = 'char-rule-label';
+        ruleLabelEl.textContent = ruleLabel;
         const ruleTxt = document.createElement('span');
-        ruleTxt.className = 'char-rule-text';
-        appendHighlightedText(ruleTxt, this.formatCharacterRuleDesc(ch));
-        rule.appendChild(ruleTxt);
+        ruleTxt.className = 'char-rule-value';
+        appendHighlightedText(ruleTxt, ruleValue);
+        rule.append(ruleLabelEl, ruleTxt);
       } else {
         rule.textContent = '???'; // 잠긴 배달원은 기존 ??? 가림 유지 (아이콘 없음)
       }
@@ -2905,6 +2916,7 @@ export class GameScene {
         const badge = document.createElement('span');
         badge.className = 'codex-badge is-evo';
         badge.textContent = '진화';
+        badge.prepend(createCodexBadgeIcon('evo'));
         badgeRow.appendChild(badge);
       }
       // 「배달 노선」 계열 무기 표시 — 발견 전(??? 가림) 카드에는 배지를 숨긴다
@@ -2912,6 +2924,7 @@ export class GameScene {
         const routeBadge = document.createElement('span');
         routeBadge.className = 'codex-badge is-route';
         routeBadge.textContent = '배달 노선';
+        routeBadge.prepend(createCodexBadgeIcon('route'));
         badgeRow.appendChild(routeBadge);
       }
       const name = document.createElement('div');
@@ -3034,12 +3047,14 @@ export class GameScene {
       const badge = document.createElement('span');
       badge.className = 'codex-badge is-fusion';
       badge.textContent = '합체';
+      badge.prepend(createCodexBadgeIcon('fusion'));
       badgeRow.appendChild(badge);
       // 「배달 노선」 계열 합체 무기 표시 — 발견 전 카드에는 배지를 숨긴다
       if (known && this.isRouteLinkWeapon(w)) {
         const routeBadge = document.createElement('span');
         routeBadge.className = 'codex-badge is-route';
         routeBadge.textContent = '배달 노선';
+        routeBadge.prepend(createCodexBadgeIcon('route'));
         badgeRow.appendChild(routeBadge);
       }
       const name = document.createElement('div');
@@ -3665,14 +3680,49 @@ export class GameScene {
       const story = document.createElement('div');
       story.className = 'codex-story' + (unlocked ? '' : ' obscured');
       story.textContent = unlocked ? (CHARACTER_STORIES[ch.id] ?? '') : '???';
+      // 고유 특성·고유 규칙 줄 — 선택 카드와 같은 밴드 구조 (스탯 아이콘 + 라벨 칩 + 문구, 2026-12-24)
       const trait = document.createElement('div');
-      trait.className = 'codex-trait' + (unlocked ? '' : ' obscured');
-      if (unlocked) appendHighlightedText(trait, ch.passiveLabel);
-      else trait.textContent = '???';
+      trait.className = 'codex-trait' + (unlocked ? ' is-rich' : ' obscured');
+      if (unlocked) {
+        trait.setAttribute('aria-label', ch.passiveLabel);
+        const traitIconId = CHAR_TRAIT_META_ICON[ch.id];
+        const traitIcon = traitIconId ? createMetaIcon(traitIconId) : null;
+        if (traitIcon) {
+          traitIcon.classList.add('codex-trait-ico');
+          traitIcon.setAttribute('aria-hidden', 'true');
+          trait.appendChild(traitIcon);
+        }
+        const traitColon = ch.passiveLabel.indexOf(':');
+        const traitLabel = traitColon > 0 ? ch.passiveLabel.slice(0, traitColon).trim() : '고유 특성';
+        const traitValue = traitColon > 0 ? ch.passiveLabel.slice(traitColon + 1).trim() : ch.passiveLabel;
+        const traitLabelEl = document.createElement('span');
+        traitLabelEl.className = 'codex-trait-label';
+        traitLabelEl.textContent = traitLabel;
+        const traitValueEl = document.createElement('span');
+        traitValueEl.className = 'codex-trait-value';
+        appendHighlightedText(traitValueEl, traitValue);
+        trait.append(traitLabelEl, traitValueEl);
+      } else trait.textContent = '???';
       const rule = document.createElement('div');
-      rule.className = 'codex-rule' + (unlocked ? '' : ' obscured');
-      if (unlocked) appendHighlightedText(rule, this.formatCharacterRuleDesc(ch));
-      else rule.textContent = '???';
+      rule.className = 'codex-rule' + (unlocked ? ' is-rich' : ' obscured');
+      if (unlocked) {
+        const ruleDesc = this.formatCharacterRuleDesc(ch);
+        rule.setAttribute('aria-label', ruleDesc);
+        const ruleIco = document.createElement('span');
+        ruleIco.className = 'skill-icon codex-rule-ico';
+        ruleIco.setAttribute('aria-hidden', 'true');
+        if (applySkillIcon(ruleIco, 'rule_' + ch.id)) rule.appendChild(ruleIco);
+        const ruleColon = ruleDesc.indexOf(':');
+        const ruleLabel = ruleColon > 0 ? ruleDesc.slice(0, ruleColon).trim() : '고유 규칙';
+        const ruleValue = ruleColon > 0 ? ruleDesc.slice(ruleColon + 1).trim() : ruleDesc;
+        const ruleLabelEl = document.createElement('span');
+        ruleLabelEl.className = 'codex-rule-label';
+        ruleLabelEl.textContent = ruleLabel;
+        const ruleValueEl = document.createElement('span');
+        ruleValueEl.className = 'codex-rule-value';
+        appendHighlightedText(ruleValueEl, ruleValue);
+        rule.append(ruleLabelEl, ruleValueEl);
+      } else rule.textContent = '???';
       wrap.append(top, desc, story, trait, rule);
 
       // 캐릭터 액티브 스킬 2줄 — 일반 스킬·궁극기 (미발견 캐릭터는 기존 마스킹 규칙대로 ??? 가림)
@@ -6332,6 +6382,7 @@ export class GameScene {
       return {
         id: 'evo:' + i, tag: '진화 가능',
         axis: this.weaponAxisLabel(w),
+        axisIcon: axisIconForWeapon(w) ?? undefined,
         name: w.name + ' → ' + evo.name,
         sub: '「' + evo.stampText + '」 · ' + (passive ? passive.name : '') + '과 함께 진화',
         iconId: 'evo:' + w.id
@@ -6575,6 +6626,7 @@ export class GameScene {
         id: 'w:' + i,
         tag: lv === 0 ? '새 무기' : '무기 ' + lv + ' → ' + (lv + 1) + '레벨',
         axis: this.weaponAxisLabel(w),
+        axisIcon: axisIconForWeapon(w) ?? undefined,
         name: this.evolved[i] === 1 && this.evolutionByWeapon[i]
           ? this.evolutionByWeapon[i]!.name : w.name,
         sub: w.role + ' · 피해 ' + w.damage + ' · 재사용 ' + w.cooldownSec + '초 (1레벨 기준)'
@@ -6609,6 +6661,7 @@ export class GameScene {
         id: 'fuse:' + fi,
         tag: '합체',
         axis: this.weaponAxisLabel(w),
+        axisIcon: axisIconForWeapon(w) ?? undefined,
         name: f.name,
         sub: wa.name + ' + ' + wb.name + ' → 합체 · Lv.' + g.weaponMaxLevel + ' 고정 · 추가 진화 불가\n'
           + f.desc + '\n두 무기의 진화는 사라집니다',
