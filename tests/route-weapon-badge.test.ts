@@ -80,8 +80,8 @@ test('도감 무기 탭 — route-link 무기 카드에만 「배달 노선」 �
   assert.equal(occurrences(code, "routeBadge.textContent = '배달 노선';"), 2,
     'route 배지 문구(「배달 노선」)가 두 곳에 없다');
   // 진화 배지(진화)·합체 배지(합체)는 그대로 두고 route 배지를 그 뒤에 붙인다
-  assert.ok(code.includes("badge.className = 'codex-badge is-evo';") && code.includes("badge.textContent = '진화';"));
-  assert.ok(code.includes("badge.className = 'codex-badge is-fusion';") && code.includes("badge.textContent = '합체';"));
+  assert.ok(code.includes("badge.className = 'codex-badge is-evo';") && code.includes("badge.textContent = '승급';"));
+  assert.ok(code.includes("badge.className = 'codex-badge is-fusion';") && code.includes("badge.textContent = '결합';"));
   assert.ok(!code.includes("'codex-badge is-' +"), '동적 클래스로 배지를 만들지 않는다');
 });
 
@@ -90,15 +90,15 @@ test('도감 무기 카드 aria-label — 발견한 route-link 무기는 「배�
   const code = stripComments(fn);
   assert.equal(occurrences(code, "const routePrefix = this.isRouteLinkWeapon(w) ? '배달 노선 · ' : '';"), 3,
     '진화 카드·진화 없음 카드·합체 카드 aria-label 에 routePrefix 가 모두 없다');
-  assert.ok(code.includes("? w.name + ' — 진화 카드 · ' + routePrefix + w.role + ' · 기본 무기 ' + w.name + ' + '"),
+  assert.ok(code.includes("? w.name + ' — 승급 카드 · ' + routePrefix + w.role + ' · 기본 무기 ' + w.name + ' + '"),
     '진화 카드 aria-label 이 바뀌었다');
-  assert.ok(code.includes("? w.name + ' — ' + routePrefix + w.role + ' · 진화 없음'"),
+  assert.ok(code.includes("? w.name + ' — ' + routePrefix + w.role + ' · 승급 없음'"),
     '진화 없음 카드 aria-label 이 바뀌었다');
-  assert.ok(code.includes("f.name + ' — 합체 카드 · ' + routePrefix + '합체 조합: ' + wa.name + ' + ' + wb.name + ' → ' + f.name"),
+  assert.ok(code.includes("f.name + ' — 결합 카드 · ' + routePrefix + '결합 조합: ' + wa.name + ' + ' + wb.name + ' → ' + f.name"),
     '합체 카드 aria-label 이 바뀌었다');
   // 미발견 카드 aria-label 은 예전 ??? 문구 그대로 — routePrefix 가 붙지 않는다
   assert.ok(code.includes(": '??? — 아직 손에 넣지 못한 무기입니다.');"), '미발견 무기 카드 aria-label 이 바뀌었다');
-  assert.ok(code.includes("card.setAttribute('aria-label', '??? — 아직 손에 넣지 못한 합체 무기입니다.');"),
+  assert.ok(code.includes("card.setAttribute('aria-label', '??? — 아직 손에 넣지 못한 결합 무기입니다.');"),
     '미발견 합체 카드 aria-label 이 바뀌었다');
 });
 

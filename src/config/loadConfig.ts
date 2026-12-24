@@ -475,10 +475,10 @@ export function validateEngineConfig(raw: unknown): EngineConfig {
     str(o, 'stampText', 'game.evolutions[' + i + ']');
     if (!weaponIds.has(o.weaponId as string)) fail('game.evolutions[' + i + '].weaponId', '존재하는 무기 id');
     if ((weapons.find((w) => isObj(w) && w.id === o.weaponId) as Record<string, unknown>).fusionOnly === true) {
-      fail('game.evolutions[' + i + '].weaponId', '합체 전용 무기는 추가 진화 불가');
+      fail('game.evolutions[' + i + '].weaponId', '결합 전용 무기는 추가 승급 불가');
     }
     if (!passiveIds.has(o.passiveId as string)) fail('game.evolutions[' + i + '].passiveId', '존재하는 패시브 id');
-    if (evoWeapons.has(o.weaponId as string)) fail('game.evolutions[' + i + '].weaponId', '무기당 진화 1종');
+    if (evoWeapons.has(o.weaponId as string)) fail('game.evolutions[' + i + '].weaponId', '무기당 승급 1종');
     evoWeapons.add(o.weaponId as string);
     for (const k of ['damageMul', 'cooldownMul', 'areaMul']) num(o, k, 'game.evolutions[' + i + ']', true);
     for (const k of ['countBonus', 'pierceBonus', 'chainBonus']) {
@@ -511,15 +511,15 @@ export function validateEngineConfig(raw: unknown): EngineConfig {
     const wa = o.weaponA as string;
     const wb = o.weaponB as string;
     if (!weaponIds.has(wid)) fail(p + '.weaponId', '존재하는 무기 id');
-    if (fusionWeaponIds.has(wid)) fail(p + '.weaponId', '합체 무기당 정의 1종');
+    if (fusionWeaponIds.has(wid)) fail(p + '.weaponId', '결합 무기당 정의 1종');
     fusionWeaponIds.add(wid);
     const defW = weapons.find((w) => isObj(w) && w.id === wid) as Record<string, unknown>;
     if (defW.fusionOnly !== true) fail(p + '.weaponId', 'fusionOnly 무기 id');
     for (const [key, val] of [['weaponA', wa], ['weaponB', wb]] as [string, string][]) {
       if (!weaponIds.has(val)) fail(p + '.' + key, '존재하는 무기 id');
       const src = weapons.find((w) => isObj(w) && w.id === val) as Record<string, unknown>;
-      if (src.fusionOnly === true) fail(p + '.' + key, '일반 무기 id (합체 무기는 재료가 될 수 없다)');
-      if (fusionPairUsed.has(val)) fail(p + '.' + key, '다른 합체와 겹치지 않는 무기 id');
+      if (src.fusionOnly === true) fail(p + '.' + key, '일반 무기 id (결합 무기는 재료가 될 수 없다)');
+      if (fusionPairUsed.has(val)) fail(p + '.' + key, '다른 결합과 겹치지 않는 무기 id');
       fusionPairUsed.add(val);
     }
     if (wa === wb) fail(p + '.weaponB', 'weaponA 와 다른 무기 id');
@@ -539,14 +539,14 @@ export function validateEngineConfig(raw: unknown): EngineConfig {
     }
     // 연쇄 상한: 합체 무기 chain + 레벨 보너스 2 + chainBonus <= maxChainTargets
     if ((defW.chain as number) + 2 + (o.chainBonus as number) > (tuning.maxChainTargets as number)) {
-      fail(p + '.chainBonus', '합체 무기 chain + 2 + chainBonus <= maxChainTargets');
+      fail(p + '.chainBonus', '결합 무기 chain + 2 + chainBonus <= maxChainTargets');
     }
   });
   // fusionOnly 무기는 반드시 합체 정의 1종에 연결돼야 한다 (누락된 합체 전용 무기 금지)
   weapons.forEach((w, i) => {
     const o = w as Record<string, unknown>;
     if (o.fusionOnly === true && !fusionWeaponIds.has(o.id as string)) {
-      fail('game.weapons[' + i + '].fusionOnly', 'game.fusions[].weaponId 와 연결된 합체 무기');
+      fail('game.weapons[' + i + '].fusionOnly', 'game.fusions[].weaponId 와 연결된 결합 무기');
     }
   });
 
@@ -886,22 +886,22 @@ export function validateEngineConfig(raw: unknown): EngineConfig {
     // 진화 패시브(시작 무기 포함) 9~10종 · 단일 패시브 최대 3종
     const startId = o.startWeaponId as string;
     const startPassive = evoPassiveByWeapon.get(startId);
-    if (startPassive === undefined) fail(p, '시작 무기 ' + startId + ' 의 진화 패시브 정의');
+    if (startPassive === undefined) fail(p, '시작 무기 ' + startId + ' 의 승급 패시브 정의');
     const passiveList: string[] = [startPassive as string];
     for (const id of ids) {
       const ps = evoPassiveByWeapon.get(id);
-      if (ps === undefined) fail(p, '무기 ' + id + ' 의 진화 패시브 정의');
+      if (ps === undefined) fail(p, '무기 ' + id + ' 의 승급 패시브 정의');
       passiveList.push(ps as string);
     }
     const passCount = new Map<string, number>();
     for (const pid of passiveList) passCount.set(pid, (passCount.get(pid) ?? 0) + 1);
     if (passCount.size < PREFERRED_EVO_PASSIVE_MIN || passCount.size > PREFERRED_EVO_PASSIVE_MAX) {
-      fail(p, '진화 패시브(시작 무기 포함) ' + PREFERRED_EVO_PASSIVE_MIN + '~'
+      fail(p, '승급 패시브(시작 무기 포함) ' + PREFERRED_EVO_PASSIVE_MIN + '~'
         + PREFERRED_EVO_PASSIVE_MAX + '종 (현재 ' + passCount.size + '종)');
     }
     for (const [pid, n] of passCount) {
       if (n > PREFERRED_MAX_SAME_PASSIVE) {
-        fail(p, '단일 진화 패시브 최대 ' + PREFERRED_MAX_SAME_PASSIVE + '종 (' + pid + ' ' + n + '종)');
+        fail(p, '단일 승급 패시브 최대 ' + PREFERRED_MAX_SAME_PASSIVE + '종 (' + pid + ' ' + n + '종)');
       }
     }
   });
@@ -937,7 +937,7 @@ export function validateEngineConfig(raw: unknown): EngineConfig {
       }
     });
     if (covered < PREFERRED_FUSIONS_PER_CHAR_MIN) {
-      fail('game.characters[' + i + '].preferredWeaponIds', '합체 쌍이 모두 풀에 포함되는 합체 최소 '
+      fail('game.characters[' + i + '].preferredWeaponIds', '결합 쌍이 모두 풀에 포함되는 결합 최소 '
         + PREFERRED_FUSIONS_PER_CHAR_MIN + '종 (현재 ' + covered + '종)');
     }
   });

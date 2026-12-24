@@ -173,14 +173,14 @@ export const ACHIEVEMENTS: readonly AchievementDef[] = [
   {
     id: 'first_evolve',
     name: '시간의 추적자',
-    desc: '무기를 처음으로 진화시켰습니다.',
+    desc: '무기를 처음으로 승급시켰습니다.',
     reward: 15, target: 1, unit: '회',
     progress: (v) => v.totalEvolutions,
   },
   {
     id: 'triple_evolve',
     name: '완전체 풀세트',
-    desc: '한 판에서 진화 무기를 3종 이상 보유했습니다.',
+    desc: '한 판에서 승급 무기를 3종 이상 보유했습니다.',
     reward: 30, target: 3, unit: '종',
     progress: (v) => v.bestEvolvedWeapons,
   },
@@ -249,8 +249,8 @@ export const ACHIEVEMENTS: readonly AchievementDef[] = [
   },
   {
     id: 'evolutions_10',
-    name: '진화 수집가',
-    desc: '무기를 모두 10회 진화시켰습니다.',
+    name: '승급 수집가',
+    desc: '무기를 모두 10회 승급시켰습니다.',
     reward: 50, target: 10, unit: '회',
     progress: (v) => v.totalEvolutions,
   },

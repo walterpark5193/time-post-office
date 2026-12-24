@@ -82,7 +82,7 @@ test('배달 일지 「누적 기록」 — 보유 기념 우표 줄 제거, 나
   const fn = stripComments(methodBody(journal, 'function buildTotalCard('));
   assert.ok(!fn.includes('보유 기념 우표'), '누적 기록에 「보유 기념 우표」 줄이 남아 있다');
   assert.ok(!fn.includes('commemorativeStamps'), '누적 기록이 보유 기념 우표 값을 다시 쓴다');
-  for (const keep of ['총 플레이 판수', '총 처치 수', '긴급 배달 완료', '필드 아이템 획득', '특급 피버 발동', '무기 진화', '한 판 최다 처치']) {
+  for (const keep of ['총 플레이 판수', '총 처치 수', '긴급 배달 완료', '필드 아이템 획득', '특급 피버 발동', '무기 승급', '한 판 최다 처치']) {
     assert.ok(fn.includes(`'${keep}'`), `누적 기록에서 ${keep} 줄이 사라졌다`);
   }
   assert.ok(journal.includes('list.append(buildTotalCard(view));'), 'buildTotalCard 호출이 바뀌었다');
@@ -90,14 +90,14 @@ test('배달 일지 「누적 기록」 — 보유 기념 우표 줄 제거, 나
 
 /* ⑤ 도감 무기 탭 — 섹션 제목 종수 제거 */
 test('도감 무기 탭 — 섹션 제목에서 종수를 빼고 intro 종수 요약은 유지한다', () => {
-  assert.ok(game.includes("intro.textContent = '발견 ' + weaponFound + '/' + (g.weapons.length + g.evolutions.length)\n        + ' — 진화 ' + g.evolutions.length + '종 · 합체 ' + g.fusions.length + '종';"),
+  assert.ok(game.includes("intro.textContent = '발견 ' + weaponFound + '/' + (g.weapons.length + g.evolutions.length)\n        + ' — 승급 ' + g.evolutions.length + '종 · 결합 ' + g.fusions.length + '종';"),
     '도감 intro 의 종수 요약이 바뀌었다');
-  assert.ok(game.includes("evoHeading.textContent = '진화 무기 — 무기 Lv.' + g.weaponMaxLevel\n      + ' + 보조 장비 Lv.1 + 소포 상자';"),
+  assert.ok(game.includes("evoHeading.textContent = '승급 무기 — 무기 Lv.' + g.weaponMaxLevel\n      + ' + 보조 장비 Lv.1 + 소포 상자';"),
     '진화 섹션 제목이 바뀌었다');
-  assert.ok(game.includes("heading.textContent = '합체 무기 — 두 무기 Lv.' + g.weaponMaxLevel\n      + ' (패시브 불필요 · Lv.' + g.weaponMaxLevel + ' 고정 · 추가 진화 불가)';"),
+  assert.ok(game.includes("heading.textContent = '결합 무기 — 두 무기 Lv.' + g.weaponMaxLevel\n      + ' (패시브 불필요 · Lv.' + g.weaponMaxLevel + ' 고정 · 추가 승급 불가)';"),
     '합체 섹션 제목이 바뀌었다');
-  assert.ok(!game.includes("'진화 ' + g.evolutions.length + '종 — 무기 Lv.'"), '진화 섹션 제목에 종수가 남아 있다');
-  assert.ok(!game.includes("'합체 ' + this.fusionIdxList.length + '종 — 두 무기 Lv.'"), '합체 섹션 제목에 종수가 남아 있다');
+  assert.ok(!game.includes("'승급 ' + g.evolutions.length + '종 — 무기 Lv.'"), '진화 섹션 제목에 종수가 남아 있다');
+  assert.ok(!game.includes("'결합 ' + this.fusionIdxList.length + '종 — 두 무기 Lv.'"), '합체 섹션 제목에 종수가 남아 있다');
 });
 
 /* ① 결과 화면 「이번 판 빌드」·공유 아이콘 이동 */
