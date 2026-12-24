@@ -2209,10 +2209,10 @@ export class GameScene {
     const r = ch.rule;
     switch (r.kind) {
       case 'specialist':
-        return '고유 규칙: 레벨업 카드 ' + r.guaranteedOwnedWeaponCards + '장 보유 무기 강화 보장';
+        return '고유 규칙: 레벨업마다 보유 무기 강화 카드 ' + r.guaranteedOwnedWeaponCards + '장 확정';
       case 'dashInk':
         return '고유 규칙: 대시 쿨타임 -' + Math.round(r.dashCooldownReduction * 100) +
-          '% · 경로 잉크(' + r.inkDurationSec + '초, 피해 ' + r.inkDamage + ')';
+          '% · 대시 경로에 잉크(' + r.inkDurationSec + '초 · 피해 ' + r.inkDamage + ')';
       case 'lightLoadout':
         return '고유 규칙: 무기 ' + r.maxWeapons + '종 이하 시 1종당 피해 +' +
           Math.round(r.damagePerWeapon * 100) + '% (최대 +' +
@@ -2223,7 +2223,7 @@ export class GameScene {
           Math.round(r.reflectRatio * 100) + '% 반사';
       case 'routeMaster':
         return '고유 규칙: 배달 노선 피해 +' + Math.round(r.routeDamageBonus * 100) +
-          '% · 고리 기준 -' + Math.round(r.loopThresholdReduction * 100) + '%';
+          '% · 고리 최소 크기 -' + Math.round(r.loopThresholdReduction * 100) + '%';
       case 'overclockFever':
         return '고유 규칙: 피버 지속 +' + r.feverDurationBonusSec +
           '초 · 피버 중 쿨타임 추가 -' + Math.round(r.feverExtraHaste * 100) + '%';
@@ -2329,10 +2329,12 @@ export class GameScene {
       const name = document.createElement('div');
       name.className = 'char-name' + (unlocked ? '' : ' obscured');
       name.textContent = unlocked ? ch.name : '???';
+      // 「시작 무기」 줄은 무기 이름만 보여 준다 — 뒤의 설명 꼬리는 카드가 길어져 뺀다 (동현 님 2026-12-24 지시).
+      // 캐릭터 설명(ch.desc)은 도감 「배달원」 탭에 그대로 남는다.
       const sub = document.createElement('div');
       sub.className = 'char-sub' + (unlocked ? '' : ' obscured');
       sub.textContent = unlocked
-        ? '시작 무기: ' + (weapon ? weapon.name : ch.startWeaponId) + ' — ' + ch.desc
+        ? '시작 무기: ' + (weapon ? weapon.name : ch.startWeaponId)
         : '???';
       // 고유 특성 줄 — 잠긴 배달원은 해금 전까지 ??? 로 가린다 (PR #18 규칙)
       // 해금 배달원은 스탯 아이콘 + 「고유 특성」 라벨 칩 + 강조 수치 밴드로 그려 고유 규칙 줄보다 눈에 띄게 한다 (2026-12-24 동현 님 지시)
@@ -15937,10 +15939,11 @@ export class GameScene {
     let label = ruleName;
     switch (this.activeRuleKind) {
       case RULE_SPECIALIST:
+        // 「보장」 대신 「확정」 용어로 통일 (동현 님 2026-12-24 지시)
         label = valA === 2
-          ? ruleName + ' · 강화 보장 발동! (' + this.ruleMinjunGuaranteeCount + '회)'
+          ? ruleName + ' · 강화 카드 확정! (' + this.ruleMinjunGuaranteeCount + '회)'
           : valA === 1
-          ? ruleName + ' · 보유 무기 강화 보장 활성'
+          ? ruleName + ' · 강화 카드 1장 확정'
           : ruleName + ' · 보유 무기 모두 최대 레벨';
         break;
       case RULE_DASH_INK:
