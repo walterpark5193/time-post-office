@@ -1680,23 +1680,102 @@ body:not([data-app-mode="game"]) .menu-hero.title-hero {
   gap: 8px;
   margin-top: 10px;
 }
-.card-tool-btn { width: 100%; margin: 0; }
+.card-tool-btn {
+  width: 100%;
+  margin: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 8px 10px;
+  font-size: 14px;
+  font-weight: 800;
+  letter-spacing: 0.03em;
+  white-space: nowrap;
+}
 .card-tool-btn:disabled { opacity: 0.5; cursor: not-allowed; }
 .card-tool-btn.hidden { display: none; }
-.card-banish-state {
+/* 다중 레벨업 「남은 N회 자동 선택」 — 두 버튼 아래 가로 한 줄 전체 */
+.card-tool-auto { grid-column: 1 / -1; }
+.card-tool-ico {
+  display: block;
+  width: 16px;
+  height: 16px;
+  flex: 0 0 auto;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.card-tool-label { line-height: 1; }
+/* 남은 횟수 숫자 배지 — (남은 N회) 괄호 문구를 대신하는 작은 숫자 알약 */
+.action-count-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 999px;
   font-family: var(--font-sans);
-  font-size: 10.5px;
-  letter-spacing: 0.06em;
+  font-size: 11.5px;
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: 0;
+  font-variant-numeric: tabular-nums;
+}
+/* 다시 뽑기(인주 빨강 주 버튼) — 크림 알약에 인주 빨강 숫자 */
+#btn-card-reroll .action-count-badge {
+  background-color: var(--paper-hi);
+  color: var(--red-dark);
+}
+/* 건너뛰기(종이 테두리 보조 버튼) — 먹 알약에 크림 숫자 */
+#btn-card-skip .action-count-badge {
+  background-color: var(--ink);
+  color: var(--paper-hi);
+}
+/* 카드 제외 남은 횟수 — 카드 아래 오른쪽 정렬 작은 안내 (차단 아이콘 + 「제외」 + 숫자 배지) */
+.card-banish-state {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+  font-family: var(--font-sans);
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
   font-variant-numeric: tabular-nums;
   color: var(--ink-3);
   margin: 8px 0 0;
-  text-align: right;
+  line-height: 1;
 }
+.card-banish-state svg {
+  display: block;
+  width: 14px;
+  height: 14px;
+  flex: 0 0 auto;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.card-banish-state svg .ico-accent { stroke: var(--red); }
+.card-banish-state .action-count-badge {
+  height: 18px;
+  min-width: 18px;
+  padding: 0 5px;
+  font-size: 11px;
+  background-color: var(--paper-lo);
+  color: var(--ink);
+  border: 1px solid var(--rule);
+}
+.card-banish-state.is-empty { opacity: 0.55; }
 .card-banish-state.hidden { display: none; }
 @media (max-width: 540px) {
-  .card-tools { grid-template-columns: 1fr; }
-  .card-banish-state { text-align: left; }
-  /* 레벨업 모달(390×844): 카드 3장 + 제외 버튼 + 도구 버튼 3개 + 조합표까지 스크롤 없이 한 화면에 */
+  /* 레벨업 모달(390×844): 카드 3장 + 아이콘 액션 + 컴팩트 2열 버튼 + 조합표까지 스크롤 없이 한 화면에 */
   #card-popup-modal { padding: 10px; }
   #card-popup-modal .modal-box { padding: 14px 14px 12px; }
   #card-popup-modal .modal-head-row { margin-bottom: 8px; padding-bottom: 6px; align-items: flex-start; }
@@ -1707,7 +1786,7 @@ body:not([data-app-mode="game"]) .menu-hero.title-hero {
   #card-popup-modal .card-btn { padding: 8px; }
   #card-popup-modal .card-banish-btn { padding: 2px 10px; }
   #card-popup-modal .card-banish-state { margin-top: 6px; }
-  #card-popup-modal .card-tools { margin-top: 6px; }
+  #card-popup-modal .card-tools { margin-top: 6px; gap: 6px; }
   #card-popup-modal .levelup-recipe { margin-top: 6px; }
 }
 
@@ -6840,6 +6919,74 @@ button:focus-visible, [tabindex]:focus-visible { outline: 3px solid var(--amber,
   #card-popup-modal .card-codex-btn { top: 5px; bottom: auto; right: 49px; }
   #card-popup-modal .card-cell:has(.card-codex-btn:not(.hidden)) .card-head { padding-right: 86px; }
   #card-popup-modal .card-cell:has(.card-codex-btn:not(.hidden)) .card-sub { padding-right: 0; }
+}
+
+/* ── 레벨업 카드 「고정(핀)」 버튼 (2026-12-24) ─────────────────────────────
+   압정 아이콘 44×44 토글 — 테두리·배경 없는 심플 스타일, 횟수 차감 없는 자유 토글(잠금 ↔ 잠금 해제).
+   무기·합체·보조 장비 카드에만 표시(회복·진화 선택 카드 숨김).
+   데스크톱: 카드 오른쪽 44px 기둥 가운데(제외 위 · 도감 아래), 머리글 오른쪽 여백 44px.
+   모바일: 우상단 아이콘 줄 [고정][도감][제외] 가로 44px ×3, 머리글 오른쪽 여백 130px.
+   합체 카드처럼 제외 버튼이 없는 카드는 [고정][도감]을 오른쪽 끝으로 붙인다. */
+.card-pin-btn {
+  position: absolute;
+  top: 50%;
+  right: 5px;
+  transform: translateY(-50%);
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  min-width: 44px;
+  height: 44px;
+  min-height: 44px;
+  padding: 0;
+  background-color: transparent;
+  background-image: none;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  color: var(--ink-3);
+  cursor: pointer;
+  transition: color 0.12s ease, transform 0.06s ease;
+}
+.card-pin-btn:hover { color: var(--ink); }
+.card-pin-btn:active { transform: translateY(calc(-50% + 1px)); }
+.card-pin-btn.hidden { display: none; }
+.card-pin-btn svg {
+  display: block;
+  width: 21px;
+  height: 21px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  transition: fill 0.12s ease;
+}
+/* 고정됨 — 인주 빨강 압정(머리 채움) */
+.card-pin-btn.is-pinned { color: var(--red); }
+.card-pin-btn.is-pinned svg { fill: rgba(176, 47, 30, 0.22); }
+/* 고정된 카드 테두리 — 황동 실선으로 은은하게 강조 */
+.card-cell.is-pinned .card-btn {
+  border-color: var(--brass);
+  box-shadow: inset 0 0 0 1px rgba(154, 122, 58, 0.4);
+}
+/* 핀 버튼과 머리글 글자 사이 여백 — 데스크톱 40px(모바일은 아래 미디어에서)
+   (버튼 오른쪽 5px + 폭 44px = 왼쪽 49px · 머리글은 카드 안쪽 여백 10px + 40px = 50px 이라 1px 여유) */
+.card-cell:has(.card-pin-btn:not(.hidden)) .card-head { padding-right: 40px; }
+/* 데스크톱 카드가 짧아도 제외·고정·도감 세 버튼(44×3)이 겹치지 않게 최소 높이 확보 */
+@media (min-width: 541px) {
+  #card-popup-modal .card-cell { min-height: 150px; }
+}
+@media (max-width: 540px) {
+  #card-popup-modal .card-pin-btn { top: 5px; transform: none; right: 93px; }
+  #card-popup-modal .card-pin-btn:active { transform: translateY(1px); }
+  /* 제외 버튼이 없는 카드(합체)는 [고정][도감]을 오른쪽 끝으로 당긴다 */
+  #card-popup-modal .card-cell:has(.card-banish-btn.hidden) .card-pin-btn { right: 49px; }
+  #card-popup-modal .card-cell:has(.card-banish-btn.hidden) .card-codex-btn { right: 5px; }
+  #card-popup-modal .card-cell:has(.card-pin-btn:not(.hidden)) .card-head { padding-right: 130px; }
+  #card-popup-modal .card-cell:has(.card-pin-btn:not(.hidden)):has(.card-banish-btn.hidden) .card-head { padding-right: 86px; }
 }
 
 /* 인게임 무기 도감 미니 팝업 — 레벨업 모달(z40) · AI 고지(47) 위, 토스트(60) 아래 */
