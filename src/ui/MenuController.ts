@@ -30,6 +30,12 @@ export interface MenuControllerHandle {
   syncSelectionSummary: () => void;
   /** GameScene 이 선택 변경을 직접 알릴 때 쓰는 통로 (이벤트와 같은 결과) */
   setSelection: (selection: Partial<MenuSelectionDetail>) => void;
+  /** 현재 메뉴 화면 — 앱인토스 backEvent 라우팅(GameScene.handleBackEvent)이 읽는다 */
+  getScreen: () => MenuScreen;
+  /** 메뉴 뒤로가기 1스텝 — 상단 ← 뒤로·ESC 와 같은 MENU_BACK_EVENT 계약을 탄다 (backEvent 용) */
+  goBack: () => void;
+  /** 설정 모달(#settings-modal)이 열려 있는지 — backEvent 가 먼저 닫도록 */
+  isSettingsOpen: () => boolean;
 }
 
 
@@ -223,11 +229,18 @@ export function initMainMenu(
 
   setScreen('title');
 
+  function isSettingsOpen(): boolean {
+    return !!settingsModal && !settingsModal.classList.contains('hidden');
+  }
+
   return {
     setScreen,
     openSettings,
     closeSettings,
     syncSelectionSummary,
     setSelection,
+    getScreen: () => currentScreen,
+    goBack,
+    isSettingsOpen,
   };
 }
