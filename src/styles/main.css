@@ -5772,16 +5772,6 @@ body[data-app-mode="game"] #start-overlay[data-menu-screen="journal"] [data-scre
   box-shadow: inset 2px 0 0 var(--red);
 }
 .lr-row.is-locked .lr-parts { color: var(--ink-2); }
-.lr-sep {
-  margin-top: 2px;
-  padding-top: 6px;
-  border-top: 1px dashed var(--rule);
-  font-size: var(--fs-caption);
-  font-weight: 800;
-  letter-spacing: 0.02em;
-  line-height: 1.3;
-  color: var(--ink-2);
-}
 .lr-parts {
   display: inline-flex;
   align-items: center;
@@ -5803,6 +5793,107 @@ body[data-app-mode="game"] #start-overlay[data-menu-screen="journal"] [data-scre
 .lr-tag.is-done { background-color: var(--amber); border-color: var(--amber); color: #fff; }
 .lr-tag.is-match { border-color: var(--red); color: var(--red); }
 .lr-tag.is-locked { border-color: var(--rule); color: var(--ink-3); background-color: transparent; }
+/* 레벨업 조합표 전용 행 — 부품마다 [아이콘 + 이름].
+   전역 .lr-row 는 일시정지·HUD 드로어의 글자 전용 행도 함께 쓰므로 이 행에만 붙인다. */
+.lr-row-recipe .lr-parts {
+  flex: 1 1 auto;
+  gap: 3px 4px;
+}
+.lr-row-recipe .lr-tag { flex: 0 0 auto; }
+.lr-part {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  min-width: 0;
+  max-width: 100%;
+}
+.lr-ico {
+  --icon-size: 20px;
+  width: 22px;
+  height: 22px;
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  border-radius: 1px;
+  background-color: var(--paper-lo);
+  border: 1px solid var(--rule);
+}
+.lr-ico .skill-icon { --icon-size: 20px; border-radius: 0; }
+/* 미보유·미진화·미합체 부품 — 아이콘 없이 '?'만 */
+.lr-ico.is-unknown {
+  font-size: 12px;
+  font-weight: 800;
+  line-height: 1;
+  color: var(--ink-3);
+  background-color: var(--paper-lo);
+}
+.lr-part-name {
+  min-width: 0;
+  font-size: var(--fs-caption);
+  font-weight: 700;
+  line-height: 1.3;
+  color: var(--ink);
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.lr-row.is-locked .lr-part-name { color: var(--ink-2); }
+.lr-op {
+  flex: 0 0 auto;
+  font-size: var(--fs-caption);
+  font-weight: 800;
+  color: var(--ink-3);
+}
+/* 미보유 무기 조합식 접기 — 기본 닫힘 details/summary, 44px 이상 터치 영역 */
+.lr-locked-details {
+  margin-top: 2px;
+  border-top: 1px dashed var(--rule);
+}
+.lr-locked-summary {
+  list-style: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 44px;
+  padding: 6px 5px 4px;
+  cursor: pointer;
+  font-size: var(--fs-caption);
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  line-height: 1.3;
+  color: var(--ink-2);
+  -webkit-tap-highlight-color: transparent;
+  user-select: none;
+}
+.lr-locked-summary::-webkit-details-marker { display: none; }
+.lr-locked-summary::marker { content: ''; }
+.lr-locked-summary:focus-visible { outline: 2px solid var(--amber); outline-offset: -2px; }
+.lr-locked-chevron {
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  color: var(--ink-3);
+  transition: transform 160ms ease;
+}
+.lr-locked-chevron svg {
+  display: block;
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.lr-locked-details[open] .lr-locked-chevron { transform: rotate(180deg); }
+.lr-locked-list {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 2px 0;
+}
 /* ── 야간 할증 토글 — 밝은 종이 카드 + 스위치 (누르면 밤 할증 켜짐) ──────── */
 .night-surcharge-box {
   margin: 0;

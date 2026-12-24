@@ -2,7 +2,8 @@
  * tests/levelup-controls-pin.test.ts — 레벨업 카드 UI 개편: 잠금 횟수(3회) · 안내 문구·「선택 가능」 배지 삭제 · 조합표 상단 아이콘 (2026-12-24).
  *
  * ① 진화·합체 조합표 — 하단 details 띠 제거 → 레벨업 모달 머리 오른쪽 44×44 아이콘(#btn-levelup-recipes) + 미니 팝업(#levelup-recipe-modal).
- *    「합체 짝 등장!」 행이 있으면 아이콘에 점(#levelup-recipe-dot). 표시할 조합식 0건·레벨업 팝업 아님(진화 선택 등)이면 아이콘 숨김.
+ *    「합체 재료 등장!」 행이 있으면 아이콘에 점(#levelup-recipe-dot). 표시할 조합식 0건·레벨업 팝업 아님(진화 선택 등)이면 아이콘 숨김.
+ * ①-2 레벨업 조합표 개편(PR #162) — 부품마다 [아이콘 + 이름] · 「진화 재료 / 합체 재료」 표기 · 미보유 무기 조합식 접힌 details.
  * ② 카드 오른쪽 영역 단순화 — 모든 카드(무기·합체·보조 장비)에 .card-codex-btn 44×44 책 아이콘 하나만.
  * ③ 고정된 카드 상태는 버튼이 아닌 시각 표시만 — .is-pinned 황동 테두리 + .card-pin-mark(span, aria-hidden, pointer-events: none).
  * ④ 하단 [잠금 N] · [제외 N] 모드 토글 2열 행 (#card-mode-row) — [잠금]도 숫자 배지(판당 3회) · 0회 disabled + title '잠금 횟수를 다 썼어요'.
@@ -88,14 +89,15 @@ test('진화·합체 조합표 — 하단 details 띠 제거 · 모달 머리 �
   assert.ok(html.includes('>진화·합체 조합표</h2>'), '조합표 팝업 제목 문구가 다르다');
   assert.ok(html.includes('id="levelup-recipe-body"'), '조합표 팝업 본문이 없다');
   assert.ok(html.includes('id="btn-levelup-recipe-close"'), '조합표 팝업 닫기 버튼이 없다');
-  // 렌더 — 보유·미보유 조합식 강조 그대로 + 0건 숨김 + 합체 짝 등장 점
+  // 렌더 — 보유·미보유 조합식 강조 그대로 + 0건 숨김 + 합체 재료 등장 점
   const body = stripComments(methodBody(game, 'private renderLevelUpRecipes(): void {'));
   assert.ok(body.includes("const btn = document.getElementById('btn-levelup-recipes');"), '조합표 아이콘 요소를 쓰지 않는다');
   assert.ok(body.includes("const dot = document.getElementById('levelup-recipe-dot');"), '조합표 점 요소를 쓰지 않는다');
-  assert.ok(body.includes("row.className = 'lr-row' + (isMatch ? ' is-match' : '');"), '매칭 행 강조가 사라졌다');
+  assert.ok(body.includes("row.className = 'lr-row lr-row-recipe' + (isMatch ? ' is-match' : '');"), '매칭 행 강조가 사라졌다');
+  assert.ok(body.includes("row.className = 'lr-row lr-row-recipe is-locked' + (isMatch ? ' is-match' : '');"), '미보유 매칭 행 강조가 사라졌다');
   assert.ok(body.includes("badge.className = 'lr-tag' + (hasPassive ? ' is-ready' : '');"), '진화 태그 강조가 사라졌다');
-  assert.ok(body.includes("if (badge.textContent === '합체 짝 등장!') fusionMatch = true;"), '「합체 짝 등장!」 점 판정이 없다');
-  assert.ok(body.includes('if (isMatch) fusionMatch = true;'), '미보유 합체 「합체 짝 등장!」 점 판정이 없다');
+  assert.ok(body.includes("if (badge.textContent === '합체 재료 등장!') fusionMatch = true;"), '「합체 재료 등장!」 점 판정이 없다');
+  assert.ok(body.includes('if (isMatch) fusionMatch = true;'), '미보유 합체 「합체 재료 등장!」 점 판정이 없다');
   assert.ok(body.includes("dot.classList.toggle('hidden', !fusionMatch);"), '점 표시 토글이 없다');
   assert.ok(body.includes("btn.classList.remove('hidden');"), '조합식이 있으면 아이콘을 보여 줘야 한다');
   assert.ok(body.includes("btn.classList.add('hidden');"), '조합식이 없으면 아이콘을 숨겨야 한다');
@@ -103,6 +105,104 @@ test('진화·합체 조합표 — 하단 details 띠 제거 · 모달 머리 �
   assert.ok(body.includes('this.closeLevelUpRecipes();'), '레벨업 팝업이 닫히면 조합표 팝업도 닫지 않는다');
   assert.ok(body.includes('body.replaceChildren(...allRows);'), '조합표 목록이 그려지지 않는다');
   assert.ok(!body.includes('summary.textContent'), '옛 summary 문구 갱신이 남아 있다');
+});
+
+/* ───────────────── ①-2 조합표 아이콘 · 「재료」 표기 · 미보유 접기 ───────────────── */
+test('레벨업 조합표 아이콘 — 부품마다 applySkillIcon(무기 id · 보조 장비 id · evo: · fuse:) · 모르는 부품은 ? 아이콘 없음', () => {
+  const body = stripComments(methodBody(game, 'private renderLevelUpRecipes(): void {'));
+  // 부품 칸 — [아이콘(장식) + 이름], 모르는 부품은 ? 자리만
+  assert.ok(body.includes("part.className = 'lr-part';"), '부품 칸(.lr-part)이 없다');
+  assert.ok(body.includes("part.classList.add('is-unknown');"), '모르는 부품 표시(.is-unknown)가 없다');
+  assert.ok(body.includes("ico.className = 'lr-ico';"), '아이콘 틀(.lr-ico)이 없다');
+  assert.ok(body.includes("ico.setAttribute('aria-hidden', 'true');"), '아이콘 틀이 aria-hidden 이 아니다');
+  assert.ok(body.includes('if (applySkillIcon(icon, iconId)) {'), 'applySkillIcon 으로 아이콘을 붙이지 않는다');
+  assert.ok(body.includes("nameEl.className = 'lr-part-name';"), '부품 이름(.lr-part-name)이 없다');
+  assert.ok(body.includes("q.className = 'lr-ico is-unknown';"), '모르는 부품의 ? 자리가 없다');
+  assert.ok(body.includes("q.textContent = '?';"), '모르는 부품에 ? 글자가 없다');
+  // 부품별 아이콘 id 규칙 — 무기 id / 보조 장비 id / evo:<무기 id> / fuse:<a>+<b>
+  assert.ok(body.includes('makePart(g.weapons[i].id, g.weapons[i].name)'), '진화 행 무기 아이콘이 무기 id 가 아니다');
+  assert.ok(body.includes('makePart(hasPassive ? pDef.id : null, hasPassive ? pDef.name : null)'), '진화 행 보조 장비 아이콘이 패시브 id 가 아니다');
+  assert.ok(body.includes("makePart(evolved ? 'evo:' + g.weapons[i].id : null, evolved ? evo.name : null)"), '진화 결과 아이콘이 evo:<무기 id> 가 아니다');
+  assert.ok(body.includes('makePart(hasA ? g.weapons[a].id : null, hasA ? g.weapons[a].name : null)'), '합체 행 A 아이콘이 무기 id 가 아니다');
+  assert.ok(body.includes('makePart(hasB ? g.weapons[b].id : null, hasB ? g.weapons[b].name : null)'), '합체 행 B 아이콘이 무기 id 가 아니다');
+  assert.equal(occurrences(body, "makePart(done ? 'fuse:' + f.weaponA + '+' + f.weaponB : null, done ? f.name : null)"), 2,
+    '합체 결과 아이콘 규칙(fuse:<a>+<b>)이 보유·미보유 합체 행 두 곳에 없다');
+  assert.ok(body.includes('makePart(ownsPassive ? pDef.id : null, ownsPassive ? pDef.name : null)'), '미보유 진화 행의 보유 보조 장비 아이콘이 없다');
+  assert.ok(body.includes('makePart(null, null)'), '미보유 부품이 ? 마스킹이 아니다');
+  assert.ok(body.includes('makePart(ownedA ? g.weapons[a].id : null, ownedA ? g.weapons[a].name : null)'), '미보유 합체 행 A 아이콘 규칙이 없다');
+  assert.ok(body.includes('makePart(ownedB ? g.weapons[b].id : null, ownedB ? g.weapons[b].name : null)'), '미보유 합체 행 B 아이콘 규칙이 없다');
+  // 연산자 — + 와 → 는 글자로 남는다
+  assert.ok(body.includes("parts.append(a, makeOp('+'), b, makeOp('→', true), c);"), '부품 사이 + / → 연산자가 없다');
+  assert.ok(body.includes("op.className = 'lr-op' + (arrow ? ' lr-arrow' : '');"), '연산자 칸(.lr-op)이 없다');
+  // CSS — 22px 아이콘 틀 + 20px 스킬 아이콘 + 공간 모자라면 줄바꿈
+  const ico = css.slice(css.indexOf('.lr-ico {'), css.indexOf('.lr-ico {') + 340);
+  assert.ok(ico.includes('width: 22px;') && ico.includes('height: 22px;'), '부품 아이콘 틀이 22px 가 아니다');
+  assert.ok(css.includes('.lr-ico .skill-icon { --icon-size: 20px; border-radius: 0; }'), '부품 아이콘 크기 20px 규칙이 없다');
+  const parts = css.slice(css.indexOf('.lr-row-recipe .lr-parts {'), css.indexOf('.lr-row-recipe .lr-parts {') + 140);
+  assert.ok(parts.includes('flex: 1 1 auto;'), '조합표 부품 줄이 남는 폭을 쓰지 않는다');
+  const name = css.slice(css.indexOf('.lr-part-name {'), css.indexOf('.lr-part-name {') + 300);
+  assert.ok(name.includes('overflow-wrap: anywhere;') && name.includes('white-space: normal;'), '긴 무기 이름 줄바꿈 허용이 없다');
+});
+
+test('「짝」 표기 제거 — 진화 재료 · 합체 재료 · 등장! · 미보유 유지 · 일시정지 「재료 필요」', () => {
+  const body = stripComments(methodBody(game, 'private renderLevelUpRecipes(): void {'));
+  assert.ok(body.includes("badge.textContent = hasPassive ? '보조 보유' : (isMatch ? '진화 재료 등장!' : '진화 재료');"),
+    '진화 행 배지가 «보조 보유 / 진화 재료 등장! / 진화 재료» 가 아니다');
+  assert.ok(body.includes("badge.textContent = ready ? '합체 가능!' : (hasA && hasB ? '양쪽 보유' : (isMatch ? '합체 재료 등장!' : '합체 재료'));"),
+    '합체 행 배지가 «합체 가능! / 양쪽 보유 / 합체 재료 등장! / 합체 재료» 가 아니다');
+  assert.ok(body.includes("badge.textContent = isMatch ? '진화 재료 등장!' : '미보유';"),
+    '미보유 진화 행 배지가 «진화 재료 등장! / 미보유» 가 아니다');
+  assert.ok(body.includes("badge.textContent = isMatch ? '합체 재료 등장!' : '미보유';"),
+    '미보유 합체 행 배지가 «합체 재료 등장! / 미보유» 가 아니다');
+  assert.equal(occurrences(body, '합체 재료 등장!'), 3, '「합체 재료 등장!」 이 점 판정 + 합체 행 배지 + 미보유 합체 행 배지 세 곳에 없다');
+  assert.ok(!body.includes('카드 등장!'), '옛 「카드 등장!」 표기가 남아 있다');
+  // 일시정지 조합표·HUD 드로어 「짝 필요」 → 「재료 필요」
+  const fusionRow = stripComments(methodBody(game, 'private buildFusionRecipeRow(fi: number, maskUnowned: boolean): HTMLElement {'));
+  assert.ok(fusionRow.includes("else if (hasA || hasB) { tag = '재료 필요'; tagCls = 'lr-tag is-fusion'; locked = false; }"),
+    '일시정지 조합표 합체 행이 「재료 필요」가 아니다');
+  const pause = stripComments(methodBody(game, 'private renderPauseBuild(): void {'));
+  assert.ok(pause.includes("(hasA && hasB ? '양쪽 보유' : '재료 필요')"), '일시정지 조합표 미보유 합체 행이 「재료 필요」가 아니다');
+  // 화면 문구에 「짝」 문자열이 남지 않는다 (GameScene.ts · index.html · PopupGuard.ts)
+  const code = stripComments(game);
+  for (const phrase of ['진화 짝', '합체 짝', '짝 등장', '짝 필요']) {
+    assert.ok(!code.includes(phrase), `GameScene.ts 에 옛 문구 «${phrase}» 가 남아 있다`);
+  }
+  const literal = /['"`][^'"`\n]*짝[^'"`\n]*['"`]/;
+  assert.ok(!literal.test(code), 'GameScene.ts 문자열 리터럴에 「짝」이 남아 있다');
+  assert.ok(!html.includes('짝'), 'index.html 에 「짝」이 남아 있다');
+  assert.ok(!popup.includes('짝'), 'PopupGuard.ts 에 「짝」이 남아 있다');
+});
+
+test('미보유 무기 조합식 접기 — 기본 닫힘 details/summary · 44px 터치 · chevron 회전 · 다시 그리면 닫힘 · lr-sep 제거', () => {
+  const body = stripComments(methodBody(game, 'private renderLevelUpRecipes(): void {'));
+  assert.ok(!body.includes('lr-sep'), '옛 lr-sep 구분선이 남아 있다');
+  assert.ok(!css.includes('.lr-sep'), '옛 .lr-sep CSS 가 남아 있다');
+  assert.equal(occurrences(game, 'lr-sep'), 0, 'GameScene 에 lr-sep 참조가 남아 있다');
+  assert.ok(body.includes("const details = document.createElement('details');"), 'details 접기가 없다');
+  assert.ok(body.includes("details.className = 'lr-locked-details';"), 'details 클래스가 없다');
+  assert.ok(!body.includes('details.open') && !body.includes("setAttribute('open'") && !body.includes('open = true') && !body.includes("details.setAttribute('open', '')"),
+    'details 가 열린 상태로 그려진다(기본 닫힘이어야 한다)');
+  assert.ok(body.includes("const summary = document.createElement('summary');"), 'summary 가 없다');
+  assert.ok(body.includes("summary.className = 'lr-locked-summary';"), 'summary 클래스가 없다');
+  assert.ok(body.includes("label.textContent = '미보유 무기 조합식 ' + lockedRows.length + '건';"), 'summary 문구가 «미보유 무기 조합식 N건» 이 아니다');
+  assert.ok(body.includes("list.className = 'lr-locked-list';"), '접힌 목록 클래스가 없다');
+  assert.ok(body.includes('list.append(...lockedRows);'), '미보유 행이 details 안으로 안 들어간다');
+  assert.ok(body.includes('details.append(summary, list);'), 'details 에 summary·목록이 안 들어간다');
+  assert.ok(body.includes('allRows.push(details);'), 'details 가 조합표 본문에 붙지 않는다');
+  assert.ok(body.includes("chevron.className = 'lr-locked-chevron';"), '화살표가 없다');
+  assert.ok(body.includes('focusable="false"'), '화살표 SVG 가 접근성 장식 처리되지 않았다');
+  // CSS — 기본 마커 제거 · 44px 이상 터치 · 열림 회전 · 목록 세로 배치
+  const sum = css.slice(css.indexOf('.lr-locked-summary {'), css.indexOf('.lr-locked-summary {') + 560);
+  assert.ok(sum.includes('list-style: none;'), 'summary 기본 마커 제거가 없다');
+  assert.ok(sum.includes('min-height: 44px;'), 'summary 터치 높이 44px 이 없다');
+  assert.ok(css.includes('.lr-locked-summary::-webkit-details-marker { display: none; }'), 'webkit 기본 마커 제거가 없다');
+  assert.ok(css.includes(".lr-locked-summary::marker { content: ''; }"), '표준 마커 제거가 없다');
+  assert.ok(css.includes('.lr-locked-details[open] .lr-locked-chevron { transform: rotate(180deg); }'), '열림 화살표 회전이 없다');
+  const chev = css.slice(css.indexOf('.lr-locked-chevron {'), css.indexOf('.lr-locked-chevron {') + 300);
+  assert.ok(chev.includes('transition: transform'), '화살표 회전 전환이 없다');
+  assert.ok(css.includes('.lr-locked-chevron svg {') && css.includes('stroke: currentColor;'), '화살표 선 스타일이 없다');
+  const list = css.slice(css.indexOf('.lr-locked-list {'), css.indexOf('.lr-locked-list {') + 140);
+  assert.ok(list.includes('display: flex;') && list.includes('flex-direction: column;') && list.includes('gap: 5px;'), '.lr-locked-list 가 행 목록 배치가 아니다');
 });
 
 test('조합표 아이콘·팝업 CSS — 44×44 · 점 인주 빨강 · z48(레벨업 모달 40 위) · 팝업 본문', () => {
