@@ -542,6 +542,31 @@
         <button id="btn-juice-toggle" type="button" class="btn settings-toggle-btn" aria-pressed="true">연출 켜짐</button>
       </div>
     </div>
+
+    <!-- 게임 정보 (E12·E13) — 제작·문의·버전·폰트 라이선스·음원 방식·AI 고지. 공개 저장소이므로 개인정보·사업자번호는 넣지 않는다 -->
+    <div class="settings-section" id="game-info-section">
+      <div class="settings-section-title">게임 정보</div>
+      <dl class="game-info-list">
+        <div class="game-info-row"><dt>제작</dt><dd>썸머글림(Summer Gleam)</dd></div>
+        <div class="game-info-row"><dt>문의</dt><dd id="game-info-contact">출시 시 안내 예정</dd></div>
+        <div class="game-info-row"><dt>버전</dt><dd id="game-info-version">v0.3.0</dd></div>
+        <div class="game-info-row"><dt>폰트</dt><dd>Pretendard — Copyright 2021 The Pretendard Project Authors, SIL Open Font License 1.1</dd></div>
+        <div class="game-info-row"><dt>음악·효과음</dt><dd>Web Audio API 절차 합성(외부 음원 없음)</dd></div>
+        <div class="game-info-row"><dt>AI 고지</dt><dd>이 게임의 일러스트 일부는 생성형 AI 도구로 제작되었습니다.</dd></div>
+      </dl>
+    </div>
+  </div>
+</div>
+
+<!-- 첫 실행 1회 AI 고지 (E13) — 확인하면 settings.aiNoticeSeen = true 를 저장해 다시 뜨지 않는다 -->
+<div id="ai-notice-modal" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="ai-notice-title" aria-describedby="ai-notice-desc">
+  <div class="modal-box sm ai-notice-box">
+    <div class="pill" id="ai-notice-pill">안내</div>
+    <h2 id="ai-notice-title" class="modal-title">시간 우체국</h2>
+    <p id="ai-notice-desc" class="modal-desc">시간 우체국의 일러스트 일부는 생성형 AI로 제작되었습니다.</p>
+    <div class="stack-col ai-notice-actions">
+      <button id="btn-ai-notice-ok" type="button" class="btn btn-primary ai-notice-choice">확인</button>
+    </div>
   </div>
 </div>
 

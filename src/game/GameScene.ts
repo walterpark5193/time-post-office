@@ -1400,6 +1400,8 @@ export class GameScene {
     this.resetRun();
     // 세이브 로드 결과(손상 백업·미래 버전 잠금·마이그레이션·preload 지연)를 무음으로 버리지 않는다.
     if (saveLoadRes.message) showToast(saveLoadRes.message, 1);
+    // 첫 실행 1회 AI 고지 (E13) — settings.aiNoticeSeen 이 true 면 다시 뜨지 않는다
+    this.maybeShowAiNotice();
     if (!AppStorage.isPreloadComplete()) {
       void AppStorage.whenPreloaded().then(() => {
         // 늦게 도착한 실제 세이브 반영 — 메뉴 상태일 때만 다시 읽어 진행 중 런을 건드리지 않는다.
@@ -1408,6 +1410,7 @@ export class GameScene {
         this.initDiscoveredSets();
         this.syncMenuSelection();
         if (res.message) showToast(res.message, 1);
+        this.maybeShowAiNotice();
       });
     }
   }
@@ -2059,6 +2062,8 @@ export class GameScene {
     document.getElementById('btn-exit-leave')?.addEventListener('click', () => this.confirmExit());
     document.getElementById('btn-pause-quit')?.addEventListener('click', () => this.requestExitConfirm());
     this.syncTossExitUi();
+    // 첫 실행 1회 AI 고지 (E13) [확인]
+    document.getElementById('btn-ai-notice-ok')?.addEventListener('click', () => this.confirmAiNotice());
     // 타이틀 「이어서 배달」 — 유효한 체크포인트가 있을 때만 보인다 (refreshResumeButton)
     document.getElementById('btn-menu-resume')?.addEventListener('click', async () => {
       const cp = this.checkpoint.read();
@@ -5113,6 +5118,24 @@ export class GameScene {
     document.getElementById('pause-modal')!.classList.add('hidden');
     this.paused = false; this.lastRafMs = 0; this.accumulator = 0;
     if (this.started) this.startStageBgm();
+  }
+
+  /* ---------------- 첫 실행 1회 AI 고지 (E13) ---------------- */
+
+  /** settings.aiNoticeSeen 이 true 가 아니면 #ai-notice-modal 을 보여 준다(타이틀 진입 후 1회) */
+  private maybeShowAiNotice(): void {
+    const modal = document.getElementById('ai-notice-modal');
+    if (!modal) return;
+    const seen = this.save.data.settings.aiNoticeSeen === true;
+    modal.classList.toggle('hidden', seen);
+  }
+
+  /** [확인] — 다시 보지 않음으로 저장하고 모달을 닫는다 */
+  private confirmAiNotice(): void {
+    this.save.data.settings.aiNoticeSeen = true;
+    this.save.save();
+    void AppStorage.flush();
+    document.getElementById('ai-notice-modal')?.classList.add('hidden');
   }
 
   /* ---------------- 앱인토스 종료 확인 — backEvent · Screen.close (E6) ---------------- */
