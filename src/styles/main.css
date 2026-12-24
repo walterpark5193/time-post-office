@@ -1674,37 +1674,6 @@ body:not([data-app-mode="game"]) .menu-hero.title-hero {
   color: var(--red-dark);
   font-variant-numeric: tabular-nums;
 }
-/* 레벨업 보조 장비 카드 — 진화 재료를 무기 아이콘(기본 무기 → 진화 무기)으로 표시 */
-.card-evo-mats {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px 8px;
-  margin-top: 6px;
-}
-.card-evo-mats-label {
-  font-size: var(--fs-caption);
-  font-weight: 800;
-  letter-spacing: 0.06em;
-  color: var(--ink-3);
-  line-height: 1.3;
-}
-.evo-mat {
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-}
-.evo-mat .skill-icon {
-  --icon-size: 24px;
-  flex: 0 0 auto;
-  border-radius: 4px;
-}
-.evo-mat-arrow {
-  font-size: var(--fs-small);
-  font-weight: 700;
-  color: var(--ink-3);
-  line-height: 1;
-}
 .card-tools {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -6822,4 +6791,165 @@ button:focus-visible, [tabindex]:focus-visible { outline: 3px solid var(--amber,
 @media (max-width: 540px) {
   #game-hud .btn.icon-btn { min-width: 44px; min-height: 44px; padding: 0; }
   .menu-back-btn { padding: 0; }
+}
+
+/* ── 레벨업 카드 「도감 보기」 버튼 + 인게임 무기 도감 미니 팝업 (2026-12-24) ──
+   카드 위의 44×44 아이콘 버튼 — 테두리·배경 없는 심플한 펄친 책(도감) 아이콘.
+   모바일(390×844)은 카드 오른쪽 위 제외 버튼(.card-banish-btn) 왼쪽에 가로로 나란히,
+   데스크톱 3열 카드(160px)는 제외 버튼 열과 글자가 부딪하지 않게 카드 오른쪽 아래 모서리에 둔다.
+   선택 버튼(.card-btn) 바깥 형제라 카드 선택과 겹치지 않는다. */
+.card-codex-btn {
+  position: absolute;
+  bottom: 5px;
+  right: 5px;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  min-width: 44px;
+  height: 44px;
+  min-height: 44px;
+  padding: 0;
+  background-color: transparent;
+  background-image: none;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  color: var(--teal);
+  cursor: pointer;
+  transition: color 0.12s ease, transform 0.06s ease;
+}
+.card-codex-btn:hover { color: var(--ink); }
+.card-codex-btn:active { transform: translateY(1px); }
+.card-codex-btn.hidden { display: none; }
+.card-codex-btn svg {
+  display: block;
+  width: 21px;
+  height: 21px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+/* 데스크톱: 버튼이 앉는 오른쪽 아래 44px 기둥을 본문(.card-sub) 오른쪽 여백으로 비워 둔다 */
+.card-cell:has(.card-codex-btn:not(.hidden)) .card-sub { padding-right: 44px; }
+/* 모바일(390×844): 카드가 넓어 제외 버튼 왼쪽 위 모서리에 가로로 나란히 — 탭 영역 44×44 두 칸 */
+@media (max-width: 540px) {
+  #card-popup-modal .card-codex-btn { top: 5px; bottom: auto; right: 49px; }
+  #card-popup-modal .card-cell:has(.card-codex-btn:not(.hidden)) .card-head { padding-right: 86px; }
+  #card-popup-modal .card-cell:has(.card-codex-btn:not(.hidden)) .card-sub { padding-right: 0; }
+}
+
+/* 인게임 무기 도감 미니 팝업 — 레벨업 모달(z40) · AI 고지(47) 위, 토스트(60) 아래 */
+#codex-quick-modal { z-index: 48; padding: 14px; }
+#codex-quick-modal .codex-quick-box {
+  max-width: 400px;
+  max-height: 86vh;
+  padding: 14px 16px 16px;
+  text-align: left;
+}
+.codex-quick-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  padding-bottom: 8px;
+  border-bottom: 1px dashed var(--rule-strong);
+}
+.codex-quick-icon { flex: 0 0 auto; display: inline-flex; align-items: center; }
+.codex-quick-title-wrap { flex: 1 1 auto; min-width: 0; }
+.codex-quick-badges {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 5px;
+  margin-bottom: 3px;
+}
+.codex-quick-badges:empty { display: none; }
+.codex-quick-title {
+  margin: 0;
+  font-family: var(--font-sans);
+  font-weight: 800;
+  font-size: 17px;
+  line-height: 1.3;
+  letter-spacing: 0.01em;
+  color: var(--ink);
+  word-break: keep-all;
+}
+.codex-quick-close {
+  flex: 0 0 auto;
+  width: 44px;
+  min-width: 44px;
+  height: 44px;
+  min-height: 44px;
+  padding: 0;
+  border: 1px solid var(--rule);
+  background-color: var(--paper-hi);
+}
+.codex-quick-close svg {
+  display: block;
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.codex-quick-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  margin-top: 10px;
+}
+.codex-quick-role {
+  font-size: var(--fs-small);
+  font-weight: 800;
+  line-height: 1.5;
+  color: var(--ink);
+  word-break: keep-all;
+}
+.codex-quick-stats {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 3px 8px;
+  font-size: var(--fs-small);
+  line-height: 1.5;
+  color: var(--ink-2);
+  word-break: keep-all;
+}
+.codex-quick-stats-label {
+  font-size: var(--fs-caption);
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  color: var(--ink-3);
+}
+.codex-quick-desc {
+  font-size: var(--fs-small);
+  line-height: 1.5;
+  color: var(--ink-2);
+  word-break: keep-all;
+}
+/* 레시피 블록 — 도감 드로어(.codex-recipe-drawer) 구조를 그대로 팝업 카드 톤으로 */
+#codex-quick-modal .codex-recipe-drawer {
+  border: 1px solid var(--rule);
+  border-left: 2px solid var(--teal);
+  border-radius: 2px;
+}
+#codex-quick-modal .codex-evlinks {
+  padding: 7px 8px 8px;
+  border: 1px solid var(--rule);
+  border-left: 2px solid var(--teal);
+  border-radius: 2px;
+  background-color: var(--paper-lo);
+}
+#codex-quick-modal .codex-recipe-label {
+  font-size: var(--fs-caption);
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  color: var(--ink-2);
 }
