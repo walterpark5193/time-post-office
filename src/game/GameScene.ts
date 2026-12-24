@@ -401,9 +401,8 @@ export class GameScene {
   private adReviveOfferOpen = false;
   /** 결과 화면 이번 판 기본 정산 우표(2배 대상 — 일일 첫 클리어 +50 · 업적 보상 제외) */
   private runBaseAward = 0;
-  /** 결과 화면 문구 재생성용 — 표시 중인 총 우표(+2배 포함) · 해금 안내 · 연장 근무 정보 */
+  /** 결과 화면 문구 재생성용 — 표시 중인 총 우표(+2배 포함) · 연장 근무 정보 */
   private resultAwardTotal = 0;
-  private resultUnlockedStageName = '';
   private resultWasOvertime = false;
   private resultOvertimeSec = 0;
   private faceX = 1; private faceY = 0;
@@ -5339,11 +5338,9 @@ export class GameScene {
     this.runBaseAward = baseAward;
     // 런 종료 저장(우표·기록·업적)을 백엔드로 내보낸다 — 창을 바로 닫아도 남게.
     void AppStorage.flush();
-    const unlockedStageName = this.runUnlockedStageNames.length > 0
-      ? this.runUnlockedStageNames.join(', ')
-      : (this.checkStageUnlock() ?? '');
+    // 결과 화면에서 해금 안내 칩은 보여 주지 않지만, 런 종료 시점의 해금 판정(저장 포함)은 그대로 수행한다
+    this.checkStageUnlock();
     // 결과 수치는 2배 받기 뒤에도 다시 그린다 — 구성 요소를 보관하고 refreshResultStats() 로 생성
-    this.resultUnlockedStageName = unlockedStageName;
     this.resultWasOvertime = wasOvertime;
     this.resultOvertimeSec = overtimeSec;
     this.resultAwardTotal = award;
@@ -5416,50 +5413,6 @@ export class GameScene {
     setText('death-stat-kills', this.kills.toLocaleString('ko-KR'));
     setText('death-stat-stamps', '+' + this.resultAwardTotal.toLocaleString('ko-KR'));
     setText('death-stat-owned', '보유 ' + this.save.data.commemorativeStamps.toLocaleString('ko-KR'));
-    this.renderResultUnlockChips();
-  }
-
-  /**
-   * 결과 화면 「다음 해금」 칩 — 긴 두 줄 문장을 짧은 한 줄 칩으로 압축한다.
-   * 잠긴 배달원 이름은 가림 규칙대로 노출하지 않는다.
-   */
-  private renderResultUnlockChips(): void {
-    const wrap = document.getElementById('death-unlocks');
-    if (!wrap) return;
-    const chips: HTMLElement[] = [];
-    const addChip = (text: string, cls: string): void => {
-      const chip = document.createElement('span');
-      chip.className = 'death-unlock-chip' + (cls ? ' ' + cls : '');
-      chip.textContent = text;
-      chips.push(chip);
-    };
-    // 이번 판에 새로 열린 스테이지 — 해금 결과를 결과 화면에서 한 번 더 확인해 준다
-    if (this.resultUnlockedStageName) {
-      addChip('해금 완료 · ' + this.resultUnlockedStageName, 'is-new');
-    }
-    // 다음에 열리는 스테이지 (아직 잠긴 첫 스테이지)
-    const lockedStage = STAGES.find((s) => !this.unlockedStageIds.has(s.id));
-    if (lockedStage) {
-      const prev = STAGES.find((s) => s.id === lockedStage.unlockAfterStageId);
-      const prevShort = prev ? stageShortName(prev.pattern) : '';
-      const mins = Math.round(lockedStage.unlockReachSec / 60);
-      addChip('다음 맵 · ' + lockedStage.name + ' (' + prevShort + ' ' + mins + '분)', '');
-    }
-    // 다음에 해금할 수 있는 배달원 (이름은 가림 — 비용·잔액만)
-    const lockedChars = this.cfg.game.characters
-      .filter((ch) => !this.save.isUnlocked(ch.id))
-      .sort((a, b) => a.unlockCost - b.unlockCost);
-    if (lockedChars.length > 0) {
-      const cost = lockedChars[0].unlockCost;
-      const have = this.save.data.commemorativeStamps;
-      if (have >= cost) {
-        addChip('해금 가능 · 배달원 (우표 ' + cost + ')', 'is-ready');
-      } else {
-        addChip('다음 배달원 · 우표 ' + cost + ' (' + (cost - have) + '개 부족)', '');
-      }
-    }
-    wrap.replaceChildren(...chips);
-    wrap.classList.toggle('hidden', chips.length === 0);
   }
 
   /** 결과 화면 광고 UI — 2배 버튼·전면 안내 문구 갱신 + 광고 미리 로드 */
@@ -16047,7 +16000,9 @@ export class GameScene {
     right.className = 'pb-sub';
     const charName = g.characters[this.selectedCharacterIdx()].name;
     right.textContent = charName + ' · 레벨 ' + this.level + ' · 처치 ' + this.kills;
-    head.append(title, right);
+    const headRight = document.createElement('span');
+    headRight.className = 'pb-head-right';
+    head.append(title, headRight);
     const chips = document.createElement('div');
     chips.className = 'build-summary-chips';
     for (const i of this.orderedOwnedWeaponIdx()) {
@@ -16073,10 +16028,16 @@ export class GameScene {
       chips.appendChild(chip);
     }
     // 결과 공유: Web Share API, 미지원 환경은 클립보드 복사 폴백
+    // 「이번 판 빌드」 헤더 오른쪽의 작은 공유 아이콘 버튼 (인라인 SVG · 44×44 터치 영역)
     const shareBtn = document.createElement('button');
     shareBtn.type = 'button';
     shareBtn.className = 'build-summary-share';
-    shareBtn.textContent = '공유 카드 이미지 만들기';
+    shareBtn.setAttribute('aria-label', '공유');
+    shareBtn.title = '공유';
+    shareBtn.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">'
+      + '<path class="ico-accent" d="M12 15.2V4.2M8.2 7.8 12 4l3.8 3.8"/>'
+      + '<path d="M6.4 10.8v8c0 .9.7 1.6 1.6 1.6h8c.9 0 1.6-.7 1.6-1.6v-8"/>'
+      + '</svg>';
     shareBtn.addEventListener('click', async () => {
       logEvent('share_click', { mode: this.analyticsMode(), level: this.level });
       const lines = ['시간 우체국 ' + charName + ' · 레벨 ' + this.level + ' · 처치 ' + this.kills];
@@ -16102,7 +16063,8 @@ export class GameScene {
         logEvent('share_result', { result: 'cancelled' });
       }
     });
-    section.append(head, chips, shareBtn);
+    headRight.append(right, shareBtn);
+    section.append(head, chips);
     return section;
   }
 

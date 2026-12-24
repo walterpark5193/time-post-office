@@ -1,0 +1,135 @@
+/**
+ * tests/icon-buttons.test.ts — 결과 화면 해금 칩 제거 + UI 버튼 아이콘화 회귀 검사.
+ *
+ * 2026-12-24 동현 님 지시(선택 카드 5종 전부 승인):
+ *  ① 결과 화면 #death-unlocks 전부 제거
+ *  ② 「공유 카드 이미지 만들기」 → 이번 판 빌드 헤더 오른쪽 인라인 SVG 공유 아이콘
+ *  ③ 일시정지 · 닫기(설정·저장·Vite) · 메뉴 뒤로 · 결과/메뉴 「배달원/메인」 · 카드 「제외」 → SVG 아이콘
+ * 모든 아이콘 버튼은 aria-label·title 필수, 터치 영역 44×44px 이상, 이모지 금지.
+ *
+ * 실행 (저장소 루트에서):
+ *   npx esbuild tests/icon-buttons.test.ts --bundle --platform=node --format=esm \
+ *     --outfile=/tmp/icon-buttons.mjs && node --test /tmp/icon-buttons.mjs
+ */
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+
+const root = process.cwd();
+const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+const css = fs.readFileSync(path.join(root, 'src/styles/main.css'), 'utf8');
+const game = fs.readFileSync(path.join(root, 'src/game/GameScene.ts'), 'utf8');
+
+/** index.html 에서 특정 id 의 <button …>…</button> 조각을 꺼낸다. */
+function buttonById(id: string): string {
+  const from = html.indexOf(`id="${id}"`);
+  assert.ok(from >= 0, `index.html 에 #${id} 가 없다`);
+  const start = html.lastIndexOf('<button', from);
+  const end = html.indexOf('</button>', from);
+  assert.ok(start >= 0 && end > from, `#${id} 버튼 조각을 찾지 못했다`);
+  return html.slice(start, end + '</button>'.length);
+}
+
+const ICON_ONLY = [
+  'btn-game-pause',
+  'btn-close-settings',
+  'btn-close-save',
+  'btn-close-vite',
+  'btn-menu-back',
+];
+const ICON_LABEL: Array<[string, string, string]> = [
+  ['btn-to-select', '배달원 선택으로', '배달원'],
+  ['btn-upgrades-done', '메인 화면으로', '메인'],
+  ['btn-codex-done', '메인 화면으로', '메인'],
+  ['btn-journal-done', '메인 화면으로', '메인'],
+];
+const EMOJI = /[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{2190}-\u{21FF}\u{2B00}-\u{2BFF}]/u;
+
+test('아이콘 전용 버튼 5종 — 인라인 SVG + aria-label·title, 글자 없음', () => {
+  for (const id of ICON_ONLY) {
+    const b = buttonById(id);
+    assert.ok(b.includes('icon-btn'), `#${id} 에 icon-btn 클래스가 없다`);
+    assert.ok(b.includes('<svg'), `#${id} 에 인라인 SVG 아이콘이 없다`);
+    assert.ok(/aria-label="[^"]+"/.test(b), `#${id} 에 aria-label 이 없다`);
+    assert.ok(/title="[^"]+"/.test(b), `#${id} 에 title 이 없다`);
+    assert.ok(!EMOJI.test(b), `#${id} 에 이모지가 들어 있다`);
+    // <svg>…</svg> 바깥에 글자가 없어야 한다
+    const textOutside = b.replace(/<svg[\s\S]*?<\/svg>/g, '').replace(/<[^>]+>/g, '').trim();
+    assert.equal(textOutside, '', `#${id} 에 아이콘 외 글자가 남아 있다: ${textOutside}`);
+  }
+  assert.ok(buttonById('btn-game-pause').includes('aria-label="일시정지"'));
+  assert.ok(buttonById('btn-close-settings').includes('aria-label="닫기"'));
+  assert.ok(buttonById('btn-close-save').includes('aria-label="닫기"'));
+  assert.ok(buttonById('btn-close-vite').includes('aria-label="닫기"'));
+  assert.ok(buttonById('btn-menu-back').includes('aria-label="뒤로"'));
+  // 벤치 전용 #btn-pause 는 손대지 않는다
+  assert.ok(buttonById('btn-pause').includes('>일시정지<'), '벤치 #btn-pause 가 바뀌었다');
+});
+
+test('아이콘 + 짧은 라벨 버튼 4종 — SVG + 「배달원」/「메인」, aria-label·title 유지', () => {
+  for (const [id, aria, label] of ICON_LABEL) {
+    const b = buttonById(id);
+    assert.ok(b.includes('icon-label-btn'), `#${id} 에 icon-label-btn 클래스가 없다`);
+    assert.ok(b.includes('<svg'), `#${id} 에 인라인 SVG 아이콘이 없다`);
+    assert.ok(b.includes(`aria-label="${aria}"`), `#${id} 의 aria-label 이 바뀌었다`);
+    assert.ok(b.includes(`title="${aria}"`), `#${id} 의 title 이 바뀌었다`);
+    assert.ok(b.includes(`<span>${label}</span>`), `#${id} 의 짧은 라벨이 없다`);
+    assert.ok(!b.includes(aria + '<'), `#${id} 에 긴 라벨 문구가 남아 있다`);
+    assert.ok(!EMOJI.test(b), `#${id} 에 이모지가 들어 있다`);
+  }
+});
+
+test('카드 선택 「제외」 3개 — 차단 SVG 아이콘만, aria-label·title 유지', () => {
+  const slots = [...html.matchAll(/<button[^>]*class="card-banish-btn[^"]*"[^>]*>[\s\S]*?<\/button>/g)];
+  assert.equal(slots.length, 3, 'card-banish-btn 이 3개가 아니다');
+  for (const [i, m] of slots.entries()) {
+    const b = m[0];
+    assert.ok(b.includes(`data-banish-slot="${i}"`), `제외 버튼 ${i} 데이터 슬롯이 다르다`);
+    assert.ok(b.includes('aria-label="제외"'), `제외 버튼 ${i} aria-label 이 없다`);
+    assert.ok(b.includes('title="이 카드를 이번 판 후보에서 제외"'), `제외 버튼 ${i} title 이 바뀌었다`);
+    assert.ok(b.includes('<svg'), `제외 버튼 ${i} 에 SVG 아이콘이 없다`);
+    const textOutside = b.replace(/<svg[\s\S]*?<\/svg>/g, '').replace(/<[^>]+>/g, '').trim();
+    assert.equal(textOutside, '', `제외 버튼 ${i} 에 글자가 남아 있다`);
+    assert.ok(!EMOJI.test(b), `제외 버튼 ${i} 에 이모지가 들어 있다`);
+  }
+});
+
+test('공유 버튼 — 이번 판 빌드 헤더 오른쪽 인라인 SVG 아이콘, 기능 그대로', () => {
+  assert.ok(!game.includes('공유 카드 이미지 만들기'), '옛 「공유 카드 이미지 만들기」 문구가 남아 있다');
+  const fn = game.slice(game.indexOf('private buildBuildSummarySection(): HTMLElement {'));
+  const body = fn.slice(0, fn.indexOf('\n  }\n'));
+  assert.ok(body.includes("shareBtn.setAttribute('aria-label', '공유')"), '공유 버튼 aria-label 이 없다');
+  assert.ok(body.includes("shareBtn.title = '공유'"), '공유 버튼 title 이 없다');
+  assert.ok(body.includes("shareBtn.innerHTML = '<svg"), '공유 버튼에 인라인 SVG 가 없다');
+  assert.ok(!EMOJI.test(body.slice(body.indexOf('shareBtn.innerHTML'), body.indexOf('shareBtn.addEventListener'))),
+    '공유 버튼 아이콘에 이모지가 있다');
+  assert.ok(body.includes('shareCardImage({'), '공유 카드 이미지 기능이 사라졌다');
+  assert.ok(body.includes('navigator.share'), 'Web Share 폴백이 사라졌다');
+  assert.ok(body.includes('빌드를 복사했어요'), '클립보드 폴백이 사라졌다');
+  assert.ok(body.includes('headRight.append(right, shareBtn)'), '공유 버튼이 헤더 오른쪽에 붙지 않는다');
+  assert.ok(body.includes('section.append(head, chips)'), '공유 버튼이 섹션 아래에 남아 있다');
+});
+
+test('아이콘 버튼 CSS — 44×44px 이상 터치 영역과 공통 SVG 선 스타일', () => {
+  const iconBtn = css.slice(css.indexOf('.icon-btn {'));
+  assert.ok(iconBtn.includes('min-width: 44px;'), '.icon-btn 최소 너비 44px 이 없다');
+  assert.ok(iconBtn.includes('min-height: 44px;'), '.icon-btn 최소 높이 44px 이 없다');
+  assert.ok(iconBtn.includes('stroke-width: 1.7;'), '아이콘 선 굵기 1.7 이 없다');
+  assert.ok(/#game-hud \.btn\.icon-btn \{ min-width: 44px; min-height: 44px; padding: 0; \}/.test(css),
+    'HUD 일시정지 44×44 규칙이 없다');
+  assert.ok(/\.menu-back-btn \{[^}]*min-width: 44px;[^}]*min-height: 44px;/.test(css), '뒤로 버튼 44px 규칙이 없다');
+  const share = css.slice(css.indexOf('.build-summary-share {'));
+  assert.ok(share.includes('width: 44px;') && share.includes('height: 44px;'), '공유 버튼 44×44 가 아니다');
+  const banish = css.slice(css.indexOf('.card-banish-btn {', css.indexOf('.icon-btn {')));
+  assert.ok(banish.includes('width: 44px;') && banish.includes('height: 44px;'), '제외 버튼 44×44 가 아니다');
+  assert.ok(banish.includes('position: absolute;'), '제외 버튼이 카드 모서리 오버레이가 아니다');
+  assert.ok(css.includes('.card-cell:has(.card-banish-btn:not(.hidden)) .card-head { padding-right: 40px; }'),
+    '제외 아이콘과 겹치지 않게 카드 머리 오른쪽 여백이 없다');
+});
+
+test('게임 로직 무변경 — 런 종료 해금 판정 호출은 유지', () => {
+  const from = game.indexOf('private endRun(');
+  const endRun = game.slice(from, game.indexOf('\n  }\n', from));
+  assert.ok(endRun.includes('this.checkStageUnlock();'), '런 종료 해금 판정이 사라졌다');
+});
