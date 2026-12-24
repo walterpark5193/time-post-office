@@ -14,12 +14,13 @@
     "test:storage": "node --experimental-strip-types --test tests/app-storage.test.ts",
     "subset-font": "node scripts/subset-font.mjs",
     "test:save": "esbuild tests/save-manager.test.ts --bundle --platform=node --format=esm --outfile=/tmp/save-test.mjs && node --test /tmp/save-test.mjs",
-    "test": "npm run test:storage && npm run test:save && npm run test:qa-core && npm run test:qa-save && npm run test:qa-config && npm run test:shuffle-bag && npm run test:stage-map",
+    "test": "npm run test:storage && npm run test:save && npm run test:qa-core && npm run test:qa-save && npm run test:qa-config && npm run test:shuffle-bag && npm run test:stage-map && npm run test:toggle-toast",
     "test:qa-core": "esbuild tests/qa-core.test.ts --bundle --platform=node --format=esm --outfile=/tmp/qa-core.mjs && node --test /tmp/qa-core.mjs",
     "test:qa-save": "esbuild tests/qa-save.test.ts --bundle --platform=node --format=esm --outfile=/tmp/qa-save.mjs && node --test /tmp/qa-save.mjs",
     "test:qa-config": "esbuild tests/qa-config.test.ts --bundle --platform=node --format=esm --outfile=/tmp/qa-config.mjs && node --test /tmp/qa-config.mjs",
     "test:shuffle-bag": "esbuild tests/shuffle-bag.test.ts --bundle --platform=node --format=esm --outfile=/tmp/shuffle-bag.mjs && node --test /tmp/shuffle-bag.mjs",
-    "test:stage-map": "esbuild tests/stage-map.test.ts --bundle --platform=node --format=esm --outfile=/tmp/stage-map.mjs && node --test /tmp/stage-map.mjs"
+    "test:stage-map": "esbuild tests/stage-map.test.ts --bundle --platform=node --format=esm --outfile=/tmp/stage-map.mjs && node --test /tmp/stage-map.mjs",
+    "test:toggle-toast": "esbuild tests/toggle-toast.test.ts --bundle --platform=node --format=esm --outfile=/tmp/toggle-toast.mjs && node --test /tmp/toggle-toast.mjs"
   },
   "devDependencies": {
     "subset-font": "^2.4.0",
