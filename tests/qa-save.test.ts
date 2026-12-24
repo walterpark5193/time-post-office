@@ -425,6 +425,14 @@ test('migrate: discovered 정제 — 중복/빈값/비문자열 제거, 미지 k
   assert.deepEqual(d.discovered.enemies, []);
   assert.equal((d.discovered as any).bogus, undefined);
 });
+test('migrate: discovered.evolutions 의 evo: 접두 id 보존 (재접속 시 진화 발견 유지)', () => {
+  const d = newSaveManager().migrate({ version: 8, discovered: {
+    evolutions: ['evo:' + W0, 'evo:' + W0, 'evo:BAD ID!', 'fuse:' + W0, W1],
+    weapons: ['evo:' + W0] } });
+  assert.deepEqual(d.discovered.evolutions, ['evo:' + W0, W1]);
+  // 진화 외 종류는 접두 id를 허용하지 않는다
+  assert.deepEqual(d.discovered.weapons, []);
+});
 test('migrate: purchases 는 boolean 키만 보존, 없으면 필드 자체가 없다', () => {
   const sm = newSaveManager();
   assert.equal(sm.migrate({ version: 8 }).purchases, undefined);

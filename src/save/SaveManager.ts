@@ -645,7 +645,12 @@ export function createDefaultDiscovered(): SaveDiscovered {
   return { weapons: [], evolutions: [], passives: [], enemies: [], elites: [], bosses: [] };
 }
 
-/** 저장된 도감 발견 목록 정제: 문자열 id만 허용 · 빈 값 제거 · 중복 제거 */
+/**
+ * 저장된 도감 발견 목록 정제: 문자열 id만 허용 · 빈 값 제거 · 중복 제거.
+ * 진화(evolutions) id는 GameScene이 'evo:<weaponId>' 형태로 기록하므로 콜론 접두를 허용한다
+ * (허용하지 않으면 재접속 때 진화 발견 기록이 전부 탈락해 도감이 ???로 돌아간다).
+ * 다른 종류는 종전대로 접두 없는 id만 허용한다.
+ */
 function sanitizeDiscovered(raw: unknown): SaveDiscovered {
   const out = createDefaultDiscovered();
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out;
@@ -653,9 +658,12 @@ function sanitizeDiscovered(raw: unknown): SaveDiscovered {
   for (const kind of Object.keys(out) as (keyof SaveDiscovered)[]) {
     const list = src[kind];
     if (!Array.isArray(list)) continue;
+    const idPattern = kind === 'evolutions'
+      ? /^(?:evo:)?[a-z0-9_-]{1,64}$/
+      : /^[a-z0-9_-]{1,64}$/;
     const seen = new Set<string>();
     for (const v of list) {
-      if (typeof v !== 'string' || !/^[a-z0-9_-]{1,64}$/.test(v)) continue;
+      if (typeof v !== 'string' || !idPattern.test(v)) continue;
       if (out[kind].length >= 512) break;
       if (seen.has(v)) continue;
       seen.add(v);
