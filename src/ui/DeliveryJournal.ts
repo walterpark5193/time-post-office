@@ -55,7 +55,7 @@ export function renderJournal(body: HTMLElement, tab: JournalTab, data: SaveData
   } else {
     intro.textContent = '누적 ' + view.totalRuns + '판 · 배달 완료 ' + data.totalClears +
       '회 — 판이 끝날 때마다 최고 기록이 갱신됩니다.';
-    list.append(buildTotalCard(view, data));
+    list.append(buildTotalCard(view));
     for (const stage of STAGES) {
       list.append(buildStageCard(stage.name, stage.era, stage.id, view));
     }
@@ -180,7 +180,7 @@ function addStat(stats: HTMLElement, label: string, value: string, emphasis = fa
   stats.append(row);
 }
 
-function buildTotalCard(view: RecordView, data: SaveData): HTMLElement {
+function buildTotalCard(view: RecordView): HTMLElement {
   const { card, stats } = buildCard('누적 기록', '전체 근무지 합산');
   card.classList.add('is-wide');
   addStat(stats, '총 플레이 판수', view.totalRuns.toLocaleString('ko-KR') + '판');
@@ -190,7 +190,7 @@ function buildTotalCard(view: RecordView, data: SaveData): HTMLElement {
   addStat(stats, '특급 피버 발동', view.totalFevers.toLocaleString('ko-KR') + '회');
   addStat(stats, '무기 진화', view.totalEvolutions.toLocaleString('ko-KR') + '회');
   addStat(stats, '한 판 최다 처치', view.bestKills.toLocaleString('ko-KR') + '체');
-  addStat(stats, '보유 기념 우표', data.commemorativeStamps.toLocaleString('ko-KR') + '개');
+  // 「보유 기념 우표」는 상단 우표 표(#meta-stamps)와 중복이라 적지 않는다 (2026-12-24 동현 님 지시)
   return card;
 }
 

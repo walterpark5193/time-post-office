@@ -95,9 +95,9 @@ test('카드 선택 「제외」 3개 — 차단 SVG 아이콘만, aria-label·t
   }
 });
 
-test('공유 버튼 — 이번 판 빌드 헤더 오른쪽 인라인 SVG 아이콘, 기능 그대로', () => {
+test('공유 버튼 — 「무기별 최종 딜량」 헤더 오른쪽 인라인 SVG 아이콘, 기능 그대로', () => {
   assert.ok(!game.includes('공유 카드 이미지 만들기'), '옛 「공유 카드 이미지 만들기」 문구가 남아 있다');
-  const fn = game.slice(game.indexOf('private buildBuildSummarySection(): HTMLElement {'));
+  const fn = game.slice(game.indexOf('private buildResultShareButton(): HTMLButtonElement {'));
   const body = fn.slice(0, fn.indexOf('\n  }\n'));
   assert.ok(body.includes("shareBtn.setAttribute('aria-label', '공유')"), '공유 버튼 aria-label 이 없다');
   assert.ok(body.includes("shareBtn.title = '공유'"), '공유 버튼 title 이 없다');
@@ -107,8 +107,16 @@ test('공유 버튼 — 이번 판 빌드 헤더 오른쪽 인라인 SVG 아이�
   assert.ok(body.includes('shareCardImage({'), '공유 카드 이미지 기능이 사라졌다');
   assert.ok(body.includes('navigator.share'), 'Web Share 폴백이 사라졌다');
   assert.ok(body.includes('빌드를 복사했어요'), '클립보드 폴백이 사라졌다');
-  assert.ok(body.includes('headRight.append(shareBtn)'), '공유 버튼이 헤더 오른쪽에 붙지 않는다');
-  assert.ok(body.includes('section.append(head, chips)'), '공유 버튼이 섹션 아래에 남아 있다');
+  assert.ok(body.includes('return shareBtn;'), '공유 버튼을 반환하지 않는다');
+  // 공유 아이콘은 「무기별 최종 딜량」 섹션 헤더 오른쪽으로 옮겼다 — 어느 판에서나 항상 보인다
+  const report = game.slice(game.indexOf('private renderDeathReport(): void {'));
+  const reportBody = report.slice(0, report.indexOf('\n  }\n'));
+  assert.ok(reportBody.includes("this.buildStatHead('무기별 최종 딜량', total, '', this.buildResultShareButton())"),
+    '공유 버튼이 「무기별 최종 딜량」 헤더에 붙지 않는다');
+  const summary = game.slice(game.indexOf('private buildBuildSummarySection(): HTMLElement | null {'));
+  const summaryBody = summary.slice(0, summary.indexOf('\n  }\n'));
+  assert.ok(!summaryBody.includes('shareBtn') && !summaryBody.includes('buildResultShareButton'),
+    '「이번 판 빌드」 섹션에 공유 버튼이 남아 있다');
   // 2026-12-24 동현 님 확정: 「박스 + 위 화살표」 아이콘(화살표 인주 빨강 ico-accent, 트레이 currentColor)
   assert.ok(body.includes('d="M12 14.6V4.4"'), '공유 아이콘 화살표 세로 줄이 후보 A 모양이 아니다');
   assert.ok(body.includes('d="M7.9 8.5 12 4.4l4.1 4.1"'), '공유 아이콘 화살촉이 후보 A 모양이 아니다');
@@ -116,18 +124,34 @@ test('공유 버튼 — 이번 판 빌드 헤더 오른쪽 인라인 SVG 아이�
   assert.equal((body.match(/class="ico-accent"/g) || []).length, 2, '공유 아이콘 화살표(2줄)가 인주 빨강 강조가 아니다');
 });
 
-test('이번 판 빌드 헤더 — 요약 문구(배달원 · 레벨 · 처치) 없이 제목 + 공유 아이콘만', () => {
-  const fn = game.slice(game.indexOf('private buildBuildSummarySection(): HTMLElement {'));
+test('이번 판 빌드 섹션 — 요약 문구·무기 칩 없이 제목 + 보조 장비 칩만 (없으면 섹션 미렌더)', () => {
+  const fn = game.slice(game.indexOf('private buildBuildSummarySection(): HTMLElement | null {'));
   const body = fn.slice(0, fn.indexOf('\n  }\n'));
-  // 헤더 오른쪽에 .pb-sub 요약 span 을 만들지 않는다 (위 4칸 수치와 중복)
-  const headPart = body.slice(0, body.indexOf('const chips')).replace(/\/\/.*$/gm, '');
-  assert.ok(!body.includes('pb-sub'), '빌드 헤더에 .pb-sub 요약 문구가 남아 있다');
-  assert.ok(!headPart.includes('레벨'), '빌드 헤더에 레벨 요약 문구가 남아 있다');
-  assert.ok(!headPart.includes('처치'), '빌드 헤더에 처치 요약 문구가 남아 있다');
-  assert.ok(headPart.includes('head.append(title, headRight)'), '헤더 제목·오른쪽 영역 구성이 바뀌었다');
-  assert.ok(!/headRight\.append\([^)]*,/.test(body), '헤더 오른쪽에 공유 버튼 외 다른 요소가 붙는다');
-  // 공유 카드 이미지·텍스트(charName·레벨·처치)는 그대로
-  assert.ok(body.includes("const lines = ['시간 우체국 ' + charName + ' · 레벨 ' + this.level + ' · 처치 ' + this.kills];"),
+  const clean = body.replace(/\/\/.*$/gm, '');
+  // 헤더 오른쪽에 .pb-sub 요약 span·공유 버튼을 만들지 않는다 (위 4칸 수치·딜량 헤더와 중복)
+  assert.ok(!clean.includes('pb-sub'), '빌드 헤더에 .pb-sub 요약 문구가 남아 있다');
+  assert.ok(!clean.includes('레벨'), '빌드 헤더에 레벨 요약 문구가 남아 있다');
+  assert.ok(!clean.includes('처치'), '빌드 헤더에 처치 요약 문구가 남아 있다');
+  assert.ok(body.includes('head.append(title)'), '헤더 제목 구성이 바뀌었다');
+  // 무기 칩을 만들지 않는다 —「무기별 최종 딜량」과 중복
+  assert.ok(!body.includes('orderedOwnedWeaponIdx'), '빌드 요약에 무기 칩 루프가 남아 있다');
+  assert.ok(!body.includes('weaponDisplayName'), '빌드 요약에 무기 이름 칩이 남아 있다');
+  assert.ok(!body.includes('weaponLevel'), '빌드 요약에 무기 레벨 칩이 남아 있다');
+  assert.ok(!body.includes('is-evolved'), '빌드 요약에 무기 진화 칩 스타일이 남아 있다');
+  // 보유 보조 장비가 없으면 섹션을 그리지 않는다
+  assert.ok(body.includes('if (!chips.childElementCount) return null;'), '보조 장비 없을 때 섹션을 생략하지 않는다');
+  const report = game.slice(game.indexOf('private renderDeathReport(): void {'));
+  const reportBody = report.slice(0, report.indexOf('\n  }\n'));
+  assert.ok(reportBody.includes('const buildSummary = this.buildBuildSummarySection();'), '결과 리포트가 빌드 요약을 받지 않는다');
+  assert.ok(reportBody.includes('if (buildSummary) parts.push(buildSummary);'), '결과 리포트가 빈 빌드 요약을 걸러내지 않는다');
+  // 공유 텍스트·카드 목록은 칩 DOM 대신 보유 무기에서 직접 만든다
+  const share = game.slice(game.indexOf('private buildResultShareButton(): HTMLButtonElement {'));
+  const shareBody = share.slice(0, share.indexOf('\n  }\n'));
+  assert.ok(shareBody.includes('for (const i of this.orderedOwnedWeaponIdx())'), '공유 목록이 보유 무기를 직접 읽지 않는다');
+  assert.ok(shareBody.includes("this.weaponDisplayName(i) + ' Lv.' + this.weaponLevel[i]"), '공유 무기 줄이 이름·레벨 형식이 아니다');
+  assert.ok(shareBody.includes("const evolved = this.evolved[i] === 1 && !!this.evolutionByWeapon[i];"), '공유 목록이 진화 무기를 구분하지 않는다');
+  assert.ok(shareBody.includes('this.isFusionWeaponIdx(i)'), '공유 목록이 합체 무기를 구분하지 않는다');
+  assert.ok(shareBody.includes("const lines = ['시간 우체국 ' + charName + ' · 레벨 ' + this.level + ' · 처치 ' + this.kills, ...weapons];"),
     '공유 텍스트 줄이 바뀌었다');
 });
 

@@ -80,7 +80,6 @@ export function initMainMenu(
   const btnToStage = document.getElementById('btn-menu-to-stage');
   const btnUpgradesDone = document.getElementById('btn-upgrades-done');
 
-  const charSummary = document.getElementById('menu-char-summary');
   const runSummary = document.getElementById('menu-run-summary');
 
   let currentScreen: MenuScreen = 'title';
@@ -110,8 +109,7 @@ export function initMainMenu(
   }
 
   function syncSelectionSummary(): void {
-    if (charSummary) charSummary.textContent = '선택한 배달원: ' + selection.characterName;
-    // 하단 요약은 아이콘(초상·마을 우표·모드)으로 그린다 — 문구는 aria-label/title 에만 남는다
+    // 하단 요약은 아이콘(배달원 초상 · 근무지 마을 우표)으로 그린다 — 문구는 aria-label/title 에만 남는다
     if (runSummary) renderRunSummary(runSummary, selection);
   }
 
