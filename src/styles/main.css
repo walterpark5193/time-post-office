@@ -3369,6 +3369,19 @@ body.touch-ui #btn-parcel-open .parcel-open-key { display: none; }
 .pause-actions #btn-resume { flex: 1.4; width: auto; }
 .pause-actions #btn-pause-settings,
 .pause-actions #btn-pause-to-save { flex: 1; width: auto; min-height: 46px; }
+/* 앱인토스 전용 — 「배달 그만두고 나가기」(Screen.close 브리지가 있을 때만 노출) */
+.pause-actions #btn-pause-quit {
+  flex: 1 0 100%;
+  width: 100%;
+  min-height: 46px;
+  color: var(--red);
+  border-color: var(--red);
+  background-color: rgba(176, 47, 30, 0.06);
+}
+.pause-actions #btn-pause-quit:hover {
+  background-color: rgba(176, 47, 30, 0.14);
+  border-color: var(--red-dark);
+}
 /* 연장 근무 중에만 보이는 종료 버튼 — 한 줄 전체 폭 */
 .pause-actions #btn-overtime-finish {
   flex: 1 0 100%;
@@ -5145,6 +5158,36 @@ body[data-app-mode="game"] #start-overlay[data-menu-screen="journal"] [data-scre
   cursor: not-allowed;
 }
 .parcel-open-actions #btn-parcel-open-cancel { min-height: 44px; font-size: 13px; }
+
+/* ── 앱인토스 종료 확인 모달 (E6 — backEvent · Screen.close) ── */
+#exit-confirm-modal { z-index: 46; padding: 14px; }
+#exit-confirm-modal .exit-confirm-box {
+  max-width: 340px;
+  padding: 18px 18px 16px;
+  background-image: var(--grain);
+}
+#exit-confirm-pill {
+  border: 2px solid var(--brass);
+  color: var(--ink-2);
+  background-color: rgba(154, 122, 58, 0.12);
+  font-size: 10.5px;
+  letter-spacing: 0.18em;
+  transform: rotate(-1.5deg);
+  border-radius: 1px;
+}
+#exit-confirm-title { margin-bottom: 4px; }
+#exit-confirm-desc {
+  margin: 0 0 12px;
+  font-size: 12.5px;
+  line-height: 1.6;
+  color: var(--ink-2);
+  white-space: pre-line;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+.exit-confirm-actions { gap: 8px; }
+.exit-confirm-actions .exit-confirm-choice { width: 100%; min-height: 46px; }
+.exit-confirm-actions #btn-exit-leave { min-height: 44px; font-size: 13px; }
 
 /* ── 잠긴 배달원 해금 확인 모달 (카드 클릭 즉시 차감 금지 → [해금하기] 확정) ── */
 #unlock-confirm-modal { z-index: 44; }

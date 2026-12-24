@@ -54,6 +54,8 @@ import { PopupCardModal } from '../ui/PopupGuard';
 import { applySkillIcon, getSkillIconFrame, getFusionSecondaryFrame, fusionIconParts, isEvoIconFallback, SKILL_ICONS_URL } from '../ui/SkillIcons';
 import { createMetaIcon } from '../ui/MetaIcons';
 import { emitMenuSelection, MENU_BACK_EVENT, MENU_SCREEN_EVENT } from '../ui/menuSelection';
+import type { MenuControllerHandle } from '../ui/MenuController';
+import { closeScreen, isTossScreenAvailable, resolveBackAction, subscribeBackEvent, unsubscribeBackEvent, type BackAction, type BackRoutingState } from '../platform/screen';
 import { renderJournal, isJournalTab, type JournalTab } from '../ui/DeliveryJournal';
 import { shareCardImage } from '../ui/ShareCard';
 import { WORLD_NODE_POS, ROUTE_EDGE_PAD, difficultyStars, routePathD, routeSegmentState, stageShortName, ROUTE_EDGE_ANGLE_OFFSET, ROUTE_SEGMENT_BEND, type RouteNodeBox } from '../ui/stageMapArt';
@@ -444,6 +446,8 @@ export class GameScene {
   /** 현재 카드 팝업이 레벨업인지 (소포 상자 진화 선택에서는 리롤 버튼 숨김) */
   private levelUpPopupOpen = false;
   private started = false; private paused = true; private over = false;
+  /** 메인 메뉴 상태 핸들 — 앱인토스 backEvent 라우팅이 화면·뒤로가기를 묻는다 (Engine 이 넘긴다) */
+  private readonly menu: MenuControllerHandle | null;
   /** 디버그 패널 표시 의사 — 기본은 접힘. HUD '디버그' 버튼으로 열고 닫는다 */
   private debugPanelWanted = false;
   /** syncDebugPanel 이 마지막으로 적용한 표시 상태 — 매 프레임 불러도 DOM을 건드리지 않게 캐시 */
@@ -1062,8 +1066,9 @@ export class GameScene {
   /** 이번 판에 새로 달성한 의뢰 (결과 화면 표시용) */
   private readonly runNewMastery: MasteryDef[] = [];
 
-  constructor(cfg: EngineConfig) {
+  constructor(cfg: EngineConfig, menu: MenuControllerHandle | null = null) {
     this.cfg = cfg;
+    this.menu = menu;
     this.prefersReducedMotion = typeof window.matchMedia === 'function' &&
       window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     this.canvas = document.getElementById('game-canvas') as HTMLCanvasElement;
@@ -1499,6 +1504,9 @@ export class GameScene {
     window.addEventListener('orientationchange', () => {
       setTimeout(() => this.resize(), this.cfg.viewport.orientationResizeDelayMs);
     });
+    // 앱인토스 Android 뒤로가기(backEvent) — 웹(브리지 없음)에서는 에러 없는 no-op(false)
+    subscribeBackEvent(() => this.handleBackEvent());
+    window.addEventListener('pagehide', () => unsubscribeBackEvent());
     document.addEventListener('visibilitychange', () => {
       if (document.hidden && this.started && !this.paused && !this.over) {
         this.pauseGame('다른 화면으로 이동해 자동으로 일시정지되었습니다.');
@@ -2046,6 +2054,11 @@ export class GameScene {
       btn.addEventListener('click', () => this.banishLevelUpCard(Number(btn.dataset.banishSlot)));
     }
     document.getElementById('btn-resume')!.addEventListener('click', () => this.resumeGame());
+    // 앱인토스 종료 확인 모달 (E6) — [계속 달리기] · [나가기] · 일시정지 모달의 [배달 그만두고 나가기]
+    document.getElementById('btn-exit-continue')?.addEventListener('click', () => this.continueFromExitConfirm());
+    document.getElementById('btn-exit-leave')?.addEventListener('click', () => this.confirmExit());
+    document.getElementById('btn-pause-quit')?.addEventListener('click', () => this.requestExitConfirm());
+    this.syncTossExitUi();
     // 타이틀 「이어서 배달」 — 유효한 체크포인트가 있을 때만 보인다 (refreshResumeButton)
     document.getElementById('btn-menu-resume')?.addEventListener('click', async () => {
       const cp = this.checkpoint.read();
@@ -2091,6 +2104,7 @@ export class GameScene {
       document.getElementById('death-overlay')!.classList.add('hidden');
       document.getElementById('game-hud')!.classList.add('hidden');
       document.getElementById('start-overlay')!.classList.remove('hidden');
+      this.hideExitConfirm();
       this.started = false; this.paused = true;
       // 일일 런 로컬 상태를 먼저 지워 메뉴 요약·다음 출격이 일반 선택으로 돌아가게 한다
       this.clearDailyState();
@@ -5084,6 +5098,7 @@ export class GameScene {
     // 연장 근무 중에만 [연장 근무 종료 (결과 보기)] 버튼을 보여 준다
     document.getElementById('btn-overtime-finish')?.classList.toggle('hidden', !this.overtimeActive);
     document.getElementById('pause-modal')!.classList.remove('hidden');
+    this.syncTossExitUi();
     // 상단 HUD 무기 슬롯 탭으로 열린 일시정지면 그 무기의 조합표 드로어를 펼쳐 보여 준다
     this.applyPauseRecipeFocus();
     // 일시정지 모달을 여는 순간에도 체크포인트를 남긴다 (여기서 창을 닫아도 이어서 배달할 수 있다)
@@ -5094,13 +5109,104 @@ export class GameScene {
 
   private resumeGame(): void {
     if (this.over) return;
+    this.hideExitConfirm();
     document.getElementById('pause-modal')!.classList.add('hidden');
     this.paused = false; this.lastRafMs = 0; this.accumulator = 0;
     if (this.started) this.startStageBgm();
   }
 
+  /* ---------------- 앱인토스 종료 확인 — backEvent · Screen.close (E6) ---------------- */
+
+  /** 일시정지 모달의 [배달 그만두고 나가기] 는 Screen.close 브리지가 있을 때만 보인다 (웹은 숨김) */
+  private syncTossExitUi(): void {
+    document.getElementById('btn-pause-quit')?.classList.toggle('hidden', !isTossScreenAvailable());
+  }
+
+  /** backEvent 시점 상태 스냅샷 — 순수 라우팅 함수(resolveBackAction)의 입력 */
+  private backRoutingState(): BackRoutingState {
+    const settingsModal = document.getElementById('settings-modal');
+    const settingsOpen = this.menu ? this.menu.isSettingsOpen() : !!settingsModal && !settingsModal.classList.contains('hidden');
+    const exitConfirmModal = document.getElementById('exit-confirm-modal');
+    return {
+      phase: this.over ? 'result' : (this.started ? 'run' : 'menu'),
+      menuScreen: this.menu ? this.menu.getScreen() : 'title',
+      settingsOpen,
+      exitConfirmOpen: !!exitConfirmModal && !exitConfirmModal.classList.contains('hidden'),
+      blockingModalOpen: this.cardPopup.isOpen || this.chestRevealOpen || this.overtimeOfferOpen
+        || this.parcelOpenOfferOpen || this.unlockConfirmCharId !== null,
+    };
+  }
+
+  /**
+   * 앱인토스 뒤로가기(backEvent) 한 번 — 모달 닫기 → 설정 닫기 → 결과면 메뉴로 → 전투면 일시정지+종료 확인
+   * → 하위 메뉴면 MENU_BACK_EVENT 1스텝 뒤로 → 최상위 타이틀에서만 종료 확인 모달.
+   */
+  private handleBackEvent(): void {
+    const action: BackAction = resolveBackAction(this.backRoutingState());
+    switch (action) {
+      case 'close-exit-confirm': this.continueFromExitConfirm(); break;
+      case 'close-settings': this.menu?.closeSettings(); break;
+      case 'noop': break;
+      case 'result-to-menu': document.getElementById('btn-to-select')?.click(); break;
+      case 'pause-and-confirm-exit': this.requestExitConfirm(); break;
+      case 'menu-step-back': this.menu?.goBack(); break;
+      case 'confirm-exit-from-title': this.requestExitConfirm(); break;
+    }
+  }
+
+  /**
+   * 종료 확인 모달(#exit-confirm-modal) 표시.
+   * 전투 중이면 일시정지 + 체크포인트 저장 뒤 묻고, 타이틀이면 바로 묻는다.
+   * 상단 X 버튼은 두지 않는다 — 앱인토스 내비게이션 바가 처리(검수 반려 방지).
+   */
+  private requestExitConfirm(): void {
+    if (this.over) return;
+    const inRun = this.started;
+    if (inRun) {
+      if (!this.paused) this.pauseGame('잠시 배달을 멈췄습니다.');
+      // 일시정지 저장이 팝업·일일 런 가드로 거부됐으면 한 번 더 시도 — 성공한 경우에만 「저장돼요」 안내
+      if (this.checkpoint.read() === null) this.writeCheckpoint();
+      void AppStorage.flush();
+    }
+    const saved = inRun && !this.dailyRunActive && this.checkpoint.read() !== null;
+    const title = document.getElementById('exit-confirm-title');
+    const desc = document.getElementById('exit-confirm-desc');
+    if (title) title.textContent = inRun ? '배달을 그만두고 나갈까요?' : '시간 우체국을 나갈까요?';
+    if (desc) {
+      desc.textContent = inRun
+        ? (saved
+          ? '지금 나가도 진행 중인 배달은 저장돼요.\n타이틀의 「이어서 배달」로 다시 이어갈 수 있어요.'
+          : '지금 나가면 이번 배달은 이어할 수 없어요.')
+        : '언제든 다시 찾아올 수 있어요.';
+    }
+    document.getElementById('exit-confirm-modal')?.classList.remove('hidden');
+  }
+
+  /** 종료 확인 모달 닫기 ([계속 달리기] · 뒤로가기) */
+  private hideExitConfirm(): void {
+    document.getElementById('exit-confirm-modal')?.classList.add('hidden');
+  }
+
+  /** [계속 달리기] — 모달을 닫고 전투 중이면 일시정지 해제(타이틀이면 그대로 머문다) */
+  private continueFromExitConfirm(): void {
+    this.hideExitConfirm();
+    if (this.started && !this.over) this.resumeGame();
+  }
+
+  /** [나가기] — 체크포인트를 유지한 채 Screen.close({ confirm: true }) 로 앱을 닫는다(토스 확인 바텀시트) */
+  private confirmExit(): void {
+    if (this.started && !this.over && !this.dailyRunActive) {
+      this.save.flushScheduledSave();
+      this.writeCheckpoint();
+      void AppStorage.flush();
+    }
+    this.hideExitConfirm();
+    void closeScreen({ confirm: true });
+  }
+
   private endRun(cleared: boolean, librarianBonus = false): void {
     if (this.over) return;
+    this.hideExitConfirm();
     // 런 정상 종료(클리어·사망·연장 종료) — 「이어서 배달」 기록을 즉시 지운다
     this.clearCheckpoint();
     // 연장 근무 중에는 클리어가 이미 인정된 상태 → 사망·종료 모두 배달 완료(cleared)로 기록한다
@@ -15907,8 +16013,8 @@ export class GameScene {
   }
 }
 
-export function startGameScene(cfg: EngineConfig): GameScene {
-  const scene = new GameScene(cfg);
+export function startGameScene(cfg: EngineConfig, menu: MenuControllerHandle | null = null): GameScene {
+  const scene = new GameScene(cfg, menu);
   scene.startLoop();
   return scene;
 }

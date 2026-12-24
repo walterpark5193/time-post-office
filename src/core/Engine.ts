@@ -27,7 +27,7 @@ export function startMainGame(cfg: EngineConfig): void {
   if (startBtn) startBtn.textContent = '배달 출발!';
 
   const menu = initMainMenu(cfg.game.characters[0]?.name ?? '');
-  startGameScene(cfg);
+  startGameScene(cfg, menu);
   queueMicrotask(() => {
     menu.syncSelectionSummary();
   });
