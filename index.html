@@ -690,6 +690,9 @@
           </div>
           <div class="card-sub">잠금이 풀린 뒤 카드를 눌러 선택합니다.</div>
         </button>
+        <button type="button" class="card-codex-btn hidden" data-codex-slot="0" title="도감 보기" aria-label="도감 보기">
+          <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 6C10.23 4.82 8.04 4.29 5.16 4.4c-.99 0-1.76.77-1.76 1.76v10.78c0 .99.77 1.76 1.76 1.76 2.64-.11 4.95.44 7.04 1.65"/><path d="M12 6C13.77 4.82 15.96 4.29 18.84 4.4c.99 0 1.76.77 1.76 1.76v10.78c0 .99-.77 1.76-1.76 1.76-2.64-.11-4.95.44-7.04 1.65"/><path d="M12 6v14.3"/></svg>
+        </button>
         <button type="button" class="card-banish-btn hidden" data-banish-slot="0" title="이 카드를 이번 판 후보에서 제외" aria-label="제외">
           <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="8.4"/><path class="ico-accent" d="M6.1 17.9 17.9 6.1"/></svg>
         </button>
@@ -706,6 +709,9 @@
             <div class="card-name">우표 자석 확인</div>
           </div>
           <div class="card-sub">잠금 중 실수로 눌리는 입력을 막습니다.</div>
+        </button>
+        <button type="button" class="card-codex-btn hidden" data-codex-slot="1" title="도감 보기" aria-label="도감 보기">
+          <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 6C10.23 4.82 8.04 4.29 5.16 4.4c-.99 0-1.76.77-1.76 1.76v10.78c0 .99.77 1.76 1.76 1.76 2.64-.11 4.95.44 7.04 1.65"/><path d="M12 6C13.77 4.82 15.96 4.29 18.84 4.4c.99 0 1.76.77 1.76 1.76v10.78c0 .99-.77 1.76-1.76 1.76-2.64-.11-4.95.44-7.04 1.65"/><path d="M12 6v14.3"/></svg>
         </button>
         <button type="button" class="card-banish-btn hidden" data-banish-slot="1" title="이 카드를 이번 판 후보에서 제외" aria-label="제외">
           <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="8.4"/><path class="ico-accent" d="M6.1 17.9 17.9 6.1"/></svg>
@@ -724,6 +730,9 @@
           </div>
           <div class="card-sub">선택 시 기념 우표 +5 저장 연동</div>
         </button>
+        <button type="button" class="card-codex-btn hidden" data-codex-slot="2" title="도감 보기" aria-label="도감 보기">
+          <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 6C10.23 4.82 8.04 4.29 5.16 4.4c-.99 0-1.76.77-1.76 1.76v10.78c0 .99.77 1.76 1.76 1.76 2.64-.11 4.95.44 7.04 1.65"/><path d="M12 6C13.77 4.82 15.96 4.29 18.84 4.4c.99 0 1.76.77 1.76 1.76v10.78c0 .99-.77 1.76-1.76 1.76-2.64-.11-4.95.44-7.04 1.65"/><path d="M12 6v14.3"/></svg>
+        </button>
         <button type="button" class="card-banish-btn hidden" data-banish-slot="2" title="이 카드를 이번 판 후보에서 제외" aria-label="제외">
           <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="8.4"/><path class="ico-accent" d="M6.1 17.9 17.9 6.1"/></svg>
         </button>
@@ -739,6 +748,24 @@
       <summary id="levelup-recipe-summary" class="levelup-recipe-summary">진화·합체 조합표 보기</summary>
       <div id="levelup-recipe-body" class="levelup-recipe-body"></div>
     </details>
+  </div>
+</div>
+
+<!-- 인게임 무기 도감 미니 팝업 — 레벨업 카드의 도감 버튼으로 연다.
+     #card-popup-modal 위 레이어(z48)라 뒤의 레벨업 선택 팝업·일시정지 상태는 그대로 유지된다. -->
+<div id="codex-quick-modal" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="codex-quick-title">
+  <div class="modal-box codex-quick-box modal-scroll">
+    <div class="codex-quick-head">
+      <span id="codex-quick-icon" class="codex-quick-icon" aria-hidden="true"></span>
+      <div class="codex-quick-title-wrap">
+        <div id="codex-quick-badges" class="codex-quick-badges"></div>
+        <h2 id="codex-quick-title" class="codex-quick-title"></h2>
+      </div>
+      <button id="btn-codex-quick-close" type="button" class="btn icon-btn codex-quick-close" aria-label="닫기" title="닫기">
+        <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6.4 6.4 17.6 17.6M17.6 6.4 6.4 17.6"/></svg>
+      </button>
+    </div>
+    <div id="codex-quick-body" class="codex-quick-body"></div>
   </div>
 </div>
 

@@ -144,7 +144,7 @@ import {
  * - 범위 밖: 우체국 확장.
  */
 
-/** 레벨업 보조 장비 카드의 「진화 재료」 한 건 — 기본 무기 아이콘 → 진화 무기 아이콘 */
+/** 레벨업 보조 장비 「진화 재료」 한 건 — 인게임 보조 장비 도감 팝업에서 기본 무기 → 진화 무기 아이콘으로 보여 준다 */
 interface EvoMat {
   baseIconId: string; evoIconId: string; name: string; evoName: string;
 }
@@ -153,8 +153,6 @@ interface Choice {
   id: string; tag: string; axis?: string; axisIcon?: string; name: string; sub: string; iconId?: string;
   /** 레벨업 카드 「합체 가능」 배지 — 합체 재료이고 상대 무기를 이미 보유 중이며 합체 미완·미진화일 때 */
   fuseReady?: boolean;
-  /** 레벨업 보조 장비 카드의 「진화 재료」 목록 — 텍스트 대신 무기 아이콘(기본 → 진화)으로 표시한다 */
-  evoMats?: EvoMat[];
 }
 
 /** 무기 하나로 진행할 수 있는 조합식 묶음 — 일시정지·상단 HUD·도감 드로어 공용 */
@@ -475,6 +473,8 @@ export class GameScene {
   private readonly currentLevelUpChoices: Choice[] = [];
   /** 현재 카드 팝업이 레벨업인지 (소포 상자 진화 선택에서는 리롤 버튼 숨김) */
   private levelUpPopupOpen = false;
+  /** 인게임 무기 도감 미니 팝업(#codex-quick-modal) 열림 — 레벨업 선택 상태는 그대로 둔다 */
+  private quickCodexOpen = false;
   private started = false; private paused = true; private over = false;
   /** 메인 메뉴 상태 핸들 — 앱인토스 backEvent 라우팅이 화면·뒤로가기를 묻는다 (Engine 이 넘긴다) */
   private readonly menu: MenuControllerHandle | null;
@@ -2095,6 +2095,31 @@ export class GameScene {
     for (const btn of document.querySelectorAll<HTMLButtonElement>('#card-list .card-banish-btn')) {
       btn.addEventListener('click', () => this.banishLevelUpCard(Number(btn.dataset.banishSlot)));
     }
+    // 카드별 도감 버튼 — 카드 <button> 바깥(같은 .card-cell 안)이라 중첩 버튼이 아니다.
+    // 클릭해도 카드 선택(pointerdown/up 무장)과 겹치지 않게 stopPropagation 으로만 도감 팝업을 연다.
+    for (const btn of document.querySelectorAll<HTMLButtonElement>('#card-list .card-codex-btn')) {
+      btn.addEventListener('click', (e: MouseEvent) => {
+        e.stopPropagation();
+        this.openQuickCodex(Number(btn.dataset.codexSlot));
+      });
+    }
+    // 인게임 도감 미니 팝업 닫기 — ✕ 버튼 · 배경 클릭 · ESC(캡처) · 뒤로가기 이벤트
+    document.getElementById('btn-codex-quick-close')?.addEventListener('click', () => this.closeQuickCodex());
+    const quickCodexModal = document.getElementById('codex-quick-modal');
+    quickCodexModal?.addEventListener('click', (e: MouseEvent) => {
+      if (e.target === quickCodexModal) this.closeQuickCodex();
+    });
+    window.addEventListener('keydown', (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || !this.quickCodexOpen) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      this.closeQuickCodex();
+    }, true);
+    window.addEventListener(MENU_BACK_EVENT, (e: Event) => {
+      if (!this.quickCodexOpen) return;
+      e.preventDefault();
+      this.closeQuickCodex();
+    });
     document.getElementById('btn-resume')!.addEventListener('click', () => this.resumeGame());
     // 앱인토스 종료 확인 모달 (E6) — [계속 달리기] · [나가기] · 일시정지 모달의 [배달 그만두고 나가기]
     document.getElementById('btn-exit-continue')?.addEventListener('click', () => this.continueFromExitConfirm());
@@ -4721,7 +4746,7 @@ export class GameScene {
     this.ruleElizabethReflectCount = 0; this.ruleElizabethReflectDamage = 0;
     this.ruleRecoBonusDamage = 0;
     this.ruleNovaFeverCount = 0; this.ruleNovaFeverSec = 0; this.ruleNovaBonusSec = 0;
-    this.levelUpPopupOpen = false; this.updateLevelUpControls();
+    this.levelUpPopupOpen = false; this.closeQuickCodex(); this.updateLevelUpControls();
     this.pendingChests = 0; this.pendingClear = false; this.metaAwarded = false;
     // 배달 일지: 이번 판 기여분·결과 표시용 목록을 초기화한다
     this.journalRun.survivalSec = 0; this.journalRun.kills = 0;
@@ -5283,6 +5308,8 @@ export class GameScene {
    * → 하위 메뉴면 MENU_BACK_EVENT 1스텝 뒤로 → 최상위 타이틀에서만 종료 확인 모달.
    */
   private handleBackEvent(): void {
+    // 인게임 도감 미니 팝업 → 뒤로가기는 이 팝업만 닫는다 (뒤의 레벨업 선택은 그대로)
+    if (this.quickCodexOpen) { this.closeQuickCodex(); return; }
     const action: BackAction = resolveBackAction(this.backRoutingState());
     switch (action) {
       case 'close-exit-confirm': this.continueFromExitConfirm(); break;
@@ -6069,6 +6096,7 @@ export class GameScene {
     this.input.resetAll();
     this.accumulator = 0; this.lastRafMs = 0;
     if (this.cardPopup.isOpen) this.cardPopup.close();
+    this.closeQuickCodex();
     modal.classList.remove('hidden');
     modal.classList.add('is-locked');
     const buttons = Array.from(modal.querySelectorAll<HTMLButtonElement>('.overtime-choice'));
@@ -6375,6 +6403,7 @@ export class GameScene {
 
   /** 진화 후보 2개 이상: 기존 PopupGuard(350ms/pointerup) 선택 팝업 재사용 (최대 3장 표시) */
   private openEvolutionChoice(candidates: number[]): void {
+    this.closeQuickCodex();
     const choices: Choice[] = candidates.slice(0, 3).map((i) => {
       const evo = this.evolutionByWeapon[i]!;
       const w = this.cfg.game.weapons[i];
@@ -6522,32 +6551,156 @@ export class GameScene {
     return true;
   }
 
-  /** 진화 레시피 힌트 (레벨업 카드 표시 전용 — 밸런스·진화 판정 무변경) */
-  private evolutionHintForWeapon(weaponIdx: number): string {
-    const evo = this.evolutionByWeapon[weaponIdx];
-    if (!evo || this.evolved[weaponIdx] === 1) return '';
-    const pIdx = this.evoPassiveIdx[weaponIdx];
-    const passive = pIdx >= 0 ? this.cfg.game.passives[pIdx] : null;
-    const passiveReady = pIdx >= 0 && this.passiveLevel[pIdx] >= 1;
-    return '\n진화 「' + evo.name + '」 ← Lv.' + this.cfg.game.weaponMaxLevel
-      + ' + ' + (passive ? passive.name : evo.passiveId)
-      + (passiveReady ? ' (보유)' : ' (미보유)') + ' + 소포 상자';
+  /* ---------------- 레벨업 카드 도감 보기 — 인게임 무기 도감 미니 팝업 ---------------- */
+
+  /** 레벨업 카드별 도감 버튼 표시·문구 동기화 — 무기(w:)·합체(fuse:)·보조 장비(p:) 카드에만 보인다(회복·진화 선택 카드 없음) */
+  private syncCodexButtons(): void {
+    for (const btn of document.querySelectorAll<HTMLButtonElement>('#card-list .card-codex-btn')) {
+      const card = this.currentLevelUpChoices[Number(btn.dataset.codexSlot)];
+      const usable = !!card && (card.id.startsWith('w:') || card.id.startsWith('p:') || card.id.startsWith('fuse:'));
+      btn.classList.toggle('hidden', !usable);
+      if (usable) btn.setAttribute('aria-label', card.name + ' 도감 보기');
+    }
   }
 
-  /** 합체 레시피 힌트 (레벨업 카드 표시 전용) — 짝 무기도 Lv.8이면 합체 카드가 등장한다 (패시브 불필요) */
-  private fusionHintForWeapon(weaponIdx: number): string {
-    const g = this.cfg.game;
-    let out = '';
-    for (const fi of this.fusionIdxList) {
-      const a = this.fusionPairA[fi]; const b = this.fusionPairB[fi];
-      if (a !== weaponIdx && b !== weaponIdx) continue;
-      if (this.weaponLevel[fi] > 0 || this.evolved[a] === 1 || this.evolved[b] === 1) continue;
-      const f = this.fusionByWeapon[fi]!;
-      const other = a === weaponIdx ? b : a;
-      out += '\n합체 「' + f.name + '」 ← ' + g.weapons[other].name + ' Lv.' + g.weaponMaxLevel
-        + ' 도 함께 (패시브 불필요)';
+  /**
+   * 레벨업 카드의 도감 버튼 → 인게임 무기 도감 미니 팝업.
+   * 카드를 선택하지 않고 장비 상세(역할·수치·진화/합체 레시피)만 #codex-quick-modal 에 띄운다.
+   * 뒤의 레벨업 선택 팝업·일시정지 상태는 건드리지 않는다 — 닫으면 그대로 카드를 고를 수 있다.
+   */
+  private openQuickCodex(slot: number): void {
+    const card = this.currentLevelUpChoices[slot];
+    const modal = document.getElementById('codex-quick-modal');
+    if (!card || !modal || !this.cardPopup.isOpen) return;
+    if (!this.buildQuickCodexContent(card)) return;
+    this.quickCodexOpen = true;
+    modal.classList.remove('hidden');
+    const box = modal.querySelector<HTMLElement>('.codex-quick-box');
+    if (box) box.scrollTop = 0;
+    document.getElementById('btn-codex-quick-close')?.focus({ preventScroll: true });
+  }
+
+  /** 인게임 도감 미니 팝업 닫기 — 레벨업 선택 팝업·일시정지 상태는 그대로 둔다 */
+  private closeQuickCodex(): void {
+    if (!this.quickCodexOpen) return;
+    this.quickCodexOpen = false;
+    document.getElementById('codex-quick-modal')?.classList.add('hidden');
+  }
+
+  /** 도감 미니 팝업 머리(아이콘·분류 배지·이름) — 도감 카드와 같은 배지(.codex-badge + 아이콘) */
+  private fillQuickCodexHead(iconId: string, name: string, kinds: Array<'evo' | 'fusion' | 'route'>): void {
+    const iconWrap = document.getElementById('codex-quick-icon');
+    const badgesEl = document.getElementById('codex-quick-badges');
+    const titleEl = document.getElementById('codex-quick-title');
+    if (!iconWrap || !badgesEl || !titleEl) return;
+    iconWrap.textContent = '';
+    iconWrap.appendChild(this.createCodexIcon(iconId, 'lg'));
+    badgesEl.textContent = '';
+    for (const kind of kinds) {
+      const badge = document.createElement('span');
+      badge.className = 'codex-badge ' + (kind === 'evo' ? 'is-evo' : kind === 'fusion' ? 'is-fusion' : 'is-route');
+      badge.textContent = kind === 'evo' ? '진화' : kind === 'fusion' ? '합체' : '배달 노선';
+      badge.prepend(createCodexBadgeIcon(kind));
+      badgesEl.appendChild(badge);
     }
-    return out;
+    titleEl.textContent = name;
+  }
+
+  /** 기본 수치 한 줄 — 피해 · 재사용 (레벨업 카드 sub 과 같은 문구) */
+  private makeQuickCodexStats(w: WeaponDef): HTMLElement {
+    const row = document.createElement('div');
+    row.className = 'codex-quick-stats';
+    const label = document.createElement('span');
+    label.className = 'codex-quick-stats-label';
+    label.textContent = '기본 수치';
+    const value = document.createElement('span');
+    appendHighlightedText(value, '피해 ' + w.damage + ' · 재사용 ' + w.cooldownSec + '초');
+    row.append(label, value);
+    return row;
+  }
+
+  /**
+   * 레벨업 카드 한 장의 도감 팝업 내용을 채운다.
+   * · 무기(w:) — 역할·수치 + 도감 드로어(진화/합체 조합, 미발견 결과는 ???)
+   * · 합체(fuse:) — 합체 효과·수치 + 합체 조합식·재료 무기(도감 합체 드로어 재사용)
+   * · 보조 장비(p:) — 효과 + 이 장비로 진화하는 무기 목록(미발견 ???)
+   */
+  private buildQuickCodexContent(card: Choice): boolean {
+    const g = this.cfg.game;
+    const body = document.getElementById('codex-quick-body');
+    if (!body) return false;
+    body.textContent = '';
+    if (card.id.startsWith('w:')) {
+      const idx = Number(card.id.slice(2));
+      const w = g.weapons[idx];
+      if (!w) return false;
+      const evo = this.evolutionByWeapon[idx];
+      const kinds: Array<'evo' | 'fusion' | 'route'> = [];
+      if (evo && this.evolved[idx] !== 1) kinds.push('evo');
+      if (this.isRouteLinkWeapon(w)) kinds.push('route');
+      this.fillQuickCodexHead(card.iconId ?? w.id, card.name, kinds);
+      const role = document.createElement('div');
+      role.className = 'codex-quick-role';
+      appendHighlightedText(role, w.role);
+      body.append(role, this.makeQuickCodexStats(w), this.buildCodexWeaponDrawer(idx));
+      return true;
+    }
+    if (card.id.startsWith('fuse:')) {
+      const fi = Number(card.id.slice(5));
+      const f = this.fusionByWeapon[fi];
+      const w = g.weapons[fi];
+      if (!f || !w) return false;
+      const kinds: Array<'evo' | 'fusion' | 'route'> = ['fusion'];
+      if (this.isRouteLinkWeapon(w)) kinds.push('route');
+      this.fillQuickCodexHead(card.iconId ?? 'fuse:' + f.weaponA + '+' + f.weaponB, f.name, kinds);
+      const desc = document.createElement('div');
+      desc.className = 'codex-quick-desc';
+      appendHighlightedText(desc, f.desc);
+      body.append(desc, this.makeQuickCodexStats(w), this.buildCodexFusionDrawer(fi));
+      return true;
+    }
+    if (card.id.startsWith('p:')) {
+      const idx = Number(card.id.slice(2));
+      const p = g.passives[idx];
+      if (!p) return false;
+      this.fillQuickCodexHead(p.id, p.name, []);
+      const desc = document.createElement('div');
+      desc.className = 'codex-quick-desc';
+      appendHighlightedText(desc, p.desc);
+      body.append(desc, this.buildQuickCodexPassiveLinks(idx));
+      return true;
+    }
+    return false;
+  }
+
+  /** 보조 장비 도감 팝업 — 이 보조 장비로 진화하는 무기 목록(기본 → 진화, 미발견은 ???) */
+  private buildQuickCodexPassiveLinks(passiveIdx: number): HTMLElement {
+    const links = document.createElement('div');
+    links.className = 'codex-evlinks';
+    const label = document.createElement('span');
+    label.className = 'codex-recipe-label';
+    label.textContent = '이 보조 장비로 진화하는 무기';
+    links.appendChild(label);
+    const mats = this.evolutionMatsForPassive(passiveIdx);
+    for (const m of mats) {
+      const row = document.createElement('div');
+      row.className = 'codex-evlink';
+      row.appendChild(this.makeCodexRecipePart(m.baseIconId, m.name, '', !this.isDiscovered('weapons', m.baseIconId)));
+      const arrow = document.createElement('span');
+      arrow.className = 'codex-op codex-arrow';
+      arrow.textContent = '→';
+      row.appendChild(arrow);
+      row.appendChild(this.makeCodexRecipePart(m.evoIconId, m.evoName, 'codex-part-evo',
+        !this.isDiscovered('evolutions', m.evoIconId)));
+      links.appendChild(row);
+    }
+    if (mats.length === 0) {
+      const none = document.createElement('span');
+      none.className = 'codex-none';
+      none.textContent = '진화 무기 없음';
+      links.appendChild(none);
+    }
+    return links;
   }
 
   /** 보조 장비 카드 「진화 재료」 — 이 패시브로 진화하는 미진화 무기를 기본 아이콘 → 진화 아이콘 순서로 수집 */
@@ -6629,8 +6782,7 @@ export class GameScene {
         axisIcon: axisIconForWeapon(w) ?? undefined,
         name: this.evolved[i] === 1 && this.evolutionByWeapon[i]
           ? this.evolutionByWeapon[i]!.name : w.name,
-        sub: w.role + ' · 피해 ' + w.damage + ' · 재사용 ' + w.cooldownSec + '초 (1레벨 기준)'
-          + this.evolutionHintForWeapon(i) + this.fusionHintForWeapon(i),
+        sub: w.role + ' · 피해 ' + w.damage + ' · 재사용 ' + w.cooldownSec + '초',
         iconId: this.evolved[i] === 1 && this.evolutionByWeapon[i]
           ? 'evo:' + w.id : w.id,
         fuseReady: this.fusionReadyForWeaponCard(i)
@@ -6646,7 +6798,6 @@ export class GameScene {
         id: 'p:' + i,
         tag: lv === 0 ? '새 보조 장비' : '보조 ' + lv + ' → ' + (lv + 1) + '레벨',
         name: p.name, sub: p.desc,
-        evoMats: this.evolutionMatsForPassive(i),
         iconId: p.id
       });
     }
@@ -6655,16 +6806,13 @@ export class GameScene {
       if (!this.fusionChoiceEligible(fi)) continue;
       const f = this.fusionByWeapon[fi]!;
       const w = g.weapons[fi];
-      const wa = g.weapons[this.fusionPairA[fi]];
-      const wb = g.weapons[this.fusionPairB[fi]];
       pool.push({
         id: 'fuse:' + fi,
         tag: '합체',
         axis: this.weaponAxisLabel(w),
         axisIcon: axisIconForWeapon(w) ?? undefined,
         name: f.name,
-        sub: wa.name + ' + ' + wb.name + ' → 합체 · Lv.' + g.weaponMaxLevel + ' 고정 · 추가 진화 불가\n'
-          + f.desc + '\n두 무기의 진화는 사라집니다',
+        sub: f.desc + '\nLv.' + g.weaponMaxLevel + ' 고정 · 진화 불가',
         iconId: 'fuse:' + f.weaponA + '+' + f.weaponB
       });
     }
@@ -6895,6 +7043,7 @@ export class GameScene {
       autoAll.textContent = '남은 ' + this.pendingLevels + '회 자동 선택';
     }
     this.syncBanishButtons();
+    this.syncCodexButtons();
     this.renderLevelUpRecipes();
   }
 
@@ -7190,6 +7339,7 @@ export class GameScene {
   }
 
   private applyChoice(cardId: string): void {
+    this.closeQuickCodex();
     this.levelUpPopupOpen = false; this.updateLevelUpControls();
     this.audio.playTone(this.cfg.audio.cardToneHz, this.cfg.audio.toneDurationSec, this.cfg.audio.toneGain, 'triangle');
     // PR #122: 카드 선택 완료로 배달 복귀 — 플레이어·주변 적 스쿼시와 레벨 칩 펀치가 함께 재생된다
