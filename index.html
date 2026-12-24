@@ -226,7 +226,29 @@
       <div id="death-mode-badge" class="death-mode-badge hidden">특급 배달 · 보상 60%</div>
       <div class="pill" id="death-pill">반송장</div>
       <h2 class="modal-title" id="death-title">배달 실패</h2>
-      <p class="modal-desc" id="death-desc"></p>
+      <!-- 핵심 수치 4칸 — 생존·레벨·처치·우표 (GameScene.refreshResultStats 가 갱신) -->
+      <div id="death-stats" class="death-stats" aria-label="이번 판 기록">
+        <div class="death-stat">
+          <span class="death-stat-label">생존</span>
+          <strong class="death-stat-value mono" id="death-stat-survival">0분 0초</strong>
+          <span class="death-stat-sub hidden" id="death-stat-overtime"></span>
+        </div>
+        <div class="death-stat">
+          <span class="death-stat-label">레벨</span>
+          <strong class="death-stat-value mono" id="death-stat-level">Lv.1</strong>
+        </div>
+        <div class="death-stat">
+          <span class="death-stat-label">처치</span>
+          <strong class="death-stat-value mono" id="death-stat-kills">0</strong>
+        </div>
+        <div class="death-stat death-stat-stamps">
+          <span class="death-stat-label">우표</span>
+          <strong class="death-stat-value mono" id="death-stat-stamps">+0</strong>
+          <span class="death-stat-sub" id="death-stat-owned">보유 0</span>
+        </div>
+      </div>
+      <!-- 다음 해금 — 결과 화면이 짧은 칩으로 채운다 (잠긴 배달원 이름은 노출하지 않음) -->
+      <div id="death-unlocks" class="death-unlocks hidden"></div>
     </div>
     <!-- 무기별 최종 딜량 리포트 (GameScene이 동적 생성) -->
     <div id="death-report" class="death-report modal-scroll"></div>
