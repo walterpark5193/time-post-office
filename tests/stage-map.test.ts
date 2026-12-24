@@ -202,27 +202,51 @@ test('세부 지도는 기록 칩을 아이콘+숫자로만 그리고 뜻은 ari
   assert.ok(!daily.includes("status.textContent = rec.cleared"), '일일 카드 상태가 아직 글자로 그려진다');
 });
 
-test('세부 지도 HTML 에서 글자 라벨이 아이콘·aria-label 로 바뀌었다', () => {
+test('세부 지도는 v4.1 짧은 라벨만 복원하고 자세한 뜻은 aria-label 이 전한다', () => {
   const root = process.cwd();
-  const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+  const read = (rel: string): string => fs.readFileSync(path.join(root, rel), 'utf8');
+  const html = read('index.html');
   const from = html.indexOf('id="stage-detail-view"');
   const to = html.indexOf('<!-- 화면 4: 영구 강화', from);
   assert.ok(from > 0 && to > from);
   const detail = html.slice(from, to);
-  // 사라진 글자 라벨
-  for (const gone of ['정규 · 무기 6칸', '특급 · 무기 4칸', '>배달 방식<', '>특급 빌드 방향<', '>야간 할증<',
-    '>적 강화 · 보상 +60%<', '>오늘의 특급<', '배달원 · 근무지 · 변형 규칙', '오늘의 특급 출발 · 우표 +50\n']) {
-    assert.ok(!detail.includes(gone), `세부 지도에 글자 라벨이 남아 있다: ${gone}`);
+  // v4.1 복원한 짧은 라벨 — 모드: [시계] 15분 정규 / [검] 무기 6칸, [번개] 5분 특급 / [검] 무기 4칸
+  //   배달 방식 머리말 · 야간 할증 줄: 야간 할증 · 적↑ · +60%
+  for (const keepText of ['>배달 방식<', '>15분<', '>정규<', '>5분<', '>특급<', '>무기<', '>칸<', '>야간 할증<', '>적↑<', '>+60%<']) {
+    assert.ok(detail.includes(keepText), `세부 지도에 짧은 라벨이 없다: ${keepText}`);
+  }
+  // 여전히 없는 긴 글자 라벨 (아이콘·짧은 단어로만)
+  for (const gone of ['정규 · 무기 6칸', '특급 · 무기 4칸', '>특급 빌드 방향<', '>적 강화 · 보상 +60%<',
+    '>오늘의 특급<', '배달원 · 근무지 · 변형 규칙', '오늘의 특급 출발 · 우표 +50\n']) {
+    assert.ok(!detail.includes(gone), `세부 지도에 긴 글자 라벨이 남아 있다: ${gone}`);
   }
   // 아이콘 + aria-label
   for (const keep of ['aria-label="정규 15분 · 무기 6칸"', 'aria-label="특급 5분 · 무기 4칸"',
     'aria-label="배달 방식"', 'aria-label="야간 할증 — 적 강화 · 보상 +60%"',
+    'title="야간 할증 — 적 HP +40% · 이속 +15% · 스폰 +25% / 보상 +60%"',
     'aria-label="오늘의 특급"', 'aria-label="오늘의 특급 출발 · 우표 +50"', 'aria-label="미완료"',
     'map-ico map-ico-clock', 'map-ico map-ico-bolt', 'map-ico map-ico-blade', 'map-ico map-ico-moon',
     'map-ico map-ico-enemyUp', 'map-ico map-ico-daily']) {
     assert.ok(detail.includes(keep), `세부 지도에 아이콘/접근성 라벨이 없다: ${keep}`);
   }
+  // 모드 버튼 두 개의 구성 — 아이콘 + 시간 + 모드 이름, 아래 아이콘 + 무기 칸 수
+  const normal = detail.slice(detail.indexOf('id="btn-mode-normal"'), detail.indexOf('id="btn-mode-express"'));
+  const express = detail.slice(detail.indexOf('id="btn-mode-express"'), detail.indexOf('id="quick-build-box"'));
+  assert.ok(normal.includes('map-ico-clock') && normal.includes('>15분<') && normal.includes('>정규<') && normal.includes('map-ico-blade') && normal.includes('>무기<') && normal.includes('>6<') && normal.includes('>칸<'), '정규 버튼 구성이 v4.1 과 다르다');
+  assert.ok(express.includes('map-ico-bolt') && express.includes('>5분<') && express.includes('>특급<') && express.includes('map-ico-blade') && express.includes('>무기<') && express.includes('>4<') && express.includes('>칸<'), '특급 버튼 구성이 v4.1 과 다르다');
+  assert.ok(detail.indexOf('>15분<') < detail.indexOf('>정규<') && detail.indexOf('>무기<', normal.indexOf('>정규<')) > detail.indexOf('>정규<'), '정규 버튼은 시간·모드 이름이 위, 무기 칸 수가 아래에 온다');
+  // 야간 할증 줄 순서 — [달] 야간 할증 → [해골↑] 적↑ → [우표 +60%]
+  const night = detail.slice(detail.indexOf('id="btn-night-surcharge"'), detail.indexOf('id="daily-challenge-card"'));
+  const nTitle = night.indexOf('>야간 할증<');
+  const nEnemy = night.indexOf('>적↑<');
+  const nReward = night.indexOf('>+60%<');
+  assert.ok(nTitle > 0 && night.indexOf('map-ico-moon') < nTitle && nTitle < nEnemy && night.indexOf('map-ico-enemyUp') < nEnemy && nEnemy < nReward && night.indexOf('map-ico-stamp') < nReward, '야간 할증 줄 순서가 v4.1 과 다르다');
+  // v4.1 스타일 — 새 라벨 클래스가 CSS 에 있다
+  const css = read('src/styles/main.css');
+  for (const cls of ['.detail-section-word', '.mode-node-kind', '.mode-node-word', '.mode-node-slot', '.mode-node-unit', '.night-toggle-title', '.night-fx-word']) {
+    assert.ok(css.includes(cls), `CSS 에 ${cls} 스타일이 없다`);
+  }
   // 하단 주 CTA 문구는 유지 (시작 버튼 글자는 GameScene 이 '배달 출발!' 로 되돌린다)
-  const game = fs.readFileSync(path.join(root, 'src/game/GameScene.ts'), 'utf8');
+  const game = read('src/game/GameScene.ts');
   assert.ok(game.includes("startBtn.textContent = '배달 출발!'"), '주 CTA 문구가 사라졌다');
 });

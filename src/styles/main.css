@@ -5357,10 +5357,20 @@ body[data-app-mode="game"] #start-overlay[data-menu-screen="journal"] [data-scre
   color: var(--brass);
 }
 .night-toggle-icon svg { width: 18px; height: 18px; display: block; }
-/* v4: 문구 대신 아이콘 — [달] [해골↑] [우표 +60%] [스위치] */
+/* v4.1: 문구 대신 아이콘 + 짧은 라벨 — [달] 야간 할증 · [해골↑] 적↑ · [우표 +60%] · 스위치 */
+.night-toggle-title {
+  flex: 0 0 auto;
+  font-size: 14px;
+  font-weight: 800;
+  color: var(--ink);
+  line-height: 1.1;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+}
 .night-toggle-fx { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 10px; }
-.night-fx { display: inline-flex; align-items: center; gap: 4px; color: var(--ink-2); line-height: 1; }
+.night-fx { display: inline-flex; align-items: center; gap: 4px; color: var(--ink-2); line-height: 1; white-space: nowrap; }
 .night-fx .map-ico { width: 17px; height: 17px; flex: 0 0 auto; }
+.night-fx-word { font-size: 13px; font-weight: 800; line-height: 1; white-space: nowrap; }
 .night-fx-enemy { color: var(--red-dark); }
 .night-fx-reward {
   padding: 4px 9px; border-radius: 999px;
@@ -6120,6 +6130,7 @@ button:focus-visible, [tabindex]:focus-visible { outline: 3px solid var(--amber,
   color: var(--brass); text-align: left; line-height: 1.2;
 }
 .detail-section-label .map-ico { width: 16px; height: 16px; flex: 0 0 auto; }
+.detail-section-word { flex: 0 0 auto; font-size: 11px; font-weight: 800; letter-spacing: 0.08em; line-height: 1.2; }
 .detail-section-label::after { content: ''; flex: 1 1 auto; border-top: 1px dotted rgba(120, 90, 50, .45); }
 .stage-scene-banner {
   position: relative;
@@ -6186,16 +6197,28 @@ button:focus-visible, [tabindex]:focus-visible { outline: 3px solid var(--amber,
 .mode-node-title { font-size: 24px; font-weight: 800; color: var(--ink); line-height: 1.05; }
 .mode-node-main { display: inline-flex; align-items: center; gap: 5px; line-height: 1.05; }
 .mode-node-main .map-ico { width: 17px; height: 17px; flex: 0 0 auto; }
+/* v4.1: 모드 이름을 작게 덧붙인다 — '15분 정규' · '5분 특급' */
+.mode-node-kind {
+  font-size: 11.5px; font-weight: 800; color: var(--ink-2); line-height: 1.1;
+  letter-spacing: 0.02em; white-space: nowrap;
+}
 .mode-node-sub {
   display: inline-flex; align-items: center; justify-content: center; gap: 4px;
-  font-size: 11.5px; font-weight: 700; color: var(--ink-3);
+  font-size: 11.5px; font-weight: 700; color: var(--ink-3); white-space: nowrap;
 }
 .mode-node-sub .map-ico { width: 13px; height: 13px; flex: 0 0 auto; }
-.mode-node-sub .chip-num { font-size: 12px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.mode-node-sub .chip-num { font-size: 12.5px; font-weight: 800; color: var(--ink); font-variant-numeric: tabular-nums; }
+.mode-node-word { font-size: 12px; font-weight: 700; color: var(--ink-2); line-height: 1; }
+.mode-node-slot { display: inline-flex; align-items: baseline; gap: 1px; }
+.mode-node-unit { font-size: 12px; font-weight: 700; color: var(--ink-2); line-height: 1; }
 #stage-detail-view .quick-mode-box .mode-seg-btn.is-on .mode-node-main .map-ico { color: var(--red-dark); }
 #stage-detail-view .quick-mode-box .mode-seg-btn.is-on .mode-node-sub .map-ico { color: var(--ink-2); }
 #stage-detail-view .quick-mode-box .mode-seg-btn.is-on .mode-node-title { color: var(--red-dark); }
+#stage-detail-view .quick-mode-box .mode-seg-btn.is-on .mode-node-kind { color: var(--red-dark); }
 #stage-detail-view .quick-mode-box .mode-seg-btn.is-on .mode-node-sub { color: var(--ink-2); }
+#stage-detail-view .quick-mode-box .mode-seg-btn.is-on .mode-node-sub .chip-num,
+#stage-detail-view .quick-mode-box .mode-seg-btn.is-on .mode-node-word,
+#stage-detail-view .quick-mode-box .mode-seg-btn.is-on .mode-node-unit { color: var(--ink-2); }
 /* 특급 빌드 방향 — 특급 모드에서만 펼쳐지는 보조 선택 */
 #stage-detail-view .quick-build-box { display: flex; flex-direction: column; gap: 6px; margin: 0; }
 #stage-detail-view .quick-build-row { display: flex; gap: 6px; justify-content: center; }
@@ -6259,13 +6282,16 @@ button:focus-visible, [tabindex]:focus-visible { outline: 3px solid var(--amber,
   .detail-section-label { font-size: 10.5px; }
   #stage-detail-view .quick-mode-box .mode-seg-btn { min-height: 48px; padding: 3px 8px; }
   .mode-node-title { font-size: 19px; }
+  .detail-section-word { font-size: 10.5px; }
   .stage-scene-banner { aspect-ratio: 8 / 2.55; }
   .stage-record-chips { margin-top: 6px; }
-  .night-toggle { min-height: 44px; padding: 4px 10px; }
+  .night-toggle { min-height: 44px; padding: 4px 10px; gap: 7px; }
   .night-toggle-icon { width: 26px; height: 26px; }
+  .night-toggle-title { font-size: 12.5px; }
   .night-toggle-fx { gap: 6px; }
   .night-fx { gap: 3px; }
   .night-fx .map-ico { width: 15px; height: 15px; }
+  .night-fx-word { font-size: 12px; }
   .night-fx-reward { padding: 3px 7px; }
   .night-fx-num { font-size: 12.5px; }
   .daily-card { padding: 4px 10px 5px; gap: 2px; }
