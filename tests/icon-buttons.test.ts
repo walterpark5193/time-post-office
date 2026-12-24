@@ -38,6 +38,8 @@ const ICON_ONLY = [
   'btn-close-save',
   'btn-close-vite',
   'btn-menu-back',
+  'btn-levelup-recipes',
+  'btn-levelup-recipe-close',
 ];
 const ICON_LABEL: Array<[string, string, string]> = [
   ['btn-to-select', '배달원 선택으로', '배달원'],
@@ -81,14 +83,14 @@ test('아이콘 + 짧은 라벨 버튼 4종 — SVG + 「배달원」/「메인�
   }
 });
 
-test('하단 모드 토글 [잠금]·[제외 N] — 인라인 SVG 아이콘 + 라벨·숫자 배지·aria-label·title 유지', () => {
+test('하단 모드 토글 [잠금 N]·[제외 N] — 인라인 SVG 아이콘 + 라벨·숫자 배지·aria-label·title 유지', () => {
   const pin = buttonById('btn-mode-pin');
   assert.ok(pin.includes('card-mode-btn'), '#btn-mode-pin 에 card-mode-btn 클래스가 없다');
   assert.ok(pin.includes('<svg class="card-mode-ico"'), '#btn-mode-pin 에 SVG 아이콘이 없다');
-  assert.ok(pin.includes('aria-label="잠금 모드 (카드 고정)"'), '#btn-mode-pin aria-label 이 바뀌었다');
+  assert.ok(pin.includes('aria-label="잠금 모드 (남은 3회)"'), '#btn-mode-pin aria-label 이 바뀌었다');
   assert.ok(pin.includes('title="켜고 카드를 눌러 고정·해제"'), '#btn-mode-pin title 이 바뀌었다');
   assert.ok(pin.includes('<span class="card-mode-label">잠금</span>'), '#btn-mode-pin 라벨이 없다');
-  assert.ok(!pin.includes('action-count-badge'), '#btn-mode-pin 에 숫자 배지가 있으면 안 된다');
+  assert.ok(pin.includes('<span class="action-count-badge" aria-hidden="true">3</span>'), '#btn-mode-pin 숫자 배지(3)가 없다');
   assert.ok(!EMOJI.test(pin), '#btn-mode-pin 에 이모지가 들어 있다');
   const banish = buttonById('btn-mode-banish');
   assert.ok(banish.includes('card-mode-btn'), '#btn-mode-banish 에 card-mode-btn 클래스가 없다');
@@ -193,6 +195,9 @@ test('아이콘 버튼 CSS — 44×44px 이상 터치 영역과 공통 SVG 선 �
   assert.ok(modeBtn.includes('min-height: 44px;'), '모드 토글 버튼 터치 높이 44px 이 없다');
   const modeIco = css.slice(css.indexOf('.card-mode-ico {'), css.indexOf('.card-mode-ico {') + 260);
   assert.ok(modeIco.includes('width: 16px;') && modeIco.includes('height: 16px;'), '모드 토글 아이콘이 16px 가 아니다');
+  const recipeBtn = css.slice(css.indexOf('.levelup-recipe-btn {'), css.indexOf('.levelup-recipe-btn {') + 420);
+  assert.ok(recipeBtn.includes('width: 44px;') && recipeBtn.includes('height: 44px;'), '조합표 아이콘 버튼 44×44 가 아니다');
+  assert.ok(recipeBtn.includes('min-width: 44px;') && recipeBtn.includes('min-height: 44px;'), '조합표 아이콘 버튼 최소 터치 44px 이 없다');
 });
 
 test('게임 로직 무변경 — 런 종료 해금 판정 호출은 유지', () => {

@@ -1,7 +1,8 @@
 /**
  * LevelUpPin.ts — 레벨업 카드 고정(핀) 규칙 순수 함수 모음 (2026-12-24).
  *
- * - 고정은 횟수 제한·차감 없는 자유 토글(잠금 ↔ 잠금 해제). 선택창이 열려 있는 동안 몇 번이고 되돌릴 수 있다.
+ * - 고정은 판당 3회(`LEVELUP_PIN_PER_RUN`) — 카드를 새로 고정할 때 1회 차감, 이미 고정된 카드의
+ *   해제는 차감 없음. (2026-12-24 동현 님: "잠금도 횟수를 걸어야지. 잠금해제만 차감이 없어.")
  * - 무기(w:)·합체(fuse:)·보조 장비(p:) 카드만 고정 가능 — 회복(heal)·진화 선택(evo:) 카드는 제외.
  * - 리롤: 고정된 슬롯은 같은 자리의 카드를 그대로 두고, 고정되지 않은 슬롯만
  *   남은 풀(고정된 카드 id 제외)에서 직전 미고정 카드 id 를 뺀 채로 재추첨한다.
@@ -13,25 +14,55 @@ export interface PinnableChoice {
   id: string;
 }
 
+/** 판당 잠금(고정) 횟수 — 리롤(3회)과 같은 결, 새로 고정할 때만 1회 차감 */
+export const LEVELUP_PIN_PER_RUN = 3;
+
 /** 카드 고정 가능 여부 — 무기·합체·보조 장비 카드만 (회복·진화 선택 카드 없음) */
 export function isPinnableCardId(id: string): boolean {
   return id.startsWith('w:') || id.startsWith('p:') || id.startsWith('fuse:');
 }
 
+export interface PinToggleResult {
+  /** 실제로 고정 상태가 바뀌었는지 — 없는 슬롯·고정 불가 카드·잠금 횟수 소진(새 고정 불가)이면 false */
+  changed: boolean;
+  /** 처리 후 남은 잠금 횟수 (0..LEVELUP_PIN_PER_RUN) */
+  pinsLeft: number;
+  /** 처리 후 이 슬롯이 고정되어 있는지 */
+  pinned: boolean;
+}
+
 /**
- * 슬롯의 카드 고정 상태를 토글한다 (자유 토글 · 횟수 차감 없음).
- * 반환값은 토글이 실제로 일어났는지 여부 — 슬롯에 카드가 없거나 고정 불가 카드면 false.
+ * 슬롯의 카드 고정 상태를 토글한다 — 잠금 1회 차감 · 잠금 해제는 차감 없음.
+ * - 이미 고정된 슬롯: 해제만 한다 (pinsLeft 불변).
+ * - 고정 안 된 슬롯: pinsLeft > 0 일 때만 고정하고 1 차감. 0이면 changed=false (변화 없음).
+ * 반환값은 바뀐 뒤의 상태와 남은 횟수 — 호출자가 pinsLeft 를 이 값으로 맞춘다.
  */
-export function togglePinnedSlot<T extends PinnableChoice>(
+export function togglePinnedSlotWithCharge<T extends PinnableChoice>(
   pinned: Set<number>,
   slot: number,
   choices: readonly T[],
-): boolean {
+  pinsLeft: number,
+): PinToggleResult {
   const card = choices[slot];
-  if (!card || !isPinnableCardId(card.id)) return false;
-  if (pinned.has(slot)) pinned.delete(slot);
-  else pinned.add(slot);
-  return true;
+  if (!card || !isPinnableCardId(card.id)) return { changed: false, pinsLeft, pinned: false };
+  if (pinned.has(slot)) {
+    pinned.delete(slot);
+    return { changed: true, pinsLeft, pinned: false };
+  }
+  if (pinsLeft <= 0) return { changed: false, pinsLeft, pinned: false };
+  pinned.add(slot);
+  return { changed: true, pinsLeft: pinsLeft - 1, pinned: true };
+}
+
+/** 지금 표시 중인 카드 중 고정된 카드가 한 장이라도 있는지 (고정 가능 카드·유효 슬롯만) */
+export function hasPinnedCard<T extends PinnableChoice>(
+  pinned: ReadonlySet<number>,
+  choices: readonly T[],
+): boolean {
+  for (let i = 0; i < choices.length; i++) {
+    if (pinned.has(i) && isPinnableCardId(choices[i].id)) return true;
+  }
+  return false;
 }
 
 /** 표시 중인 카드가 전부 고정되어 있는지 (선택창이 열려 있을 때만 true 가능) */

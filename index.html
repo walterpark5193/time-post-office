@@ -670,11 +670,11 @@
   <div class="modal-box lg">
     <div class="modal-head-row">
       <h2 class="modal-title" id="card-popup-title" style="margin:0; font-size:16px;">레벨 업! 능력을 고르세요</h2>
-      <span id="card-lock-badge" class="verdict-badge fail mono">잠시 후 선택</span>
+      <button id="btn-levelup-recipes" type="button" class="btn icon-btn levelup-recipe-btn hidden" aria-label="진화·합체 조합표" title="진화·합체 조합표" aria-haspopup="dialog" aria-controls="levelup-recipe-modal">
+        <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M7 4.5h9.5A1.5 1.5 0 0 1 18 6v12.5"/><path d="M7 4.5A1.5 1.5 0 0 0 5.5 6v12A1.5 1.5 0 0 0 7 19.5h10.5A1.5 1.5 0 0 0 19 18H7.5"/><path d="M8.8 8.4h6.2M8.8 11.4h6.2M8.8 14.4h4.2"/></svg>
+        <span id="levelup-recipe-dot" class="levelup-recipe-dot hidden" aria-hidden="true"></span>
+      </button>
     </div>
-    <p id="card-popup-desc" class="modal-desc" style="margin-bottom:10px;">
-      원하는 카드를 눌러 선택하세요.
-    </p>
     <div class="lock-track"><div id="card-lock-bar" class="lock-fill"></div></div>
     <div id="card-list" class="card-grid">
       <div class="card-cell">
@@ -739,9 +739,10 @@
       </div>
     </div>
     <div id="card-mode-row" class="card-mode-row hidden">
-      <button id="btn-mode-pin" type="button" class="btn card-mode-btn" aria-label="잠금 모드 (카드 고정)" aria-pressed="false" title="켜고 카드를 눌러 고정·해제">
+      <button id="btn-mode-pin" type="button" class="btn card-mode-btn" aria-label="잠금 모드 (남은 3회)" aria-pressed="false" title="켜고 카드를 눌러 고정·해제">
         <svg class="card-mode-ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M9.2 3.8h5.6l-.8 4.4 2.6 2.6v1.6H7.4v-1.6l2.6-2.6z"/><path d="M12 12.4v7.8"/></svg>
         <span class="card-mode-label">잠금</span>
+        <span class="action-count-badge" aria-hidden="true">3</span>
       </button>
       <button id="btn-mode-banish" type="button" class="btn card-mode-btn" aria-label="제외 모드 (남은 5회)" aria-pressed="false" title="켜고 카드를 눌러 제외">
         <svg class="card-mode-ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="8.4"/><path class="ico-accent" d="M6.1 17.9 17.9 6.1"/></svg>
@@ -762,10 +763,22 @@
       </button>
       <button id="btn-card-auto-all" type="button" class="btn card-tool-btn card-tool-auto hidden">남은 0회 자동 선택</button>
     </div>
-    <details id="levelup-recipe-panel" class="levelup-recipe hidden">
-      <summary id="levelup-recipe-summary" class="levelup-recipe-summary">진화·합체 조합표 보기</summary>
-      <div id="levelup-recipe-body" class="levelup-recipe-body"></div>
-    </details>
+  </div>
+</div>
+
+<!-- 레벨업 모달 상단 조합표 아이콘 → 진화·합체 조합표 미니 팝업.
+     #card-popup-modal 위 레이어(z48)라 뒤의 레벨업 선택 팝업·일시정지·모드 상태는 그대로 유지된다. -->
+<div id="levelup-recipe-modal" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="levelup-recipe-title">
+  <div class="modal-box levelup-recipe-box modal-scroll">
+    <div class="codex-quick-head">
+      <div class="codex-quick-title-wrap">
+        <h2 id="levelup-recipe-title" class="codex-quick-title">진화·합체 조합표</h2>
+      </div>
+      <button id="btn-levelup-recipe-close" type="button" class="btn icon-btn codex-quick-close" aria-label="닫기" title="닫기">
+        <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6.4 6.4 17.6 17.6M17.6 6.4 6.4 17.6"/></svg>
+      </button>
+    </div>
+    <div id="levelup-recipe-body" class="levelup-recipe-body"></div>
   </div>
 </div>
 

@@ -33,8 +33,14 @@
  *   · doubleAdUsed       — 이번 판에서 결과 2배 광고를 이미 썼는지(결과 화면 전용 · 향후 복구 경로 보호).
  *   · v2 기록(필드 없음)은 used=true 로 마이그레이션한다 — 구 기록으로 복구해 부활·2배를 다시 쓰는 길을
  *     막기 위함이다(진행 데이터는 그대로 보존). v3 기록에서 두 필드가 빠지거나 불리언이 아니면 폐기한다.
+ *
+ * v3 선택 필드 추가(2026-12-24 레벨업 잠금 횟수 — 버전 3 유지)
+ *   · pinLeft            — 이번 판 남은 레벨업 카드 잠금(고정) 횟수(0..LEVELUP_PIN_PER_RUN=3).
+ *                           v3 기록에 필드가 없으면(이 필드가 생기기 전 기록) 기본값 LEVELUP_PIN_PER_RUN으로 채우고,
+ *                           있으면 0..LEVELUP_PIN_PER_RUN 정수만 통과시킨다(범위 밖·소수·문자열은 폐기).
  */
 import { AppStorage } from './AppStorage';
+import { LEVELUP_PIN_PER_RUN } from '../game/LevelUpPin';
 
 /** 체크포인트 저장 키 — 메타 세이브 키(time_post_office_save_v1)와 별개 */
 export const RUN_CHECKPOINT_KEY = 'time_post_office_run_checkpoint_v1';
@@ -111,6 +117,8 @@ export interface RunCheckpoint {
   banishedIds: string[];
   banishLeft: number;
   skipLeft: number;
+  /** 이번 판 남은 레벨업 카드 잠금(고정) 횟수 (0..LEVELUP_PIN_PER_RUN) — v3 선택 필드 */
+  pinLeft: number;
   kills: number;
   /** 이번 판 지급 누계(기념 우표·배달 완료 수·편지 조각) — 결과·검증 표시용 */
   runStamps: number;
@@ -324,6 +332,15 @@ export function sanitizeRunCheckpoint(raw: unknown, rules: CheckpointRules): Run
   if (banishedIds === null) return null;
   if (!isIntIn(raw.banishLeft, 0, rules.banishPerRun)) return null;
   if (!isIntIn(raw.skipLeft, 0, rules.skipPerRun)) return null;
+  // 잠금(고정) 잔여 횟수 — v3 선택 필드: 없으면 기본값, 있으면 0..LEVELUP_PIN_PER_RUN 정수만
+  let pinLeft: number;
+  if (raw.pinLeft === undefined) {
+    pinLeft = LEVELUP_PIN_PER_RUN;
+  } else if (!isIntIn(raw.pinLeft, 0, LEVELUP_PIN_PER_RUN)) {
+    return null;
+  } else {
+    pinLeft = raw.pinLeft as number;
+  }
   if (!isIntIn(raw.kills, 0, 100000000)) return null;
   if (!isIntIn(raw.runStamps, 0, 100000000)) return null;
   if (!isIntIn(raw.deliveredCount, 0, 1000000)) return null;
@@ -388,6 +405,7 @@ export function sanitizeRunCheckpoint(raw: unknown, rules: CheckpointRules): Run
     banishedIds,
     banishLeft: raw.banishLeft as number,
     skipLeft: raw.skipLeft as number,
+    pinLeft,
     kills: raw.kills as number,
     runStamps: raw.runStamps as number,
     deliveredCount: raw.deliveredCount as number,

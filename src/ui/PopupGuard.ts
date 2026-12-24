@@ -19,7 +19,6 @@ export class PopupCardModal {
   private readonly lockMs: number;
   private readonly onSelect: (cardId: string) => void;
   private readonly modalEl: HTMLElement;
-  private readonly badgeEl: HTMLElement;
   private readonly barEl: HTMLElement;
   private readonly cards: HTMLButtonElement[];
   isOpen: boolean;
@@ -39,7 +38,6 @@ export class PopupCardModal {
     this.lockMs = lockMs;
     this.onSelect = onSelect;
     this.modalEl = document.getElementById('card-popup-modal') as HTMLElement;
-    this.badgeEl = document.getElementById('card-lock-badge') as HTMLElement;
     this.barEl = document.getElementById('card-lock-bar') as HTMLElement;
     this.cards = Array.from(document.querySelectorAll<HTMLButtonElement>('#card-list .card-btn'));
     this.isOpen = false;
@@ -258,13 +256,6 @@ export class PopupCardModal {
   private setLockedVisual(locked: boolean): void {
     for (let i = 0; i < this.cards.length; i++) {
       this.cards[i].setAttribute('data-locked', locked ? 'true' : 'false');
-    }
-    if (locked) {
-      this.badgeEl.textContent = '잠시 후 선택';
-      this.badgeEl.className = 'verdict-badge fail mono';
-    } else {
-      this.badgeEl.textContent = '선택 가능';
-      this.badgeEl.className = 'verdict-badge pass mono';
     }
   }
 

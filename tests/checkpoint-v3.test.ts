@@ -61,7 +61,7 @@ function makeV3(over: Record<string, unknown> = {}): any {
     level: 10, exp: 5, nextExp: 50,
     weapons: [{ id: W0, level: 3, firstSec: 0 }],
     passives: [{ id: P0, level: 2 }],
-    evolvedIds: [], banishedIds: [], banishLeft: 3, skipLeft: 2,
+    evolvedIds: [], banishedIds: [], banishLeft: 3, skipLeft: 2, pinLeft: 2,
     kills: 500, runStamps: 20, deliveredCount: 2, letterFragmentsGained: 1,
     bossKilled: Array(rules.bossCount).fill(false),
     destructStampsThisRun: 4, parcelStampsThisRun: 6, resumeCount: 1,
@@ -129,6 +129,33 @@ test('체크포인트 v3 필수 필드: 누락 · null · 문자열 · 숫자 �
   for (const bad of ['yes', 0, 1, null, undefined, {}, []]) {
     assert.equal(sanitizeRunCheckpoint(makeV3({ reviveAdUsed: bad }), rules), null);
     assert.equal(sanitizeRunCheckpoint(makeV3({ doubleAdUsed: bad }), rules), null);
+  }
+});
+
+test('체크포인트 pinLeft(레벨업 잠금 잔여 횟수): v3 왕복 보존 · 누락 시 기본값 3 · 0..3 정수만 통과', () => {
+  // v3 선택 필드 — 왕복 보존 (0..LEVELUP_PIN_PER_RUN)
+  for (const pinLeft of [0, 1, 2, 3]) {
+    const cp = sanitizeRunCheckpoint(makeV3({ pinLeft }), rules)!;
+    assert.ok(cp, `pinLeft=${pinLeft} 이 통과하지 않았다`);
+    assert.equal(cp.pinLeft, pinLeft);
+    const store = new RunCheckpointStore(rules);
+    assert.equal(store.write(cp), true);
+    assert.equal(store.read()!.pinLeft, pinLeft);
+    store.clear();
+  }
+  // 기존 v3 체크포인트(필드 없음) — 기본값 LEVELUP_PIN_PER_RUN(3)으로 채운다
+  const legacy = makeV3(); delete legacy.pinLeft;
+  const filled = sanitizeRunCheckpoint(legacy, rules)!;
+  assert.ok(filled);
+  assert.equal(filled.pinLeft, 3);
+  assert.equal(filled.version, 3);
+  assert.equal(filled.banishLeft, 3);
+  // v2 구 기록에도 pinLeft 는 기본값 3
+  const legacyV2 = makeV2(); delete legacyV2.pinLeft;
+  assert.equal(sanitizeRunCheckpoint(legacyV2, rules)!.pinLeft, 3);
+  // 범위 밖 · 정수 아님 · 문자열 · null 은 폐기
+  for (const bad of [-1, 4, 1.5, '3', null, true, NaN, {}]) {
+    assert.equal(sanitizeRunCheckpoint(makeV3({ pinLeft: bad }), rules), null, `pinLeft=${JSON.stringify(bad)} 이 통과했다`);
   }
 });
 
