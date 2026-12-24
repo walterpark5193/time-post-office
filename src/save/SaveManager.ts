@@ -1,4 +1,4 @@
-import type { ImportResult, LoadResult, SaveConfig, SaveData, SaveDiscovered } from '../config/types';
+import type { ImportResult, LoadResult, SaveAdState, SaveConfig, SaveData, SaveDiscovered, SavePurchases } from '../config/types';
 import {
   createDefaultAchievements, createDefaultRecords, createStageRecord,
   sanitizeAchievements, sanitizeRecords,
@@ -26,6 +26,10 @@ import { AppStorage } from './AppStorage';
      완료 목록은 비수치 보상(칭호)의 근거일 뿐이라 우표·강화 수치는 건드리지 않는다.
    - v8 (도감 발견): discovered(실제로 얻거나 마주친 무기·진화·보조 장비·적·엘리트·보스 id) 추가
      — 기존 세이브는 빈 목록으로 병합된다. 빈 목록이면 도감의 모든 항목이 ???로 가려진다.
+   - v9 (앱인토스 뼈대): purchases({ adFree, starterPack, stampBoost }) · adState({ runsFinished, lastInterstitialRun })
+     · settings.aiNoticeSeen(첫 실행 1회 AI 고지 확인) 추가 — 기존 v8 이하 세이브는 손실 없이 기본값으로 승격된다.
+     이 세 필드는 뼈대다 — 실제 지급·광고 판별은 PR E(광고)·PR F(인앱결제)가 같은 필드를 채운다.
+     (currentVersion 설정이 9 미만인 단위 테스트 설정에서는 예전 v8 동작을 그대로 유지한다.)
    - 런 중 addStamps는 동기 localStorage 쓰기를 묶어(debounce) 기록하고,
      페이지 숨김·종료 시점에 즉시 flush한다. 명시적 save()도 대기 중 저장을 함께 확정한다.
    - 저장소 접근은 §AppStorage(src/save/AppStorage.ts)로 일원화했다 — 부팅 preloadAll() 의 메모리 캐시를
@@ -102,7 +106,8 @@ export class SaveManager {
   }
 
   createDefault(): SaveData {
-    return {
+    const v9 = this.currentVersion >= 9;
+    const base: SaveData = {
       version: this.currentVersion,
       commemorativeStamps: 0,
       unlockedCharacters: ['minjun'],
@@ -122,10 +127,17 @@ export class SaveManager {
       lastCardChoice: 'none',
       settings: {
         showSpatialGrid: false,
-        spamPopupEnabled: false
+        spamPopupEnabled: false,
+        aiNoticeSeen: false
       },
       updatedAtIso: new Date().toISOString()
     };
+    if (v9) {
+      // v9 뼈대 — PR E(광고)·PR F(인앱결제)가 필드만 채운다
+      base.purchases = createDefaultPurchases();
+      base.adState = createDefaultAdState();
+    }
+    return base;
   }
 
   migrate(raw: any): SaveData {
@@ -199,6 +211,12 @@ export class SaveManager {
       cur = Object.assign({}, cur, { version: 8, discovered: createDefaultDiscovered() });
     }
 
+    if (cur.version === 8) {
+      // v9 (앱인토스 뼈대): purchases · adState · settings.aiNoticeSeen — 기존 값이 있으면 아래
+      // 마지막 정제에서 보존하고, 없으면 기본값(false/0)으로 병합된다.
+      cur = Object.assign({}, cur, { version: 9 });
+    }
+
     const def = this.createDefault();
     // v5 이전 세이브(또는 시드 전에 마이그레이션된 v5 세이브): 근무지별 기록이
     // 비어 있는데 최고 생존·클리어 횟수가 남아 있으면 첫 근무지 기록에 넣는다.
@@ -241,13 +259,21 @@ export class SaveManager {
       lastCardChoice: typeof cur.lastCardChoice === 'string' ? cur.lastCardChoice : 'none',
       settings: {
         showSpatialGrid: Boolean(cur.settings && cur.settings.showSpatialGrid),
-        spamPopupEnabled: Boolean(cur.settings && cur.settings.spamPopupEnabled)
+        spamPopupEnabled: Boolean(cur.settings && cur.settings.spamPopupEnabled),
+        aiNoticeSeen: Boolean(cur.settings && cur.settings.aiNoticeSeen === true)
       },
       updatedAtIso: typeof cur.updatedAtIso === 'string' ? cur.updatedAtIso : def.updatedAtIso
     };
-    // 유료 권한(향후 v9 purchases) — 있으면 불리언 키만 보존한다(기본값에는 넣지 않아 v8 저장 JSON 은 그대로).
-    const purchases = readPurchases(cur);
-    if (purchases !== null) migrated.purchases = purchases;
+    if (this.currentVersion >= 9) {
+      // v9 뼈대 — 알려진 불리언/정수 필드만 정제해 보존하고 없으면 기본값
+      migrated.purchases = sanitizePurchases(cur.purchases);
+      migrated.adState = sanitizeAdState(cur.adState);
+    } else {
+      // v8 이하 설정(단위 테스트) — 종전처럼 있으면 불리언 키만 보존한다.
+      const purchases = readPurchases(cur);
+      if (purchases !== null) migrated.purchases = purchases as unknown as SavePurchases;
+      else delete migrated.purchases;
+    }
     return migrated;
   }
 
@@ -502,10 +528,14 @@ export class SaveManager {
     const merged = this.migrate(parsed);
     const currentPurchases = readPurchases(this.data);
     const incomingPurchases = readPurchases(parsed);
-    if (currentPurchases !== null || incomingPurchases !== null) {
+    // v9 세이브는 purchases 뼈대(모두 false)를 항상 들고 있어서 — 오브젝트 존재가 아니라
+    // 실제로 하나라도 true 인 유료 권한이 있을 때만 「구매 기록이 있는 세이브」로 본다.
+    // (v8 이하에서 purchases 오브젝트가 있으면 종전처럼 구매 기록으로 본다 — 호환 유지)
+    const hasPurchaseRecord = hasPaidEntitlement(currentPurchases) || hasPaidEntitlement(incomingPurchases);
+    if (hasPurchaseRecord) {
       // 가져온 코드의 purchases 는 신뢰하지 않는다(공유·위조로 유료 권한 획득 차단).
       // 현재 기기 보유분만 유지, 기기 변경 복원은 주문 원장 조회로 처리.
-      if (currentPurchases !== null) merged.purchases = currentPurchases;
+      if (currentPurchases !== null) merged.purchases = currentPurchases as unknown as SavePurchases;
       else delete merged.purchases;
       merged.commemorativeStamps = this.data.commemorativeStamps;
     }
@@ -515,9 +545,46 @@ export class SaveManager {
   }
 }
 
+/** v9 purchases 기본값 — 아직 아무 유료 권한도 없다 */
+export function createDefaultPurchases(): SavePurchases {
+  return { adFree: false, starterPack: false, stampBoost: false };
+}
+
+/** v9 adState 기본값 — 판 종료 0회 · 전면 광고 마지막 노출 판 0 */
+export function createDefaultAdState(): SaveAdState {
+  return { runsFinished: 0, lastInterstitialRun: 0 };
+}
+
+/** 저장된 purchases 정제: 아는 키 3개만 불리언으로(문자열·숫자 등은 false) */
+function sanitizePurchases(raw: unknown): SavePurchases {
+  const src = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw as Record<string, unknown> : {};
+  return {
+    adFree: src.adFree === true,
+    starterPack: src.starterPack === true,
+    stampBoost: src.stampBoost === true,
+  };
+}
+
+/** 저장된 adState 정제: 0 이상 정수만(상한 1,000,000) */
+function sanitizeAdState(raw: unknown): SaveAdState {
+  const src = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw as Record<string, unknown> : {};
+  const int = (v: unknown): number =>
+    typeof v === 'number' && Number.isFinite(v) ? Math.min(1000000, Math.max(0, Math.floor(v))) : 0;
+  return { runsFinished: int(src.runsFinished), lastInterstitialRun: int(src.lastInterstitialRun) };
+}
+
 /**
- * purchases(유료 권한 — 향후 v9) 객체를 불리언 키만 골라 복사한다. 없으면 null.
- * 지금 v8 세이브에는 이 필드가 없어서 — 존재만으로도 「구매 기록이 있는 세이브」로 본다.
+ * purchases 에 실제 유료 권한(true)이 하나라도 있는지.
+ * v8 이하 세이브에서 purchases 오브젝트가 아예 있으면(값이 모두 false라도) 구매 기록으로 본다.
+ */
+function hasPaidEntitlement(p: Record<string, boolean> | null): boolean {
+  if (p === null) return false;
+  return Object.values(p).some((v) => v === true);
+}
+
+/**
+ * purchases(유료 권한) 객체를 불리언 키만 골라 복사한다. 없으면 null.
+ * v8 이하 세이브에서는 이 필드가 없어서 — 존재만으로도 「구매 기록이 있는 세이브」로 본다(호환).
  */
 function readPurchases(raw: unknown): Record<string, boolean> | null {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
@@ -525,7 +592,8 @@ function readPurchases(raw: unknown): Record<string, boolean> | null {
   if (!p || typeof p !== 'object' || Array.isArray(p)) return null;
   const out: Record<string, boolean> = {};
   for (const [k, v] of Object.entries(p as Record<string, unknown>)) {
-    if (/^[a-z0-9_-]{1,64}$/.test(k) && typeof v === 'boolean') out[k] = v;
+    // v9 키는 camelCase(adFree · starterPack · stampBoost) — 대문자도 허용한다
+    if (/^[A-Za-z0-9_-]{1,64}$/.test(k) && typeof v === 'boolean') out[k] = v;
   }
   return out;
 }

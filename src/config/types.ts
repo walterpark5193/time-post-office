@@ -218,6 +218,21 @@ export interface EngineConfig {
 export interface SaveSettings {
   showSpatialGrid: boolean;
   spamPopupEnabled: boolean;
+  /** v9: 첫 실행 1회 AI 고지(#ai-notice-modal)를 확인했는지 (E13) */
+  aiNoticeSeen: boolean;
+}
+
+/** v9 저장 뼈대: 유료 권한(앱인토스 인앱결제) — PR F 가 실제 지급 결과를 채운다 */
+export interface SavePurchases {
+  adFree: boolean;
+  starterPack: boolean;
+  stampBoost: boolean;
+}
+
+/** v9 저장 뼈대: 광고 노출 상태(앱인토스 광고) — PR E 가 실제 판별 결과를 채운다 */
+export interface SaveAdState {
+  runsFinished: number;
+  lastInterstitialRun: number;
 }
 
 /** 배달 일지(v5): 근무지 하나의 최고 기록 */
@@ -310,11 +325,13 @@ export interface SaveData {
   lastCardChoice: string;
   settings: SaveSettings;
   /**
-   * 유료 권한(앱인토스 인앱결제) — v9에서 정식 필드가 된다. 현재 v8 기본값에는 넣지 않고,
-   * 저장 코드 가져오기(OR 병합)·유료 우표 복제 방지 규칙에서만 선택 필드로 다룬다.
-   * 예: { adFree: boolean; starterPack: boolean; stampBoost: boolean }
+   * v9: 유료 권한(앱인토스 인앱결제) 뼈대 — { adFree, starterPack, stampBoost }.
+   * v9 이상 세이브에는 항상 존재한다(기본값 모두 false). v8 이하 시드 설정의 단위 테스트를 위해
+   * 타입은 선택으로 두고, v9 기본값·마이그레이션에서만 채운다.
    */
-  purchases?: Record<string, boolean>;
+  purchases?: SavePurchases;
+  /** v9: 광고 노출 상태 뼈대 — { runsFinished, lastInterstitialRun }. v9 이상 세이브에는 항상 존재 */
+  adState?: SaveAdState;
   updatedAtIso: string;
 }
 

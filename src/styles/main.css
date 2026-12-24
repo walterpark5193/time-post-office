@@ -1410,6 +1410,42 @@ body:not([data-app-mode="game"]) .menu-hero.title-hero {
   border-color: var(--ink);
 }
 
+/* ── 게임 정보 (E12·E13) — 설정 모달 맨 아래 라이선스·AI 고지 ── */
+.game-info-list { margin: 0; padding: 0; display: flex; flex-direction: column; gap: 5px; }
+.game-info-row { display: flex; align-items: baseline; gap: 8px; margin: 0; }
+.game-info-row dt {
+  flex: 0 0 68px;
+  font-size: var(--fs-small);
+  font-weight: 700;
+  color: var(--ink-2);
+  word-break: keep-all;
+}
+.game-info-row dd {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0;
+  font-size: var(--fs-small);
+  line-height: 1.45;
+  color: var(--ink-3);
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+
+/* ── 첫 실행 1회 AI 고지 모달 (E13) ── */
+#ai-notice-modal { z-index: 47; padding: 14px; }
+#ai-notice-modal .ai-notice-box { max-width: 340px; padding: 18px 18px 16px; background-image: var(--grain); }
+#ai-notice-pill {
+  border: 2px solid var(--brass);
+  color: var(--ink-2);
+  background-color: rgba(154, 122, 58, 0.12);
+  font-size: 10.5px;
+  letter-spacing: 0.18em;
+  border-radius: 1px;
+}
+#ai-notice-desc { margin: 0 0 12px; font-size: 13px; line-height: 1.6; word-break: keep-all; overflow-wrap: anywhere; }
+.ai-notice-actions { gap: 8px; }
+.ai-notice-actions .ai-notice-choice { width: 100%; min-height: 46px; }
+
 /* ── 레벨업 카드 · 카드 가드 ─────────────────────────────────────────── */
 .lock-track {
   width: 100%;

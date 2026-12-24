@@ -131,7 +131,7 @@
     "storageKey": "time_post_office_save_v1",
     "backupKey": "time_post_office_save_v1_backup",
     "corruptTestStashKey": "time_post_office_save_v1_corrupt_stash",
-    "currentVersion": 8,
+    "currentVersion": 9,
     "cardTestRewardStamps": 5,
     "benchStorageKey": "time_post_office_bench_save_v1",
     "benchBackupKey": "time_post_office_bench_save_v1_backup",
