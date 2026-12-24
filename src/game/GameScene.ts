@@ -1390,9 +1390,6 @@ export class GameScene {
       this.nightSurcharge = !this.nightSurcharge;
       try { AppStorage.setItem(NIGHT_SURCHARGE_KEY, this.nightSurcharge ? '1' : '0'); } catch { /* ignore */ }
       this.syncNightSurchargeUi();
-      showToast(this.nightSurcharge
-        ? '야간 할증 켜짐 — 일반·엘리트 적 강화 · 클리어·연장 근무 보상 기념 우표 +60%'
-        : '야간 할증 꺼짐 — 기본 난이도', 1);
     });
     this.resize();
     this.resetRun();
@@ -1917,7 +1914,6 @@ export class GameScene {
         if (this.started && !this.paused) this.startStageBgm();
       }
       this.renderStageSelect();
-      showToast(this.audio.bgmMuted ? '배경 음악 꺼짐' : '배경 음악 켜짐');
     });
     document.getElementById('btn-sfx-toggle')?.addEventListener('click', async () => {
       this.audio.setSfxMuted(!this.audio.sfxMuted);
@@ -1927,7 +1923,6 @@ export class GameScene {
       // 효과음만 켤 때는 잠금 해제 확인음(효과음)이 울리도록 unlock 만 한다 — BGM 재시작은 건드리지 않는다
       if (!this.audio.sfxMuted) await this.audio.unlock();
       this.renderStageSelect();
-      showToast(this.audio.sfxMuted ? '효과음 꺼짐' : '효과음 켜짐');
     });
     document.getElementById('btn-effect-toggle')?.addEventListener('click', () => {
       this.effectDim = !this.effectDim;
@@ -1935,7 +1930,6 @@ export class GameScene {
         AppStorage.setItem(EFFECT_DIM_STORAGE_KEY, this.effectDim ? 'dim' : 'normal');
       } catch (_) { /* 저장 불가 환경 무시 */ }
       this.renderStageSelect();
-      showToast(this.effectDim ? '화면 효과 옅게 표시' : '화면 효과 보통 표시');
     });
     document.getElementById('btn-damage-toggle')?.addEventListener('click', () => {
       this.damageNumbers = !this.damageNumbers;
@@ -1943,7 +1937,6 @@ export class GameScene {
         AppStorage.setItem(DAMAGE_NUMBER_STORAGE_KEY, this.damageNumbers ? 'on' : 'off');
       } catch (_) { /* 저장 불가 환경 무시 */ }
       this.renderStageSelect();
-      showToast(this.damageNumbers ? '데미지 숫자 켜짐' : '데미지 숫자 꺼짐');
     });
     document.getElementById('btn-shake-toggle')?.addEventListener('click', () => {
       this.screenShake = !this.screenShake;
@@ -1952,7 +1945,6 @@ export class GameScene {
       } catch (_) { /* 저장 불가 환경 무시 */ }
       if (!this.screenShake) { this.shakeTimeLeft = 0; this.shakeAmp = 0; this.shakeDur = 0; }
       this.renderStageSelect();
-      showToast(this.screenShake ? '화면 흔들림 켜짐' : '화면 흔들림 꺼짐');
     });
     // PR #122: 타격 연출 6종 별도 온/오프 — 기존 화면 흔들림 토글과 독립
     document.getElementById('btn-juice-toggle')?.addEventListener('click', () => {
@@ -1963,7 +1955,6 @@ export class GameScene {
       // OFF 시 여섯 이펙트의 잔류 상태(히트스톱·줌·찌그러짐·파동/잔해·비네트·HUD 펀치)를 즉시 비운다
       if (!this.juiceFx) this.resetJuiceState();
       this.syncJuiceToggleUi();
-      showToast(this.juiceFx ? '타격 연출 켜짐' : '타격 연출 꺼짐');
     });
     document.getElementById('btn-chest-reveal-continue')?.addEventListener('click', () => {
       this.onChestRevealContinue();
