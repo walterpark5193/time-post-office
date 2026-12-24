@@ -80,6 +80,21 @@ const STAGE_BANNER_URL: Readonly<Record<string, string>> = {
   orbit: mapBannerOrbitUrl,
 };
 
+/**
+ * 배달원 선택 카드 「고유 특성」 줄의 스탯 아이콘 — MetaIcons 아틀라스 프레임 id.
+ * 특성 수치에 맞는 아이콘: 민준 자석 범위=magnet, 한결 이동 속도=speed, 제시 치명타=crit,
+ * 엘리자베스 최대 체력=vitality, 레코 공격력=attack, 노바 공격 쿨타임=haste.
+ * 아틀라스에 없는 id 는 createMetaIcon 이 null 을 돌려줘 아이콘만 생략된다.
+ */
+const CHAR_TRAIT_META_ICON: Readonly<Record<string, string>> = {
+  minjun: 'magnet',
+  hangyeol: 'speed',
+  jesse: 'crit',
+  elizabeth: 'vitality',
+  reco: 'attack',
+  nova: 'haste',
+};
+
 import { appendHighlightedText, clearToast, showToast } from '../utils/uiHelpers';
 import { STAGES, STAGE_STORAGE_KEY, STAGE_UNLOCK_STORAGE_KEY, SOUND_STORAGE_KEY, BGM_STORAGE_KEY, SFX_STORAGE_KEY, EFFECT_DIM_STORAGE_KEY, DAMAGE_NUMBER_STORAGE_KEY, SCREEN_SHAKE_STORAGE_KEY, JUICE_FX_STORAGE_KEY, type StageDef } from './Stages';
 import {
@@ -2320,10 +2335,33 @@ export class GameScene {
         ? '시작 무기: ' + (weapon ? weapon.name : ch.startWeaponId) + ' — ' + ch.desc
         : '???';
       // 고유 특성 줄 — 잠긴 배달원은 해금 전까지 ??? 로 가린다 (PR #18 규칙)
+      // 해금 배달원은 스탯 아이콘 + 「고유 특성」 라벨 칩 + 강조 수치 밴드로 그려 고유 규칙 줄보다 눈에 띄게 한다 (2026-12-24 동현 님 지시)
       const trait = document.createElement('div');
-      trait.className = 'char-trait' + (unlocked ? '' : ' obscured');
-      if (unlocked) appendHighlightedText(trait, ch.passiveLabel);
-      else trait.textContent = '???';
+      trait.className = 'char-trait' + (unlocked ? ' is-rich' : ' obscured');
+      if (unlocked) {
+        // 전체 문구(「고유 특성: 자석 범위 +15%」)는 aria-label 로 전한다
+        trait.setAttribute('aria-label', ch.passiveLabel);
+        const traitIconId = CHAR_TRAIT_META_ICON[ch.id];
+        const traitIcon = traitIconId ? createMetaIcon(traitIconId) : null;
+        if (traitIcon) {
+          traitIcon.classList.add('char-trait-ico');
+          traitIcon.setAttribute('aria-hidden', 'true');
+          trait.appendChild(traitIcon);
+        }
+        // engine.json passiveLabel 을 「고유 특성:」 접두(라벨 칩)와 값(본문)으로 나눈다
+        const colon = ch.passiveLabel.indexOf(':');
+        const traitLabel = colon > 0 ? ch.passiveLabel.slice(0, colon).trim() : '고유 특성';
+        const traitValue = colon > 0 ? ch.passiveLabel.slice(colon + 1).trim() : ch.passiveLabel;
+        const labelEl = document.createElement('span');
+        labelEl.className = 'char-trait-label';
+        labelEl.textContent = traitLabel;
+        const valueEl = document.createElement('span');
+        valueEl.className = 'char-trait-value';
+        appendHighlightedText(valueEl, traitValue);
+        trait.append(labelEl, valueEl);
+      } else {
+        trait.textContent = '???'; // 잠긴 배달원은 기존 ??? 가림 유지 (아이콘·라벨 없음)
+      }
       // 고유 규칙 2줄째 — engine.json 의 rule 수치를 읽어 동적 표시
       // 해금 배달원은 HUD 규칙 칩과 같은 rule_<배달원 id> 아이콘을 텍스트 앞에 붙인다 (PR #82 Minor 1)
       const rule = document.createElement('div');
@@ -16054,8 +16092,9 @@ export class GameScene {
   }
 
   /**
-   * 결과 화면의 「이번 판 빌드」 요약 — 보유한 보조 장비 패시브 칩만 그린다.
+   * 결과 화면의 「이번 판 빌드」 요약 — 보유한 보조 장비를 아이콘 타일(아이콘 + Lv.N)로 그린다.
    * 무기 이름·레벨은 바로 아래 「무기별 최종 딜량」과 중복이라 칩을 만들지 않는다(2026-12-24 동현 님 지시).
+   * 보조 장비 이름·레벨은 aria-label·title 로 전하고(스크린리더/롱프레스), 아이콘·Lv 표기는 장식으로 숨긴다.
    * 보유한 보조 장비가 없으면 섹션 자체를 그리지 않는다.
    */
   private buildBuildSummarySection(): HTMLElement | null {
@@ -16066,7 +16105,19 @@ export class GameScene {
       if (this.passiveLevel[i] <= 0) continue;
       const chip = document.createElement('span');
       chip.className = 'build-summary-chip is-passive';
-      chip.textContent = g.passives[i].name + ' Lv.' + this.passiveLevel[i];
+      const label = g.passives[i].name + ' Lv.' + this.passiveLevel[i];
+      chip.setAttribute('role', 'img');
+      chip.setAttribute('aria-label', label);
+      chip.title = label;
+      const ico = document.createElement('span');
+      ico.className = 'build-chip-ico';
+      ico.setAttribute('aria-hidden', 'true');
+      if (applySkillIcon(ico, g.passives[i].id)) chip.appendChild(ico);
+      const lv = document.createElement('span');
+      lv.className = 'build-chip-lv';
+      lv.setAttribute('aria-hidden', 'true');
+      lv.textContent = 'Lv.' + this.passiveLevel[i];
+      chip.appendChild(lv);
       chips.appendChild(chip);
     }
     if (!chips.childElementCount) return null;
