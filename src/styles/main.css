@@ -1640,6 +1640,7 @@ body:not([data-app-mode="game"]) .menu-hero.title-hero {
 .card-axis {
   display: inline-flex;
   align-items: center;
+  gap: 3px;
   padding: 1px 6px;
   border: 1px solid var(--teal);
   border-radius: 1px;
@@ -1650,6 +1651,13 @@ body:not([data-app-mode="game"]) .menu-hero.title-hero {
   letter-spacing: 0.04em;
   line-height: 1.3;
   white-space: nowrap;
+}
+/* 행동 축 태그 앞 인라인 SVG 아이콘 — 글자(10px) 옆 12px 선화 (PR #157) */
+.card-axis .axis-ico {
+  width: 12px;
+  height: 12px;
+  flex: 0 0 auto;
+  display: block;
 }
 .card-name {
   font-family: var(--font-sans);
@@ -2665,9 +2673,56 @@ body.touch-ui #btn-parcel-open .parcel-open-key { display: none; }
   border-radius: 3px;
   margin-top: 0.5px;
 }
-.char-rule-text {
-  min-width: 0;
+/* 해금 카드의 고유 규칙 줄 — 특성 줄과 한 쌍으로 읽히는 청록 밴드:
+   [rule_<id> 스킬 아이콘] + 「고유 규칙」 라벨 칩 + 문구 (2026-12-24) */
+.char-rule.is-rich {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 5px;
+  margin-top: 2px;
+  padding: 3px 5px 3px 4px;
+  border: 1px solid rgba(44, 90, 96, 0.35);
+  border-left: 3px solid var(--teal);
+  border-radius: 2px;
+  background-color: rgba(44, 90, 96, 0.09);
+  font-size: 13px;
+  font-weight: 800;
+  line-height: 1.35;
+  color: var(--teal);
+  word-break: keep-all;
 }
+.char-rule.is-rich .char-rule-ico {
+  --icon-size: 19px;
+  flex: 0 0 auto;
+  border-radius: 2px;
+  margin-top: 0;
+  box-shadow: inset 0 0 0 1px var(--rule-strong);
+  background-color: var(--paper-hi);
+}
+.char-rule-label {
+  flex: 0 0 auto;
+  padding: 1px 4px;
+  border: 1px solid var(--teal);
+  border-radius: 2px;
+  background-color: rgba(44, 90, 96, 0.08);
+  color: var(--teal);
+  font-size: 10.5px;
+  font-weight: 800;
+  line-height: 1.35;
+  letter-spacing: 0.06em;
+  white-space: nowrap;
+}
+.char-rule-value {
+  flex: 0 1 auto;
+  min-width: 0;
+  font-size: 13px;
+  font-weight: 800;
+  line-height: 1.35;
+  color: var(--teal);
+  word-break: keep-all;
+}
+.char-rule.is-rich .stat-hl { color: var(--ink); }
 /* 숙련 의뢰 완료 칭호 — 붉은 인주 뱃지 + 그 옆에 배달원 전용 영구 퍼크 (잠긴 카드는 ??? 가림) */
 .char-title {
   display: flex;
@@ -3319,6 +3374,10 @@ body.touch-ui #btn-parcel-open .parcel-open-key { display: none; }
   .char-trait-value { font-size: 13px; }
   .char-rule { margin-top: 2px; font-size: var(--fs-small); line-height: 1.45; gap: 3px; }
   .char-rule-ico { --icon-size: 14px; }
+  .char-rule.is-rich { margin-top: 2px; padding: 2px 4px 2px 3px; gap: 2px 4px; }
+  .char-rule.is-rich .char-rule-ico { --icon-size: 18px; }
+  .char-rule-label { padding: 0 3px; font-size: 10.5px; }
+  .char-rule-value { font-size: 13px; }
   .char-title { margin-top: 3px; padding-top: 3px; gap: 2px 4px; }
   .char-title-badge, .char-title-perk { font-size: 10.5px; }
   /* 터치 영역 — 주요 버튼·탭 최소 44px (인게임 HUD는 화면을 가리지 않게 압축 유지) */
@@ -3347,6 +3406,10 @@ body.touch-ui #btn-parcel-open .parcel-open-key { display: none; }
   .char-trait-value { font-size: 12px; }
   .char-rule { margin-top: 1px; font-size: var(--fs-small); line-height: 1.45; gap: 3px; }
   .char-rule-ico { --icon-size: 13px; }
+  .char-rule.is-rich { margin-top: 2px; padding: 2px 3px 2px 2px; gap: 1px 3px; }
+  .char-rule.is-rich .char-rule-ico { --icon-size: 16px; }
+  .char-rule-label { padding: 0 3px; font-size: 10px; }
+  .char-rule-value { font-size: 12px; }
   .char-title { margin-top: 2px; padding-top: 2px; gap: 2px 4px; }
   .char-title-badge, .char-title-perk { font-size: 10px; }
   .char-cost { padding-top: 3px; font-size: 10.5px; }
@@ -3402,6 +3465,10 @@ body.touch-ui #btn-parcel-open .parcel-open-key { display: none; }
   .char-trait-value { font-size: 12px; }
   .char-rule { font-size: var(--fs-small); line-height: 1.45; margin-top: 1px; gap: 2px; }
   .char-rule-ico { --icon-size: 12px; }
+  .char-rule.is-rich { margin-top: 1px; padding: 1px 3px 1px 2px; gap: 1px 3px; }
+  .char-rule.is-rich .char-rule-ico { --icon-size: 15px; }
+  .char-rule-label { padding: 0 2px; font-size: 10px; }
+  .char-rule-value { font-size: 12px; }
   .char-title { font-size: 10px; margin-top: 2px; padding-top: 2px; gap: 1px 3px; }
   .char-title-badge, .char-title-perk { font-size: 10px; }
   .char-cost { font-size: 10.5px; padding-top: 2px; }
@@ -4332,6 +4399,9 @@ body[data-app-mode="game"] #start-overlay[data-menu-screen="journal"] [data-scre
 }
 .codex-badge {
   flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
   font-size: 10px;
   font-weight: 800;
   letter-spacing: 0.05em;
@@ -4341,6 +4411,13 @@ body[data-app-mode="game"] #start-overlay[data-menu-screen="journal"] [data-scre
   border: 1px solid var(--rule-strong);
   background-color: transparent;
   color: var(--ink-2);
+}
+/* 분류 배지 앞 인라인 SVG 아이콘 — 진화 별 · 합체 두 갈래 · 배달 노선 고리 경로 (PR #157) */
+.codex-badge .codex-badge-ico {
+  width: 13px;
+  height: 13px;
+  flex: 0 0 auto;
+  display: block;
 }
 .codex-badge.is-elite {
   border-color: var(--brass);
@@ -4510,6 +4587,98 @@ body[data-app-mode="game"] #start-overlay[data-menu-screen="journal"] [data-scre
   margin-top: 2px;
   font-size: var(--fs-small);
   font-weight: 700;
+  line-height: 1.35;
+  color: var(--teal);
+  word-break: keep-all;
+}
+/* 도감 「배달원」 탭 — 선택 카드와 같은 고유 특성·고유 규칙 밴드 (스탯/rule 아이콘 + 라벨 칩 + 문구, 2026-12-24) */
+.codex-trait.is-rich {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 5px;
+  margin-top: 4px;
+  padding: 3px 5px 3px 4px;
+  border: 1px solid rgba(154, 122, 58, 0.35);
+  border-left: 3px solid var(--red);
+  border-radius: 2px;
+  background-color: rgba(154, 122, 58, 0.1);
+  font-size: 13px;
+  font-weight: 800;
+  line-height: 1.35;
+  color: var(--ink);
+  word-break: keep-all;
+}
+.codex-trait.is-rich .codex-trait-ico {
+  --icon-size: 19px;
+  border-radius: 2px;
+  box-shadow: inset 0 0 0 1px var(--rule-strong);
+  background-color: var(--paper-hi);
+}
+.codex-trait-label {
+  flex: 0 0 auto;
+  padding: 1px 4px;
+  border: 1px solid var(--red);
+  border-radius: 2px;
+  background-color: rgba(176, 47, 30, 0.08);
+  color: var(--red-dark);
+  font-size: 10.5px;
+  font-weight: 800;
+  line-height: 1.35;
+  letter-spacing: 0.06em;
+  white-space: nowrap;
+}
+.codex-trait-value {
+  flex: 0 1 auto;
+  min-width: 0;
+  font-size: 13px;
+  font-weight: 800;
+  line-height: 1.35;
+  color: var(--ink);
+  word-break: keep-all;
+}
+.codex-trait.is-rich .stat-hl { color: var(--red-dark); }
+.codex-rule.is-rich {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 5px;
+  margin-top: 2px;
+  padding: 3px 5px 3px 4px;
+  border: 1px solid rgba(44, 90, 96, 0.35);
+  border-left: 3px solid var(--teal);
+  border-radius: 2px;
+  background-color: rgba(44, 90, 96, 0.09);
+  font-size: 13px;
+  font-weight: 800;
+  line-height: 1.35;
+  color: var(--teal);
+  word-break: keep-all;
+}
+.codex-rule.is-rich .codex-rule-ico {
+  --icon-size: 19px;
+  border-radius: 2px;
+  box-shadow: inset 0 0 0 1px var(--rule-strong);
+  background-color: var(--paper-hi);
+}
+.codex-rule-label {
+  flex: 0 0 auto;
+  padding: 1px 4px;
+  border: 1px solid var(--teal);
+  border-radius: 2px;
+  background-color: rgba(44, 90, 96, 0.08);
+  color: var(--teal);
+  font-size: 10.5px;
+  font-weight: 800;
+  line-height: 1.35;
+  letter-spacing: 0.06em;
+  white-space: nowrap;
+}
+.codex-rule-value {
+  flex: 0 1 auto;
+  min-width: 0;
+  font-size: 13px;
+  font-weight: 800;
   line-height: 1.35;
   color: var(--teal);
   word-break: keep-all;

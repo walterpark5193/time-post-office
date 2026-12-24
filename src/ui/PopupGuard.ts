@@ -1,5 +1,6 @@
 import { appendHighlightedText, showToast } from '../utils/uiHelpers';
 import { applySkillIcon, fusionIconParts } from './SkillIcons';
+import { createAxisIcon, createAxisIconByName } from './axisIcons';
 
 /** pointerup 좌표가 해당 엘리먼트의 화면 사각형 안인지 확인한다 (Minor 1). */
 function isPointInsideRect(el: HTMLElement, clientX: number, clientY: number): boolean {
@@ -145,7 +146,7 @@ export class PopupCardModal {
   }
 
   /** 레벨업 3지선다 등 동적 카드 내용으로 교체한다 (카드 개수는 3개 고정). */
-  setCards(cards: ReadonlyArray<{ id: string; tag: string; axis?: string; name: string; sub: string; iconId?: string; fuseReady?: boolean; evoMats?: ReadonlyArray<{ baseIconId: string; evoIconId: string; name: string; evoName: string }> }>): void {
+  setCards(cards: ReadonlyArray<{ id: string; tag: string; axis?: string; axisIcon?: string; name: string; sub: string; iconId?: string; fuseReady?: boolean; evoMats?: ReadonlyArray<{ baseIconId: string; evoIconId: string; name: string; evoName: string }> }>): void {
     for (let i = 0; i < this.cards.length; i++) {
       const btn = this.cards[i];
       const card = cards[i];
@@ -168,7 +169,15 @@ export class PopupCardModal {
       if (tag) tag.textContent = card.tag;
       if (axis) {
         const hasAxis = typeof card.axis === 'string' && card.axis.length > 0;
-        axis.textContent = hasAxis ? card.axis! : '';
+        // 무기 행동 축 태그(.card-axis) — 글자 앞에 인라인 SVG 아이콘을 붙인다.
+        // 아이콘: 카드가 들고 온 axisIcon(behavior+조건에서 파생) 우선, 없으면 라벨→아이콘 표로 찾는다.
+        // 텍스트 노드로 라벨을 남기므로 .card-axis.textContent 는 그대로 라벨이다(아이콘은 aria-hidden).
+        axis.textContent = '';
+        if (hasAxis) {
+          const ico = createAxisIconByName(card.axisIcon) ?? createAxisIcon(card.axis!);
+          if (ico) axis.appendChild(ico);
+          axis.appendChild(document.createTextNode(card.axis!));
+        }
         axis.classList.toggle('hidden', !hasAxis);
       }
       // 합체 가능 배지 — 합체 재료 무기이고 상대 무기를 이미 보유 중일 때(행동 축 태그는 그대로 유지)

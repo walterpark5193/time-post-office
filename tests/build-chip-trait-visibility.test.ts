@@ -7,7 +7,8 @@
  *   공유 목록은 칩 DOM 이 아니라 상태에서 만들되 보조 장비 이름+Lv 를 그대로 포함한다.
  * ② 배달원 선택 — 「고유 특성」 줄이 스탯 아이콘 + 라벨 칩 + 강조 수치 밴드 ·
  *   engine.json passiveLabel 의 「고유 특성:」 접두는 라벨 칩, 값만 본문 · 잠긴 배달원은 ??? 유지 ·
- *   도감 「배달원」 탭(.codex-trait)은 건드리지 않는다.
+ *   도감 「배달원」 탭(.codex-trait)은 2026-12-24(PR #157)에 선택 카드와 같은 밴드로 통일 —
+ *   선택 화면 클래스(.char-trait-label)를 섞지 않고 .codex-trait-label 을 따로 쓴다.
  *
  * 실행 (저장소 루트에서):
  *   npx esbuild tests/build-chip-trait-visibility.test.ts --bundle --platform=node --format=esm \
@@ -154,10 +155,14 @@ test('결과 빌드 아이콘 타일 CSS — 30px 아이콘 + Lv 배지, 기존 
   assert.ok(css.includes('.build-summary-chip { font-size:12px;'), '공용 칩 기본 규칙은 남아 있어야 한다');
 });
 
-test('보존 — 도감 「배달원」 탭(.codex-trait)은 건드리지 않는다', () => {
+test('도감 「배달원」 탭 — 선택 카드와 같은 아이콘+라벨 칩 밴드로 통일 (2026-12-24)', () => {
   const codex = methodBody(game, 'private buildCodexCharacters(): HTMLElement {');
-  assert.ok(codex.includes("trait.className = 'codex-trait' + (unlocked ? '' : ' obscured');"), '도감 특성 클래스가 바뀌었다');
-  assert.ok(codex.includes('if (unlocked) appendHighlightedText(trait, ch.passiveLabel);'), '도감 특성 문구 렌더가 바뀌었다');
+  assert.ok(codex.includes("trait.className = 'codex-trait' + (unlocked ? ' is-rich' : ' obscured');"), '도감 특성 클래스가 바뀌었다');
+  assert.ok(codex.includes("rule.className = 'codex-rule' + (unlocked ? ' is-rich' : ' obscured');"), '도감 규칙 클래스가 바뀌었다');
+  assert.ok(codex.includes('const traitIcon = traitIconId ? createMetaIcon(traitIconId) : null;'), '도감 특성 아이콘이 선택 카드와 같은 매핑을 쓰지 않는다');
+  assert.ok(codex.includes("traitLabelEl.className = 'codex-trait-label';"), '도감 특성 라벨 칩이 없다');
+  assert.ok(codex.includes("ruleLabelEl.className = 'codex-rule-label';"), '도감 규칙 라벨 칩이 없다');
+  assert.ok(css.includes('.codex-trait.is-rich {') && css.includes('.codex-rule.is-rich {'), '도감 밴드 CSS 가 없다');
   assert.ok(css.includes('.codex-trait {'), '도감 특성 CSS 가 사라졌다');
   assert.ok(!css.includes('.codex-trait .char-trait-label'), '도감에 선택 화면 라벨 칩이 섞였다');
 });

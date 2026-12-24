@@ -136,11 +136,19 @@ test('다른 3명(제시·엘리자베스·노바) 고유 규칙 문구는 그�
 
 test('같은 함수를 쓰는 세 화면(배달원 선택·도감 배달원 탭·일시정지 #pause-rule) 모두 formatCharacterRuleDesc 를 쓴다', () => {
   const select = stripComments(methodBody(game, 'private renderCharacterSelect(): void'));
-  assert.ok(select.includes('appendHighlightedText(ruleTxt, this.formatCharacterRuleDesc(ch));'),
+  assert.ok(select.includes('const ruleDesc = this.formatCharacterRuleDesc(ch);'),
     '배달원 선택 카드 규칙 줄이 formatCharacterRuleDesc 를 쓰지 않는다');
+  assert.ok(select.includes('appendHighlightedText(ruleTxt, ruleValue);'),
+    '배달원 선택 카드 규칙 줄 본문 값(접두 제거)을 그리지 않는다');
+  assert.ok(select.includes("ruleTxt.className = 'char-rule-value';"),
+    '배달원 선택 카드 규칙 줄이 라벨 칩+값 구조가 아니다 (PR #157)');
   const codex = stripComments(methodBody(game, 'private buildCodexCharacters(): HTMLElement {'));
-  assert.ok(codex.includes('if (unlocked) appendHighlightedText(rule, this.formatCharacterRuleDesc(ch));'),
+  assert.ok(codex.includes('const ruleDesc = this.formatCharacterRuleDesc(ch);'),
     '도감 배달원 탭 규칙 줄이 formatCharacterRuleDesc 를 쓰지 않는다');
+  assert.ok(codex.includes('appendHighlightedText(ruleValueEl, ruleValue);'),
+    '도감 배달원 탭 규칙 줄 본문 값(접두 제거)을 그리지 않는다');
+  assert.ok(codex.includes("ruleValueEl.className = 'codex-rule-value';"),
+    '도감 배달원 탭 규칙 줄이 라벨 칩+값 구조가 아니다 (PR #157)');
   const pause = stripComments(methodBody(game, 'private pauseGame(reason: string): void {'));
   assert.ok(pause.includes("const pauseRule = document.getElementById('pause-rule');"),
     '일시정지 모달이 #pause-rule 을 찾지 않는다');
