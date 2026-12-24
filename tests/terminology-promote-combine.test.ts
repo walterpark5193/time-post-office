@@ -119,15 +119,10 @@ test('새 용어 — 레벨업 조합표 아이콘·팝업 제목·배지·조�
   assert.ok(html.includes('aria-label="승급·결합 조합표"'), '#btn-levelup-recipes aria-label 이 승급·결합 조합표가 아니다');
   assert.ok(html.includes('title="승급·결합 조합표"'), '#btn-levelup-recipes title 이 승급·결합 조합표가 아니다');
   assert.ok(html.includes('>승급·결합 조합표</h2>'), '조합표 팝업 제목이 승급·결합 조합표가 아니다');
-  assert.equal(occurrences(html, '>결합 가능</span>'), 3, '레벨업 카드 「결합 가능」 배지 3곳이 다르다');
+  assert.equal(occurrences(html, '>결합 가능</span>'), 0, '레벨업 카드 「결합 가능」 배지가 남아 있다');
   assert.ok(html.includes('타격·보스·승급 시 화면 진동'), '설정 화면 흔들림 설명 문구가 바뀌었다');
 
   for (const s of [
-    "isMatch ? '승급 재료 등장!' : '승급 재료'",
-    "isMatch ? '승급 재료 등장!' : '미보유'",
-    "ready ? '결합 가능!' : (hasA && hasB ? '양쪽 보유' : (isMatch ? '결합 재료 등장!' : '결합 재료'))",
-    "if (badge.textContent === '결합 재료 등장!') fusionMatch = true;",
-    "isMatch ? '결합 재료 등장!' : '미보유'",
     "tag = '결합 완료'",
     "tag = '결합 불가'",
     "tag = '결합 가능'",
@@ -149,9 +144,8 @@ test('새 용어 — 레벨업 조합표 아이콘·팝업 제목·배지·조�
 });
 
 test('새 용어 — 도감 무기 탭·분류 배지·업적·배달 일지·무기 role', () => {
-  assert.ok(game.includes("evoHeading.textContent = '승급 무기 — 무기 Lv.'"), '도감 승급 섹션 제목이 바뀌었다');
-  assert.ok(game.includes("heading.textContent = '결합 무기 — 두 무기 Lv.'"), '도감 결합 섹션 제목이 바뀌었다');
-  assert.ok(game.includes("+ ' (패시브 불필요 · Lv.' + g.weaponMaxLevel + ' 고정 · 추가 승급 불가)'"), '결합 섹션 부제가 바뀌었다');
+  assert.ok(game.includes("evoHeading.textContent = '승급 무기';"), '도감 승급 섹션 제목이 바뀌었다');
+  assert.ok(game.includes("heading.textContent = '결합 무기';"), '도감 결합 섹션 제목이 바뀌었다');
   assert.ok(game.includes("badge.textContent = '승급';"), '도감 승급 배지가 바뀌었다');
   assert.ok(game.includes("badge.textContent = '결합';"), '도감 결합 배지가 바뀌었다');
   assert.ok(game.includes("' — 승급 ' + g.evolutions.length + '종 · 결합 ' + g.fusions.length + '종'"), '도감 intro 종수 요약이 바뀌었다');

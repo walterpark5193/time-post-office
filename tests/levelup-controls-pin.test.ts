@@ -89,15 +89,18 @@ test('진화·합체 조합표 — 하단 details 띠 제거 · 모달 머리 �
   assert.ok(html.includes('>승급·결합 조합표</h2>'), '조합표 팝업 제목 문구가 다르다');
   assert.ok(html.includes('id="levelup-recipe-body"'), '조합표 팝업 본문이 없다');
   assert.ok(html.includes('id="btn-levelup-recipe-close"'), '조합표 팝업 닫기 버튼이 없다');
-  // 렌더 — 보유·미보유 조합식 강조 그대로 + 0건 숨김 + 합체 재료 등장 점
+  // 렌더 — 행 기본 클래스(배지·is-match 없음) + 0건 숨김 + 결합 재료 등장 점
   const body = stripComments(methodBody(game, 'private renderLevelUpRecipes(): void {'));
   assert.ok(body.includes("const btn = document.getElementById('btn-levelup-recipes');"), '조합표 아이콘 요소를 쓰지 않는다');
   assert.ok(body.includes("const dot = document.getElementById('levelup-recipe-dot');"), '조합표 점 요소를 쓰지 않는다');
-  assert.ok(body.includes("row.className = 'lr-row lr-row-recipe' + (isMatch ? ' is-match' : '');"), '매칭 행 강조가 사라졌다');
-  assert.ok(body.includes("row.className = 'lr-row lr-row-recipe is-locked' + (isMatch ? ' is-match' : '');"), '미보유 매칭 행 강조가 사라졌다');
-  assert.ok(body.includes("badge.className = 'lr-tag' + (hasPassive ? ' is-ready' : '');"), '진화 태그 강조가 사라졌다');
-  assert.ok(body.includes("if (badge.textContent === '결합 재료 등장!') fusionMatch = true;"), '「결합 재료 등장!」 점 판정이 없다');
-  assert.ok(body.includes('if (isMatch) fusionMatch = true;'), '미보유 합체 「합체 재료 등장!」 점 판정이 없다');
+  assert.ok(body.includes("row.className = 'lr-row lr-row-recipe';"), '보유 행 기본 클래스가 다르다');
+  assert.ok(body.includes("row.className = 'lr-row lr-row-recipe is-locked';"), '미보유 행 기본 클래스가 다르다');
+  assert.ok(!body.includes('is-match'), '옛 분홍 배경 강조(is-match)가 남아 있다');
+  assert.ok(!body.includes('lr-tag'), '조합표 팝업에 배지(.lr-tag)가 남아 있다');
+  assert.ok(body.includes("const isMatch = !(hasA && hasB) && offeredIds.has('w:' + partnerIdx);"), '보유 결합 행 등장 판정이 없다');
+  assert.ok(body.includes("const isMatch = offeredIds.has('w:' + a) || offeredIds.has('w:' + b);"), '미보유 결합 행 등장 판정이 없다');
+  assert.ok(body.includes('if (isMatch) fusionMatch = true;'), '결합 재료 등장 점 판정이 없다');
+  assert.ok(!body.includes('badge.textContent'), '배지 문구 갱신이 남아 있다');
   assert.ok(body.includes("dot.classList.toggle('hidden', !fusionMatch);"), '점 표시 토글이 없다');
   assert.ok(body.includes("btn.classList.remove('hidden');"), '조합식이 있으면 아이콘을 보여 줘야 한다');
   assert.ok(body.includes("btn.classList.add('hidden');"), '조합식이 없으면 아이콘을 숨겨야 한다');
@@ -144,17 +147,15 @@ test('레벨업 조합표 아이콘 — 부품마다 applySkillIcon(무기 id ·
   assert.ok(name.includes('overflow-wrap: anywhere;') && name.includes('white-space: normal;'), '긴 무기 이름 줄바꿈 허용이 없다');
 });
 
-test('「짝」 표기 제거 — 진화 재료 · 합체 재료 · 등장! · 미보유 유지 · 일시정지 「재료 필요」', () => {
+test('조합표 팝업 배지 전부 제거 — 재료·보유·등장!·미보유 배지 0 · 일시정지 「재료 필요」 유지', () => {
   const body = stripComments(methodBody(game, 'private renderLevelUpRecipes(): void {'));
-  assert.ok(body.includes("badge.textContent = hasPassive ? '보조 보유' : (isMatch ? '승급 재료 등장!' : '승급 재료');"),
-    '승급 행 배지가 «보조 보유 / 승급 재료 등장! / 승급 재료» 가 아니다');
-  assert.ok(body.includes("badge.textContent = ready ? '결합 가능!' : (hasA && hasB ? '양쪽 보유' : (isMatch ? '결합 재료 등장!' : '결합 재료'));"),
-    '결합 행 배지가 «결합 가능! / 양쪽 보유 / 결합 재료 등장! / 결합 재료» 가 아니다');
-  assert.ok(body.includes("badge.textContent = isMatch ? '승급 재료 등장!' : '미보유';"),
-    '미보유 승급 행 배지가 «승급 재료 등장! / 미보유» 가 아니다');
-  assert.ok(body.includes("badge.textContent = isMatch ? '결합 재료 등장!' : '미보유';"),
-    '미보유 결합 행 배지가 «결합 재료 등장! / 미보유» 가 아니다');
-  assert.equal(occurrences(body, '결합 재료 등장!'), 3, '「결합 재료 등장!」 이 점 판정 + 결합 행 배지 + 미보유 결합 행 배지 세 곳에 없다');
+  assert.ok(!body.includes("badge.textContent = hasPassive ? '보조 보유' : (isMatch ? '승급 재료 등장!' : '승급 재료');"),
+    '승급 행 배지 문구가 남아 있다');
+  assert.ok(!body.includes("badge.textContent = ready ? '결합 가능!' : (hasA && hasB ? '양쪽 보유' : (isMatch ? '결합 재료 등장!' : '결합 재료'));"),
+    '결합 행 배지 문구가 남아 있다');
+  for (const lit of ["'승급 재료 등장!'", "'승급 재료'", "'보조 보유'", "'결합 재료 등장!'", "'결합 재료'", "'양쪽 보유'", "'결합 가능!'", "'결합 완료'", "'미보유'"]) {
+    assert.ok(!body.includes(lit), `조합표 팝업 리터럴에 배지 문구 ${lit} 가 남아 있다`);
+  }
   assert.ok(!body.includes('카드 등장!'), '옛 「카드 등장!」 표기가 남아 있다');
   // 일시정지 조합표·HUD 드로어 「짝 필요」 → 「재료 필요」
   const fusionRow = stripComments(methodBody(game, 'private buildFusionRecipeRow(fi: number, maskUnowned: boolean): HTMLElement {'));

@@ -5655,22 +5655,27 @@ body[data-app-mode="game"] #start-overlay[data-menu-screen="journal"] [data-scre
 .unlock-confirm-actions #btn-unlock-cancel { min-height: 44px; font-size: 13px; }
 
 /* ── 배달원별 선호 무기 풀(하드 필터 26종) — 선호 표시는 ①②③ 모두 화면에서 제거(2026-12-21), 인게임 로직만 유지 ── */
-/* ④ 레벨업 카드 — 행동 축 태그 옆 「합체 가능」 배지 (합체 재료 + 상대 무기 보유) */
-.card-fuse-ready {
-  display: inline-flex;
-  align-items: center;
-  padding: 1px 6px;
-  border: 1px solid var(--red);
-  border-radius: 1px;
-  background-color: rgba(176, 47, 30, 0.1);
-  color: var(--red);
-  font-size: 10px;
-  font-weight: 800;
-  letter-spacing: 0.06em;
-  line-height: 1.3;
-  white-space: nowrap;
+/* ④ 레벨업 카드 — 같은 조합식(승급·결합)에 엮인 카드끼리 같은 색 테두리 (PR #164)
+   「결합 가능」 배지 제거 후, 색 번호는 LevelUpRecipeColor.ts 묶음 번호(0 인주 · 1 청록 · 2 황동)와 짝. */
+.card-btn.is-recipe-linked {
+  --recipe-accent: var(--red);
+  --recipe-tint: rgba(176, 47, 30, 0.07);
+  border-color: var(--recipe-accent);
+  box-shadow: inset 0 0 0 1px var(--recipe-accent);
+  background-image: linear-gradient(var(--recipe-tint), var(--recipe-tint)), var(--grain);
 }
-.card-fuse-ready.hidden { display: none; }
+.card-btn.is-recipe-linked[data-recipe-group="1"] {
+  --recipe-accent: var(--teal);
+  --recipe-tint: rgba(44, 90, 96, 0.08);
+}
+.card-btn.is-recipe-linked[data-recipe-group="2"] {
+  --recipe-accent: var(--brass);
+  --recipe-tint: rgba(154, 122, 58, 0.10);
+}
+.card-btn.is-recipe-linked:hover:not([data-locked="true"]) {
+  border-color: var(--recipe-accent);
+  box-shadow: inset 0 0 0 1px var(--recipe-accent), 0 4px 10px rgba(33, 26, 20, 0.14);
+}
 
 /* ② 도감 합체 섹션 — 합체 가능 배달원 목록·현재 배달원 가능 여부 */
 .codex-fusion-chars {
@@ -5767,10 +5772,6 @@ body[data-app-mode="game"] #start-overlay[data-menu-screen="journal"] [data-scre
   padding: 3px 5px;
   border-radius: 2px;
 }
-.lr-row.is-match {
-  background-color: rgba(176, 47, 30, 0.1);
-  box-shadow: inset 2px 0 0 var(--red);
-}
 .lr-row.is-locked .lr-parts { color: var(--ink-2); }
 .lr-parts {
   display: inline-flex;
@@ -5791,7 +5792,6 @@ body[data-app-mode="game"] #start-overlay[data-menu-screen="journal"] [data-scre
 .lr-tag.is-fusion { border-color: var(--red); color: var(--red); }
 .lr-tag.is-ready { background-color: var(--teal); border-color: var(--teal); color: #fff; }
 .lr-tag.is-done { background-color: var(--amber); border-color: var(--amber); color: #fff; }
-.lr-tag.is-match { border-color: var(--red); color: var(--red); }
 .lr-tag.is-locked { border-color: var(--rule); color: var(--ink-3); background-color: transparent; }
 /* 레벨업 조합표 전용 행 — 부품마다 [아이콘 + 이름].
    전역 .lr-row 는 일시정지·HUD 드로어의 글자 전용 행도 함께 쓰므로 이 행에만 붙인다. */
@@ -5799,7 +5799,6 @@ body[data-app-mode="game"] #start-overlay[data-menu-screen="journal"] [data-scre
   flex: 1 1 auto;
   gap: 3px 4px;
 }
-.lr-row-recipe .lr-tag { flex: 0 0 auto; }
 .lr-part {
   display: inline-flex;
   align-items: center;
@@ -5826,6 +5825,24 @@ body[data-app-mode="game"] #start-overlay[data-menu-screen="journal"] [data-scre
   line-height: 1;
   color: var(--ink-3);
   background-color: var(--paper-lo);
+}
+/* 레벨업 조합표 팝업 — 지금 뜬 카드와 같은 조합식인 행: 카드와 같은 색 번호를 부품 박스에 두른다 */
+.lr-row.is-recipe-linked {
+  --recipe-accent: var(--red);
+  --recipe-tint-bg: #f4e1d9;
+}
+.lr-row.is-recipe-linked[data-recipe-group="1"] {
+  --recipe-accent: var(--teal);
+  --recipe-tint-bg: #dde8e6;
+}
+.lr-row.is-recipe-linked[data-recipe-group="2"] {
+  --recipe-accent: var(--brass);
+  --recipe-tint-bg: #efe4cc;
+}
+.lr-row.is-recipe-linked .lr-ico {
+  border-color: var(--recipe-accent);
+  box-shadow: inset 0 0 0 1px var(--recipe-accent);
+  background-color: var(--recipe-tint-bg);
 }
 .lr-part-name {
   min-width: 0;
@@ -6477,7 +6494,6 @@ button:focus-visible, [tabindex]:focus-visible { outline: 3px solid var(--amber,
   border-color: #d97706;
   animation: card-evo-glow 1.4s ease-in-out infinite;
 }
-.card-btn.has-fuse-ready { border-color: rgba(217,119,6,.75); }
 @media (prefers-reduced-motion: reduce) {
   .card-btn.card-evolved, .card-btn.card-fusion { animation: none; }
 }
