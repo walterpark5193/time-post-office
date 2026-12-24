@@ -18,13 +18,14 @@
     "test:save-v9": "esbuild tests/save-v9.test.ts --bundle --platform=node --format=esm --outfile=/tmp/save-v9-test.mjs && node --test /tmp/save-v9-test.mjs",
     "test:ads": "esbuild tests/ads.test.ts --bundle --platform=node --format=esm --outfile=/tmp/ads-test.mjs && node --test /tmp/ads-test.mjs",
     "test:checkpoint-v3": "esbuild tests/checkpoint-v3.test.ts --bundle --platform=node --format=esm --outfile=/tmp/checkpoint-v3-test.mjs && node --test /tmp/checkpoint-v3-test.mjs",
-    "test": "npm run test:storage && npm run test:screen && npm run test:save && npm run test:save-v9 && npm run test:ads && npm run test:checkpoint-v3 && npm run test:qa-core && npm run test:qa-save && npm run test:qa-config && npm run test:shuffle-bag && npm run test:stage-map && npm run test:toggle-toast",
+    "test": "npm run test:storage && npm run test:screen && npm run test:save && npm run test:save-v9 && npm run test:ads && npm run test:checkpoint-v3 && npm run test:qa-core && npm run test:qa-save && npm run test:qa-config && npm run test:shuffle-bag && npm run test:stage-map && npm run test:toggle-toast && npm run test:toast-cleanup",
     "test:qa-core": "esbuild tests/qa-core.test.ts --bundle --platform=node --format=esm --outfile=/tmp/qa-core.mjs && node --test /tmp/qa-core.mjs",
     "test:qa-save": "esbuild tests/qa-save.test.ts --bundle --platform=node --format=esm --outfile=/tmp/qa-save.mjs && node --test /tmp/qa-save.mjs",
     "test:qa-config": "esbuild tests/qa-config.test.ts --bundle --platform=node --format=esm --outfile=/tmp/qa-config.mjs && node --test /tmp/qa-config.mjs",
     "test:shuffle-bag": "esbuild tests/shuffle-bag.test.ts --bundle --platform=node --format=esm --outfile=/tmp/shuffle-bag.mjs && node --test /tmp/shuffle-bag.mjs",
     "test:stage-map": "esbuild tests/stage-map.test.ts --bundle --platform=node --format=esm --outfile=/tmp/stage-map.mjs && node --test /tmp/stage-map.mjs",
-    "test:toggle-toast": "esbuild tests/toggle-toast.test.ts --bundle --platform=node --format=esm --outfile=/tmp/toggle-toast.mjs && node --test /tmp/toggle-toast.mjs"
+    "test:toggle-toast": "esbuild tests/toggle-toast.test.ts --bundle --platform=node --format=esm --outfile=/tmp/toggle-toast.mjs && node --test /tmp/toggle-toast.mjs",
+    "test:toast-cleanup": "esbuild tests/toast-cleanup.test.ts --bundle --platform=node --format=esm --outfile=/tmp/toast-cleanup.mjs && node --test /tmp/toast-cleanup.mjs"
   },
   "devDependencies": {
     "subset-font": "^2.4.0",

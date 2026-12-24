@@ -130,7 +130,6 @@ html, body {
 .menu-step-title,
 .modal-desc,
 #pause-reason,
-#death-desc,
 #death-title,
 .modal-title,
 .info-box,
@@ -548,10 +547,6 @@ button {
   font-size: var(--fs-body);
   line-height: 1.65;
   color: var(--ink-2);
-}
-
-#death-desc {
-  white-space: pre-line;
 }
 
 .info-box {
@@ -1831,6 +1826,13 @@ pre#vite-code-view {
   transition: opacity 0.18s ease;
 }
 #toast-box.show { opacity: 1; }
+/* 모달(결과 화면·부활 모달·종료 확인·카드 선택 등)이 열려 있으면 토스트를 화면 위쪽으로 올린다
+ * — 하단 액션 버튼([다시 배달하기] 등)을 가리지 않게. uiHelpers 가 모달 표시 중에만 클래스를 붙인다. */
+#toast-box.is-over-modal,
+#game-hud:not(.hidden) ~ #toast-box.is-over-modal {
+  top: calc(10px + env(safe-area-inset-top, 0px));
+  bottom: auto;
+}
 /* 인게임(PC·터치 공통): 우측 하단 스킬·대시 버튼 클러스터와 겹치지 않게 토스트를 그 위로 올린다
  * 클러스터: 대시 64 + 8 + 스킬 44 (스킬은 궁극기 옆에 나란히 1줄) → 18 + 64 + 8 + 44 + 8 = 142px */
 #game-hud:not(.hidden) ~ #toast-box {
@@ -3496,7 +3498,97 @@ body.touch-ui #btn-parcel-open .parcel-open-key { display: none; }
 }
 .death-head { flex: 0 0 auto; }
 .death-head .pill { margin-bottom: 6px; }
-.death-head .modal-desc { margin-bottom: 10px; }
+.death-head .modal-title { margin-bottom: 8px; }
+
+/* 결과 화면 핵심 수치 4칸 — 생존·레벨·처치·우표 (창구 장부 칸: 종이 바탕 · 먹 괘선) */
+.death-stats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+  margin: 0 0 8px;
+}
+.death-stat {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  min-width: 0;
+  padding: 6px 4px 5px;
+  background-color: var(--paper-hi);
+  border: 1px solid var(--rule-strong);
+  border-top: 2px solid var(--ink);
+  border-radius: 0;
+  text-align: center;
+}
+.death-stat-label {
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  line-height: 1.2;
+  color: var(--ink-3);
+}
+.death-stat-value {
+  font-size: 17px;
+  font-weight: 800;
+  line-height: 1.25;
+  letter-spacing: -0.01em;
+  color: var(--ink);
+  white-space: nowrap;
+}
+.death-stat-stamps .death-stat-value { color: var(--red); }
+.death-stat-sub {
+  font-size: 10.5px;
+  font-weight: 700;
+  line-height: 1.3;
+  color: var(--ink-2);
+  white-space: nowrap;
+}
+@media (max-width: 460px) {
+  .death-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .death-stat { padding: 5px 4px 4px; }
+  .death-stat-value { font-size: 16px; }
+}
+@media (max-width: 360px) {
+  .death-stat-value { font-size: 15px; }
+}
+
+/* 결과 화면 「다음 해금」 칩 — 긴 문장을 짧은 한 줄 행으로 압축 */
+.death-unlocks {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 5px;
+  margin: 0 0 9px;
+}
+.death-unlocks.hidden { display: none !important; }
+.death-unlock-chip {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
+  padding: 3px 9px;
+  border: 1px solid var(--rule-strong);
+  border-radius: 2px;
+  background-color: var(--paper-lo);
+  color: var(--ink-2);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.35;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+.death-unlock-chip.is-ready {
+  border-color: var(--brass);
+  background-color: rgba(154, 122, 58, 0.16);
+  color: #3b2a10;
+  font-weight: 800;
+}
+.death-unlock-chip.is-new {
+  border-color: var(--red);
+  background-color: rgba(176, 47, 30, 0.08);
+  color: var(--red-dark);
+  font-weight: 800;
+}
 /* 반송장 — 붉은 도장 */
 #death-pill {
   border: 2px solid var(--red);

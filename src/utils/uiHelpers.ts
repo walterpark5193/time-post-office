@@ -18,11 +18,18 @@ const toastText = document.getElementById('toast-text') as HTMLElement;
 
 
 
+/** 모달(오버레이)이 열려 있으면 토스트를 위쪽 안전 위치로 올린다 — 하단 액션 버튼을 가리지 않게 */
+function syncToastModalClass(): void {
+  const modalOpen = !!document.querySelector('.overlay:not(.hidden)');
+  toastBox.classList.toggle('is-over-modal', modalOpen);
+}
+
 function displayToast(msg: string, priority: number): void {
   toastMsg = msg;
   toastPriority = priority;
   toastShownAt = Date.now();
   toastText.textContent = msg;
+  syncToastModalClass();
   toastBox.classList.add('show');
   if (toastTimer !== null) clearTimeout(toastTimer);
   toastTimer = setTimeout(() => {
@@ -37,6 +44,19 @@ function displayToast(msg: string, priority: number): void {
       toastBox.classList.remove('show');
     }
   }, CONFIG.ui.toastDurationMs);
+}
+
+/**
+ * 표시 중인 토스트를 즉시 지운다 — 결과 화면·부활 모달·종료 확인 모달이 열릴 때
+ * 인게임 토스트가 모달 위에 남아 있지 않게 호출한다(대기 중인 큐 토스트까지 비운다).
+ */
+export function clearToast(): void {
+  if (toastTimer !== null) { clearTimeout(toastTimer); toastTimer = null; }
+  pendingToast = null;
+  toastMsg = '';
+  toastPriority = 0;
+  toastText.textContent = '';
+  toastBox.classList.remove('show', 'is-over-modal');
 }
 
 /**

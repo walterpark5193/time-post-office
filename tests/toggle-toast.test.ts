@@ -4,7 +4,8 @@
  * 설정·맵 선택의 토글 버튼 7종은 버튼 자체(라벨·aria-pressed·칩)가 상태를 보여 주므로
  * 누를 때마다 상태를 알려 주는 showToast 호출을 두지 않는다.
  * 상태 저장·UI 동기화·오디오 unlock·shake 리셋 로직은 그대로 남아 있어야 하고,
- * 토스트 시스템과 다른 토스트(시작 안내·진화·디버그 등)는 유지된다.
+ * 토스트 시스템과 남길 토스트(오류·잠금 피드백·디버그 등)는 유지된다.
+ * (PR #148 토스트 대정리 뒤 — 시작 안내·진화 같은 알림형 토스트는 제거됐다)
  *
  * 실행 (저장소 루트에서):
  *   npx esbuild tests/toggle-toast.test.ts --bundle --platform=node --format=esm \
@@ -74,11 +75,13 @@ test('토글 핸들러의 저장·동기화·오디오·리셋 로직은 그대�
   }
 });
 
-test('토스트 시스템과 다른 토스트(시작 안내·진화·디버그)는 유지된다', () => {
+test('토스트 시스템과 남길 토스트(오류·잠금 피드백·디버그)는 유지된다', () => {
   assert.ok(game.includes("from '../utils/uiHelpers'"), 'uiHelpers import 가 없다');
   assert.ok(/\bshowToast\(/.test(game), '남은 showToast 호출이 없다');
-  assert.ok(game.includes("showToast(this.stage().name + ' 배달 시작!')"), '배달 시작 토스트가 없다');
-  assert.ok(game.includes("showToast('진화! '"), '진화 토스트가 없다');
+  // PR #148 토스트 대정리: 시작 안내·진화 알림형 토스트는 사라지고, 오류·잠금 피드백과 디버그 토스트만 남는다
+  assert.ok(!game.includes("' 배달 시작!'"), '배달 시작 토스트가 남아 있다');
+  assert.ok(!game.includes("showToast('진화! '"), '진화 토스트가 남아 있다');
+  assert.ok(game.includes("showToast('잠김 · ' + this.stageUnlockText(stage))"), '잠김 피드백 토스트가 없다');
   assert.ok(game.includes("showToast('디버그: 적 '"), '디버그 토스트가 없다');
   const toastBox = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
   assert.ok(toastBox.includes('id="toast-box"'), '#toast-box 요소가 없다');

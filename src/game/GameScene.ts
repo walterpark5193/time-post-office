@@ -80,7 +80,7 @@ const STAGE_BANNER_URL: Readonly<Record<string, string>> = {
   orbit: mapBannerOrbitUrl,
 };
 
-import { appendHighlightedText, showToast } from '../utils/uiHelpers';
+import { appendHighlightedText, clearToast, showToast } from '../utils/uiHelpers';
 import { STAGES, STAGE_STORAGE_KEY, STAGE_UNLOCK_STORAGE_KEY, SOUND_STORAGE_KEY, BGM_STORAGE_KEY, SFX_STORAGE_KEY, EFFECT_DIM_STORAGE_KEY, DAMAGE_NUMBER_STORAGE_KEY, SCREEN_SHAKE_STORAGE_KEY, JUICE_FX_STORAGE_KEY, type StageDef } from './Stages';
 import {
   buildRecordView, commitClear, commitRun, findNewlyUnlocked, formatDuration, type AchievementDef,
@@ -1608,9 +1608,6 @@ export class GameScene {
       this.unlockedStageIds.add(stage.id);
       this.persistStageUnlocks();
       this.runUnlockedStageNames.push(stage.name);
-      if (announce) {
-        showToast('새 스테이지 해금: ' + stage.name + ' — 시작 화면에서 고를 수 있습니다');
-      }
       return stage.name;
     }
     return null;
@@ -1922,14 +1919,6 @@ export class GameScene {
       this.started = true; this.paused = false; this.lastRafMs = 0; this.accumulator = 0;
       this.syncDebugPanel();
       this.startStageBgm();
-      if (audioOk || this.audioFullyMuted()) showToast(this.stage().name + ' 배달 시작!');
-      // 온보딩: 첫 판에만 조작 안내 (이동만 하면 자동 공격 · 우측 하단 스킬/궁극기/대시)
-      if (this.save.data.totalRuns === 0) {
-        setTimeout(() => showToast('이동만 하면 자동 공격! 우측 하단 버튼은 스킬·궁극기·대시예요', 1), 1800);
-        setTimeout(() => showToast('청록 우표를 모으면 레벨업 — 카드를 골라 무기를 키우세요', 1), 6500);
-        setTimeout(() => showToast('붉은 예고 원이 보이면 그 자리에서 벗어나세요', 1), 12000);
-        setTimeout(() => showToast('동그랗게 돌아 지나온 길과 만나면 도장 폭발! 붉은 링이 닫힐 자리예요', 1), 17500);
-      }
     });
     // 일일 특급 배달(Daily Seed Challenge) 출격 버튼
     this.renderDailyChallengeCard();
@@ -1948,9 +1937,6 @@ export class GameScene {
       this.started = true; this.paused = false; this.lastRafMs = 0; this.accumulator = 0;
       this.syncDebugPanel();
       this.startStageBgm();
-      if (audioOk || this.audioFullyMuted()) {
-        showToast('오늘의 특급 배달: ' + this.dailyInfo.modifier.name + '!', 1);
-      }
     });
     document.getElementById('btn-bgm-toggle')?.addEventListener('click', async () => {
       this.audio.setBgmMuted(!this.audio.bgmMuted);
@@ -2450,7 +2436,6 @@ export class GameScene {
       return;
     }
     this.save.selectCharacter(ch.id);
-    if (!wasUnlocked) showToast(ch.name + ' 해금 완료!');
     this.renderCharacterSelect();
     this.syncMenuSelection();
     this.resetRun();
@@ -2687,7 +2672,6 @@ export class GameScene {
       if (this.save.data.achievements.unlocked[def.id]) continue;
       this.save.data.achievements.unlocked[def.id] = new Date().toISOString();
       this.addRunStamps(def.reward);
-      showToast('업적 달성! ' + def.name + ' · 기념 우표 +' + def.reward, 2);
       this.runNewAchievements.push(def);
     }
     if (news.length > 0) this.hudCache = '';
@@ -2716,8 +2700,6 @@ export class GameScene {
     const grantedStamps = this.addRunStamps(def.rewardStamps);
     this.save.save();
     this.runNewMastery.push(def);
-    showToast('숙련 의뢰 달성! ' + def.name + ' · 칭호 「' + def.title + '」' +
-      (grantedStamps > 0 ? ' · 기념 우표 +' + grantedStamps : ''), 2);
     // 배달원 전용 퍼크를 판 도중에 완료해도 즉시 적용한다
     this.recomputeStats();
     this.hudCache = '';
@@ -4143,9 +4125,6 @@ export class GameScene {
     }
     const costArr = ref.costs;
     if (this.save.buyUpgrade(id, costArr)) {
-      showToast(ref.legend
-        ? '전설 「' + ref.name + '」 획득!'
-        : ref.name + ' ' + this.save.upgradeLevel(id) + '레벨 달성!');
       this.renderCharacterSelect();
       this.resetRun();
     } else {
@@ -5220,6 +5199,7 @@ export class GameScene {
           : '지금 나가면 이번 배달은 이어할 수 없어요.')
         : '언제든 다시 찾아올 수 있어요.';
     }
+    clearToast();
     document.getElementById('exit-confirm-modal')?.classList.remove('hidden');
   }
 
@@ -5248,6 +5228,8 @@ export class GameScene {
   private endRun(cleared: boolean, librarianBonus = false): void {
     if (this.over) return;
     this.hideExitConfirm();
+    // 결과 화면 위에 인게임 토스트(배달 시작·레벨업·알림 등)가 남아 버튼을 가리지 않게 비운다
+    clearToast();
     // 런 정상 종료(클리어·사망·연장 종료) — 「이어서 배달」 기록을 즉시 지운다
     this.clearCheckpoint();
     // 연장 근무 중에는 클리어가 이미 인정된 상태 → 사망·종료 모두 배달 완료(cleared)로 기록한다
@@ -5360,14 +5342,14 @@ export class GameScene {
     const unlockedStageName = this.runUnlockedStageNames.length > 0
       ? this.runUnlockedStageNames.join(', ')
       : (this.checkStageUnlock() ?? '');
-    // 결과 문구는 2배 받기 뒤에도 다시 그린다 — 구성 요소를 보관하고 refreshResultDesc() 로 생성
+    // 결과 수치는 2배 받기 뒤에도 다시 그린다 — 구성 요소를 보관하고 refreshResultStats() 로 생성
     this.resultUnlockedStageName = unlockedStageName;
     this.resultWasOvertime = wasOvertime;
     this.resultOvertimeSec = overtimeSec;
     this.resultAwardTotal = award;
     document.getElementById('death-pill')!.textContent = clearedFinal ? '배달 완료 영수증' : '반송장';
     document.getElementById('death-title')!.textContent = clearedFinal ? '새벽 배달 완료!' : '배달 실패… 반송 처리';
-    this.refreshResultDesc();
+    this.refreshResultStats();
     // 특급 배달(5분)로 끝난 판은 결과 화면 상단에 모드·보상 배율 배지를 띄운다
     const runQuickBadge = this.quick();
     const modeBadge = document.getElementById('death-mode-badge');
@@ -5409,21 +5391,75 @@ export class GameScene {
 
   /* ---------------- 결과 화면 광고 UI · 전면 · 배너 (E10) ---------------- */
 
-  /** 결과 문구(#death-desc)를 현재 보유 우표·총 표시 우표로 다시 그린다 (2배 받기 뒤 갱신용) */
-  private refreshResultDesc(): void {
+  /**
+   * 결과 화면 핵심 수치 4칸(생존·레벨·처치·우표)과 다음 해금 칩을 현재 값으로 다시 그린다.
+   * 2배 받기로 보유 우표가 늘면 이 함수를 다시 불러 「+N / 보유 N」을 즉시 갱신한다.
+   */
+  private refreshResultStats(): void {
     const mm = Math.floor(this.gameTime / 60);
     const ss = Math.floor(this.gameTime % 60);
-    let desc = '생존 ' + mm + '분 ' + ss + '초';
-    if (this.resultWasOvertime) {
-      const om = Math.floor(this.resultOvertimeSec / 60);
-      const os = Math.floor(this.resultOvertimeSec % 60);
-      desc += ' (연장 근무 ' + om + '분 ' + os + '초)';
+    const setText = (id: string, text: string): void => {
+      const el = document.getElementById(id);
+      if (el) el.textContent = text;
+    };
+    setText('death-stat-survival', mm + '분 ' + ss + '초');
+    const overtimeEl = document.getElementById('death-stat-overtime');
+    if (overtimeEl) {
+      overtimeEl.classList.toggle('hidden', !this.resultWasOvertime);
+      if (this.resultWasOvertime) {
+        const om = Math.floor(this.resultOvertimeSec / 60);
+        const os = Math.floor(this.resultOvertimeSec % 60);
+        overtimeEl.textContent = '연장 ' + om + '분 ' + os + '초';
+      }
     }
-    desc += ' · 레벨 ' + this.level + ' · 처치 ' + this.kills + '체' +
-      ' · 기념 우표 +' + this.resultAwardTotal + ' (보유 ' + this.save.data.commemorativeStamps + '개)'
-      + (this.resultUnlockedStageName ? ' · 새 스테이지 해금: ' + this.resultUnlockedStageName : '')
-      + this.nextUnlockGoalText();
-    document.getElementById('death-desc')!.textContent = desc;
+    setText('death-stat-level', 'Lv.' + this.level);
+    setText('death-stat-kills', this.kills.toLocaleString('ko-KR'));
+    setText('death-stat-stamps', '+' + this.resultAwardTotal.toLocaleString('ko-KR'));
+    setText('death-stat-owned', '보유 ' + this.save.data.commemorativeStamps.toLocaleString('ko-KR'));
+    this.renderResultUnlockChips();
+  }
+
+  /**
+   * 결과 화면 「다음 해금」 칩 — 긴 두 줄 문장을 짧은 한 줄 칩으로 압축한다.
+   * 잠긴 배달원 이름은 가림 규칙대로 노출하지 않는다.
+   */
+  private renderResultUnlockChips(): void {
+    const wrap = document.getElementById('death-unlocks');
+    if (!wrap) return;
+    const chips: HTMLElement[] = [];
+    const addChip = (text: string, cls: string): void => {
+      const chip = document.createElement('span');
+      chip.className = 'death-unlock-chip' + (cls ? ' ' + cls : '');
+      chip.textContent = text;
+      chips.push(chip);
+    };
+    // 이번 판에 새로 열린 스테이지 — 해금 결과를 결과 화면에서 한 번 더 확인해 준다
+    if (this.resultUnlockedStageName) {
+      addChip('해금 완료 · ' + this.resultUnlockedStageName, 'is-new');
+    }
+    // 다음에 열리는 스테이지 (아직 잠긴 첫 스테이지)
+    const lockedStage = STAGES.find((s) => !this.unlockedStageIds.has(s.id));
+    if (lockedStage) {
+      const prev = STAGES.find((s) => s.id === lockedStage.unlockAfterStageId);
+      const prevShort = prev ? stageShortName(prev.pattern) : '';
+      const mins = Math.round(lockedStage.unlockReachSec / 60);
+      addChip('다음 맵 · ' + lockedStage.name + ' (' + prevShort + ' ' + mins + '분)', '');
+    }
+    // 다음에 해금할 수 있는 배달원 (이름은 가림 — 비용·잔액만)
+    const lockedChars = this.cfg.game.characters
+      .filter((ch) => !this.save.isUnlocked(ch.id))
+      .sort((a, b) => a.unlockCost - b.unlockCost);
+    if (lockedChars.length > 0) {
+      const cost = lockedChars[0].unlockCost;
+      const have = this.save.data.commemorativeStamps;
+      if (have >= cost) {
+        addChip('해금 가능 · 배달원 (우표 ' + cost + ')', 'is-ready');
+      } else {
+        addChip('다음 배달원 · 우표 ' + cost + ' (' + (cost - have) + '개 부족)', '');
+      }
+    }
+    wrap.replaceChildren(...chips);
+    wrap.classList.toggle('hidden', chips.length === 0);
   }
 
   /** 결과 화면 광고 UI — 2배 버튼·전면 안내 문구 갱신 + 광고 미리 로드 */
@@ -5477,10 +5513,9 @@ export class GameScene {
         this.save.save();
         void AppStorage.flush();
         this.resultAwardTotal += bonus;
-        this.refreshResultDesc();
+        this.refreshResultStats();
       }
       this.refreshResultAdUi(); // 「받기 완료」 + 같은 결과 화면 전면 금지(안내 숨김)
-      showToast('우표 +' + bonus + '장을 더 받았어요!');
       return;
     }
     if (res === 'busy') {
@@ -5764,9 +5799,6 @@ export class GameScene {
         this.checkpointMinute = Math.floor(this.gameTime / 60);
       }
     }
-    // 복구 안내 — 레벨업·연장 근무 토스트(우선순위 1)보다 우선해 반드시 보이게 한다
-    showToast('이전 배달을 이어갑니다 (' + formatElapsed(cp.elapsedSec) + ')'
-      + ' · 이어하기 ' + this.resumeCount + '/' + MAX_RUN_RESUMES, 2);
   }
 
   /**
@@ -6061,7 +6093,6 @@ export class GameScene {
     this.hudCache = '';
     this.updateHud(true);
     this.syncDebugPanel();
-    showToast('연장 근무 시작! 1분마다 적이 강해집니다', 2);
   }
 
   /** 연장 근무 경과 시간으로 난이도 단계·곱연산 배율을 갱신한다 (고정 스텝마다). */
@@ -6074,7 +6105,6 @@ export class GameScene {
     this.overtimeHpMul = Math.pow(ot.hpMulPerStep, step);
     this.overtimeSpeedMul = Math.pow(ot.speedMulPerStep, step);
     this.overtimeSpawnIntervalMul = Math.pow(ot.spawnIntervalMulPerStep, step);
-    if (step > 0) showToast('연장 근무 ' + step + '단계 — 적이 강해집니다', 1);
   }
 
   /* ---------------- 경험치 / 레벨업 ---------------- */
@@ -6125,8 +6155,6 @@ export class GameScene {
         const supply = this.grantEmptyPoolLevelUps(count);
         this.hudCache = '';
         this.updateHud(true);
-        showToast('보유 장비 최대 — 남은 레벨업 ' + count + '회 자동 보급 (체력 +' + supply.healed
-          + (supply.stamps > 0 ? ' · 기념 우표 +' + supply.stamps : '') + ')');
       } else {
         this.openLevelUp();
         return;
@@ -6182,7 +6210,6 @@ export class GameScene {
     if (candidates.length === 0) {
       // 진화 불가: 기념 우표로 대체 — 개봉 연출 모달에 보상 표시
       const fb = this.addRunStamps(this.cfg.game.meta.chestFallbackStamps);
-      showToast('소포 상자 개봉! 진화 조건 미달 — 기념 우표 +' + fb);
       this.hudCache = ''; this.updateHud(true);
       this.showChestRevealModal('fallback', -1, fb);
       return;
@@ -6328,7 +6355,6 @@ export class GameScene {
     this.squashPlayer(0.22);
     this.showEvolutionStamp(evo);
     this.audio.playStampNoise();
-    showToast('진화! ' + this.cfg.game.weapons[weaponIdx].name + ' → ' + evo.name);
     this.audio.playTone(this.cfg.game.tuning.endRunClearToneHz,
       this.cfg.game.tuning.endRunToneSec, this.cfg.game.tuning.endRunToneGain, 'triangle');
     this.hudCache = ''; this.updateHud(true);
@@ -6460,27 +6486,6 @@ export class GameScene {
       mats.push({ baseIconId: w.id, evoIconId: 'evo:' + w.id, name: w.name, evoName: evo.name });
     }
     return mats;
-  }
-
-  /** 결과 화면 다음 해금 목표 (표시 전용). 잠긴 배달원 이름은 가림 규칙대로 노출하지 않는다. */
-  private nextUnlockGoalText(): string {
-    const goals: string[] = [];
-    const lockedStage = STAGES.find((s) => !this.unlockedStageIds.has(s.id));
-    if (lockedStage) {
-      goals.push('다음 스테이지 「' + lockedStage.name + '」: '
-        + this.stageUnlockText(lockedStage));
-    }
-    const lockedChars = this.cfg.game.characters
-      .filter((ch) => !this.save.isUnlocked(ch.id))
-      .sort((a, b) => a.unlockCost - b.unlockCost);
-    if (lockedChars.length > 0) {
-      const cost = lockedChars[0].unlockCost;
-      const have = this.save.data.commemorativeStamps;
-      goals.push(have >= cost
-        ? '다음 배달원 해금 가능: 기념 우표 ' + cost + '개 (보유 ' + have + '개) — 배달원 선택에서 해금'
-        : '다음 배달원 해금: 기념 우표 ' + cost + '개 (보유 ' + have + '개, ' + (cost - have) + '개 부족)');
-    }
-    return goals.length > 0 ? '\n' + goals.join('\n') : '';
   }
 
   /**
@@ -7025,8 +7030,6 @@ export class GameScene {
     this.cardPopup.relock(); // 카드 교체 직후 오선택 방지: 350ms 잠금 재적용
     const lv = this.cfg.game.levelUp;
     this.audio.playTone(lv.banishToneHz, lv.banishToneSec, lv.banishToneGain, 'sawtooth');
-    showToast('「' + target.name + '」 제외 — 이번 판 후보에서 빠집니다 (남은 '
-      + this.banishLeft + '회)');
   }
 
   /**
@@ -7050,9 +7053,6 @@ export class GameScene {
     const healed = Math.round(this.hp - before);
     this.levelUpPopupOpen = false; this.updateLevelUpControls();
     this.audio.playTone(lv.skipToneHz, lv.skipToneSec, lv.skipToneGain, 'triangle');
-    showToast('레벨업 건너뛰기 — 기념 우표 +' + skipGranted
-      + (healed > 0 ? ' · 체력 +' + healed : ' · 체력 최대')
-      + ' (남은 ' + this.skipLeft + '회)');
     this.cardPopup.close();
     this.hudCache = '';
     this.pumpPopups();
@@ -7195,7 +7195,6 @@ export class GameScene {
       summary += ' · 자동 보급 ' + supplyLevels + '회 (체력 +' + supplyHealed
         + (supplyStamps > 0 ? ' · 기념 우표 +' + supplyStamps : '') + ')';
     }
-    showToast(summary);
     this.hudCache = '';
     this.pumpPopups();
     this.updateHud(true);
@@ -7264,7 +7263,6 @@ export class GameScene {
     this.squashPlayer(0.22);
     this.showEvolutionStamp(f);
     this.audio.playStampNoise(0.2);
-    showToast('합체! ' + g.weapons[a].name + ' + ' + g.weapons[b].name + ' → ' + f.name);
     this.audio.playTone(g.tuning.endRunClearToneHz, g.tuning.endRunToneSec, g.tuning.endRunToneGain, 'triangle');
     this.hudCache = ''; this.updateHud(true);
     return true;
@@ -7380,7 +7378,6 @@ export class GameScene {
     const ev = events[this.eventIdx];
     if (!this.eventWarned && this.gameTime >= ev.atSec - 3) {
       this.eventWarned = true;
-      showToast('곧 ' + ev.label, 1);
     }
     if (this.gameTime < ev.atSec) return;
     if (this.bossEnemyId >= 0) return; // 보스전과 겹치면 종료 후 발동 (연기)
@@ -7417,7 +7414,6 @@ export class GameScene {
       }
     }
     this.spawnDebt += spawned;
-    showToast(ev.label, 1);
   }
 
   /* ---------------- 보스 ---------------- */
@@ -7444,7 +7440,6 @@ export class GameScene {
       this.enemies.release(this.bossEnemyId);
       this.bossEnemyId = -1; this.bossDefIdx = -1; this.bossState = 0;
       this.hideBossIndicator();
-      showToast(oldDef.name + ' 물러납니다…');
     }
     const a = this.nextRand() * Math.PI * 2;
     const off = this.cfg.game.tuning.bossSpawnOffsetPx;
@@ -7494,7 +7489,6 @@ export class GameScene {
     // PR #122: 보스 등장 순간 — 미세 줌(펀치 줌)이 살짝 당겼다가 원복한다
     this.triggerPunchZoom();
     this.audio.setBossMode(true);
-    showToast('보스 등장! ' + def.name, 1);
   }
 
   private onBossDeath(defIdx: number, x: number, y: number): void {
@@ -7521,7 +7515,6 @@ export class GameScene {
     this.audio.playTone(784, 0.22, 0.08);
     setTimeout(() => this.audio.playTone(988, 0.18, 0.06), 90);
     setTimeout(() => this.audio.playTone(1319, 0.26, 0.06), 180);
-    showToast(def.name + ' 처치! 소포 상자 ' + this.cfg.game.meta.bossChestCount + '개');
     if (def.stageId === this.stage().id && !this.overtimeActive && this.hp > 0) {
       // 이 맵의 13:00 최종 보스: 상자 3개 즉시 개봉 큐 → 전부 처리 후 클리어(연장 근무 선택 모달, +50 보너스)
       // 피니시 슬로우모션이 남아 있으면 개봉 모달을 바로 열지 않는다 — 열면 paused로 동결되어
@@ -7552,7 +7545,6 @@ export class GameScene {
     if (phase > this.bossPhase) {
       this.bossPhase = phase;
       this.startShake(6, 0.3);
-      showToast(def.name + '의 기세가 거세집니다!', 1);
       this.hudCache = '';
     }
     if (this.bossFanTimer > 0) { // 부채꼴 2연발 (페이즈2)
@@ -7639,14 +7631,12 @@ export class GameScene {
             pr.targetId[pid] = id; pr.targetGen[pid] = en.generation[id];
           }
         }
-        showToast('택배 비가 쏟아집니다!');
         break;
       }
       case 'postmark': { // 소인 찍기 예고 — 전용 예고 시간(postmarkTelegraphSec)
         this.bossState = 3;
         this.bossStateTimer = def.postmarkTelegraphSec;
         this.bossAoeX = this.px; this.bossAoeY = this.py;
-        showToast('도장 찍기 예고 — 벗어나세요!', 1);
         break;
       }
       case 'radial': { // 전방위 탄막
@@ -7672,7 +7662,6 @@ export class GameScene {
             en.x[id] + Math.cos(a) * tun.bossSummonOffsetPx,
             en.y[id] + Math.sin(a) * tun.bossSummonOffsetPx);
         }
-        showToast(def.name + ' — ' + (def.summonToast ?? '부하들을 불러냅니다!'), 1);
         break;
       }
       case 'aimedFan': { // 조준 부채꼴 탄막
@@ -7884,7 +7873,6 @@ export class GameScene {
           const tag = ms >= 500 ? '우체국 전설의 페이스!'
             : ms >= 200 ? '특급 집배원 폭주!'
             : '특급 연속 배달!';
-          showToast(ms + ' 연속 처치! — ' + tag, achievementToasted ? 2 : 1);
           // PR #122 HUD 펀치 — 연속 처치(콤보) 칩 통 튀어오름
           this.punchHud('game-kills', 'hud-punch-pop');
           break;
@@ -8125,7 +8113,6 @@ export class GameScene {
         this.hp = Math.round(this.maxHp * REVIVE_HP_RATIO);
         this.iframe = REVIVE_IFRAME_SEC;
         this.startShake(4, 0.25);
-        showToast('회생 우표 발동!', 1);
         this.hudCache = '';
         return;
       }
@@ -8158,6 +8145,7 @@ export class GameScene {
       btn.disabled = false;
       btn.textContent = '광고 보고 이어 달리기';
     }
+    clearToast();
     document.getElementById('ad-revive-modal')?.classList.remove('hidden');
     this.ad.preloadRewarded();
     this.hudCache = '';
@@ -8215,7 +8203,6 @@ export class GameScene {
     this.iframe = REVIVE_IFRAME_SEC;
     this.applyAdRevivePush();
     this.startShake(4, 0.25);
-    showToast('이어서 달립니다!', 1);
     this.paused = false; this.lastRafMs = 0; this.accumulator = 0;
     this.hudCache = '';
     this.updateHud(true);
@@ -8917,7 +8904,6 @@ export class GameScene {
     this.startShake(isUlt ? 5.5 : 2.6, isUlt ? 0.22 : 0.12);
     this.squashPlayer(isUlt ? 0.18 : 0.1);
     if (isUlt) { this.triggerPunchZoom(); this.triggerHitstop(0.05); }
-    showToast((isUlt ? '궁극기 · ' : '스킬 · ') + def.name + '!', isUlt ? 1 : 0);
     this.updateSkillHud(true);
   }
 
@@ -9029,7 +9015,6 @@ export class GameScene {
         this.skillOverclockSec = 0;
         this.skillOverclockCdMul = 1;
         this.recomputeStats();
-        showToast('오버클럭 종료 — 공격 속도 원래대로');
       }
     }
   }
@@ -9123,7 +9108,6 @@ export class GameScene {
       // 맵 전체의 모든 활성 경험치 우표를 강하게 끌어와 흡수하는 전역 자석 모드
       this.magnetAllSec = Math.max(this.magnetAllSec, fi.magnetAllSec * thrifty);
       this.audio.playTone(fi.magnetToneHz, fi.pickupToneSec, fi.pickupToneGain, 'triangle');
-      showToast('대형 자석 우표! 경험치 우표가 모두 끌려옵니다');
     } else if (kind === FIELD_ITEM_HEAL) {
       // 신규 노드 「비상식량」: 회복 소포 회복량 가산 (PR #121)
       const heal = Math.max(fi.healAmount, this.maxHp * fi.healRatio)
@@ -9132,12 +9116,10 @@ export class GameScene {
       this.hp = Math.min(this.maxHp, this.hp + heal);
       const actual = Math.round(this.hp - before);
       this.audio.playTone(fi.healToneHz, fi.pickupToneSec, fi.pickupToneGain, 'sine');
-      showToast(actual > 0 ? '회복 소포! 체력 +' + actual : '회복 소포 — 체력이 이미 가득 찼습니다');
       this.hudCache = ''; this.updateHud(true);
     } else if (kind === FIELD_ITEM_HOURGLASS) {
       this.timeStopSec = Math.max(this.timeStopSec, fi.timeStopSec * thrifty);
       this.audio.playTone(fi.hourglassToneHz, fi.pickupToneSec, fi.pickupToneGain, 'triangle');
-      showToast('황금 모래시계! ' + this.timeStopSec.toFixed(1) + '초 동안 시간이 멈춥니다');
     } else if (kind === FIELD_ITEM_BOMB) {
       this.applyFieldBomb();
     }
@@ -9190,7 +9172,6 @@ export class GameScene {
         (this.nextRand() * this.cfg.colors.particles.length) | 0);
     }
     this.audio.playTone(fi.bombToneHz, fi.pickupToneSec * 1.6, fi.pickupToneGain * 1.4, 'sawtooth');
-    showToast('특급 도장 폭탄! 시야 안의 적을 쓸어버립니다');
     this.hudCache = ''; this.updateHud(true);
   }
 
@@ -9361,9 +9342,6 @@ export class GameScene {
         (this.nextRand() * this.cfg.colors.particles.length) | 0);
     }
     this.audio.playTone(dc.destroyToneHz, dc.destroyToneSec, dc.destroyToneGain, 'triangle');
-    showToast(kd.name + ' 파괴' +
-      (grantedStamps > 0 ? ' — 기념 우표 +' + grantedStamps : '') +
-      (healed > 0 ? ' · 체력 +' + healed : ''));
     this.hudCache = ''; this.updateHud(true);
   }
 
@@ -9443,7 +9421,6 @@ export class GameScene {
     this.startShake(f.shakeAmp, f.shakeSec);
     this.audio.playTone(f.toneHz, f.toneSec, f.toneGain, 'triangle');
     this.audio.setFeverLayer(true);
-    showToast('특급 피버 발동! ' + dur.toFixed(0) + '초간 이동·공격·경험치 상승', 1);
   }
 
   /**
@@ -9468,7 +9445,6 @@ export class GameScene {
         this.feverDecayTimer = 0;
         this.recomputeStats(); // 이동 속도·쿨타임 배율 원복
         this.audio.setFeverLayer(false);
-        showToast('특급 피버 종료');
       }
       return;
     }
@@ -9682,7 +9658,6 @@ export class GameScene {
       this.clearDeliveryMission();
       this.deliveryNextAtSec = this.gameTime + dm.intervalSec;
       this.audio.playTone(dm.failToneHz, dm.toneSec * 1.4, dm.toneGain, 'sawtooth');
-      showToast('시간 초과! 긴급 배달이 취소되었습니다', 1);
     }
   }
 
@@ -9704,7 +9679,6 @@ export class GameScene {
     this.deliveryBannerWarn = false;
     this.hideDeliveryIndicator();
     this.audio.playTone(dm.spawnToneHz, dm.toneSec, dm.toneGain, 'triangle');
-    showToast('긴급 배달! 수취인 우체통이 나타났습니다', 1);
   }
 
   /**
@@ -9740,9 +9714,6 @@ export class GameScene {
     }
     this.startShake(dm.completeShakeAmp, dm.completeShakeSec);
     this.audio.playTone(dm.toneHz, dm.toneSec, dm.toneGain, 'triangle');
-    // 체력이 가득 차 회복량이 0이면 "+0" 대신 "체력 최대"로 표기한다
-    showToast('긴급 배달 완료! 기념 우표 +' + deliveryGranted +
-      (healed > 0 ? ' · 체력 +' + healed : ' · 체력 최대') + ' · 전체 흡수', 1);
   }
 
   /** 미션 상태·배너·방향 표시기 초기화 (완료·시간 초과·런 리셋/종료 공용) */
@@ -10032,12 +10003,6 @@ export class GameScene {
     this.hideParcelIndicator();
     this.hideParcelRecipientTag();
     this.audio.playTone(ap.spawnToneHz, ap.toneSec, ap.toneGain, 'triangle');
-    // 접촉 즉시 줍히므로 첫 운반 때만 열어보기 조작을 한 번 더 안내한다
-    const hint = this.parcelCarryHintShown ? ''
-      : (this.vp.isMobile ? ' · 열어보기 버튼' : ' · 열어보기 F/E·버튼');
-    this.parcelCarryHintShown = true;
-    showToast(this.parcelRecipientName() +
-      '님께 배달할 소포를 집었습니다 — 도착하면 편지 조각, 열면 즉시 보상' + hint, 1);
     this.hudCache = ''; this.updateHud(true);
   }
 
@@ -10050,7 +10015,6 @@ export class GameScene {
     this.hideParcelIndicator();
     this.hideParcelRecipientTag();
     this.audio.playTone(ap.openToneHz, ap.toneSec, ap.toneGain, 'triangle');
-    showToast('운반 시간이 지나 소포가 반송됐습니다', 1);
     this.hudCache = ''; this.updateHud(true);
   }
 
@@ -10095,17 +10059,6 @@ export class GameScene {
     }
     this.startShake(ap.completeShakeAmp, ap.completeShakeSec);
     this.audio.playTone(ap.toneHz, ap.toneSec, ap.toneGain, 'triangle');
-    const rewardText = (stamps > 0 ? ' · 기념 우표 +' + stamps : '') +
-      (healed > 0 ? ' · 체력 +' + healed : ' · 체력 최대');
-    if (res.completedLetter) {
-      showToast('미배달 편지 「' + res.completedLetter.title + '」 완성! 우체국 도감에서 읽어 보세요'
-        + rewardText, 2);
-    } else if (!res.added) {
-      showToast('배달 완료! ' + name + '님께 전달 — 모든 미배달 편지를 전달했습니다' + rewardText, 1);
-    } else {
-      showToast('배달 완료! ' + name + '님께 전달 — 미배달 편지 조각 '
-        + res.fragments + '/' + res.goal + rewardText, 1);
-    }
     this.hudCache = ''; this.updateHud(true);
   }
 
@@ -10238,9 +10191,6 @@ export class GameScene {
       healed = Math.round(this.hp - before);
     }
     this.audio.playTone(ap.openToneHz, ap.toneSec, ap.toneGain, 'sawtooth');
-    showToast('소포를 열었습니다 — 편지 조각은 사라지고 '
-      + (healed > 0 ? '체력 +' + healed : '체력 최대')
-      + ' · 레벨업 +' + ap.openLevels, 1);
     this.hudCache = ''; this.updateHud(true);
     // 즉시 레벨업: 현재 레벨 필요 경험치만큼 지급 → 레벨업 카드 팝업으로 이어진다
     for (let i = 0; i < ap.openLevels; i++) this.gainExp(this.expNeeded());
@@ -10658,15 +10608,6 @@ export class GameScene {
     this.routeCd = rt.cooldownSec;
     this.routeBurstTtl = rt.burstEffectSec;
     this.routeBursts++;
-    const label = hits > 0 ? '고리 안 적 ' + hits + '체' : '고리 안에 적이 없습니다';
-    if (!this.routeHintShown) {
-      // 처음 1회만 규칙을 한 줄로 알려 준다. priority 1은 스폰·보스 예고 전용이라 0으로.
-      this.routeHintShown = true;
-      showToast('지나온 길이 고리로 닫혀 도장 폭발! — ' + label);
-    } else if (hits >= rt.toastMinHits) {
-      // 잦은 0~1체 결과 토스트는 생략하고, 유의미한 적중일 때만 알린다
-      showToast('도장 폭발 — ' + label);
-    }
   }
 
   /**
@@ -13035,7 +12976,6 @@ export class GameScene {
     if (this.bombFlashTtl > 0) this.bombFlashTtl = Math.max(0, this.bombFlashTtl - dt);
     if (this.timeStopSec > 0) {
       this.timeStopSec = Math.max(0, this.timeStopSec - dt);
-      if (this.timeStopSec === 0) showToast('시간이 다시 흐릅니다');
     }
     const timeFrozen = this.timeStopSec > 0;
     if (!this.overtimeActive) {
@@ -13185,7 +13125,6 @@ export class GameScene {
         this.eliteTimer += g.spawn.eliteIntervalSec;
         this.spawnEnemy(true);
         this.eliteCount++;
-        showToast('엘리트 등장! 반송된 소포가 다가옵니다.', 1);
       }
       // 연장 근무: eliteIntervalSec 마다 추가 엘리트 스폰 (시간 정지 중에는 멈춘다)
       if (this.overtimeActive) {
@@ -13196,7 +13135,6 @@ export class GameScene {
           for (let i = 0; i < g.overtime.eliteCountPerWave; i++) {
             if (this.spawnEnemy(true) >= 0) { this.eliteCount++; extraSpawned++; }
           }
-          if (extraSpawned > 0) showToast('연장 근무 — 엘리트 등장!', 1);
         }
       }
 
@@ -16038,10 +15976,17 @@ export class GameScene {
     chip.classList.toggle('is-active', active);
   }
 
-  /** 결과 화면 상단: 이번 판 배달원 고유 규칙 기여 1줄 요약 */
-  private buildCharacterRuleResultRow(): HTMLElement {
+  /**
+   * 결과 화면 상단: 이번 판 배달원 고유 규칙 기여 1줄 요약.
+   * 스페셜리스트는 보장·선택이 모두 0회면 한 일이 없으므로 줄 자체를 숨긴다(null).
+   */
+  private buildCharacterRuleResultRow(): HTMLElement | null {
     const ch = this.cfg.game.characters[this.selectedCharacterIdx()];
     const r = ch.rule;
+    if (r.kind === 'specialist'
+      && this.ruleMinjunGuaranteeCount === 0 && this.ruleMinjunPickedCount === 0) {
+      return null;
+    }
     const box = document.createElement('div');
     box.id = 'death-rule-summary';
     box.className = 'death-rule-summary';
@@ -16050,8 +15995,9 @@ export class GameScene {
     let detail = '';
     switch (r.kind) {
       case 'specialist':
-        detail = ' — 보유 무기 강화 카드 보장 ' + this.ruleMinjunGuaranteeCount +
-          '회 · 강화 선택 ' + this.ruleMinjunPickedCount + '회';
+        tag.textContent = r.name;
+        detail = ' · 보장 ' + this.ruleMinjunGuaranteeCount +
+          '회 · 선택 ' + this.ruleMinjunPickedCount + '회';
         break;
       case 'dashInk':
         detail = ' — 대시 ' + this.ruleHangyeolDashes + '회 · 잉크 자국 적중 ' +
@@ -16197,7 +16143,9 @@ export class GameScene {
     const parts: HTMLElement[] = [];
     const letterReward = this.buildLetterRewardSection();
     if (letterReward) parts.push(letterReward);
-    parts.push(this.buildBuildSummarySection(), this.buildCharacterRuleResultRow());
+    parts.push(this.buildBuildSummarySection());
+    const ruleRow = this.buildCharacterRuleResultRow();
+    if (ruleRow) parts.push(ruleRow);
     // 이번 판에 새로 달성한 업적·신기록이 있으면 딜량 위에 먼저 보여 준다
     const journalSection = this.buildJournalResultSection();
     if (journalSection) parts.push(journalSection);
