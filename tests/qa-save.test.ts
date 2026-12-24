@@ -85,7 +85,7 @@ function validCp(over: Record<string, unknown> = {}): any {
     level: 10, exp: 5, nextExp: 50,
     weapons: [{ id: W0, level: 3, firstSec: 0 }, { id: W1, level: 1, firstSec: 120 }],
     passives: [{ id: P0, level: 2 }],
-    evolvedIds: [], banishedIds: [], banishLeft: 3, skipLeft: 2,
+    evolvedIds: [], banishedIds: [], banishLeft: 3, skipLeft: 2, pinLeft: 3,
     kills: 500, runStamps: 20, deliveredCount: 2, letterFragmentsGained: 1,
     bossKilled: Array(rules.bossCount).fill(false),
     destructStampsThisRun: 4, parcelStampsThisRun: 6, resumeCount: 1,
@@ -224,6 +224,12 @@ test('checkpoint: banish/skip 잔여는 판당 상한 이내', () => {
   bad({ banishLeft: -1 }); bad({ skipLeft: 1.5 });
   assert.ok(sanitizeRunCheckpoint(validCp(
     { banishLeft: rules.banishPerRun, skipLeft: rules.skipPerRun }), rules));
+});
+test('checkpoint: pinLeft(잠금 잔여) 0..3 정수 · 누락 시 기본값 3', () => {
+  bad({ pinLeft: 4 }); bad({ pinLeft: -1 }); bad({ pinLeft: 1.5 }); bad({ pinLeft: '3' }); bad({ pinLeft: null });
+  for (const n of [0, 1, 2, 3]) assert.equal(sanitizeRunCheckpoint(validCp({ pinLeft: n }), rules)!.pinLeft, n);
+  const legacy = validCp(); delete legacy.pinLeft;
+  assert.equal(sanitizeRunCheckpoint(legacy, rules)!.pinLeft, 3);
 });
 test('checkpoint: bossKilled — 길이=보스 수, boolean 만', () => {
   bad({ bossKilled: Array(rules.bossCount - 1).fill(false) });

@@ -1,16 +1,15 @@
 /**
- * tests/levelup-controls-pin.test.ts — 레벨업 카드 UI 개편: 하단 [잠금]·[제외] 모드 토글 · 카드 오른쪽 도감 아이콘 하나 · 합체 문구 제거 (2026-12-24).
+ * tests/levelup-controls-pin.test.ts — 레벨업 카드 UI 개편: 잠금 횟수(3회) · 안내 문구·「선택 가능」 배지 삭제 · 조합표 상단 아이콘 (2026-12-24).
  *
- * ① 카드 오른쪽 영역 단순화 — 모든 카드(무기·합체·보조 장비)에 .card-codex-btn 44×44 책 아이콘 하나만.
- *    카드 안의 .card-pin-btn / .card-banish-btn 버튼은 제거(HTML·CSS·바인딩·동기화 모두), 머리글 오른쪽 여백 40px.
- * ② 고정된 카드 상태는 버튼이 아닌 시각 표시만 — .is-pinned 황동 테두리 + .card-pin-mark(span, aria-hidden, pointer-events: none).
- * ③ 하단 [잠금] · [제외 N] 모드 토글 2열 행 (#card-mode-row) — #card-banish-state 자리를 대체해 .card-tools 바로 위(2×2 배치).
- *    [잠금]: 16px 압정 SVG + 「잠금」 (숫자 배지 없음). [제외 N]: 16px 차단 SVG + 「제외」 + 알약 배지 N, 0회 disabled.
- * ④ 상호배타 모드('normal' | 'pin' | 'banish') — 토글·모드 안내 1줄·카드 탭 동작(고정 자유 토글 / 1회 제외 후 normal 자동 복귀)
- *    · 불가 카드 흐림 · 도감 아이콘은 어느 모드에서나 stopPropagation · 초기화 배선(openLevelUp·reroll·skip·autoPick·applyChoice·
- *      openEvolutionChoice·openOvertimeOffer·resetRun). PopupGuard.interceptCardTap 으로 카드 선택 대신 모드 동작을 가로챈다.
- * ⑤ 리롤 불변조건: 고정 슬롯 유지·미고정 슬롯 재추첨·전원 고정 시 다시 뽑기 비활성 · LevelUpPin.ts 순수 로직은 그대로.
- * ⑥ 합체 카드 「Lv.8 고정 · 진화 불가」 문구 제거 — levelUpPool 합체 카드 sub 은 f.desc 1줄.
+ * ① 진화·합체 조합표 — 하단 details 띠 제거 → 레벨업 모달 머리 오른쪽 44×44 아이콘(#btn-levelup-recipes) + 미니 팝업(#levelup-recipe-modal).
+ *    「합체 짝 등장!」 행이 있으면 아이콘에 점(#levelup-recipe-dot). 표시할 조합식 0건·레벨업 팝업 아님(진화 선택 등)이면 아이콘 숨김.
+ * ② 카드 오른쪽 영역 단순화 — 모든 카드(무기·합체·보조 장비)에 .card-codex-btn 44×44 책 아이콘 하나만.
+ * ③ 고정된 카드 상태는 버튼이 아닌 시각 표시만 — .is-pinned 황동 테두리 + .card-pin-mark(span, aria-hidden, pointer-events: none).
+ * ④ 하단 [잠금 N] · [제외 N] 모드 토글 2열 행 (#card-mode-row) — [잠금]도 숫자 배지(판당 3회) · 0회 disabled + title '잠금 횟수를 다 썼어요'.
+ * ⑤ 상호배타 모드('normal' | 'pin' | 'banish') — 잠금은 새 고정 1회 차감·해제는 차감 없음 · 잠금 0회에도 고정 카드가 있으면 해제용 모드 가능.
+ * ⑥ 모달 안내 1줄(#card-popup-desc)·「선택 가능」 배지(#card-lock-badge) 삭제. PopupGuard 는 카드 data-locked · 잠금 게이지만.
+ * ⑦ 잠금 횟수 순수 로직(LEVELUP_PIN_PER_RUN=3 · togglePinnedSlotWithCharge · hasPinnedCard) · 체크포인트 pinLeft 배선.
+ * ⑧ 합체 카드 「Lv.8 고정 · 진화 불가」 문구 제거 — levelUpPool 합체 카드 sub 은 f.desc 1줄.
  *
  * 실행 (저장소 루트에서):
  *   npx esbuild tests/levelup-controls-pin.test.ts --bundle --platform=node --format=esm \
@@ -22,10 +21,12 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {
   allShownPinned,
+  hasPinnedCard,
   isPinnableCardId,
+  LEVELUP_PIN_PER_RUN,
   planPinnedReroll,
   rerollPinnedChoices,
-  togglePinnedSlot,
+  togglePinnedSlotWithCharge,
   type PinnableChoice,
 } from '../src/game/LevelUpPin';
 
@@ -58,18 +59,111 @@ function buttonById(id: string): string {
 }
 const textOutsideTags = (s: string): string => s.replace(/<svg[\s\S]*?<\/svg>/g, '').replace(/<[^>]+>/g, '').trim();
 
-/* ───────────────────────── ① 조합표 요약 ───────────────────────── */
-test('「진화·합체 조합표」 요약 — 건수·짝 문구 없이 진화·합체 조합표 고정, 내부 목록·강조는 그대로', () => {
+/* ───────────────────────── ① 조합표 상단 아이콘 + 미니 팝업 ───────────────────────── */
+test('진화·합체 조합표 — 하단 details 띠 제거 · 모달 머리 오른쪽 44×44 아이콘 + 점 표시 · 미니 팝업 본문 재사용', () => {
+  // 옛 하단 details 제거
+  assert.equal(occurrences(html, 'levelup-recipe-panel'), 0, '옛 #levelup-recipe-panel 이 남아 있다');
+  assert.equal(occurrences(html, 'levelup-recipe-summary'), 0, '옛 #levelup-recipe-summary 가 남아 있다');
+  assert.ok(!html.includes('진화·합체 조합표 보기'), '옛 「진화·합체 조합표 보기」 summary 문구가 남아 있다');
+  assert.ok(!css.includes('.levelup-recipe {'), '옛 .levelup-recipe 띠 CSS 가 남아 있다');
+  assert.ok(!css.includes('.levelup-recipe-summary'), '옛 .levelup-recipe-summary CSS 가 남아 있다');
+  // 머리 행 안 버튼 — h2 다음, 44×44 · 인라인 SVG · aria-label/title · 점 span
+  const head = html.slice(html.indexOf('id="card-popup-modal"'), html.indexOf('class="lock-track"'));
+  assert.ok(head.includes('id="card-popup-title"'), '제목이 머리 행에 없다');
+  const b = buttonById('btn-levelup-recipes');
+  assert.ok(head.includes('id="btn-levelup-recipes"'), '조합표 아이콘이 레벨업 모달 머리 행에 없다');
+  assert.ok(b.includes('class="btn icon-btn levelup-recipe-btn hidden"'), '#btn-levelup-recipes 클래스가 다르다(초기 숨김)');
+  assert.ok(b.includes('aria-label="진화·합체 조합표"'), '#btn-levelup-recipes aria-label 이 다르다');
+  assert.ok(b.includes('title="진화·합체 조합표"'), '#btn-levelup-recipes title 이 다르다');
+  assert.ok(b.includes('<svg viewBox="0 0 24 24"'), '#btn-levelup-recipes 에 인라인 SVG 가 없다');
+  assert.ok(b.includes('aria-hidden="true"'), '조합표 아이콘이 aria-hidden 이 아니다');
+  assert.ok(!EMOJI.test(b), '#btn-levelup-recipes 에 이모지가 있다');
+  assert.equal(textOutsideTags(b), '', '#btn-levelup-recipes 에 글자가 남아 있다');
+  assert.ok(b.includes('<span id="levelup-recipe-dot" class="levelup-recipe-dot hidden" aria-hidden="true"></span>'), '조합표 아이콘 점 표시가 없다');
+  // 팝업 구조 — 레벨업 모달(z40) 뒤 · 코드퀵·상자 모달 앞, 제목·닫기·본문
+  const modalAt = html.indexOf('id="levelup-recipe-modal"');
+  assert.ok(modalAt > html.indexOf('id="card-popup-modal"'), '조합표 팝업이 레벨업 모달 뒤가 아니다');
+  assert.ok(modalAt < html.indexOf('id="codex-quick-modal"'), '조합표 팝업이 도감 미니 팝업 앞에 있다');
+  assert.ok(html.includes('id="levelup-recipe-title"'), '조합표 팝업 제목이 없다');
+  assert.ok(html.includes('>진화·합체 조합표</h2>'), '조합표 팝업 제목 문구가 다르다');
+  assert.ok(html.includes('id="levelup-recipe-body"'), '조합표 팝업 본문이 없다');
+  assert.ok(html.includes('id="btn-levelup-recipe-close"'), '조합표 팝업 닫기 버튼이 없다');
+  // 렌더 — 보유·미보유 조합식 강조 그대로 + 0건 숨김 + 합체 짝 등장 점
   const body = stripComments(methodBody(game, 'private renderLevelUpRecipes(): void {'));
-  assert.ok(body.includes("summary.textContent = '진화·합체 조합표';"), '요약 문구가 고정 문구가 아니다');
-  assert.ok(!body.includes("'건 · 현재 카드 중 짝 '"), '건수/짝 문구가 남아 있다');
-  assert.ok(!body.includes("+ totalCount + '건"), '건수 문구가 남아 있다');
-  assert.ok(!body.includes('matchCount'), 'matchCount 계산이 남아 있다');
+  assert.ok(body.includes("const btn = document.getElementById('btn-levelup-recipes');"), '조합표 아이콘 요소를 쓰지 않는다');
+  assert.ok(body.includes("const dot = document.getElementById('levelup-recipe-dot');"), '조합표 점 요소를 쓰지 않는다');
   assert.ok(body.includes("row.className = 'lr-row' + (isMatch ? ' is-match' : '');"), '매칭 행 강조가 사라졌다');
   assert.ok(body.includes("badge.className = 'lr-tag' + (hasPassive ? ' is-ready' : '');"), '진화 태그 강조가 사라졌다');
+  assert.ok(body.includes("if (badge.textContent === '합체 짝 등장!') fusionMatch = true;"), '「합체 짝 등장!」 점 판정이 없다');
+  assert.ok(body.includes('if (isMatch) fusionMatch = true;'), '미보유 합체 「합체 짝 등장!」 점 판정이 없다');
+  assert.ok(body.includes("dot.classList.toggle('hidden', !fusionMatch);"), '점 표시 토글이 없다');
+  assert.ok(body.includes("btn.classList.remove('hidden');"), '조합식이 있으면 아이콘을 보여 줘야 한다');
+  assert.ok(body.includes("btn.classList.add('hidden');"), '조합식이 없으면 아이콘을 숨겨야 한다');
+  assert.ok(body.includes('if (totalCount === 0) {'), '조합표 숨김(0건) 규칙이 사라졌다');
+  assert.ok(body.includes('this.closeLevelUpRecipes();'), '레벨업 팝업이 닫히면 조합표 팝업도 닫지 않는다');
   assert.ok(body.includes('body.replaceChildren(...allRows);'), '조합표 목록이 그려지지 않는다');
-  assert.ok(body.includes("if (totalCount === 0) {"), '조합표 숨김(0건) 규칙이 사라졌다');
-  assert.ok(html.includes('<summary id="levelup-recipe-summary" class="levelup-recipe-summary">진화·합체 조합표 보기</summary>'));
+  assert.ok(!body.includes('summary.textContent'), '옛 summary 문구 갱신이 남아 있다');
+});
+
+test('조합표 아이콘·팝업 CSS — 44×44 · 점 인주 빨강 · z48(레벨업 모달 40 위) · 팝업 본문', () => {
+  const btn = css.slice(css.indexOf('.levelup-recipe-btn {'), css.indexOf('.levelup-recipe-btn {') + 420);
+  assert.ok(btn.includes('position: relative;'), '조합표 아이콘 버튼이 점 표시 기준이 아니다');
+  assert.ok(btn.includes('width: 44px;') && btn.includes('min-width: 44px;'), '조합표 아이콘 버튼 너비가 44px 가 아니다');
+  assert.ok(btn.includes('height: 44px;') && btn.includes('min-height: 44px;'), '조합표 아이콘 버튼 높이가 44px 가 아니다');
+  assert.ok(btn.includes('border: 1px solid var(--rule);') && btn.includes('background-color: var(--paper-hi);'), '조합표 아이콘 버튼 테두리/배경이 다르다');
+  assert.ok(css.includes('.levelup-recipe-btn.hidden { display: none; }'), '조합표 아이콘 숨김 규칙이 없다');
+  assert.ok(css.includes('.levelup-recipe-btn > svg {') && css.slice(css.indexOf('.levelup-recipe-btn > svg {'), css.indexOf('.levelup-recipe-btn > svg {') + 280).includes('stroke-width: 1.7;'),
+    '조합표 아이콘 선 스타일이 없다');
+  const dot = css.slice(css.indexOf('.levelup-recipe-dot {'), css.indexOf('.levelup-recipe-dot {') + 300);
+  assert.ok(dot.includes('position: absolute;') && dot.includes('border-radius: 999px;') && dot.includes('background-color: var(--red);'), '조합표 점 표시 스타일이 다르다');
+  assert.ok(css.includes('.levelup-recipe-dot.hidden { display: none; }'), '점 표시 숨김 규칙이 없다');
+  const overlay = css.slice(css.indexOf('#levelup-recipe-modal {'), css.indexOf('#levelup-recipe-modal {') + 120);
+  const z = Number(/z-index:\s*(\d+)/.exec(overlay)?.[1]);
+  assert.ok(z > 40, `#levelup-recipe-modal z-index(${z})가 레벨업 모달(40) 위가 아니다`);
+  assert.ok(css.includes('#levelup-recipe-modal .levelup-recipe-box {'), '조합표 팝업 박스 규칙이 없다');
+  const body = css.slice(css.indexOf('.levelup-recipe-body {'), css.indexOf('.levelup-recipe-body {') + 260);
+  assert.ok(body.includes('display: flex;') && body.includes('flex-direction: column;') && body.includes('gap: 5px;'), '.levelup-recipe-body 가 팝업 본문 배치가 아니다');
+  assert.ok(!body.includes('max-height: 150px;'), '옛 하단 띠용 본문 높이 제한이 남아 있다');
+});
+
+test('조합표 팝업 배선 — 아이콘 열기(stopPropagation) · ✕·배경·ESC·뒤로가기 닫기 · 레벨업 선택 유지', () => {
+  const code = stripComments(game);
+  assert.ok(code.includes("const recipeBtn = document.getElementById('btn-levelup-recipes');"), '조합표 아이콘 바인딩이 없다');
+  assert.ok(code.includes('recipeBtn?.addEventListener(\'click\', (e: MouseEvent) => {\n      e.stopPropagation();\n      this.openLevelUpRecipes();\n    });'),
+    '조합표 아이콘 클릭이 stopPropagation 으로 카드 선택과 분리되지 않는다');
+  assert.ok(code.includes("document.getElementById('btn-levelup-recipe-close')?.addEventListener('click', () => this.closeLevelUpRecipes());"),
+    '조합표 팝업 ✕ 닫기가 없다');
+  assert.ok(code.includes('if (e.target === levelUpRecipeModal) this.closeLevelUpRecipes();'), '조합표 팝업 배경 클릭 닫기가 없다');
+  assert.ok(code.includes("if (e.key !== 'Escape' || !this.levelUpRecipeOpen) return;\n      e.preventDefault();\n      e.stopImmediatePropagation();\n      this.closeLevelUpRecipes();"),
+    '조합표 팝업 ESC 캡처 닫기(전파 차단)가 없다');
+  assert.ok(code.includes("window.addEventListener(MENU_BACK_EVENT, (e: Event) => {\n      if (!this.levelUpRecipeOpen) return;\n      e.preventDefault();\n      this.closeLevelUpRecipes();\n    });"),
+    'MENU_BACK_EVENT 조합표 닫기가 없다');
+  const back = stripComments(methodBody(game, 'private handleBackEvent(): void {'));
+  assert.ok(back.includes('if (this.levelUpRecipeOpen) { this.closeLevelUpRecipes(); return; }'), '토스 backEvent 가 조합표 팝업을 먼저 닫지 않는다');
+  assert.ok(back.indexOf('this.levelUpRecipeOpen') < back.indexOf('this.quickCodexOpen'), 'backEvent 조합표 처리가 도감 팝업보다 뒤다');
+  const open = stripComments(methodBody(game, 'private openLevelUpRecipes(): void {'));
+  assert.ok(open.includes('if (!modal || !this.levelUpPopupOpen || !this.cardPopup.isOpen) return;'), '레벨업 팝업이 열려 있을 때만 연다');
+  assert.ok(open.includes('if (!btn || btn.classList.contains(\'hidden\')) return;'), '표시할 조합식이 없으면(아이콘 숨김) 열지 않는다');
+  assert.ok(open.includes('this.levelUpRecipeOpen = true;'), 'levelUpRecipeOpen 표시가 없다');
+  assert.ok(open.includes("modal.classList.remove('hidden');"));
+  assert.ok(!open.includes('cardPopup.close'), '조합표를 열면서 레벨업 팝업을 닫는다');
+  assert.ok(!open.includes('this.paused = false'), '조합표를 열면서 게임을 재개한다');
+  assert.ok(!open.includes('applyChoice'), '조합표를 열면서 카드를 선택한다');
+  assert.ok(!open.includes('resetLevelUpCardMode'), '조합표를 열면서 모드를 초기화한다');
+  const close = stripComments(methodBody(game, 'private closeLevelUpRecipes(): void {'));
+  assert.ok(close.includes('if (!this.levelUpRecipeOpen) return;'));
+  assert.ok(close.includes('this.levelUpRecipeOpen = false;'));
+  assert.ok(close.includes("document.getElementById('levelup-recipe-modal')?.classList.add('hidden');"));
+  assert.ok(!close.includes('cardPopup'), '조합표를 닫으면서 레벨업 팝업을 건드린다');
+  assert.ok(!close.includes('this.paused'), '조합표를 닫으면서 일시정지를 푼다');
+  assert.ok(!close.includes('resetLevelUpCardMode'), '조합표를 닫으면서 모드를 초기화한다');
+  // 닫기·전환 경로에서 함께 닫는다
+  assert.ok(code.includes('this.levelUpPopupOpen = false; this.closeQuickCodex(); this.closeLevelUpRecipes(); this.updateLevelUpControls();'), 'resetRun 에서 조합표 팝업을 닫지 않는다');
+  assert.ok(code.includes('if (this.cardPopup.isOpen) this.cardPopup.close();\n    this.closeQuickCodex();\n    this.closeLevelUpRecipes();'), '연장 근무 모달 전환에서 조합표 팝업을 닫지 않는다');
+  const evo = stripComments(methodBody(game, 'private openEvolutionChoice(candidates: number[]): void {'));
+  assert.ok(evo.includes('this.closeLevelUpRecipes();'), '진화 선택 전환에서 조합표 팝업을 닫지 않는다');
+  const apply = stripComments(methodBody(game, 'private applyChoice(cardId: string): void {'));
+  assert.ok(apply.includes('this.closeLevelUpRecipes();'), '카드 선택 시 조합표 팝업을 닫지 않는다');
 });
 
 /* ───────────────────────── ② 액션 버튼 + 배지 (기존 유지) ───────────────────────── */
@@ -101,6 +195,7 @@ test('다시 뽑기/건너뛰기 버튼 — 인라인 SVG 16px + 짧은 라벨 +
   assert.ok(ctrl.includes("reroll.title = this.rerollsLeft <= 0 ? '다시 뽑기 횟수를 다 썼어요'"), '다시 뽑기 0회 title 이 없다');
   assert.ok(ctrl.includes(": allPinned ? '모든 카드가 고정되어 있어요' : '카드를 다시 뽑습니다';"), '모두 고정 title 이 없다');
   assert.ok(ctrl.includes('skip.disabled = this.skipLeft <= 0;'), '건너뛰기 disabled 규칙이 다르다');
+  assert.ok(ctrl.includes('this.renderLevelUpRecipes();'), 'updateLevelUpControls 가 조합표 아이콘을 동기화하지 않는다');
 });
 
 test('액션 버튼 CSS — 2열 컴팩트 행 · 아이콘 16px · 숫자 배지 알약 · 인주 빨강 주 버튼 / 종이 테두리 보조 버튼', () => {
@@ -192,7 +287,7 @@ test('도감 버튼 CSS — 카드 오른쪽 위 44×44 · 머리글 오른쪽 �
   assert.ok(!css.includes('padding-right: 44px; }'), '옛 도감 버튼 기둥 여백(.card-sub) 규칙이 남아 있다');
 });
 
-/* ───────────────────────── ④ 하단 [잠금] · [제외 N] 모드 토글 ───────────────────────── */
+/* ───────────────────────── ④ 하단 [잠금 N] · [제외 N] 모드 토글 ───────────────────────── */
 test('index.html — #card-mode-row 2열 토글 행이 #card-list 뒤 · .card-tools 바로 위에 있다', () => {
   assert.ok(html.includes('id="card-mode-row" class="card-mode-row hidden"'), '#card-mode-row 가 없다');
   const listAt = html.indexOf('id="card-list"');
@@ -206,16 +301,16 @@ test('index.html — #card-mode-row 2열 토글 행이 #card-list 뒤 · .card-t
   assert.ok(row.includes('id="btn-mode-pin"') && row.includes('id="btn-mode-banish"'), '모드 토글 버튼 id 가 다르다');
 });
 
-test('[잠금] 버튼 — 16px 압정 SVG + 「잠금」 라벨 · 숫자 배지 없음 · aria-pressed=false · aria-label·title', () => {
+test('[잠금 N] 버튼 — 16px 압정 SVG + 「잠금」 라벨 + 알약 배지(3) · aria-label "잠금 모드 (남은 3회)"', () => {
   const b = buttonById('btn-mode-pin');
   assert.ok(b.includes('aria-pressed="false"'), '#btn-mode-pin aria-pressed 초기값이 다르다');
-  assert.ok(/aria-label="[^"]+"/.test(b), '#btn-mode-pin aria-label 이 없다');
-  assert.ok(/title="[^"]+"/.test(b), '#btn-mode-pin title 이 없다');
+  assert.ok(b.includes('aria-label="잠금 모드 (남은 3회)"'), '#btn-mode-pin aria-label 이 다르다');
+  assert.ok(b.includes('title="켜고 카드를 눌러 고정·해제"'), '#btn-mode-pin title 이 다르다');
   assert.ok(b.includes('<svg class="card-mode-ico"'), '#btn-mode-pin 에 인라인 SVG 아이콘이 없다');
   assert.ok(b.includes('aria-hidden="true"'), '#btn-mode-pin 아이콘이 aria-hidden 이 아니다');
   assert.ok(b.includes('<span class="card-mode-label">잠금</span>'), '#btn-mode-pin 라벨이 「잠금」이 아니다');
-  assert.ok(!b.includes('action-count-badge'), '#btn-mode-pin 에 숫자 배지가 있으면 안 된다(무제한 자유 토글)');
-  assert.equal(textOutsideTags(b), '잠금', '#btn-mode-pin 보이는 글자가 「잠금」이 아니다');
+  assert.ok(b.includes('<span class="action-count-badge" aria-hidden="true">3</span>'), '#btn-mode-pin 숫자 배지(3)가 없다');
+  assert.equal(textOutsideTags(b).replace(/\s+/g, ' ').trim(), '잠금 3', '#btn-mode-pin 보이는 글자가 「잠금 3」이 아니다');
   assert.ok(!EMOJI.test(b), '#btn-mode-pin 에 이모지가 있다');
 });
 
@@ -248,6 +343,7 @@ test('모드 토글 CSS — 2열 행(아래 도구 행과 같은 폭·간격) ·
   assert.ok(ico.includes('width: 16px;') && ico.includes('height: 16px;'), '모드 버튼 아이콘이 16px 가 아니다');
   assert.ok(ico.includes('stroke: currentColor;') && ico.includes('fill: none;'), '모드 버튼 아이콘이 선화(currentColor)가 아니다');
   assert.ok(css.includes('#btn-mode-pin.is-active {'), '잠금 모드 활성 강조가 없다');
+  assert.ok(css.includes('#btn-mode-pin.is-active .action-count-badge {'), '잠금 모드 활성 배지 강조가 없다');
   assert.ok(css.includes('#btn-mode-banish.is-active {'), '제외 모드 활성 강조가 없다');
   const banActive = css.slice(css.indexOf('#btn-mode-banish.is-active {'), css.indexOf('#btn-mode-banish.is-active {') + 240);
   assert.ok(banActive.includes('border-color: var(--red);'), '제외 모드 활성 테두리가 인주 빨강이 아니다');
@@ -256,7 +352,7 @@ test('모드 토글 CSS — 2열 행(아래 도구 행과 같은 폭·간격) ·
   const blocked = css.slice(css.indexOf('.card-cell.is-mode-blocked .card-btn {'), css.indexOf('.card-cell.is-mode-blocked .card-btn {') + 140);
   assert.ok(blocked.includes('opacity: 0.4;'), '불가 카드 흐림 규칙이 없다');
   assert.ok(blocked.includes('cursor: not-allowed;'), '불가 카드 커서 규칙이 없다');
-  assert.ok(css.includes('.card-mode-btn .action-count-badge {'), '제외 배지 알약 규칙이 없다');
+  assert.ok(css.includes('.card-mode-btn .action-count-badge {'), '모드 배지 알약 규칙이 없다');
 });
 
 /* ───────────────────────── ⑤ 모드 상태 배선 (GameScene · PopupGuard) ───────────────────────── */
@@ -301,15 +397,20 @@ test('모드 상태 필드 · 토글(상호배타) · 초기화 메서드 · 카
     '가로채기가 onSelect 전에 오지 않는다');
 });
 
-test('모드 안내 1줄 · 모드 행 표시/숨김 · [제외] 0회 disabled · 불가 카드 흐림 동기화 (syncLevelUpModeButtons)', () => {
+test('모드 버튼 동기화 — [잠금 N] 배지·aria-label·0회 disabled·title · [제외] 0회 disabled · 불가 카드 흐림 (syncLevelUpModeButtons)', () => {
   const sync = stripComments(methodBody(game, 'private syncLevelUpModeButtons(): void {'));
-  assert.ok(sync.includes("? '잠글 카드를 눌러 고정·해제하세요 (차감 없음)'"), 'pin 모드 안내 문구가 다르다');
-  assert.ok(sync.includes("? '제외할 카드를 누르세요 (남은 ' + this.banishLeft + '회)'"), 'banish 모드 안내 문구가 다르다');
-  assert.ok(sync.includes(": '원하는 카드를 눌러 선택하세요.'"), 'normal 모드 기본 안내 문구가 다르다');
-  assert.ok(sync.includes("const desc = document.getElementById('card-popup-desc');"), '모달 상단 안내 요소(#card-popup-desc)를 쓰지 않는다');
-  assert.ok(sync.includes("pinBtn.classList.toggle('hidden', !pinAvailable);"), '[잠금] 숨김 규칙이 없다');
+  assert.ok(sync.includes("const pinCards = active && this.currentLevelUpChoices.some((c) => this.isPinnableChoice(c));"), '잠금 가능 카드 판정이 없다');
+  assert.ok(sync.includes('const pinnedExists = active && hasPinnedCard(this.pinnedLevelUpSlots, this.currentLevelUpChoices);'), '고정 카드 존재 판정이 없다');
+  assert.ok(sync.includes('const pinAvailable = pinCards && (this.pinsLeft > 0 || pinnedExists);'), 'pinAvailable 규칙이 다르다');
+  assert.ok(sync.includes('pinBtn.classList.toggle(\'hidden\', !pinCards);'), '[잠금] 숨김 규칙이 없다');
+  assert.ok(sync.includes("pinBtn.setAttribute('aria-label', '잠금 모드 (남은 ' + this.pinsLeft + '회)');"), '[잠금] aria-label 갱신이 없다');
+  assert.ok(sync.includes('this.setActionCountBadge(pinBtn, this.pinsLeft);'), '[잠금] 숫자 배지 갱신이 없다');
+  assert.ok(sync.includes('const pinDisabled = this.pinsLeft <= 0 && !pinnedExists;'), '[잠금] 0회 disabled 규칙이 다르다');
+  assert.ok(sync.includes('pinBtn.disabled = pinDisabled;'), '[잠금] disabled 적용이 없다');
+  assert.ok(sync.includes("pinBtn.title = pinDisabled ? '잠금 횟수를 다 썼어요'"), '[잠금] 0회 title 이 없다');
+  assert.ok(sync.includes(": on ? '다시 누르면 잠금 모드를 끕니다' : '켜고 카드를 눌러 고정·해제';"), '[잠금] title 문구가 다르다');
   assert.ok(sync.includes("banishBtn.classList.toggle('hidden', !banishAvailable);"), '[제외] 숨김 규칙이 없다');
-  assert.ok(sync.includes("if (row) row.classList.toggle('hidden', !(active && (pinAvailable || banishAvailable)));"),
+  assert.ok(sync.includes("if (row) row.classList.toggle('hidden', !(active && (pinCards || banishAvailable)));"),
     '모드 행 표시·숨김 규칙이 없다');
   assert.ok(sync.includes("pinBtn.setAttribute('aria-pressed', on ? 'true' : 'false');"), '[잠금] aria-pressed 갱신이 없다');
   assert.ok(sync.includes("banishBtn.setAttribute('aria-pressed', on ? 'true' : 'false');"), '[제외] aria-pressed 갱신이 없다');
@@ -318,16 +419,20 @@ test('모드 안내 1줄 · 모드 행 표시/숨김 · [제외] 0회 disabled �
   assert.ok(sync.includes('banishBtn.disabled = this.banishLeft <= 0;'), '[제외] 0회 disabled 규칙이 없다');
   assert.ok(sync.includes("modal.classList.toggle('card-mode-pin', active && this.levelUpCardMode === 'pin');"), 'pin 모드 표시 클래스가 없다');
   assert.ok(sync.includes("modal.classList.toggle('card-mode-banish', active && this.levelUpCardMode === 'banish');"), 'banish 모드 표시 클래스가 없다');
+  assert.ok(sync.includes('&& (this.pinsLeft > 0 || this.pinnedLevelUpSlots.has(slot)))'), '잠금 0회일 때 고정 카드만 대상으로 하는 규칙이 없다');
   assert.ok(sync.includes("cell.classList.toggle('is-mode-target', visible && this.levelUpCardMode !== 'normal' && targetable);"),
     '모드 대상 카드 표시가 없다');
   assert.ok(sync.includes("cell.classList.toggle('is-mode-blocked', visible && this.levelUpCardMode !== 'normal' && !targetable);"),
     '모드 불가 카드 흐림이 없다');
-  assert.ok(sync.includes('if (!active) this.levelUpCardMode = \'normal\';'), '팝업이 아니면 normal 로 되돌리지 않는다');
+  assert.ok(sync.includes("if (!active) this.levelUpCardMode = 'normal';"), '팝업이 아니면 normal 로 되돌리지 않는다');
+  assert.ok(sync.includes("else if (this.levelUpCardMode !== 'normal' && !this.levelUpModeAvailable(this.levelUpCardMode)) this.levelUpCardMode = 'normal';"),
+    '모드 유지 불가 시 normal 복귀가 없다');
 
   const avail = stripComments(methodBody(game, "private levelUpModeAvailable(mode: 'pin' | 'banish'): boolean {"));
   assert.ok(avail.includes('if (!this.levelUpPopupOpen) return false;'), '레벨업 팝업이 아니면 모드를 켤 수 없어야 한다');
-  assert.ok(avail.includes('if (mode === \'pin\') return cards.some((c) => this.isPinnableChoice(c));'),
-    '핀 불가 카드만 있으면 [잠금] 이 숨겨져야 한다');
+  assert.ok(avail.includes('return cards.some((c) => this.isPinnableChoice(c))'), '핀 불가 카드만 있으면 [잠금] 이 숨겨져야 한다');
+  assert.ok(avail.includes('&& (this.pinsLeft > 0 || hasPinnedCard(this.pinnedLevelUpSlots, cards));'),
+    '잠금 0회여도 고정 카드가 있으면 해제용 모드가 가능해야 한다');
   assert.ok(avail.includes('return this.banishLeft > 0 && cards.some((c) => this.isBanishableChoice(c));'),
     '제외 불가 카드만 있거나 0회면 [제외] 가 비활성이어야 한다');
 
@@ -364,6 +469,7 @@ test('제외 후 자동 normal 복귀 · 리롤 시 normal 초기화 · 모든 �
   assert.equal(occurrences(reroll, 'this.rerollsLeft--;'), 1, '리롤 횟수 차감이 한 곳이 아니다');
   assert.ok(reroll.includes('this.resetLevelUpCardMode();'), '리롤 시 normal 복귀가 없다');
   assert.ok(reroll.includes('for (const i of result.pinnedSlots) this.pinnedLevelUpSlots.add(i);'), '고정 슬롯 유지 배선이 없다');
+  assert.ok(!reroll.includes('this.pinsLeft'), '리롤이 잠금 횟수를 건드리면 안 된다(고정 유지·해제만으로 소비)');
   assert.ok(reroll.includes('(pool, excludeIds, count) => this.drawLevelUpChoices(pool, excludeIds, count),'), '고정 리롤이 개수 지정 추첨을 쓰지 않는다');
   assert.ok(reroll.includes('this.cardPopup.relock();'), '리롤 후 350ms 잠금 재적용이 없다');
 
@@ -376,7 +482,7 @@ test('제외 후 자동 normal 복귀 · 리롤 시 normal 초기화 · 모든 �
   assert.ok(methodBody(game, 'private openOvertimeOffer(librarianBonus: boolean): void {').includes('this.resetLevelUpCardMode();'), '연장 근무 전환 초기화가 없다');
   const resetRunFrom = code.indexOf('this.rerollsLeft = 3;');
   assert.ok(resetRunFrom >= 0, 'resetRun 의 rerollsLeft 초기화를 찾지 못했다');
-  const resetRunHead = code.slice(resetRunFrom, resetRunFrom + 300);
+  const resetRunHead = code.slice(resetRunFrom, resetRunFrom + 420);
   assert.ok(resetRunHead.includes('this.pinnedLevelUpSlots.clear();') && resetRunHead.includes('this.resetLevelUpCardMode();'),
     'resetRun 초기화가 없다');
   // 기존 호출부 유지 — 기본 3장 / count 지정은 고정 리롤 한 곳뿐
@@ -388,7 +494,45 @@ test('제외 후 자동 normal 복귀 · 리롤 시 normal 초기화 · 모든 �
   assert.ok(pkg.scripts.test.includes('npm run test:levelup-controls-pin'), 'npm test 에 새 스위트가 연결되지 않았다');
 });
 
-/* ───────────────────────── ⑥ 합체 카드 문구 ───────────────────────── */
+/* ───────────────────────── ⑥ 모달 안내 문구 · 「선택 가능」 배지 삭제 ───────────────────────── */
+test('안내 문구(#card-popup-desc) 삭제 — 마크업·갱신 코드·문구 모두 없음', () => {
+  assert.ok(!html.includes('card-popup-desc'), 'index.html 에 #card-popup-desc 가 남아 있다');
+  assert.ok(!game.includes('card-popup-desc'), 'GameScene 에 card-popup-desc 참조가 남아 있다');
+  assert.ok(!popup.includes('card-popup-desc'), 'PopupGuard 에 card-popup-desc 참조가 남아 있다');
+  assert.ok(!html.includes('원하는 카드를 눌러 선택하세요'), 'index.html 에 안내 문구가 남아 있다');
+  assert.ok(!game.includes('원하는 카드를 눌러 선택하세요'), 'GameScene 에 normal 안내 문구가 남아 있다');
+  assert.ok(!game.includes('잠글 카드를 눌러'), 'GameScene 에 pin 안내 문구가 남아 있다');
+  assert.ok(!game.includes('제외할 카드를 누르세요'), 'GameScene 에 banish 안내 문구가 남아 있다');
+  const sync = stripComments(methodBody(game, 'private syncLevelUpModeButtons(): void {'));
+  assert.ok(!sync.includes('desc.textContent'), 'syncLevelUpModeButtons 가 안내 문구를 갱신한다');
+  assert.ok(!sync.includes("getElementById('card-popup-desc')"), 'syncLevelUpModeButtons 가 안내 요소를 찾는다');
+  // 모드 진입 시 카드 탭 가이드는 버튼 aria-label·title 이 맡는다
+  assert.ok(html.includes('aria-label="잠금 모드 (남은 3회)"') && html.includes('aria-label="제외 모드 (남은 5회)"'),
+    '모드 버튼 aria-label 이 사라졌다');
+});
+
+test('「선택 가능」 배지(#card-lock-badge) 삭제 — PopupGuard 는 data-locked·잠금 게이지만 · verdict-badge CSS 유지', () => {
+  assert.ok(!html.includes('card-lock-badge'), 'index.html 에 #card-lock-badge 가 남아 있다');
+  assert.ok(!html.includes('>잠시 후 선택<'), 'index.html 에 「잠시 후 선택」 배지 문구가 남아 있다');
+  assert.ok(!html.includes('>선택 가능<'), 'index.html 에 「선택 가능」 배지 문구가 남아 있다');
+  const pg = stripComments(popup);
+  assert.ok(!pg.includes('card-lock-badge'), 'PopupGuard 에 card-lock-badge 참조가 남아 있다');
+  assert.ok(!pg.includes('badgeEl'), 'PopupGuard 에 badgeEl 이 남아 있다');
+  assert.ok(!pg.includes('선택 가능'), 'PopupGuard 에 「선택 가능」 문구가 남아 있다');
+  assert.ok(!pg.includes("'잠시 후 선택'"), 'PopupGuard 에 「잠시 후 선택」 배지 문구가 남아 있다');
+  // 잠금 게이지·data-locked 는 그대로
+  assert.ok(pg.includes("this.barEl = document.getElementById('card-lock-bar') as HTMLElement;"), 'PopupGuard 가 잠금 게이지(#card-lock-bar)를 잃었다');
+  assert.ok(pg.includes("this.cards[i].setAttribute('data-locked', locked ? 'true' : 'false');"), 'PopupGuard data-locked 갱신이 사라졌다');
+  assert.ok(pg.includes('private readonly barEl: HTMLElement;'), 'PopupGuard barEl 필드가 사라졌다');
+  assert.ok(html.includes('id="card-lock-bar"'), 'index.html 에 #card-lock-bar 가 없다');
+  assert.equal(occurrences(html, 'card-lock-badge'), 0);
+  // verdict-badge CSS 는 벤치 화면이 쓴다 — 건드리지 않는다
+  assert.ok(css.includes('.verdict-badge'), 'verdict-badge CSS 가 사라졌다(벤치 화면 사용)');
+  assert.ok(!css.includes('#card-lock-badge'), '옛 #card-lock-badge CSS 가 남아 있다');
+  assert.ok(html.includes('id="bench-verdict"'), '벤치 화면 verdict 요소가 사라졌다');
+});
+
+/* ───────────────────────── ⑦ 합체 카드 문구 ───────────────────────── */
 test('합체 카드 sub — 「Lv.8 고정 · 진화 불가」 문구 제거, f.desc 1줄만', () => {
   const pool = stripComments(methodBody(game, 'private levelUpPool(): Choice[] {'));
   assert.ok(pool.includes('sub: f.desc,'), '합체 카드 sub 이 f.desc 1줄이 아니다');
@@ -401,7 +545,47 @@ test('합체 카드 sub — 「Lv.8 고정 · 진화 불가」 문구 제거, f.
   assert.ok(pool.includes("iconId: 'fuse:' + f.weaponA + '+' + f.weaponB"), '합체 카드 아이콘이 사라졌다');
 });
 
-/* ───────────────────────── ⑦ 고정 기능(순수 로직 · 기존 유지) ───────────────────────── */
+/* ───────────────────────── ⑧ 잠금 횟수(3회) 배선 ───────────────────────── */
+test('잠금 횟수 배선 — pinsLeft(판당 3) · resetRun 리셋 · 체크포인트 pinLeft 저장/복구 · togglePinLevelUpCard 차감', () => {
+  const code = stripComments(game);
+  assert.ok(code.includes('private pinsLeft = LEVELUP_PIN_PER_RUN;'), 'pinsLeft 필드가 없다');
+  const resetRunFrom = code.indexOf('this.rerollsLeft = 3;');
+  const resetRunHead = code.slice(resetRunFrom, resetRunFrom + 420);
+  assert.ok(resetRunHead.includes('this.pinsLeft = LEVELUP_PIN_PER_RUN;'), 'resetRun 이 잠금 횟수를 3회로 되돌리지 않는다');
+  assert.ok(resetRunHead.indexOf('this.pinsLeft = LEVELUP_PIN_PER_RUN;') < resetRunHead.indexOf('this.banishLeft = this.cfg.game.levelUp.banishPerRun;'),
+    'resetRun 의 pinsLeft 초기화가 제외·건너뛰기 초기화 앞이어야 한다');
+  assert.ok(code.includes('pinLeft: this.pinsLeft,'), 'buildCheckpoint 가 pinLeft 를 저장하지 않는다');
+  assert.ok(code.includes('this.pinsLeft = cp.pinLeft;'), 'applyCheckpoint 가 pinLeft 를 복구하지 않는다');
+  const build = stripComments(methodBody(game, 'private buildCheckpoint(): RunCheckpoint {'));
+  assert.ok(build.indexOf('skipLeft: this.skipLeft,') < build.indexOf('pinLeft: this.pinsLeft,'), 'pinLeft 위치가 banishLeft·skipLeft 옆이 아니다');
+  const applyCp = stripComments(methodBody(game, 'private applyCheckpoint(cp: RunCheckpoint): void {'));
+  assert.ok(applyCp.indexOf('this.skipLeft = cp.skipLeft;') < applyCp.indexOf('this.pinsLeft = cp.pinLeft;'), 'pinLeft 복구 위치가 banishLeft·skipLeft 옆이 아니다');
+
+  // 토글 — 차감 규칙은 순수 함수(togglePinnedSlotWithCharge)에, 잠금 0회 새 고정은 토스트로 막는다
+  const toggle = stripComments(methodBody(game, 'private togglePinLevelUpCard(slot: number): void {'));
+  assert.ok(toggle.includes('if (!card || !this.isPinnableChoice(card)) return;'), '고정 불가 카드 가드가 없다');
+  assert.ok(toggle.includes('const res = togglePinnedSlotWithCharge(this.pinnedLevelUpSlots, slot, this.currentLevelUpChoices, this.pinsLeft);'),
+    '잠금 횟수 차감 토글이 togglePinnedSlotWithCharge 를 쓰지 않는다');
+  assert.ok(toggle.includes('if (!res.changed) {'), '변화 없음(횟수 소진) 처리 분기가 없다');
+  assert.ok(toggle.includes("showToast('잠금 횟수를 다 썼어요.');"), '잠금 횟수 소진 토스트가 없다');
+  assert.ok(toggle.includes('this.pinsLeft = res.pinsLeft;'), '남은 잠금 횟수를 반영하지 않는다');
+  assert.ok(toggle.includes('if (this.pinsLeft === 0 && !hasPinnedCard(this.pinnedLevelUpSlots, this.currentLevelUpChoices)) {'),
+    '잠금 횟수 소진 + 고정 카드 없음 시 normal 복귀 조건이 없다');
+  assert.ok(toggle.includes('this.resetLevelUpCardMode();'), '모드 복귀 호출이 없다');
+  assert.ok(toggle.indexOf("showToast('잠금 횟수를 다 썼어요.')") < toggle.indexOf('this.pinsLeft = res.pinsLeft;'), '토스트가 차감보다 뒤에 있다');
+  assert.ok(toggle.indexOf('this.pinsLeft = res.pinsLeft;') < toggle.indexOf('this.updateLevelUpControls();'), 'UI 갱신 전에 pinsLeft 를 반영하지 않는다');
+  assert.equal(occurrences(toggle, 'showToast('), 1, '잠금 토스트는 횟수 소진 한 곳뿐이어야 한다');
+
+  // openLevelUp 은 고정 표시만 비우고 잠금 잔여 횟수는 판 단위로 유지한다
+  const openLv = stripComments(methodBody(game, 'private openLevelUp(): void {'));
+  assert.ok(openLv.includes('this.pinnedLevelUpSlots.clear();'), 'openLevelUp 이 고정 표시를 비우지 않는다');
+  assert.ok(!openLv.includes('this.pinsLeft'), 'openLevelUp 이 잠금 횟수를 되돌리면 안 된다(판당 3회 유지)');
+  assert.ok(!code.includes('togglePinnedSlot('), '옛 무차감 togglePinnedSlot 호출이 남아 있다');
+  assert.ok(!code.includes('횟수 차감 없는 자유 토글') && !code.includes('자유 토글'), '옛 「자유 토글」 주석이 남아 있다');
+  assert.ok(!code.includes('(차감 없음)'), '옛 안내 문구 「(차감 없음)」이 남아 있다');
+});
+
+/* ───────────────────────── ⑨ 잠금 순수 로직 ───────────────────────── */
 type Card = PinnableChoice & { name: string };
 const C = (id: string, name = id): Card => ({ id, name });
 const POOL: Card[] = [
@@ -411,28 +595,44 @@ const POOL: Card[] = [
 const pickFirst = (pool: Card[], excludeIds: readonly string[], count: number): Card[] =>
   pool.filter((c) => !excludeIds.includes(c.id)).slice(0, count);
 
-test('고정 토글 — 잠금 → 해제 → 재잠금이 횟수 차감 없이 몇 번이고 가능 (자유 토글)', () => {
+test('잠금 횟수 — 새 고정 1회 차감(3→0) · 해제는 차감 없음 · 0회면 새 고정 불가 · 고정 카드 해제는 0회에도 가능', () => {
+  assert.equal(LEVELUP_PIN_PER_RUN, 3, '판당 잠금 횟수가 3회가 아니다');
   const prev = [C('w:1'), C('fuse:77'), C('p:0')];
   const pinned = new Set<number>();
-  assert.equal(togglePinnedSlot(pinned, 0, prev), true);
+  let r = togglePinnedSlotWithCharge(pinned, 0, prev, 3);
+  assert.deepEqual(r, { changed: true, pinsLeft: 2, pinned: true });
   assert.deepEqual([...pinned], [0]);
-  assert.equal(allShownPinned(pinned, prev, true), false);
-  assert.equal(togglePinnedSlot(pinned, 0, prev), true);
-  assert.deepEqual([...pinned], []);
-  for (let i = 0; i < 5; i++) {
-    assert.equal(togglePinnedSlot(pinned, 0, prev), true);
-    assert.equal(pinned.has(0), i % 2 === 0);
-  }
-  assert.equal(pinned.has(0), true);
-  assert.equal(togglePinnedSlot(pinned, 2, prev), true);
-  assert.deepEqual([...pinned].sort(), [0, 2]);
-  assert.equal(togglePinnedSlot(pinned, 2, prev), true);
-  assert.deepEqual([...pinned], [0]);
+  r = togglePinnedSlotWithCharge(pinned, 1, prev, 2);
+  assert.deepEqual(r, { changed: true, pinsLeft: 1, pinned: true });
+  assert.deepEqual([...pinned].sort(), [0, 1]);
+  // 이미 고정된 카드 탭 = 해제, 차감 없음
+  r = togglePinnedSlotWithCharge(pinned, 0, prev, 1);
+  assert.deepEqual(r, { changed: true, pinsLeft: 1, pinned: false });
+  assert.deepEqual([...pinned], [1]);
+  // 마지막 1회 소진 → 0
+  r = togglePinnedSlotWithCharge(pinned, 2, prev, 1);
+  assert.deepEqual(r, { changed: true, pinsLeft: 0, pinned: true });
+  assert.deepEqual([...pinned].sort(), [1, 2]);
+  // 0회 — 새 고정 불가(변화 없음)
+  r = togglePinnedSlotWithCharge(pinned, 0, prev, 0);
+  assert.deepEqual(r, { changed: false, pinsLeft: 0, pinned: false });
+  assert.deepEqual([...pinned].sort(), [1, 2], '0회인데 미고정 카드가 고정됐다');
+  // 0회여도 이미 고정된 카드는 해제 가능(차감 없음)
+  r = togglePinnedSlotWithCharge(pinned, 1, prev, 0);
+  assert.deepEqual(r, { changed: true, pinsLeft: 0, pinned: false });
+  assert.deepEqual([...pinned], [2]);
+  // 고정 불가 카드(회복·진화)·없는 슬롯은 변화 없음 · 횟수 불변
   const heal = [C('heal'), C('evo:2'), C('w:1')];
-  assert.equal(togglePinnedSlot(pinned, 0, heal), false);
-  assert.equal(togglePinnedSlot(pinned, 1, heal), false);
-  assert.equal(pinned.has(0), true, '고정 불가 카드 토글이 다른 슬롯을 건드렸다');
-  assert.equal(togglePinnedSlot(pinned, 5, prev), false, '없는 슬롯이 토글됐다');
+  assert.deepEqual(togglePinnedSlotWithCharge(pinned, 0, heal, 2), { changed: false, pinsLeft: 2, pinned: false });
+  assert.deepEqual(togglePinnedSlotWithCharge(pinned, 1, heal, 2), { changed: false, pinsLeft: 2, pinned: false });
+  assert.deepEqual(togglePinnedSlotWithCharge(pinned, 5, prev, 2), { changed: false, pinsLeft: 2, pinned: false });
+  assert.equal(pinned.has(2), true, '고정 불가 카드 토글이 다른 슬롯을 건드렸다');
+  // hasPinnedCard — 유효한 고정 가능 슬롯만 센다
+  assert.equal(hasPinnedCard(pinned, prev), true);
+  assert.equal(hasPinnedCard(new Set<number>(), prev), false);
+  assert.equal(hasPinnedCard(new Set<number>([0]), heal), false);
+  assert.equal(hasPinnedCard(new Set<number>([2]), heal), true);
+  assert.equal(hasPinnedCard(new Set<number>([9]), prev), false);
   assert.equal(isPinnableCardId('w:3'), true);
   assert.equal(isPinnableCardId('p:0'), true);
   assert.equal(isPinnableCardId('fuse:77'), true);
@@ -490,7 +690,7 @@ test('전원 고정 — 리롤 비활성(차감 없음), 다음(card) 아무것�
   assert.deepEqual(res2.pinnedSlots, [0, 2]);
 });
 
-test('리롤 후에도 고정 유지·해제 가능 — 리롤 결과의 고정 슬롯을 새로 적용하면 그 카드는 그대로, 해제는 언제든 자유', () => {
+test('리롤 후에도 고정 유지·해제 가능 — 고정 유지 카드는 그대로, 해제는 잠금 횟수 차감 없음', () => {
   const prev = [C('w:1'), C('fuse:77'), C('p:0')];
   const pinned = new Set<number>([0]);
   const res = rerollPinnedChoices(prev, pinned, POOL, pickFirst, () => C('heal'));
@@ -498,15 +698,19 @@ test('리롤 후에도 고정 유지·해제 가능 — 리롤 결과의 고정 
   for (const i of res.pinnedSlots) pinned.add(i);
   assert.deepEqual([...pinned], [0], '리롤 후 고정 상태가 유지되지 않았다');
   assert.equal(res.next[0].id, 'w:1');
-  assert.equal(togglePinnedSlot(pinned, 0, res.next), true);
+  const unpinned = togglePinnedSlotWithCharge(pinned, 0, res.next, 2);
+  assert.deepEqual(unpinned, { changed: true, pinsLeft: 2, pinned: false });
   assert.deepEqual([...pinned], []);
   assert.equal(allShownPinned(pinned, res.next, true), false);
   const res2 = rerollPinnedChoices(res.next, pinned, POOL, pickFirst, () => C('heal'));
   assert.equal(res2.spent, true);
   assert.deepEqual(res2.pinnedSlots, []);
   assert.notEqual(res2.next[0].id, res.next[0].id, '해제한 카드가 그대로 남았다');
-  assert.equal(togglePinnedSlot(pinned, 1, res2.next), true);
-  assert.equal(togglePinnedSlot(pinned, 1, res2.next), true);
+  // 새 고정은 1회 차감, 다시 해제는 차감 없음
+  const pin1 = togglePinnedSlotWithCharge(pinned, 1, res2.next, 2);
+  assert.deepEqual(pin1, { changed: true, pinsLeft: 1, pinned: true });
+  const pin2 = togglePinnedSlotWithCharge(pinned, 1, res2.next, pin1.pinsLeft);
+  assert.deepEqual(pin2, { changed: true, pinsLeft: 1, pinned: false });
   assert.deepEqual([...pinned], []);
 });
 

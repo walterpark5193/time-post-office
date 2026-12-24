@@ -205,8 +205,8 @@ test('닫기 경로 — ✕ 버튼 · 배경 클릭 · ESC(캡처, 레벨업 중
     'MENU_BACK_EVENT 닫기가 없다');
   const back = stripComments(methodBody(game, 'private handleBackEvent(): void {'));
   assert.ok(back.includes('if (this.quickCodexOpen) { this.closeQuickCodex(); return; }'), '토스 backEvent 라우팅이 도감 팝업을 먼저 닫지 않는다');
-  // 판 리셋·연장 근무 전환 때는 남지 않게 닫는다
-  assert.ok(code.includes('this.levelUpPopupOpen = false; this.closeQuickCodex(); this.updateLevelUpControls();'), 'resetRun 에서 도감 팝업을 닫지 않는다');
+  // 판 리셋·연장 근무 전환 때는 남지 않게 닫는다 (조합표 미니 팝업도 함께)
+  assert.ok(code.includes('this.levelUpPopupOpen = false; this.closeQuickCodex(); this.closeLevelUpRecipes(); this.updateLevelUpControls();'), 'resetRun 에서 도감 팝업을 닫지 않는다');
   assert.ok(code.includes('if (this.cardPopup.isOpen) this.cardPopup.close();\n    this.closeQuickCodex();'), '연장 근무 모달 전환에서 도감 팝업을 닫지 않는다');
 });
 
