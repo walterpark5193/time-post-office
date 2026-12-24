@@ -89,6 +89,7 @@ function validCp(over: Record<string, unknown> = {}): any {
     kills: 500, runStamps: 20, deliveredCount: 2, letterFragmentsGained: 1,
     bossKilled: Array(rules.bossCount).fill(false),
     destructStampsThisRun: 4, parcelStampsThisRun: 6, resumeCount: 1,
+    reviveAdUsed: false, doubleAdUsed: false,
     mastery: { parcelsDelivered: 2, parcelsOpened: 1, hitsTaken: 3, missionsCleared: 1, banishesUsed: 2, skipsUsed: 1, evolutions: 0 },
     ...over,
   };
@@ -99,7 +100,8 @@ const bad = (over: Record<string, unknown>) =>
 test('checkpoint: 유효 기록 통과 + 필드 보존', () => {
   const cp = sanitizeRunCheckpoint(validCp(), rules)!;
   assert.ok(cp);
-  assert.equal(cp.version, 2); assert.equal(cp.elapsedSec, 300);
+  assert.equal(cp.version, RUN_CHECKPOINT_VERSION); assert.equal(cp.version, 3); assert.equal(cp.elapsedSec, 300);
+  assert.equal(cp.reviveAdUsed, false); assert.equal(cp.doubleAdUsed, false);
   assert.deepEqual(cp.weapons[0], { id: W0, level: 3, firstSec: 0 });
   assert.equal(cp.mastery.hitsTaken, 3);
 });
@@ -107,8 +109,22 @@ test('checkpoint: 비객체/배열/null/문자열 폐기 (예외 없음)', () =>
   for (const raw of [null, undefined, 42, 'x', [], true, NaN])
     assert.equal(sanitizeRunCheckpoint(raw, rules), null);
 });
-test('checkpoint: 버전 불일치 전부 폐기 (v1·v3·문자열·누락·소수)', () => {
-  for (const version of [0, 1, 3, 99, '2', 2.5, NaN, undefined, null]) bad({ version });
+test('checkpoint: 버전 불일치 폐기 (v1·v4·문자열·누락·소수) — v2 는 v3 로 마이그레이션', () => {
+  for (const version of [0, 1, 4, 99, '2', 2.5, NaN, undefined, null]) bad({ version });
+  // v2 구 기록(필드 없음) → v3 · reviveAdUsed·doubleAdUsed = true(이미 씀으로 간주)
+  const legacy = validCp({ version: 2 });
+  delete legacy.reviveAdUsed; delete legacy.doubleAdUsed;
+  const migrated = sanitizeRunCheckpoint(legacy, rules)!;
+  assert.ok(migrated);
+  assert.equal(migrated.version, RUN_CHECKPOINT_VERSION);
+  assert.equal(migrated.reviveAdUsed, true); assert.equal(migrated.doubleAdUsed, true);
+  assert.equal(migrated.elapsedSec, 300);
+  // v3 필수 필드 — 누락·불리언 아님 폐기
+  const noField = validCp(); delete noField.reviveAdUsed;
+  assert.equal(sanitizeRunCheckpoint(noField, rules), null);
+  const noDouble = validCp(); delete noDouble.doubleAdUsed;
+  assert.equal(sanitizeRunCheckpoint(noDouble, rules), null);
+  bad({ reviveAdUsed: 'yes' }); bad({ doubleAdUsed: 1 }); bad({ reviveAdUsed: null });
 });
 test('checkpoint: mode 누락=정규, 모르는 값/null 폐기, 특급 허용', () => {
   const noMode = validCp(); delete noMode.mode;

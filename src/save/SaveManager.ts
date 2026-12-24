@@ -28,7 +28,8 @@ import { AppStorage } from './AppStorage';
      — 기존 세이브는 빈 목록으로 병합된다. 빈 목록이면 도감의 모든 항목이 ???로 가려진다.
    - v9 (앱인토스 뼈대): purchases({ adFree, starterPack, stampBoost }) · adState({ runsFinished, lastInterstitialRun })
      · settings.aiNoticeSeen(첫 실행 1회 AI 고지 확인) 추가 — 기존 v8 이하 세이브는 손실 없이 기본값으로 승격된다.
-     이 세 필드는 뼈대다 — 실제 지급·광고 판별은 PR E(광고)·PR F(인앱결제)가 같은 필드를 채운다.
+     PR E(광고)가 adState 를 ensureAdState·recordRunFinished·recordInterstitialShown 으로 실제로 쓰고,
+     purchases 를 hasAdFree 로 읽는다. PR F(인앱결제)가 purchases 지급을 채운다.
      (currentVersion 설정이 9 미만인 단위 테스트 설정에서는 예전 v8 동작을 그대로 유지한다.)
    - 런 중 addStamps는 동기 localStorage 쓰기를 묶어(debounce) 기록하고,
      페이지 숨김·종료 시점에 즉시 flush한다. 명시적 save()도 대기 중 저장을 함께 확정한다.
@@ -442,6 +443,46 @@ export class SaveManager {
   /** 대기 중인 묶어 저장이 있으면 지금 확정한다 (일시정지·메뉴 전환 지점). */
   flushScheduledSave(): void {
     if (this.saveTimer !== null) this.save();
+  }
+
+  /* ---------------- v9 앱인토스 광고 상태 (PR E — E10) ---------------- */
+
+  /** v9 adState — 없으면 기본값으로 채워 돌려준다(방어). 광고 컨트롤러가 이 객체를 갱신하고 save() 로 저장한다 */
+  ensureAdState(): SaveAdState {
+    if (!this.data.adState || typeof this.data.adState !== 'object') {
+      this.data.adState = createDefaultAdState();
+    }
+    return this.data.adState;
+  }
+
+  /** v9 purchases — 없으면 기본값으로 채워 돌려준다(방어). PR F 인앱결제가 실제 지급을 채운다 */
+  ensurePurchases(): SavePurchases {
+    if (!this.data.purchases || typeof this.data.purchases !== 'object') {
+      this.data.purchases = createDefaultPurchases();
+    }
+    return this.data.purchases;
+  }
+
+  /** 광고 제거 패스 보유 여부 — adFree 또는 첫 배달 스타터 팩(광고 제거 포함) */
+  hasAdFree(): boolean {
+    const p = this.data.purchases;
+    return p?.adFree === true || p?.starterPack === true;
+  }
+
+  /** 판 종료 1회 — adState.runsFinished 증가(+1, 최대 1,000,000) 후 저장. 전면 빈도 계산의 분모 */
+  recordRunFinished(): number {
+    const st = this.ensureAdState();
+    const cur = Number.isFinite(st.runsFinished) ? st.runsFinished : 0;
+    st.runsFinished = Math.min(1000000, Math.max(0, Math.floor(cur)) + 1);
+    this.save();
+    return st.runsFinished;
+  }
+
+  /** 전면 광고 노출 확정 — adState.lastInterstitialRun = runsFinished 로 저장(2판에 1회 이하) */
+  recordInterstitialShown(): void {
+    const st = this.ensureAdState();
+    st.lastInterstitialRun = st.runsFinished;
+    this.save();
   }
 
   isUnlocked(characterId: string): boolean {
