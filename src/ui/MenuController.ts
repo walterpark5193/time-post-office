@@ -11,6 +11,7 @@
  */
 
 import { STAGES } from '../game/Stages';
+import { renderRunSummary } from './mapIcons';
 import {
   MENU_BACK_EVENT,
   MENU_SCREEN_EVENT,
@@ -81,6 +82,9 @@ export function initMainMenu(
     characterName: defaultCharacterName,
     stageName: STAGES[0]?.name ?? '',
     modeName: '',
+    characterIdx: 0,
+    stageIdx: 0,
+    express: false,
   };
 
   function setSelection(next: Partial<MenuSelectionDetail>): void {
@@ -93,15 +97,16 @@ export function initMainMenu(
     if (typeof next.modeName === 'string' && next.modeName.length > 0) {
       selection.modeName = next.modeName;
     }
+    if (typeof next.characterIdx === 'number') selection.characterIdx = next.characterIdx;
+    if (typeof next.stageIdx === 'number') selection.stageIdx = next.stageIdx;
+    if (typeof next.express === 'boolean') selection.express = next.express;
     syncSelectionSummary();
   }
 
   function syncSelectionSummary(): void {
     if (charSummary) charSummary.textContent = '선택한 배달원: ' + selection.characterName;
-    if (runSummary) {
-      runSummary.textContent = selection.characterName + ' · ' + selection.stageName
-        + (selection.modeName ? ' · ' + selection.modeName : '');
-    }
+    // 하단 요약은 아이콘(초상·마을 우표·모드)으로 그린다 — 문구는 aria-label/title 에만 남는다
+    if (runSummary) renderRunSummary(runSummary, selection);
   }
 
   // GameScene 이 선택을 바꿀 때마다 실제 이름을 받는다 (DOM 글자 읽기 제거).

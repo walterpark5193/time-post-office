@@ -159,6 +159,13 @@ export function getAtlasFrameRect(frameName: string): AtlasFrameRect | null {
   return f ? { x: f.x, y: f.y, w: f.w, h: f.h } : null;
 }
 
+/** 배달원 idx(engine.json characters 순서)의 기본 포즈(IDLE) trim 영역 — 초상 잘라내기용 */
+export function characterIdleFrameRect(idx: number): AtlasFrameRect | null {
+  const names = OBJECT_FRAMES[idx];
+  if (!names) return null;
+  return getAtlasFrameRect(names[ART_POSE.IDLE]);
+}
+
 export class ArtAtlas {
   ready = false;
   /** 로드 최종 실패 (재시도 소진) — 호출측이 사용자에게 표시해야 한다 */

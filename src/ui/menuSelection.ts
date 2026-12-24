@@ -17,6 +17,11 @@ export interface MenuSelectionDetail {
   stageName: string;
   /** 배달 모드 표시 이름 — '정규 15분' · '특급 5분' (특급 배달 = 5분 퀵 모드) */
   modeName?: string;
+  /** 요약 아이콘(초상·마을 우표·모드 아이콘)을 그릴 때 쓰는 인덱스 — 이름 대신 그림 */
+  characterIdx?: number;
+  stageIdx?: number;
+  /** 특급(5분 퀵 모드) 선택 여부 — true=번개 5 · false=시계 15 */
+  express?: boolean;
 }
 
 export function emitMenuSelection(detail: MenuSelectionDetail): void {
