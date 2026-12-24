@@ -6040,10 +6040,10 @@ body[data-app-mode="game"] #start-overlay[data-menu-screen="stage"] .menu-footer
 /* 결과 빌드 헤더 — 제목 왼쪽, 나머지(요약 + 공유 아이콘) 오른쪽 */
 .pb-head-right { display: inline-flex; align-items: center; gap: 6px; flex: 0 0 auto; }
 .build-summary .pb-section-head { align-items: center; }
-.build-summary-share { display: inline-flex; align-items: center; justify-content: center; width: 44px; min-width: 44px; height: 44px; min-height: 44px; margin: 0; padding: 0; border-radius: 2px; border: 1px solid var(--rule-strong); background-color: var(--paper-lo); background-image: var(--grain); color: var(--ink); cursor: pointer; transition: color 0.12s ease, border-color 0.12s ease, background-color 0.12s ease; }
-.build-summary-share:hover { color: var(--red-dark); border-color: var(--ink); background-color: #faf4e7; }
+.build-summary-share { display: inline-flex; align-items: center; justify-content: center; width: 44px; min-width: 44px; height: 44px; min-height: 44px; margin: 0; padding: 0; border: 0; border-radius: 0; background-color: transparent; background-image: none; color: var(--ink); cursor: pointer; transition: color 0.12s ease; }
+.build-summary-share:hover { color: var(--red-dark); }
 .build-summary-share:active { transform: translateY(1px); }
-.build-summary-share svg { display: block; width: 21px; height: 21px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.build-summary-share svg { display: block; width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 .build-summary-share svg .ico-accent { stroke: var(--red); }
 
 /* 접근성: 터치 타깃 최소 44px + 키보드 포커스 가시성 */
