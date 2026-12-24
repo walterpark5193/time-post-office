@@ -15996,10 +15996,8 @@ export class GameScene {
     const title = document.createElement('span');
     title.className = 'pb-section-title';
     title.textContent = '이번 판 빌드';
-    const right = document.createElement('span');
-    right.className = 'pb-sub';
+    // 2026-12-24 동현 님 지시: 배달원·레벨·처치는 바로 위 4칸 수치와 중복이라 헤더에는 제목 + 공유 아이콘만 남긴다
     const charName = g.characters[this.selectedCharacterIdx()].name;
-    right.textContent = charName + ' · 레벨 ' + this.level + ' · 처치 ' + this.kills;
     const headRight = document.createElement('span');
     headRight.className = 'pb-head-right';
     head.append(title, headRight);
@@ -16064,7 +16062,7 @@ export class GameScene {
         logEvent('share_result', { result: 'cancelled' });
       }
     });
-    headRight.append(right, shareBtn);
+    headRight.append(shareBtn);
     section.append(head, chips);
     return section;
   }

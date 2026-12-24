@@ -107,13 +107,28 @@ test('공유 버튼 — 이번 판 빌드 헤더 오른쪽 인라인 SVG 아이�
   assert.ok(body.includes('shareCardImage({'), '공유 카드 이미지 기능이 사라졌다');
   assert.ok(body.includes('navigator.share'), 'Web Share 폴백이 사라졌다');
   assert.ok(body.includes('빌드를 복사했어요'), '클립보드 폴백이 사라졌다');
-  assert.ok(body.includes('headRight.append(right, shareBtn)'), '공유 버튼이 헤더 오른쪽에 붙지 않는다');
+  assert.ok(body.includes('headRight.append(shareBtn)'), '공유 버튼이 헤더 오른쪽에 붙지 않는다');
   assert.ok(body.includes('section.append(head, chips)'), '공유 버튼이 섹션 아래에 남아 있다');
   // 2026-12-24 동현 님 확정: 「박스 + 위 화살표」 아이콘(화살표 인주 빨강 ico-accent, 트레이 currentColor)
   assert.ok(body.includes('d="M12 14.6V4.4"'), '공유 아이콘 화살표 세로 줄이 후보 A 모양이 아니다');
   assert.ok(body.includes('d="M7.9 8.5 12 4.4l4.1 4.1"'), '공유 아이콘 화살촉이 후보 A 모양이 아니다');
   assert.ok(body.includes('d="M5 12.6v5.5A1.9 1.9 0 0 0 6.9 20h10.2a1.9 1.9 0 0 0 1.9-1.9v-5.5"'), '공유 아이콘 트레이가 후보 A 모양이 아니다');
   assert.equal((body.match(/class="ico-accent"/g) || []).length, 2, '공유 아이콘 화살표(2줄)가 인주 빨강 강조가 아니다');
+});
+
+test('이번 판 빌드 헤더 — 요약 문구(배달원 · 레벨 · 처치) 없이 제목 + 공유 아이콘만', () => {
+  const fn = game.slice(game.indexOf('private buildBuildSummarySection(): HTMLElement {'));
+  const body = fn.slice(0, fn.indexOf('\n  }\n'));
+  // 헤더 오른쪽에 .pb-sub 요약 span 을 만들지 않는다 (위 4칸 수치와 중복)
+  const headPart = body.slice(0, body.indexOf('const chips')).replace(/\/\/.*$/gm, '');
+  assert.ok(!body.includes('pb-sub'), '빌드 헤더에 .pb-sub 요약 문구가 남아 있다');
+  assert.ok(!headPart.includes('레벨'), '빌드 헤더에 레벨 요약 문구가 남아 있다');
+  assert.ok(!headPart.includes('처치'), '빌드 헤더에 처치 요약 문구가 남아 있다');
+  assert.ok(headPart.includes('head.append(title, headRight)'), '헤더 제목·오른쪽 영역 구성이 바뀌었다');
+  assert.ok(!/headRight\.append\([^)]*,/.test(body), '헤더 오른쪽에 공유 버튼 외 다른 요소가 붙는다');
+  // 공유 카드 이미지·텍스트(charName·레벨·처치)는 그대로
+  assert.ok(body.includes("const lines = ['시간 우체국 ' + charName + ' · 레벨 ' + this.level + ' · 처치 ' + this.kills];"),
+    '공유 텍스트 줄이 바뀌었다');
 });
 
 test('공유 버튼 CSS — 테두리·배경 없는 아이콘 버튼(투명), hover 는 색만', () => {
