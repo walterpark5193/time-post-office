@@ -20,6 +20,14 @@ export const WORLD_NODE_POS: readonly { x: number; y: number }[] = [
   { x: 54, y: 44 }, // orbit 궤도 — 중심 정거장
 ];
 
+/** 전체 지도 노드 타일 한 변 크기 — 지도 너비의 %.
+ *  v4: 원형 링·체크 배지 대신 마을 그림을 잘라 담은 사각 '우표 타일'로 표시한다.
+ *  타일 안 마을 그림 crop(mapIcons 의 stageCropImg)과 노선 접점(boxEdgePoint)이 함께 이 값을 쓴다. */
+export const WORLD_STAMP_SIZE_PCT = 23;
+
+/** 노선이 노드 타일 가장자리에서 떨어져 시작·종료하는 간격(지도 % 단위) */
+export const ROUTE_EDGE_PAD = 0.9;
+
 /** 노드 라벨용 짧은 이름 — 긴 정식 명칭은 세부 지도 배너에만 쓴다 */
 export function stageShortName(pattern: StagePattern): string {
   switch (pattern) {
@@ -51,28 +59,41 @@ export function routeSegmentState(prevCleared: boolean, nextUnlocked: boolean): 
   return 'locked';
 }
 
+/** 노선 접점 계산용 노드 타일 상자 — 중심(x,y)과 반폭·반높이(모두 지도 % 좌표) */
+export interface RouteNodeBox {
+  x: number;
+  y: number;
+  halfW: number;
+  halfH: number;
+}
+
 /**
- * 노드 중심에서 다른 노드 방향으로 radius 만큼 떨어진 원주 교차점.
- * 노선이 원(링)을 뚫고 지나가지 않도록, 선의 시작·끝을 이 점에 맞춘다.
- * angleOffsetDeg 는 그 방향에서 원주를 살짝 돌아 닿는 각도 보정(도, +는 화면 기준 시계 방향).
- * 두 노드가 반지름보다 가깝게 겹치면 두 중심의 중간점에서 멈춘다.
+ * 노드 타일 상자 가장자리에서 다른 노드 방향으로 뻗은 점.
+ * 노선이 마을 그림·타일을 뚫고 지나가지 않도록 선의 시작·끝을 이 점에 맞춘다.
+ * pad 만큼 타일 바깥으로 띄우고, angleOffsetDeg 는 그 방향에서 타일 둘레를
+ * 살짝 돌아 닿는 각도 보정(도, +는 화면 기준 시계 방향)이다 — 이름표를 비껴 들어갈 때 쓴다.
+ * 두 노드가 가깝게 겹치면 두 중심의 중간점에서 멈춘다.
  */
-export function circleEdgePoint(
-  center: { x: number; y: number },
+export function boxEdgePoint(
+  box: RouteNodeBox,
   toward: { x: number; y: number },
-  radius: number,
+  pad = 0,
   angleOffsetDeg = 0,
 ): { x: number; y: number } {
-  const dx = toward.x - center.x;
-  const dy = toward.y - center.y;
-  const len = Math.hypot(dx, dy);
-  if (len < 1e-6 || radius <= 0) return { x: center.x, y: center.y };
-  const r = Math.min(radius, len / 2);
-  if (angleOffsetDeg === 0) {
-    return { x: center.x + (dx / len) * r, y: center.y + (dy / len) * r };
-  }
+  const dx = toward.x - box.x;
+  const dy = toward.y - box.y;
+  const dist = Math.hypot(dx, dy);
+  if (dist < 1e-6) return { x: box.x, y: box.y };
   const ang = Math.atan2(dy, dx) + (angleOffsetDeg * Math.PI) / 180;
-  return { x: center.x + Math.cos(ang) * r, y: center.y + Math.sin(ang) * r };
+  const ux = Math.cos(ang);
+  const uy = Math.sin(ang);
+  const hw = box.halfW + pad;
+  const hh = box.halfH + pad;
+  // 중심에서 (ux,uy) 방향으로 나아가 상자 경계에 닿는 거리
+  const tx = Math.abs(ux) > 1e-9 ? hw / Math.abs(ux) : Infinity;
+  const ty = Math.abs(uy) > 1e-9 ? hh / Math.abs(uy) : Infinity;
+  const t = Math.min(tx, ty, dist / 2);
+  return { x: box.x + ux * t, y: box.y + uy * t };
 }
 
 function coord(n: number): string {
@@ -80,22 +101,20 @@ function coord(n: number): string {
 }
 
 /**
- * 두 노드의 원 둘레(edge)에서 edge로 잇는 노선 path (2차 베지어, 진행 방향 수직으로 볼록).
- * radiusA·radiusB 는 각 노드 원의 반지름(지도 % 좌표) — 원주 교차점에서 시작하고 끝나
- * 원·라벨을 침범하지 않는다. 0 이면 예전처럼 두 중심을 잇는다.
- * angleA·angleB 는 원주에 닿는 각도 보정(도) — 이름표(원 아래)를 비껴 들어가는 구간에 쓴다.
+ * 두 노드 타일의 가장자리(edge)에서 edge로 잇는 노선 path (2차 베지어, 진행 방향 수직으로 볼록).
+ * pad 는 타일 가장자리에서 띄우는 간격, angleA·angleB 는 타일 둘레에 닿는 각도 보정(도) —
+ * 이름표(타일 아래)를 비껴 들어가는 구간에 쓴다.
  */
 export function routePathD(
-  a: { x: number; y: number },
-  b: { x: number; y: number },
+  a: RouteNodeBox,
+  b: RouteNodeBox,
   bend = 7,
-  radiusA = 0,
-  radiusB = 0,
+  pad = 0,
   angleA = 0,
   angleB = 0,
 ): string {
-  const start = circleEdgePoint(a, b, radiusA, angleA);
-  const end = circleEdgePoint(b, a, radiusB, angleB);
+  const start = boxEdgePoint(a, b, pad, angleA);
+  const end = boxEdgePoint(b, a, pad, angleB);
   const mx = (start.x + end.x) / 2;
   const my = (start.y + end.y) / 2;
   const dx = end.x - start.x;
@@ -109,12 +128,12 @@ export function routePathD(
 /** 전구간 노선 휘어짐(지도 % 좌표) — 위·아래로 번갈아 굽어 지도가 답답하지 않게 */
 export const ROUTE_SEGMENT_BEND: readonly number[] = [6, 10, 6, 6];
 
-/** 노선이 노드 원에 닿는 각도 보정(도) [구간][앞 노드, 뒤 노드].
- *  기본은 상대 노드 방향이지만, 원 아래 이름표를 가로지르는 구간은
- *  원주를 살짝 돌아 이름표를 비껴 들어간다(세로·가로 화면 모두에서 라벨과 0 겹침). */
+/** 노선이 노드 타일 가장자리에 닿는 각도 보정(도) [구간][앞 노드, 뒤 노드].
+ *  기본은 상대 노드 방향이지만, 타일 아래 이름표를 가로지르는 구간은
+ *  타일 둘레를 살짝 돌아 이름표를 비껴 들어간다(세로·가로 화면 모두에서 라벨과 0 겹침). */
 export const ROUTE_EDGE_ANGLE_OFFSET: readonly (readonly [number, number])[] = [
   [0, 0],   // 본관 → 한양
-  [0, -72], // 한양 → 황야: 황야 이름표를 피해 오른쪽 아래 원주로
+  [0, -72], // 한양 → 황야: 황야 이름표를 피해 오른쪽 아래 타일 가장자리로
   [0, 0],   // 황야 → 항구
   [26, 0],  // 항구 → 궤도: 항구 이름표 왼쪽을 비껴
 ];

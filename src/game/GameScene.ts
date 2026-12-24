@@ -56,7 +56,8 @@ import { createMetaIcon } from '../ui/MetaIcons';
 import { emitMenuSelection, MENU_BACK_EVENT, MENU_SCREEN_EVENT } from '../ui/menuSelection';
 import { renderJournal, isJournalTab, type JournalTab } from '../ui/DeliveryJournal';
 import { shareCardImage } from '../ui/ShareCard';
-import { WORLD_NODE_POS, difficultyStars, routePathD, routeSegmentState, stageShortName, ROUTE_EDGE_ANGLE_OFFSET, ROUTE_SEGMENT_BEND } from '../ui/stageMapArt';
+import { WORLD_NODE_POS, ROUTE_EDGE_PAD, difficultyStars, routePathD, routeSegmentState, stageShortName, ROUTE_EDGE_ANGLE_OFFSET, ROUTE_SEGMENT_BEND, type RouteNodeBox } from '../ui/stageMapArt';
+import { createCharPortrait, createIconSep, createMapIcon, createStageStamp, dailyModifierIcon, renderStampsPill, stageCropImg, type MapIconName } from '../ui/mapIcons';
 import mapWorldUrl from '../assets/map-world.webp?url';
 import mapBannerHqUrl from '../assets/map-banner-hq.webp?url';
 import mapBannerHanyangUrl from '../assets/map-banner-hanyang.webp?url';
@@ -73,23 +74,6 @@ const STAGE_BANNER_URL: Readonly<Record<string, string>> = {
   orbit: mapBannerOrbitUrl,
 };
 
-/** 체크 표시 SVG — 한자 소인(完) 대신 클리어 배지에 쓴다 (글꼴 대체 없이 같은 모양). */
-function createCheckIcon(): SVGSVGElement {
-  const NS = 'http://www.w3.org/2000/svg';
-  const svg = document.createElementNS(NS, 'svg');
-  svg.setAttribute('viewBox', '0 0 24 24');
-  svg.setAttribute('aria-hidden', 'true');
-  svg.setAttribute('focusable', 'false');
-  const path = document.createElementNS(NS, 'path');
-  path.setAttribute('d', 'M5.4 12.6l4.3 4.4 8.9-9.8');
-  path.setAttribute('fill', 'none');
-  path.setAttribute('stroke', 'currentColor');
-  path.setAttribute('stroke-width', '3.4');
-  path.setAttribute('stroke-linecap', 'round');
-  path.setAttribute('stroke-linejoin', 'round');
-  svg.appendChild(path);
-  return svg;
-}
 import { appendHighlightedText, showToast } from '../utils/uiHelpers';
 import { STAGES, STAGE_STORAGE_KEY, STAGE_UNLOCK_STORAGE_KEY, SOUND_STORAGE_KEY, BGM_STORAGE_KEY, SFX_STORAGE_KEY, EFFECT_DIM_STORAGE_KEY, DAMAGE_NUMBER_STORAGE_KEY, SCREEN_SHAKE_STORAGE_KEY, JUICE_FX_STORAGE_KEY, type StageDef } from './Stages';
 import {
@@ -1645,7 +1629,7 @@ export class GameScene {
     bg.alt = '';
     bg.draggable = false;
     map.appendChild(bg);
-    // 노선 (SVG — 노드 원 둘레 edge↔edge. z-order: 노선 < 노드 링 < 라벨)
+    // 노선 (SVG — 노드 타일 가장자리 edge↔edge. z-order: 노선 < 타일 < 라벨)
     const NS = 'http://www.w3.org/2000/svg';
     const routeSvg = document.createElementNS(NS, 'svg');
     routeSvg.setAttribute('class', 'world-map-route');
@@ -1666,7 +1650,7 @@ export class GameScene {
       routeSegs.push({ halo, path, bend: ROUTE_SEGMENT_BEND[i] ?? 6, angleA: angle[0], angleB: angle[1] });
     }
     map.appendChild(routeSvg);
-    // 다음 목적지(해금됐지만 미클리어인 첫 근무지)에 도전 깃발 + 맥동 링
+    // 다음 목적지(해금됐지만 미클리어인 첫 근무지)에 도전 깃발
     const frontierIdx = STAGES.findIndex((stage, idx) => {
       const rec = this.save.data.records.stages[stage.id];
       return this.isStageUnlocked(idx) && !(rec && rec.clears > 0);
@@ -1676,36 +1660,34 @@ export class GameScene {
       const rec = this.save.data.records.stages[stage.id];
       const cleared = !!rec && rec.clears > 0;
       const pos = WORLD_NODE_POS[idx];
+      const selected = idx === this.stageIdx;
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'world-node'
         + (cleared ? ' is-cleared' : unlocked ? ' is-unlocked' : ' is-locked')
-        + (idx === this.stageIdx ? ' is-current' : '')
-        + (idx === frontierIdx ? ' is-frontier' : '')
-        + (idx === STAGES.length - 1 ? ' is-final' : '');
+        + (selected ? ' is-current' : '')
+        + (idx === frontierIdx ? ' is-frontier' : '');
       btn.style.left = pos.x + '%';
       btn.style.top = pos.y + '%';
       btn.setAttribute('aria-label', unlocked
         ? stage.name + ' · 난이도 별 ' + (idx + 1) + '개' + (cleared ? ' · 클리어 완료' : '')
         : '잠긴 근무지 — ' + this.stageUnlockText(stage));
-      // 그림 속 마을을 가리지 않는 투명 링 — 상태는 링·소인·라벨 색으로만 표시
-      const ring = document.createElement('span');
-      ring.className = 'world-node-ring';
-      const stamp = document.createElement('span');
-      stamp.className = 'world-node-stamp';
-      stamp.setAttribute('aria-hidden', 'true');
+      if (selected) btn.setAttribute('aria-current', 'true');
+      // v4: 원형 링·체크 배지 없이 마을 그림을 잘라 담은 사각 우표 타일.
+      // 상태는 타일의 음각(선택)·양각(기본)·소인 자국(클리어)·깃발(다음 목적지)로만 보인다.
+      const tile = document.createElement('span');
+      tile.className = 'world-node-tile';
+      tile.setAttribute('aria-hidden', 'true');
+      const win = document.createElement('span');
+      win.className = 'world-node-window';
+      win.appendChild(stageCropImg(idx));
+      tile.appendChild(win);
       if (cleared) {
-        // 한자 소인 배지 대신 체크 표시 — 버튼 aria-label 이 '클리어 완료'를 읽는다
-        stamp.appendChild(createCheckIcon());
-      } else {
-        stamp.textContent = unlocked ? String(idx + 1) : '?';
-      }
-      ring.appendChild(stamp);
-      if (idx === frontierIdx) {
-        const flag = document.createElement('span');
-        flag.className = 'world-node-flag';
-        flag.setAttribute('aria-hidden', 'true');
-        ring.appendChild(flag);
+        // 체크 대신 이미 찍힌 소인 자국(날인 상자 + 물결 취소선)을 옅게 겹친다
+        const ink = document.createElement('span');
+        ink.className = 'world-node-postmark';
+        ink.appendChild(createMapIcon('postmark'));
+        tile.appendChild(ink);
       }
       const label = document.createElement('span');
       label.className = 'world-node-label';
@@ -1714,7 +1696,13 @@ export class GameScene {
       stars.className = 'world-node-stars';
       stars.textContent = unlocked ? difficultyStars(idx) : '';
       stars.setAttribute('aria-hidden', 'true');
-      btn.append(ring, label, stars);
+      btn.append(tile, label, stars);
+      if (idx === frontierIdx) {
+        const flag = document.createElement('span');
+        flag.className = 'world-node-flag';
+        flag.setAttribute('aria-hidden', 'true');
+        btn.appendChild(flag);
+      }
       btn.addEventListener('click', () => {
         if (!unlocked) {
           showToast('잠김 · ' + this.stageUnlockText(stage));
@@ -1733,8 +1721,7 @@ export class GameScene {
     });
     wrap.appendChild(map);
 
-    // 노선은 노드 링의 실제 화면 위치·반지름을 재서 원주 교차점에서 시작·끝한다.
-    // (버튼은 링 아래 라벨·별까지 포함해 중심이 위로 치우치므로 CSS % 대신 링 사각형을 잰다)
+    // 노선은 노드 타일의 실제 화면 사각형을 재서 가장자리(edge)에서 시작·끝한다.
     this.worldRouteObserver?.disconnect();
     this.worldRouteObserver = null;
     const drawWorldRoutes = (): void => {
@@ -1744,20 +1731,22 @@ export class GameScene {
       const box = map.getBoundingClientRect();
       const left = box.left + map.clientLeft;
       const top = box.top + map.clientTop;
-      const rings = Array.from(map.querySelectorAll<HTMLElement>('.world-node-ring'));
-      const nodes = rings.map((ring) => {
-        const r = ring.getBoundingClientRect();
+      const tiles = Array.from(map.querySelectorAll<HTMLElement>('.world-node'));
+      const nodes: RouteNodeBox[] = tiles.map((tile) => {
+        // 버튼(=타일 상자) 사각형을 잰다 — 타일 자식의 호버/음각 transform 에 영향받지 않는다
+        const r = tile.getBoundingClientRect();
         return {
           x: (r.left + r.width / 2 - left) / mapW * 100,
           y: (r.top + r.height / 2 - top) / mapH * 100,
-          radius: (r.width / 2) / mapW * 100,
+          halfW: (r.width / 2) / mapW * 100,
+          halfH: (r.height / 2) / mapH * 100,
         };
       });
       routeSegs.forEach((seg, i) => {
         const a = nodes[i];
         const b = nodes[i + 1];
         if (!a || !b) return;
-        const d = routePathD(a, b, seg.bend, a.radius, b.radius, seg.angleA, seg.angleB);
+        const d = routePathD(a, b, seg.bend, ROUTE_EDGE_PAD, seg.angleA, seg.angleB);
         seg.halo.setAttribute('d', d);
         seg.path.setAttribute('d', d);
       });
@@ -1793,25 +1782,35 @@ export class GameScene {
       overlay.append(nameEl, starsEl);
       banner.append(img, overlay);
       head.appendChild(banner);
-      // 기록은 숫자 칩으로만 — 설명 문장 없음
+      // 기록 칩은 아이콘+숫자만 — 글자 뜻은 aria-label/title 로 전한다.
+      // 클리어는 체크가 아니라 소인 자국(postmark) 아이콘이다.
       const chips = document.createElement('div');
       chips.className = 'stage-record-chips mono';
-      const chip = (text: string, cls = '', withCheck = false): void => {
+      const chip = (icons: MapIconName[], text: string, label: string, cls = '', after: MapIconName[] = []): void => {
         const el = document.createElement('span');
         el.className = 'stage-record-chip' + (cls ? ' ' + cls : '');
-        if (withCheck) el.appendChild(createCheckIcon());
-        el.appendChild(document.createTextNode(text));
+        el.setAttribute('role', 'img');
+        el.setAttribute('aria-label', label);
+        el.title = label;
+        for (const name of icons) el.appendChild(createMapIcon(name));
+        const num = document.createElement('b');
+        num.className = 'chip-num';
+        num.textContent = text;
+        el.appendChild(num);
+        for (const name of after) el.appendChild(createMapIcon(name));
         chips.appendChild(el);
       };
-      if (rec && rec.clears > 0) chip('클리어 ' + rec.clears + '회', 'is-clear', true);
+      if (rec && rec.clears > 0) chip(['postmark'], String(rec.clears), '클리어 ' + rec.clears + '회', 'is-clear');
       if (rec && rec.bestSurvivalSec > 0) {
-        chip('최고 기록 ' + Math.floor(rec.bestSurvivalSec / 60) + ':'
-          + String(rec.bestSurvivalSec % 60).padStart(2, '0'));
+        const mm = Math.floor(rec.bestSurvivalSec / 60);
+        const ss = String(rec.bestSurvivalSec % 60).padStart(2, '0');
+        chip(['clock'], mm + ':' + ss, '최고 기록 ' + mm + '분 ' + ss + '초');
       }
-      if (rec && rec.bestKills > 0) chip('처치 ' + rec.bestKills);
+      if (rec && rec.bestKills > 0) chip(['skull'], String(rec.bestKills), '처치 ' + rec.bestKills);
       const next = STAGES[this.stageIdx + 1];
       if (next && !this.isStageUnlocked(this.stageIdx + 1)) {
-        chip('다음 해금 ' + Math.round(next.unlockReachSec / 60) + '분', 'is-next');
+        const mins = Math.round(next.unlockReachSec / 60);
+        chip(['lock'], String(mins), '다음 해금 ' + mins + '분', 'is-next', ['clock']);
       }
       if (chips.childElementCount > 0) head.appendChild(chips);
     }
@@ -2169,11 +2168,7 @@ export class GameScene {
       }
       // 스킬 트리 화면에 들어올 때마다 다시 그린다 — 판을 마친 뒤 기념 우표 잔액·해금 상태가 바뀌었을 수 있다
       if (detail?.screen === 'upgrades') {
-        const pill = document.getElementById('meta-stamps');
-        if (pill) {
-          pill.textContent = '기념 우표 ' + this.save.data.commemorativeStamps + '개 · 클리어 ' +
-            this.save.data.totalClears + '회';
-        }
+        this.syncStampsPill();
         this.renderMetaUpgrades();
       }
     });
@@ -2268,15 +2263,22 @@ export class GameScene {
       characterName: this.cfg.game.characters[this.selectedCharacterIdx()]?.name ?? '',
       stageName: this.stage().name,
       modeName: this.quickModeSelected ? '특급 5분' : '정규 15분',
+      characterIdx: this.selectedCharacterIdx(),
+      stageIdx: this.stageIdx,
+      express: this.quickModeSelected,
     });
+  }
+
+  /** 상단 기념 우표 표 — [우표 아이콘] 수 [소인 아이콘] 수 (문구는 aria-label/title 로 전한다) */
+  private syncStampsPill(): void {
+    const pill = document.getElementById('meta-stamps');
+    if (pill) renderStampsPill(pill, this.save.data.commemorativeStamps, this.save.data.totalClears);
   }
 
   private renderCharacterSelect(): void {
     const wrap = document.getElementById('character-select');
     if (!wrap) return;
-    document.getElementById('meta-stamps')!.textContent =
-      '기념 우표 ' + this.save.data.commemorativeStamps + '개 · 클리어 ' +
-      this.save.data.totalClears + '회';
+    this.syncStampsPill();
     wrap.textContent = '';
     const selectedId = this.save.data.selectedCharacter;
     for (const [idx, ch] of this.cfg.game.characters.entries()) {
@@ -4833,19 +4835,49 @@ export class GameScene {
     const ch = this.cfg.game.characters[info.charIdx];
     const st = STAGES[info.stageIdx];
     if (status) {
-      status.textContent = rec.cleared
-        ? '오늘 완료!'
-        : (rec.bestSec > 0 ? '최고 ' + Math.floor(rec.bestSec / 60) + '분 ' + Math.floor(rec.bestSec % 60) + '초' : '미완료');
+      // 상태도 아이콘으로 — 완료=소인 자국 · 최고 기록=시계+시간 · 미완료=모래시계
+      status.textContent = '';
       status.classList.toggle('is-cleared', rec.cleared);
+      let label = '미완료';
+      let icon: MapIconName = 'hourglass';
+      let num = '';
+      if (rec.cleared) {
+        label = '오늘 완료!';
+        icon = 'postmark';
+      } else if (rec.bestSec > 0) {
+        const mm = Math.floor(rec.bestSec / 60);
+        const ss = String(Math.floor(rec.bestSec % 60)).padStart(2, '0');
+        label = '최고 ' + mm + '분 ' + ss + '초';
+        icon = 'clock';
+        num = mm + ':' + ss;
+      }
+      status.setAttribute('role', 'img');
+      status.setAttribute('aria-label', label);
+      status.title = label;
+      status.appendChild(createMapIcon(icon));
+      if (num) {
+        const b = document.createElement('b');
+        b.className = 'chip-num';
+        b.textContent = num;
+        status.appendChild(b);
+      }
     }
     if (meta) {
       // 후보는 해금된 것만 뽑으므로 항상 실명이다 — 방어적으로 한 번 더 가린다
       const charName = this.save.isUnlocked(ch.id) ? ch.name : '???';
       const stageName = this.isStageUnlocked(info.stageIdx) ? st.name : '???';
-      meta.textContent = charName + ' · ' + stageName + ' · ' + info.modifier.name;
+      const label = charName + ' · ' + stageName + ' · ' + info.modifier.name;
+      meta.textContent = '';
+      meta.setAttribute('role', 'img');
+      meta.setAttribute('aria-label', label);
+      meta.title = info.modifier.name + ' — ' + info.modifier.desc;
+      meta.append(
+        createCharPortrait(info.charIdx, 34), createIconSep(),
+        createStageStamp(info.stageIdx, 30), createIconSep(),
+        createMapIcon(dailyModifierIcon(info.modifier.id)),
+      );
     }
     if (desc) desc.textContent = info.modifier.desc;
-    if (meta) meta.title = info.modifier.desc;
   }
 
   private syncDailyHudChip(): void {
