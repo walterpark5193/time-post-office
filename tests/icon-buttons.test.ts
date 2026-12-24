@@ -4,7 +4,8 @@
  * 2026-12-24 동현 님 지시(선택 카드 5종 전부 승인):
  *  ① 결과 화면 #death-unlocks 전부 제거
  *  ② 「공유 카드 이미지 만들기」 → 이번 판 빌드 헤더 오른쪽 인라인 SVG 공유 아이콘
- *  ③ 일시정지 · 닫기(설정·저장·Vite) · 메뉴 뒤로 · 결과/메뉴 「배달원/메인」 · 카드 「제외」 → SVG 아이콘
+ *  ③ 일시정지 · 닫기(설정·저장·Vite) · 메뉴 뒤로 · 결과/메뉴 「배달원/메인」 → SVG 아이콘
+ *  ③-2 레벨업 하단 모드 토글 [잠금]·[제외 N] — 인라인 SVG 아이콘 + 라벨 + 숫자 배지 (2026-12-24 개편)
  * 모든 아이콘 버튼은 aria-label·title 필수, 터치 영역 44×44px 이상, 이모지 금지.
  *
  * 실행 (저장소 루트에서):
@@ -80,19 +81,23 @@ test('아이콘 + 짧은 라벨 버튼 4종 — SVG + 「배달원」/「메인�
   }
 });
 
-test('카드 선택 「제외」 3개 — 차단 SVG 아이콘만, aria-label·title 유지', () => {
-  const slots = [...html.matchAll(/<button[^>]*class="card-banish-btn[^"]*"[^>]*>[\s\S]*?<\/button>/g)];
-  assert.equal(slots.length, 3, 'card-banish-btn 이 3개가 아니다');
-  for (const [i, m] of slots.entries()) {
-    const b = m[0];
-    assert.ok(b.includes(`data-banish-slot="${i}"`), `제외 버튼 ${i} 데이터 슬롯이 다르다`);
-    assert.ok(b.includes('aria-label="제외"'), `제외 버튼 ${i} aria-label 이 없다`);
-    assert.ok(b.includes('title="이 카드를 이번 판 후보에서 제외"'), `제외 버튼 ${i} title 이 바뀌었다`);
-    assert.ok(b.includes('<svg'), `제외 버튼 ${i} 에 SVG 아이콘이 없다`);
-    const textOutside = b.replace(/<svg[\s\S]*?<\/svg>/g, '').replace(/<[^>]+>/g, '').trim();
-    assert.equal(textOutside, '', `제외 버튼 ${i} 에 글자가 남아 있다`);
-    assert.ok(!EMOJI.test(b), `제외 버튼 ${i} 에 이모지가 들어 있다`);
-  }
+test('하단 모드 토글 [잠금]·[제외 N] — 인라인 SVG 아이콘 + 라벨·숫자 배지·aria-label·title 유지', () => {
+  const pin = buttonById('btn-mode-pin');
+  assert.ok(pin.includes('card-mode-btn'), '#btn-mode-pin 에 card-mode-btn 클래스가 없다');
+  assert.ok(pin.includes('<svg class="card-mode-ico"'), '#btn-mode-pin 에 SVG 아이콘이 없다');
+  assert.ok(pin.includes('aria-label="잠금 모드 (카드 고정)"'), '#btn-mode-pin aria-label 이 바뀌었다');
+  assert.ok(pin.includes('title="켜고 카드를 눌러 고정·해제"'), '#btn-mode-pin title 이 바뀌었다');
+  assert.ok(pin.includes('<span class="card-mode-label">잠금</span>'), '#btn-mode-pin 라벨이 없다');
+  assert.ok(!pin.includes('action-count-badge'), '#btn-mode-pin 에 숫자 배지가 있으면 안 된다');
+  assert.ok(!EMOJI.test(pin), '#btn-mode-pin 에 이모지가 들어 있다');
+  const banish = buttonById('btn-mode-banish');
+  assert.ok(banish.includes('card-mode-btn'), '#btn-mode-banish 에 card-mode-btn 클래스가 없다');
+  assert.ok(banish.includes('<svg class="card-mode-ico"'), '#btn-mode-banish 에 SVG 아이콘이 없다');
+  assert.ok(banish.includes('aria-label="제외 모드 (남은 5회)"'), '#btn-mode-banish aria-label 이 바뀌었다');
+  assert.ok(banish.includes('title="켜고 카드를 눌러 제외"'), '#btn-mode-banish title 이 바뀌었다');
+  assert.ok(banish.includes('<span class="card-mode-label">제외</span>'), '#btn-mode-banish 라벨이 없다');
+  assert.ok(banish.includes('<span class="action-count-badge" aria-hidden="true">5</span>'), '#btn-mode-banish 숫자 배지가 없다');
+  assert.ok(!EMOJI.test(banish), '#btn-mode-banish 에 이모지가 들어 있다');
 });
 
 test('공유 버튼 — 「무기별 최종 딜량」 헤더 오른쪽 인라인 SVG 아이콘, 기능 그대로', () => {
@@ -179,11 +184,15 @@ test('아이콘 버튼 CSS — 44×44px 이상 터치 영역과 공통 SVG 선 �
   assert.ok(/\.menu-back-btn \{[^}]*min-width: 44px;[^}]*min-height: 44px;/.test(css), '뒤로 버튼 44px 규칙이 없다');
   const share = css.slice(css.indexOf('.build-summary-share {'));
   assert.ok(share.includes('width: 44px;') && share.includes('height: 44px;'), '공유 버튼 44×44 가 아니다');
-  const banish = css.slice(css.indexOf('.card-banish-btn {', css.indexOf('.icon-btn {')));
-  assert.ok(banish.includes('width: 44px;') && banish.includes('height: 44px;'), '제외 버튼 44×44 가 아니다');
-  assert.ok(banish.includes('position: absolute;'), '제외 버튼이 카드 모서리 오버레이가 아니다');
-  assert.ok(css.includes('.card-cell:has(.card-banish-btn:not(.hidden)) .card-head { padding-right: 40px; }'),
-    '제외 아이콘과 겹치지 않게 카드 머리 오른쪽 여백이 없다');
+  const codex = css.slice(css.indexOf('.card-codex-btn {', css.indexOf('.icon-btn {')));
+  assert.ok(codex.includes('width: 44px;') && codex.includes('height: 44px;'), '도감 버튼 44×44 가 아니다');
+  assert.ok(codex.includes('position: absolute;'), '도감 버튼이 카드 모서리 오버레이가 아니다');
+  assert.ok(css.includes('.card-cell:has(.card-codex-btn:not(.hidden)) .card-head { padding-right: 40px; }'),
+    '도감 아이콘과 겹치지 않게 카드 머리 오른쪽 여백이 없다');
+  const modeBtn = css.slice(css.indexOf('.card-mode-btn {'), css.indexOf('.card-mode-btn {') + 400);
+  assert.ok(modeBtn.includes('min-height: 44px;'), '모드 토글 버튼 터치 높이 44px 이 없다');
+  const modeIco = css.slice(css.indexOf('.card-mode-ico {'), css.indexOf('.card-mode-ico {') + 260);
+  assert.ok(modeIco.includes('width: 16px;') && modeIco.includes('height: 16px;'), '모드 토글 아이콘이 16px 가 아니다');
 });
 
 test('게임 로직 무변경 — 런 종료 해금 판정 호출은 유지', () => {

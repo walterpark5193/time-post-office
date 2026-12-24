@@ -30,6 +30,11 @@ export class PopupCardModal {
   private armedCardEl: HTMLButtonElement | null;
   private rafHandle: number;
   private readonly boundTickLockBar: () => void;
+  /**
+   * 카드 탭 가로채기 — 레벨업 「잠금·제외」 모드에서 선택(close→onSelect) 대신 모드 동작을 부른다.
+   * true 를 반환하면 이 탭은 카드 선택으로 처리하지 않고 팝업을 유지한다.
+   */
+  interceptCardTap: ((cardId: string) => boolean) | null = null;
   constructor(lockMs: number, onSelect: (cardId: string) => void) {
     this.lockMs = lockMs;
     this.onSelect = onSelect;
@@ -93,6 +98,7 @@ export class PopupCardModal {
           isPointInsideRect(btn, e.clientX, e.clientY)
         ) {
           this.clearArm();
+          if (this.interceptCardTap && this.interceptCardTap(cardId)) return;
           this.close();
           this.onSelect(cardId);
         } else {
@@ -107,7 +113,9 @@ export class PopupCardModal {
         if (!this.isOpen || this.isLocked()) { showToast('잠시만요, 곧 선택할 수 있어요.'); return; }
         const cardId = btn.dataset.cardId || null;
         if (cardId === null) return;
-        this.clearArm(); this.close(); this.onSelect(cardId);
+        this.clearArm();
+        if (this.interceptCardTap && this.interceptCardTap(cardId)) return;
+        this.close(); this.onSelect(cardId);
       });
       btn.addEventListener('pointercancel', (e: PointerEvent) => {
         if (e.pointerId === this.armedPointerId) this.clearArm();
