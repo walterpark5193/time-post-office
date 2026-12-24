@@ -109,6 +109,25 @@ test('공유 버튼 — 이번 판 빌드 헤더 오른쪽 인라인 SVG 아이�
   assert.ok(body.includes('빌드를 복사했어요'), '클립보드 폴백이 사라졌다');
   assert.ok(body.includes('headRight.append(right, shareBtn)'), '공유 버튼이 헤더 오른쪽에 붙지 않는다');
   assert.ok(body.includes('section.append(head, chips)'), '공유 버튼이 섹션 아래에 남아 있다');
+  // 2026-12-24 동현 님 확정: 「박스 + 위 화살표」 아이콘(화살표 인주 빨강 ico-accent, 트레이 currentColor)
+  assert.ok(body.includes('d="M12 14.6V4.4"'), '공유 아이콘 화살표 세로 줄이 후보 A 모양이 아니다');
+  assert.ok(body.includes('d="M7.9 8.5 12 4.4l4.1 4.1"'), '공유 아이콘 화살촉이 후보 A 모양이 아니다');
+  assert.ok(body.includes('d="M5 12.6v5.5A1.9 1.9 0 0 0 6.9 20h10.2a1.9 1.9 0 0 0 1.9-1.9v-5.5"'), '공유 아이콘 트레이가 후보 A 모양이 아니다');
+  assert.equal((body.match(/class="ico-accent"/g) || []).length, 2, '공유 아이콘 화살표(2줄)가 인주 빨강 강조가 아니다');
+});
+
+test('공유 버튼 CSS — 테두리·배경 없는 아이콘 버튼(투명), hover 는 색만', () => {
+  const share = css.slice(css.indexOf('.build-summary-share {'));
+  const rule = share.slice(0, share.indexOf('}'));
+  assert.ok(!/border:\s*[1-9]/.test(rule), '공유 버튼에 테두리가 남아 있다');
+  assert.ok(rule.includes('border: 0;'), '공유 버튼 테두리 제거(border: 0)가 없다');
+  assert.ok(rule.includes('background-color: transparent;'), '공유 버튼 배경이 투명하지 않다');
+  assert.ok(rule.includes('background-image: none;'), '공유 버튼 grain 배경 이미지가 남아 있다');
+  assert.ok(!rule.includes('var(--grain)'), '공유 버튼에 grain 배경이 남아 있다');
+  const hoverStart = share.indexOf('.build-summary-share:hover {');
+  const hover = share.slice(hoverStart, share.indexOf('}', hoverStart));
+  assert.ok(hover.includes('color: var(--red-dark);'), '공유 버튼 hover 색 변경이 없다');
+  assert.ok(!/border-color|background-color:\s*#|background-image/.test(hover), '공유 버튼 hover 에 테두리/배경 변경이 남아 있다');
 });
 
 test('아이콘 버튼 CSS — 44×44px 이상 터치 영역과 공통 SVG 선 스타일', () => {

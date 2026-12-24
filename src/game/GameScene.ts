@@ -16035,8 +16035,9 @@ export class GameScene {
     shareBtn.setAttribute('aria-label', '공유');
     shareBtn.title = '공유';
     shareBtn.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">'
-      + '<path class="ico-accent" d="M12 15.2V4.2M8.2 7.8 12 4l3.8 3.8"/>'
-      + '<path d="M6.4 10.8v8c0 .9.7 1.6 1.6 1.6h8c.9 0 1.6-.7 1.6-1.6v-8"/>'
+      + '<path class="ico-accent" d="M12 14.6V4.4"/>'
+      + '<path class="ico-accent" d="M7.9 8.5 12 4.4l4.1 4.1"/>'
+      + '<path d="M5 12.6v5.5A1.9 1.9 0 0 0 6.9 20h10.2a1.9 1.9 0 0 0 1.9-1.9v-5.5"/>'
       + '</svg>';
     shareBtn.addEventListener('click', async () => {
       logEvent('share_click', { mode: this.analyticsMode(), level: this.level });
