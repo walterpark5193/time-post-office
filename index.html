@@ -690,6 +690,9 @@
           </div>
           <div class="card-sub">잠금이 풀린 뒤 카드를 눌러 선택합니다.</div>
         </button>
+        <button type="button" class="card-pin-btn hidden" data-pin-slot="0" title="고정" aria-label="고정" aria-pressed="false">
+          <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M9.2 3.8h5.6l-.8 4.4 2.6 2.6v1.6H7.4v-1.6l2.6-2.6z"/><path d="M12 12.4v7.8"/></svg>
+        </button>
         <button type="button" class="card-codex-btn hidden" data-codex-slot="0" title="도감 보기" aria-label="도감 보기">
           <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 6C10.23 4.82 8.04 4.29 5.16 4.4c-.99 0-1.76.77-1.76 1.76v10.78c0 .99.77 1.76 1.76 1.76 2.64-.11 4.95.44 7.04 1.65"/><path d="M12 6C13.77 4.82 15.96 4.29 18.84 4.4c.99 0 1.76.77 1.76 1.76v10.78c0 .99-.77 1.76-1.76 1.76-2.64-.11-4.95.44-7.04 1.65"/><path d="M12 6v14.3"/></svg>
         </button>
@@ -709,6 +712,9 @@
             <div class="card-name">우표 자석 확인</div>
           </div>
           <div class="card-sub">잠금 중 실수로 눌리는 입력을 막습니다.</div>
+        </button>
+        <button type="button" class="card-pin-btn hidden" data-pin-slot="1" title="고정" aria-label="고정" aria-pressed="false">
+          <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M9.2 3.8h5.6l-.8 4.4 2.6 2.6v1.6H7.4v-1.6l2.6-2.6z"/><path d="M12 12.4v7.8"/></svg>
         </button>
         <button type="button" class="card-codex-btn hidden" data-codex-slot="1" title="도감 보기" aria-label="도감 보기">
           <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 6C10.23 4.82 8.04 4.29 5.16 4.4c-.99 0-1.76.77-1.76 1.76v10.78c0 .99.77 1.76 1.76 1.76 2.64-.11 4.95.44 7.04 1.65"/><path d="M12 6C13.77 4.82 15.96 4.29 18.84 4.4c.99 0 1.76.77 1.76 1.76v10.78c0 .99-.77 1.76-1.76 1.76-2.64-.11-4.95.44-7.04 1.65"/><path d="M12 6v14.3"/></svg>
@@ -730,6 +736,9 @@
           </div>
           <div class="card-sub">선택 시 기념 우표 +5 저장 연동</div>
         </button>
+        <button type="button" class="card-pin-btn hidden" data-pin-slot="2" title="고정" aria-label="고정" aria-pressed="false">
+          <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M9.2 3.8h5.6l-.8 4.4 2.6 2.6v1.6H7.4v-1.6l2.6-2.6z"/><path d="M12 12.4v7.8"/></svg>
+        </button>
         <button type="button" class="card-codex-btn hidden" data-codex-slot="2" title="도감 보기" aria-label="도감 보기">
           <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 6C10.23 4.82 8.04 4.29 5.16 4.4c-.99 0-1.76.77-1.76 1.76v10.78c0 .99.77 1.76 1.76 1.76 2.64-.11 4.95.44 7.04 1.65"/><path d="M12 6C13.77 4.82 15.96 4.29 18.84 4.4c.99 0 1.76.77 1.76 1.76v10.78c0 .99-.77 1.76-1.76 1.76-2.64-.11-4.95.44-7.04 1.65"/><path d="M12 6v14.3"/></svg>
         </button>
@@ -738,11 +747,23 @@
         </button>
       </div>
     </div>
-    <p id="card-banish-state" class="card-banish-state hidden">카드 제외 남은 5회</p>
+    <p id="card-banish-state" class="card-banish-state hidden" aria-label="카드 제외 남은 5회">
+      <svg class="banish-state-ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="8.4"/><path class="ico-accent" d="M6.1 17.9 17.9 6.1"/></svg>
+      <span class="banish-state-label">제외</span>
+      <span class="action-count-badge">5</span>
+    </p>
     <div class="card-tools">
-      <button id="btn-card-reroll" type="button" class="btn btn-primary card-tool-btn hidden">다시 뽑기 (남은 3회)</button>
-      <button id="btn-card-skip" type="button" class="btn card-tool-btn hidden">건너뛰기 (남은 3회)</button>
-      <button id="btn-card-auto-all" type="button" class="btn card-tool-btn hidden">남은 0회 자동 선택</button>
+      <button id="btn-card-reroll" type="button" class="btn btn-primary card-tool-btn hidden" aria-label="다시 뽑기 (남은 3회)" title="카드를 다시 뽑습니다">
+        <svg class="card-tool-ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M20.5 10a8.5 8.5 0 0 0-14.6-3.4L4 8.5"/><path d="M4 4.2v4.3h4.3"/><path d="M3.5 14a8.5 8.5 0 0 0 14.6 3.4L20 15.5"/><path d="M20 19.8v-4.3h-4.3"/></svg>
+        <span class="card-tool-label">다시 뽑기</span>
+        <span class="action-count-badge" aria-hidden="true">3</span>
+      </button>
+      <button id="btn-card-skip" type="button" class="btn card-tool-btn hidden" aria-label="건너뛰기 (남은 3회)">
+        <svg class="card-tool-ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5.5 5.5 15 12l-9.5 6.5z"/><path d="M18.5 5.5v13"/></svg>
+        <span class="card-tool-label">건너뛰기</span>
+        <span class="action-count-badge" aria-hidden="true">3</span>
+      </button>
+      <button id="btn-card-auto-all" type="button" class="btn card-tool-btn card-tool-auto hidden">남은 0회 자동 선택</button>
     </div>
     <details id="levelup-recipe-panel" class="levelup-recipe hidden">
       <summary id="levelup-recipe-summary" class="levelup-recipe-summary">진화·합체 조합표 보기</summary>

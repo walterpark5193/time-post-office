@@ -53,6 +53,7 @@ import {
 } from '../render/StageEnvFx';
 import { JuiceFxPool } from '../render/JuiceFx';
 import { ShuffleBag } from './ShuffleBag';
+import { allShownPinned, isPinnableCardId, rerollPinnedChoices, togglePinnedSlot } from './LevelUpPin';
 import { InputManager } from '../input/InputManager';
 import { PopupCardModal } from '../ui/PopupGuard';
 import { applySkillIcon, getSkillIconFrame, getFusionSecondaryFrame, fusionIconParts, isEvoIconFallback, SKILL_ICONS_URL } from '../ui/SkillIcons';
@@ -462,8 +463,6 @@ export class GameScene {
   private pendingLevels = 0;
   // 리롤 (P0-3): 런당 3회, 레벨업 카드 전용 — 저장값 무변경
   private rerollsLeft = 3;
-  /** 직전 레벨업 화면에 표시한 카드 id — 리롤 시 풀에서 제외한다 */
-  private readonly lastLevelUpCardIds: string[] = [];
   // 레벨업 제외(Banish)·건너뛰기(Skip) — engine.json game.levelUp. 판 단위 횟수
   /** 남은 제외 횟수 · 남은 건너뛰기 횟수 (resetRun 에서 재설정) */
   private banishLeft = 0; private skipLeft = 0;
@@ -473,6 +472,8 @@ export class GameScene {
   private readonly currentLevelUpChoices: Choice[] = [];
   /** 현재 카드 팝업이 레벨업인지 (소포 상자 진화 선택에서는 리롤 버튼 숨김) */
   private levelUpPopupOpen = false;
+  /** 레벨업 카드 고정(핀) — 슬롯 인덱스별 고정 여부. 횟수 차감 없는 자유 토글, 리롤 시 고정 슬롯 유지, 팝업이 닫히면 전부 해제 */
+  private readonly pinnedLevelUpSlots = new Set<number>();
   /** 인게임 무기 도감 미니 팝업(#codex-quick-modal) 열림 — 레벨업 선택 상태는 그대로 둔다 */
   private quickCodexOpen = false;
   private started = false; private paused = true; private over = false;
@@ -2101,6 +2102,14 @@ export class GameScene {
       btn.addEventListener('click', (e: MouseEvent) => {
         e.stopPropagation();
         this.openQuickCodex(Number(btn.dataset.codexSlot));
+      });
+    }
+    // 카드별 고정(핀) 버튼 — 카드 <button> 바깥 형제. 클릭해도 카드 선택과 겹치지 않게 stopPropagation.
+    // 횟수 차감 없는 자유 토글(잠금 ↔ 잠금 해제) — 선택창이 열린 동안 몇 번이고 누를 수 있다.
+    for (const btn of document.querySelectorAll<HTMLButtonElement>('#card-list .card-pin-btn')) {
+      btn.addEventListener('click', (e: MouseEvent) => {
+        e.stopPropagation();
+        this.togglePinLevelUpCard(Number(btn.dataset.pinSlot));
       });
     }
     // 인게임 도감 미니 팝업 닫기 — ✕ 버튼 · 배경 클릭 · ESC(캡처) · 뒤로가기 이벤트
@@ -4731,7 +4740,8 @@ export class GameScene {
     // 캐릭터 스킬: 선택 배달원의 스킬 세트를 읽고 쿨타임·지속 효과를 시작 상태(준비 완료)로 비운다
     this.skillSet = this.cfg.game.characterSkills[this.cfg.game.characters[this.selectedCharacterIdx()].id] ?? null;
     this.clearSkillState();
-    this.rerollsLeft = 3; this.lastLevelUpCardIds.length = 0;
+    this.rerollsLeft = 3;
+    this.pinnedLevelUpSlots.clear(); // 카드 고정(핀)도 판 단위 — 새 판에서 비운다
     // 제외·건너뛰기: 판당 횟수와 제외 목록은 판 단위로만 유지된다
     this.banishLeft = this.cfg.game.levelUp.banishPerRun;
     this.skipLeft = this.cfg.game.levelUp.skipPerRun;
@@ -6095,6 +6105,7 @@ export class GameScene {
     this.paused = true;
     this.input.resetAll();
     this.accumulator = 0; this.lastRafMs = 0;
+    this.pinnedLevelUpSlots.clear();
     if (this.cardPopup.isOpen) this.cardPopup.close();
     this.closeQuickCodex();
     modal.classList.remove('hidden');
@@ -6421,6 +6432,7 @@ export class GameScene {
       '소포 상자 개봉! 진화할 무기를 고르세요';
     // 표시 카드(evo:i)로 currentLevelUpChoices 동기화 — 직전 레벨업 카드가 남지 않게 (PR #82)
     // levelUpPopupOpen=false 라 리롤·제외 버튼은 기존 가드대로 숨김.
+    this.pinnedLevelUpSlots.clear();
     this.setCurrentLevelUpChoices(choices);
     this.levelUpPopupOpen = false; this.updateLevelUpControls();
     this.cardPopup.setCards(choices);
@@ -6864,9 +6876,10 @@ export class GameScene {
    *   (보유 무기가 모두 만렙이거나 제외되어 후보에 없으면 일반 풀로 폴백).
    *   리롤로 직전 3장이 제외돼 후보에 보유 무기 카드가 없을 때는 보장을 우선해
    *   제외됐던 보유 무기 강화 카드까지 다시 허용한다.
-   * - excludeIds(직전 표시 3장) 제외 및 3장 미만 시 제외 해제·회복 카드 폴백 규칙은 그대로 유지한다.
+   * - excludeIds(직전 표시 3장) 제외 및 count(기본 3) 미만 시 제외 해제·회복 카드 폴백 규칙은 그대로 유지한다.
+   * - count 는 카드 고정(핀) 리롤에서 고정되지 않은 슬롯 수만큼만 뽑을 때 쓴다(기본 3 = 기존과 동일).
    */
-  private drawLevelUpChoices(pool: Choice[], excludeIds: readonly string[]): Choice[] {
+  private drawLevelUpChoices(pool: Choice[], excludeIds: readonly string[], count = 3): Choice[] {
     // 합체 카드: 자격을 갖춘 동안 항상 선택지에 포함한다(진화 카드와 같은 우선순위).
     // 거절(다른 카드 선택)하면 다음 레벨업에 다시 제안되지만 강제하지는 않는다.
     // 합체 2종 이상이 동시에 자격을 갖추면 합체 카드가 2장 이상(최대 3장) 표시된다 — 현행 유지 확정
@@ -6877,13 +6890,13 @@ export class GameScene {
     let candidates = excludeIds.length > 0
       ? normalPool.filter((c) => !excludeIds.includes(c.id))
       : normalPool.slice();
-    if (candidates.length < 3) candidates = normalPool.slice();
+    if (candidates.length < count) candidates = normalPool.slice();
     const remaining = candidates.slice();
     const choices: Choice[] = [];
-    for (const fc of fusionChoices) { if (choices.length < 3) choices.push(fc); }
+    for (const fc of fusionChoices) { if (choices.length < count) choices.push(fc); }
     let guaranteedAdded = 0;
     // P1 특급 빌드 계획감: 특급 배달 첫 레벨업(60초 이내)에는 보유 무기 강화 카드 1장 보장
-    if (this.runQuickMode && !this.quickFirstCardGuaranteed && this.gameTime <= 60 && choices.length < 3) {
+    if (this.runQuickMode && !this.quickFirstCardGuaranteed && this.gameTime <= 60 && choices.length < count) {
       const ownedPool = remaining.filter((c) => this.isOwnedWeaponCardId(c.id));
       if (ownedPool.length > 0) {
         const picked = ownedPool[this.pickWeightedChoiceIdx(ownedPool)];
@@ -6894,7 +6907,7 @@ export class GameScene {
       }
     }
     if (this.activeRuleKind === RULE_SPECIALIST && this.ruleMinjunGuarantee > 0) {
-      const want = Math.min(3 - choices.length, this.ruleMinjunGuarantee);
+      const want = Math.min(count - choices.length, this.ruleMinjunGuarantee);
       let ownedPool = remaining.filter((c) => this.isOwnedWeaponCardId(c.id));
       if (ownedPool.length === 0 && excludeIds.length > 0) {
         // 리롤: 직전 3장 제외 때문에 후보에 보유 무기 강화 카드가 하나도 없으면
@@ -6918,7 +6931,7 @@ export class GameScene {
     const bagPool = new Map<string, number>();
     for (const c of remaining) bagPool.set(c.id, Math.max(1, Math.round(this.choiceDrawWeight(c))));
     const shownIds = new Set(choices.map((c) => c.id));
-    while (choices.length < 3 && remaining.length > 0) {
+    while (choices.length < count && remaining.length > 0) {
       const pickedId = this.cardBag.draw(bagPool, shownIds, () => this.nextRand());
       const pickIdx = pickedId === null ? this.pickWeightedChoiceIdx(remaining)
         : remaining.findIndex((c) => c.id === pickedId);
@@ -6936,7 +6949,7 @@ export class GameScene {
         const tmp = choices[i]; choices[i] = choices[j]; choices[j] = tmp;
       }
     }
-    while (choices.length < 3) choices.push(this.healFallbackChoice());
+    while (choices.length < count) choices.push(this.healFallbackChoice());
     return choices;
   }
 
@@ -6968,8 +6981,6 @@ export class GameScene {
   private setCurrentLevelUpChoices(choices: readonly Choice[]): void {
     this.currentLevelUpChoices.length = 0;
     for (const c of choices) this.currentLevelUpChoices.push(c);
-    this.lastLevelUpCardIds.length = 0;
-    for (const c of choices) this.lastLevelUpCardIds.push(c.id);
   }
 
   /**
@@ -6994,6 +7005,7 @@ export class GameScene {
   }
 
   private openLevelUp(): void {
+    this.pinnedLevelUpSlots.clear(); // 새 레벨업 선택창 — 카드 고정(핀) 초기화, 횟수 차감 없음
     const choices = this.drawLevelUpChoices(this.levelUpPool(), []);
     this.setCurrentLevelUpChoices(choices);
     // 지금 처리 중인 회차의 레벨 — 대량 레벨업 때 this.level 은 최종 레벨이라 회차별로 올라가게 계산한다
@@ -7020,13 +7032,19 @@ export class GameScene {
     const reroll = document.getElementById('btn-card-reroll') as HTMLButtonElement | null;
     if (reroll) {
       reroll.classList.toggle('hidden', !this.levelUpPopupOpen);
-      reroll.textContent = '다시 뽑기 (남은 ' + this.rerollsLeft + '회)';
-      reroll.disabled = this.rerollsLeft <= 0;
+      this.setActionCountBadge(reroll, this.rerollsLeft);
+      reroll.setAttribute('aria-label', '다시 뽑기 (남은 ' + this.rerollsLeft + '회)');
+      // 카드가 모두 고정되어 있으면 다시 뽑아도 바뀔 자리가 없다 — 비활성 + 안내 title
+      const allPinned = this.allShownLevelUpCardsPinned();
+      reroll.disabled = this.rerollsLeft <= 0 || allPinned;
+      reroll.title = this.rerollsLeft <= 0 ? '다시 뽑기 횟수를 다 썼어요'
+        : allPinned ? '모든 카드가 고정되어 있어요' : '카드를 다시 뽑습니다';
     }
     const skip = document.getElementById('btn-card-skip') as HTMLButtonElement | null;
     if (skip) {
       skip.classList.toggle('hidden', !this.levelUpPopupOpen);
-      skip.textContent = '건너뛰기 (남은 ' + this.skipLeft + '회)';
+      this.setActionCountBadge(skip, this.skipLeft);
+      skip.setAttribute('aria-label', '건너뛰기 (남은 ' + this.skipLeft + '회)');
       skip.title = '레벨업 1회를 건너뜁니다 — 기념 우표 +' + lv.skipStampReward
         + ' · 체력 +' + lv.skipHealAmount;
       skip.disabled = this.skipLeft <= 0;
@@ -7034,7 +7052,9 @@ export class GameScene {
     const state = document.getElementById('card-banish-state');
     if (state) {
       state.classList.toggle('hidden', !this.levelUpPopupOpen);
-      state.textContent = '카드 제외 남은 ' + this.banishLeft + '회';
+      this.setActionCountBadge(state, this.banishLeft);
+      state.setAttribute('aria-label', '카드 제외 남은 ' + this.banishLeft + '회');
+      state.classList.toggle('is-empty', this.banishLeft <= 0);
     }
     const autoAll = document.getElementById('btn-card-auto-all') as HTMLButtonElement | null;
     if (autoAll) {
@@ -7044,7 +7064,14 @@ export class GameScene {
     }
     this.syncBanishButtons();
     this.syncCodexButtons();
+    this.syncPinButtons();
     this.renderLevelUpRecipes();
+  }
+
+  /** 액션 버튼·카운터 안의 숫자 배지(.action-count-badge)만 갱신한다 — 아이콘·라벨은 그대로 */
+  private setActionCountBadge(el: HTMLElement, count: number): void {
+    const badge = el.querySelector<HTMLElement>('.action-count-badge');
+    if (badge) badge.textContent = String(Math.max(0, count));
   }
 
   /** 레벨업 모달 하단 빠른 조합표: 보유 무기 조합식 + 미보유(아직 못 얻은) 무기 조합식을 표시하고 현재 카드 매칭 강조 */
@@ -7060,7 +7087,6 @@ export class GameScene {
     const g = this.cfg.game;
     const offeredIds = new Set(this.currentLevelUpChoices.map((c) => c.id));
     const rows: HTMLElement[] = [];
-    let matchCount = 0;
 
     // 1) 보유 무기의 1:1 진화 짝 패시브
     for (let i = 0; i < g.weapons.length; i++) {
@@ -7072,7 +7098,6 @@ export class GameScene {
       const pDef = g.passives[pIdx];
       const hasPassive = this.passiveLevel[pIdx] > 0;
       const isMatch = offeredIds.has('p:' + pIdx);
-      if (isMatch) matchCount++;
       const row = document.createElement('div');
       row.className = 'lr-row' + (isMatch ? ' is-match' : '');
       const parts = document.createElement('span');
@@ -7106,7 +7131,6 @@ export class GameScene {
       // 상대 무기를 미보유 상태이고 현재 배달원 선호 풀에도 없으면 표시 생략
       if (!(hasA && hasB) && !prefSet.has(partnerDef.id)) continue;
       const isMatch = !(hasA && hasB) && offeredIds.has('w:' + partnerIdx);
-      if (isMatch) matchCount++;
       const ready = hasA && hasB && this.weaponLevel[a] >= g.weaponMaxLevel && this.weaponLevel[b] >= g.weaponMaxLevel;
       const row = document.createElement('div');
       row.className = 'lr-row' + (isMatch ? ' is-match' : '');
@@ -7132,7 +7156,6 @@ export class GameScene {
       if (pIdx < 0) continue;
       const pDef = g.passives[pIdx];
       const isMatch = offeredIds.has('w:' + i);
-      if (isMatch) matchCount++;
       const row = document.createElement('div');
       row.className = 'lr-row is-locked' + (isMatch ? ' is-match' : '');
       const parts = document.createElement('span');
@@ -7159,7 +7182,6 @@ export class GameScene {
       const hasB = this.weaponLevel[b] > 0 && this.evolved[b] === 0;
       if (hasA || hasB) continue; // 한쪽이라도 보유 중이면 위 2)에서 처리
       const isMatch = offeredIds.has('w:' + a) || offeredIds.has('w:' + b);
-      if (isMatch) matchCount++;
       const row = document.createElement('div');
       row.className = 'lr-row is-locked' + (isMatch ? ' is-match' : '');
       const parts = document.createElement('span');
@@ -7189,9 +7211,7 @@ export class GameScene {
       sep.textContent = '미보유 무기 조합식 (' + lockedRows.length + '건)';
       allRows.push(sep, ...lockedRows);
     }
-    summary.textContent = matchCount > 0
-      ? '진화·합체 조합표 (' + totalCount + '건 · 현재 카드 중 짝 ' + matchCount + '건!)'
-      : '진화·합체 조합표 (' + totalCount + '건)';
+    summary.textContent = '진화·합체 조합표';
     body.replaceChildren(...allRows);
   }
 
@@ -7206,17 +7226,70 @@ export class GameScene {
     }
   }
 
-  /** 레벨업 카드 다시 뽑기: 직전 3장 제외 재추첨 후 입력 잠금 재적용 */
+  /** 레벨업 카드 고정 가능 여부 — 무기(w:)·합체(fuse:)·보조 장비(p:) 카드만 (회복·진화 선택 카드 없음) */
+  private isPinnableChoice(card: Choice): boolean {
+    return isPinnableCardId(card.id);
+  }
+
+  /** 카드별 고정(핀) 버튼 — 고정 가능한 카드에만 보이고, 슬롯별 고정 상태를 버튼·카드 테두리에 반영 */
+  private syncPinButtons(): void {
+    for (const btn of document.querySelectorAll<HTMLButtonElement>('#card-list .card-pin-btn')) {
+      const slot = Number(btn.dataset.pinSlot);
+      const card = this.currentLevelUpChoices[slot];
+      const usable = this.levelUpPopupOpen && !!card && this.isPinnableChoice(card);
+      const pinned = usable && this.pinnedLevelUpSlots.has(slot);
+      btn.classList.toggle('hidden', !usable);
+      btn.classList.toggle('is-pinned', pinned);
+      btn.setAttribute('aria-pressed', pinned ? 'true' : 'false');
+      btn.setAttribute('aria-label', usable && card ? card.name + (pinned ? ' 고정 해제' : ' 고정') : '고정');
+      btn.title = pinned ? '고정 해제' : '고정';
+      const cell = btn.closest('.card-cell');
+      if (cell) cell.classList.toggle('is-pinned', pinned);
+    }
+  }
+
+  /**
+   * 카드 고정(핀) 토글 — 횟수 제한·차감 없는 자유 토글(잠금 ↔ 잠금 해제).
+   * 선택창이 열려 있는 동안 몇 번이고 눌러 되돌릴 수 있고, 리롤 뒤에도 고정된 카드는 원하면 바로 해제한다.
+   */
+  private togglePinLevelUpCard(slot: number): void {
+    if (!this.levelUpPopupOpen || !this.cardPopup.isOpen) return;
+    if (!togglePinnedSlot(this.pinnedLevelUpSlots, slot, this.currentLevelUpChoices)) return;
+    this.updateLevelUpControls();
+  }
+
+  /** 표시 중인 레벨업 카드가 모두 고정되어 있는지 (다시 뽑을 자리가 없는지) */
+  private allShownLevelUpCardsPinned(): boolean {
+    return allShownPinned(this.pinnedLevelUpSlots, this.currentLevelUpChoices,
+      this.levelUpPopupOpen && this.cardPopup.isOpen);
+  }
+
+  /**
+   * 레벨업 카드 다시 뽑기: 고정(핀)된 카드는 같은 슬롯에 그대로 두고, 고정되지 않은 슬롯만
+   * 남은 풀(고정된 카드 id + 직전 미고정 카드 id 제외)에서 재추첨한다. 리롤 횟수는 1 차감.
+   * 규칙은 LevelUpPin.ts 순수 함수(rerollPinnedChoices)에 있다.
+   */
   private rerollLevelUp(): void {
     if (!this.levelUpPopupOpen || !this.cardPopup.isOpen || this.rerollsLeft <= 0) return;
+    if (this.allShownLevelUpCardsPinned()) return; // 모두 고정 — 버튼 비활성, 횟수 차감 없음
     if (this.cardPopup.inputLocked()) {
       showToast('잠시만요, 곧 선택할 수 있어요.');
       return;
     }
+    const result = rerollPinnedChoices(
+      this.currentLevelUpChoices,
+      this.pinnedLevelUpSlots,
+      this.levelUpPool(),
+      (pool, excludeIds, count) => this.drawLevelUpChoices(pool, excludeIds, count),
+      () => this.healFallbackChoice(),
+    );
+    if (!result.spent) return;
     this.rerollsLeft--;
-    const choices = this.drawLevelUpChoices(this.levelUpPool(), this.lastLevelUpCardIds);
-    this.setCurrentLevelUpChoices(choices);
-    this.cardPopup.setCards(choices);
+    // 고정 슬롯 정리 — 실제로 유지된 슬롯만 남긴다
+    this.pinnedLevelUpSlots.clear();
+    for (const i of result.pinnedSlots) this.pinnedLevelUpSlots.add(i);
+    this.setCurrentLevelUpChoices(result.next);
+    this.cardPopup.setCards(result.next);
     this.updateLevelUpControls();
     this.cardPopup.relock(); // 새 카드 오선택 방지: 350ms 잠금·무장 초기화 재적용
   }
@@ -7234,6 +7307,7 @@ export class GameScene {
       return;
     }
     this.banishLeft--;
+    this.pinnedLevelUpSlots.delete(slot); // 제외한 카드의 고정은 자동 해제
     // 숙련 의뢰: 카드 제외 사용 횟수 (레코 — 이건 내 취향이 아니다)
     this.masteryRun.banishesUsed++;
     // 제외 목록에는 인덱스가 아니라 engine.json 장비 id 로 남긴다
@@ -7271,6 +7345,7 @@ export class GameScene {
     }
     const lv = this.cfg.game.levelUp;
     this.skipLeft--;
+    this.pinnedLevelUpSlots.clear(); // 건너뛰기로 선택창을 닫으면 고정 초기화
     // 숙련 의뢰: 건너뛰기 사용 횟수 (레코 — 이건 내 취향이 아니다)
     this.masteryRun.skipsUsed++;
     this.pendingLevels = Math.max(0, this.pendingLevels - 1);
@@ -7340,6 +7415,7 @@ export class GameScene {
 
   private applyChoice(cardId: string): void {
     this.closeQuickCodex();
+    this.pinnedLevelUpSlots.clear(); // 카드 선택으로 선택창을 닫으면 고정 초기화
     this.levelUpPopupOpen = false; this.updateLevelUpControls();
     this.audio.playTone(this.cfg.audio.cardToneHz, this.cfg.audio.toneDurationSec, this.cfg.audio.toneGain, 'triangle');
     // PR #122: 카드 선택 완료로 배달 복귀 — 플레이어·주변 적 스쿼시와 레벨 칩 펀치가 함께 재생된다
@@ -7412,6 +7488,7 @@ export class GameScene {
       this.applyChoiceEffect(best.id);
       this.pendingLevels--;
     }
+    this.pinnedLevelUpSlots.clear(); // 자동 선택으로 선택창을 닫으면 고정 초기화
     this.levelUpPopupOpen = false;
     this.updateLevelUpControls();
     this.cardPopup.close();
