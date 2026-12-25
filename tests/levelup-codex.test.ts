@@ -244,7 +244,7 @@ test('팝업 내용 — 무기·합체는 도감 드로어 재사용, 보조 장
     '보조 장비 진화 무기 목록 데이터가 비었다');
 });
 
-test('메인 메뉴 도감 화면은 그대로 — buildCodexWeapons/buildCodexPassives 변경 없음, 팝업은 메뉴로 나가지 않는다', () => {
+test('메인 메뉴 도감 화면은 그대로 — buildCodexWeapons(PR #166 우표첩 격자)·buildCodexPassives 유지, 팝업은 메뉴로 나가지 않는다', () => {
   const code = stripComments(game);
   assert.ok(code.includes('private buildCodexWeapons(): HTMLElement {'));
   assert.ok(code.includes('private buildCodexPassives(): HTMLElement {'));
@@ -257,7 +257,7 @@ test('메인 메뉴 도감 화면은 그대로 — buildCodexWeapons/buildCodexP
     assert.ok(!body.includes('MENU_SCREEN_EVENT') && !body.includes('menu.setScreen') && !body.includes('emitMenuSelection'),
       `${sig} 가 메뉴 화면으로 빠져나간다`);
   }
-  // 코드는 팝업 상시 렌더를 새로 만들지 않고, 기존 도감 드로어 두 개를 그대로 재사용한다
-  assert.equal(occurrences(code, 'this.buildCodexWeaponDrawer('), 2, 'buildCodexWeaponDrawer 호출이 도감 카드 + 도감 미니 팝업 2곳이 아니다');
-  assert.equal(occurrences(code, 'this.buildCodexFusionDrawer('), 2, 'buildCodexFusionDrawer 호출이 도감 카드 + 도감 미니 팝업 2곳이 아니다');
+  // 도감 드로어 두 개는 인게임 미니 팝업 한 곳에서만 재사용한다 — 메인 메뉴 도감은 PR #166 하단 상세 시트로 바뀌었다
+  assert.equal(occurrences(code, 'this.buildCodexWeaponDrawer('), 1, 'buildCodexWeaponDrawer 호출이 인게임 도감 미니 팝업 1곳이 아니다');
+  assert.equal(occurrences(code, 'this.buildCodexFusionDrawer('), 1, 'buildCodexFusionDrawer 호출이 인게임 도감 미니 팝업 1곳이 아니다');
 });

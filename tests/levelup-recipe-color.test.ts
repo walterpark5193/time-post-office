@@ -295,29 +295,35 @@ test('도감 무기 탭 소제목 — 「승급 무기」·「결합 무기」�
     '도감 intro 종수 요약이 바뀌었다');
 });
 
-test('도감 미발견 — ? 박스 옆 ??? 글자 중복 제거(codex-evo-req·evo-node·fusion-node·recipe-part) · aria-label 정보 유지', () => {
-  const codex = stripComments(methodBody(game, 'private buildCodexWeapons(): HTMLElement {'));
-  // 승급 카드 보조 장비 미발견 — ? 박스만, ??? 글자 없음
-  assert.ok(!codex.includes("reqName.textContent = passiveKnown ? passiveName : '???'"), '승급 재료 ??? 글자가 남아 있다');
-  assert.ok(codex.includes('if (passiveKnown) {') && codex.includes('reqName.textContent = passiveName;'),
-    '보유 보조 장비만 이름을 그리는 조건이 없다');
-  // 승급 결과 미발견 — ? 박스만
-  assert.ok(!codex.includes("evoLabel.textContent = evoKnown ? evo.name : '???'"), '승급 결과 ??? 라벨이 남아 있다');
-  assert.ok(codex.includes('evoLabel.textContent = evo.name;'), '승급 결과 이름 표시가 바뀌었다');
-  // 결합 카드 재료·결과 미발견 — ? 박스만
-  assert.ok(!codex.includes("nodeName.textContent = nodeKnown ? label : '???'"), '결합 재료 ??? 라벨이 남아 있다');
-  assert.ok(codex.includes('if (nodeKnown) {') && codex.includes('nodeName.textContent = label;'),
+test('도감 미발견 — 격자 칸·상세 시트 조합식 모두 ? 박스·??? 만(이름·문구 없음) · 구형 카드 ??? 문구 제거', () => {
+  // 격자 칸: 미발견은 ? 하나만 — 실제 아이콘·이름·「아직 손에 넣지 못한」 문구 없음
+  const cell = stripComments(methodBody(game, 'private makeCodexStampCell('));
+  assert.ok(cell.includes("q.textContent = '?';\n      btn.appendChild(q);"), '미발견 칸의 ? 표시가 없다');
+  assert.ok(cell.includes("btn.setAttribute('aria-label', known ? name + ' — ' + kindLabel + (routeLink ? ' · 배달 노선' : '') : '???');"),
+    '격자 칸 aria-label 이 바뀌었다');
+  assert.ok(!cell.includes('아직 손에 넣지 못한'), '미발견 칸에 옛 문구가 남아 있다');
+  // 상세 시트 조합식: 미발견 재료·결과는 ? 박스(xl) 하나만 — 이름 span 없음
+  const formula = stripComments(methodBody(game, 'private makeCodexSheetFormula('));
+  assert.ok(formula.includes("item.appendChild(known ? this.createCodexIcon(iconId, 'xl') : this.createCodexUnknownIcon('xl'));"),
+    '조합식 미발견 재료가 ? 박스가 아니다');
+  assert.ok(!formula.includes("known ? name : '???'") && !formula.includes("known ? name : '?'"), '조합식에 ??? 글자가 남아 있다');
+  assert.ok(formula.includes('if (known) {') && formula.includes('label.textContent = name;'),
     '발견한 재료만 이름을 그리는 조건이 없다');
-  // 드로어 조합 한 칸(공용)도 같은 규칙
+  // 미발견 셀 시트: 제목 ??? 외 본문·배지 없음(스포일러·문장 없음)
+  const open = stripComments(methodBody(game, 'private openCodexWeaponSheet('));
+  assert.ok(open.includes("if (!known) {\n      titleEl.textContent = '???';"), '미발견 셀 시트 제목이 ??? 가 아니다');
+  assert.ok(open.includes('} else if (kind === \'fusion\') {'), '미발견 분기가 본문을 그리지 않고 갈라지지 않는다');
+  const unknownBranch = open.slice(open.indexOf('if (!known) {'), open.indexOf("} else if (kind === 'fusion')"));
+  assert.ok(!unknownBranch.includes('appendHighlightedText') && !unknownBranch.includes('makeCodexSheetFormula'),
+    '미발견 셀 시트에 설명·조합식을 그린다');
+  // 드로어 조합 한 칸(공용 — 인게임 미니 팝업)도 같은 규칙
   const part = stripComments(methodBody(game, "private makeCodexRecipePart(iconId: string, name: string, extraClass = '', unknown = false): HTMLElement {"));
   assert.ok(!part.includes("unknown ? '???' : name"), 'makeCodexRecipePart 에 ??? 글자가 남아 있다');
   assert.ok(part.includes('if (!unknown) {') && part.includes('nameEl.textContent = name;'),
     '미발견이면 이름 span 을 그리지 않아야 한다');
-  // 접근성 문구는 그대로 — 미발견 정보 유지
-  assert.ok(codex.includes('+ (passiveKnown ? passiveName : \'???\') + \' → \' + (evoKnown ? evo.name : \'???\')'),
-    '승급 카드 aria-label 의 ??? 정보가 사라졌다');
-  assert.ok(codex.includes("'??? — 아직 손에 넣지 못한 무기입니다.'"), '미발견 무기 aria-label 이 바뀌었다');
-  assert.ok(codex.includes("'??? — 아직 손에 넣지 못한 결합 무기입니다.'"), '미발견 결합 무기 aria-label 이 바뀌었다');
+  // 옛 긴 미발견 문구는 무기 도감 소스에 더 이상 없다(보조 장비 탭 문구는 범위 밖 유지)
+  assert.ok(!stripComments(game).includes('아직 손에 넣지 못한 무기입니다.'), 'GameScene.ts 에 옛 미발견 문구 「아직 손에 넣지 못한 무기입니다.」가 남아 있다');
+  assert.ok(!stripComments(game).includes('아직 손에 넣지 못한 결합 무기입니다.'), 'GameScene.ts 에 옛 미발견 문구 「아직 손에 넣지 못한 결합 무기입니다.」가 남아 있다');
   // 테스트 스크립트 등록
   assert.ok(pkg.scripts && typeof pkg.scripts['test:levelup-recipe-color'] === 'string', 'test:levelup-recipe-color 스크립트가 없다');
   assert.ok(pkg.scripts.test.includes('npm run test:levelup-recipe-color'), 'npm test 에 새 스위트가 연결되지 않았다');

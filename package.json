@@ -18,7 +18,7 @@
     "test:save-v9": "esbuild tests/save-v9.test.ts --bundle --platform=node --format=esm --outfile=/tmp/save-v9-test.mjs && node --test /tmp/save-v9-test.mjs",
     "test:ads": "esbuild tests/ads.test.ts --bundle --platform=node --format=esm --outfile=/tmp/ads-test.mjs && node --test /tmp/ads-test.mjs",
     "test:checkpoint-v3": "esbuild tests/checkpoint-v3.test.ts --bundle --platform=node --format=esm --outfile=/tmp/checkpoint-v3-test.mjs && node --test /tmp/checkpoint-v3-test.mjs",
-    "test": "npm run test:storage && npm run test:screen && npm run test:save && npm run test:save-v9 && npm run test:ads && npm run test:checkpoint-v3 && npm run test:qa-core && npm run test:qa-save && npm run test:qa-config && npm run test:shuffle-bag && npm run test:stage-map && npm run test:toggle-toast && npm run test:toast-cleanup && npm run test:icon-buttons && npm run test:skill-buttons && npm run test:duplicate-ui && npm run test:build-chip-trait && npm run test:char-copy && npm run test:route-badge && npm run test:axis-icons && npm run test:levelup-controls-pin && npm run test:levelup-codex && npm run test:terminology && npm run test:levelup-recipe-color",
+    "test": "npm run test:storage && npm run test:screen && npm run test:save && npm run test:save-v9 && npm run test:ads && npm run test:checkpoint-v3 && npm run test:qa-core && npm run test:qa-save && npm run test:qa-config && npm run test:shuffle-bag && npm run test:stage-map && npm run test:toggle-toast && npm run test:toast-cleanup && npm run test:icon-buttons && npm run test:skill-buttons && npm run test:duplicate-ui && npm run test:build-chip-trait && npm run test:char-copy && npm run test:route-badge && npm run test:axis-icons && npm run test:levelup-controls-pin && npm run test:levelup-codex && npm run test:terminology && npm run test:levelup-recipe-color && npm run test:codex-weapons-grid",
     "test:qa-core": "esbuild tests/qa-core.test.ts --bundle --platform=node --format=esm --outfile=/tmp/qa-core.mjs && node --test /tmp/qa-core.mjs",
     "test:qa-save": "esbuild tests/qa-save.test.ts --bundle --platform=node --format=esm --outfile=/tmp/qa-save.mjs && node --test /tmp/qa-save.mjs",
     "test:qa-config": "esbuild tests/qa-config.test.ts --bundle --platform=node --format=esm --outfile=/tmp/qa-config.mjs && node --test /tmp/qa-config.mjs",
@@ -36,7 +36,8 @@
     "test:levelup-controls-pin": "esbuild tests/levelup-controls-pin.test.ts --bundle --platform=node --format=esm --outfile=/tmp/levelup-controls-pin.mjs && node --test /tmp/levelup-controls-pin.mjs",
     "test:levelup-codex": "esbuild tests/levelup-codex.test.ts --bundle --platform=node --format=esm --outfile=/tmp/levelup-codex.mjs && node --test /tmp/levelup-codex.mjs",
     "test:terminology": "esbuild tests/terminology-promote-combine.test.ts --bundle --platform=node --format=esm --outfile=/tmp/terminology-promote-combine.mjs && node --test /tmp/terminology-promote-combine.mjs",
-    "test:levelup-recipe-color": "esbuild tests/levelup-recipe-color.test.ts --bundle --platform=node --format=esm --outfile=/tmp/levelup-recipe-color.mjs && node --test /tmp/levelup-recipe-color.mjs"
+    "test:levelup-recipe-color": "esbuild tests/levelup-recipe-color.test.ts --bundle --platform=node --format=esm --outfile=/tmp/levelup-recipe-color.mjs && node --test /tmp/levelup-recipe-color.mjs",
+    "test:codex-weapons-grid": "esbuild tests/codex-weapons-grid.test.ts --bundle --platform=node --format=esm --outfile=/tmp/codex-weapons-grid.mjs && node --test /tmp/codex-weapons-grid.mjs"
   },
   "devDependencies": {
     "subset-font": "^2.4.0",

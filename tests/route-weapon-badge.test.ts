@@ -3,9 +3,8 @@
  *
  * ① 판정은 behavior === 'route-link' 하나로만 한다(무기 id 하드코딩 금지) —
  *   진화형은 기본 무기의 behavior 를 그대로 이어받고(진화 데이터에 behavior 없음), 합체 포함.
- * ② 도감 「무기」 탭 카드(진화 카드·합체 카드) — 발견한 route-link 무기 이름 옆 뱃지 줄에
- *   「배달 노선」 배지(.codex-badge.is-route) · 미발견(??? 가림) 카드에는 배지 숨김 ·
- *   카드 aria-label 에도 「배달 노선」 포함(미발견 카드 aria-label 은 그대로 ???).
+ * ② 도감 「무기」 탭 (PR #166 우표첩 격자) — 발견한 route-link 무기 칸에만 작은 노선 표시·상세 시트에는
+ *   「배달 노선」 배지(.codex-badge.is-route) · 미발견(??? 가림) 칸에는 숨김 · aria-label 에도 「배달 노선」 포함.
  * ③ 레벨업·진화 선택 카드 축 태그 weaponAxisLabel('route-link') === '배달 노선'.
  * ④ CSS — .codex-badge.is-route 가 진화·합체 배지와 같은 크기 규칙을 쓰고 색으로 구분된다.
  *
@@ -68,38 +67,44 @@ test('isRouteLinkWeapon — behavior === route-link 만 본다 (무기 id 하드
   assert.ok(!/delivery_signpost|postcode_beacon|sticky_postcode_net/.test(code), '무기 id 가 하드코딩됐다');
 });
 
-/* ② 도감 무기 카드 — 진화 카드·합체 카드 */
-test('도감 무기 탭 — route-link 무기 카드에만 「배달 노선」 배지, 발견 전(??? 가림)에는 숨김', () => {
-  const fn = methodBody(game, 'private buildCodexWeapons(): HTMLElement {');
-  const code = stripComments(fn);
-  // 진화 카드 + 합체 카드 두 곳에서만 배지를 붙인다
-  assert.equal(occurrences(code, 'if (known && this.isRouteLinkWeapon(w)) {'), 2,
-    '배달 노선 배지는 진화·합체 카드의 발견 상태 조건에서만 붙어야 한다');
-  assert.equal(occurrences(code, "routeBadge.className = 'codex-badge is-route';"), 2,
-    'route 배지 클래스(.codex-badge.is-route)가 두 곳에 없다');
-  assert.equal(occurrences(code, "routeBadge.textContent = '배달 노선';"), 2,
-    'route 배지 문구(「배달 노선」)가 두 곳에 없다');
-  // 진화 배지(진화)·합체 배지(합체)는 그대로 두고 route 배지를 그 뒤에 붙인다
-  assert.ok(code.includes("badge.className = 'codex-badge is-evo';") && code.includes("badge.textContent = '승급';"));
-  assert.ok(code.includes("badge.className = 'codex-badge is-fusion';") && code.includes("badge.textContent = '결합';"));
-  assert.ok(!code.includes("'codex-badge is-' +"), '동적 클래스로 배지를 만들지 않는다');
+/* ② 도감 무기 탭 — 우표첩 격자 칸 + 하단 상세 시트 (PR #166) */
+test('도감 무기 격자 — route-link 무기는 발견한 칸에만 작은 노선 표시, 미발견 칸은 ? 만', () => {
+  const code = stripComments(methodBody(game, 'private makeCodexStampCell('));
+  assert.ok(code.includes("btn.className = 'codex-stamp' + (kind === 'base' ? '' : ' is-' + kind) + (known ? ' is-found' : ' is-unknown');"),
+    '격자 칸 클래스가 바뀌었다');
+  // 발견 분기(if (known)) 안에서만 노선 표시를 붙인다 — 미발견 분기에는 ? 하나뿐
+  const knownAt = code.indexOf('if (known) {');
+  const routeAt = code.indexOf('if (routeLink) {');
+  const elseAt = code.indexOf('} else {');
+  assert.ok(knownAt >= 0 && routeAt > knownAt && elseAt > routeAt, '배달 노선 표시가 발견(known) 분기 안에 있지 않다');
+  assert.ok(code.includes("route.className = 'codex-stamp-route';"), '작은 배달 노선 표시 클래스가 없다');
+  assert.ok(code.includes("route.appendChild(createCodexBadgeIcon('route'));"), '작은 배달 노선 표시 아이콘이 없다');
+  assert.ok(code.includes("route.setAttribute('aria-hidden', 'true');"), '작은 배달 노선 표시가 장식(aria-hidden)이 아니다');
+  const unknownBranch = code.slice(elseAt);
+  assert.ok(unknownBranch.includes("q.textContent = '?';") && !unknownBranch.includes('route'),
+    '미발견 칸에 노선 표시가 남거나 ? 가 아니다');
+  assert.ok(!code.includes('아직 손에 넣지 못한'), '미발견 칸에 옛 문구가 남아 있다');
 });
 
-test('도감 무기 카드 aria-label — 발견한 route-link 무기는 「배달 노선」 포함, 미발견 카드는 ??? 그대로', () => {
-  const fn = methodBody(game, 'private buildCodexWeapons(): HTMLElement {');
-  const code = stripComments(fn);
-  assert.equal(occurrences(code, "const routePrefix = this.isRouteLinkWeapon(w) ? '배달 노선 · ' : '';"), 3,
-    '진화 카드·진화 없음 카드·합체 카드 aria-label 에 routePrefix 가 모두 없다');
-  assert.ok(code.includes("? w.name + ' — 승급 카드 · ' + routePrefix + w.role + ' · 기본 무기 ' + w.name + ' + '"),
-    '진화 카드 aria-label 이 바뀌었다');
-  assert.ok(code.includes("? w.name + ' — ' + routePrefix + w.role + ' · 승급 없음'"),
-    '진화 없음 카드 aria-label 이 바뀌었다');
-  assert.ok(code.includes("f.name + ' — 결합 카드 · ' + routePrefix + '결합 조합: ' + wa.name + ' + ' + wb.name + ' → ' + f.name"),
-    '합체 카드 aria-label 이 바뀌었다');
-  // 미발견 카드 aria-label 은 예전 ??? 문구 그대로 — routePrefix 가 붙지 않는다
-  assert.ok(code.includes(": '??? — 아직 손에 넣지 못한 무기입니다.');"), '미발견 무기 카드 aria-label 이 바뀌었다');
-  assert.ok(code.includes("card.setAttribute('aria-label', '??? — 아직 손에 넣지 못한 결합 무기입니다.');"),
-    '미발견 합체 카드 aria-label 이 바뀌었다');
+test('도감 상세 시트 — 발견한 route-link 무기에만 「배달 노선」 배지 · 미발견 셀은 ??? 표시만', () => {
+  const open = stripComments(methodBody(game, 'private openCodexWeaponSheet('));
+  // 미발견 셀은 제목 ??? 외에는 아무것도 그리지 않는다(스포일러·문장 없음)
+  assert.ok(open.includes("if (!known) {\n      titleEl.textContent = '???';"), '미발견 셀 시트 제목이 ??? 가 아니다');
+  assert.ok(open.includes('bodyEl.classList.add(\'is-unknown\');'), '미발견 셀 본문 표시가 없다');
+  // 발견 분기(결합 / 승급·기본) 두 곳에서만 route 배지를 붙인다
+  assert.equal(occurrences(open, 'if (this.isRouteLinkWeapon(w)) this.appendCodexSheetRouteBadge(badgeEl);'), 2,
+    '발견한 결합·승급/기본 두 분기에서만 배달 노선 배지를 붙여야 한다');
+  const routeFn = stripComments(methodBody(game, 'private appendCodexSheetRouteBadge('));
+  assert.equal(occurrences(routeFn, "routeBadge.className = 'codex-badge codex-sheet-badge is-route';"), 1);
+  assert.equal(occurrences(routeFn, "routeBadge.textContent = '배달 노선';"), 1);
+  assert.equal(occurrences(routeFn, "routeBadge.prepend(createCodexBadgeIcon('route'));"), 1);
+  assert.ok(routeFn.includes("badge.insertAdjacentElement('afterend', routeBadge);"), '배달 노선 배지가 분류 배지 옆에 붙지 않는다');
+});
+
+test('도감 무기 격자 aria-label — 발견한 route-link 무기만 「배달 노선」 포함, 미발견은 ???', () => {
+  const code = stripComments(methodBody(game, 'private makeCodexStampCell('));
+  assert.ok(code.includes("btn.setAttribute('aria-label', known ? name + ' — ' + kindLabel + (routeLink ? ' · 배달 노선' : '') : '???');"),
+    '격자 칸 aria-label 이 바뀌었다');
 });
 
 test('도감 무기 카드 aria-label — 실제로 route-link 무기만 「배달 노선」 이 붙는다', () => {
