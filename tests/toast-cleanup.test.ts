@@ -190,11 +190,11 @@ test('결과 화면 줄글 #death-desc 를 없애고 핵심 수치 4칸 그리�
 test('결과 수치 갱신은 4칸 칸값과 보유 우표를 갱신하고 2배 수령 뒤 즉시 다시 그린다', () => {
   const fn = methodBody(game, 'private refreshResultStats(): void');
   for (const piece of [
-    "setText('death-stat-survival', mm + '분 ' + ss + '초');",
+    "setText('death-stat-survival', t('{m}분 {s}초', { m: mm, s: ss }));",
     "setText('death-stat-level', 'Lv.' + this.level);",
     "setText('death-stat-kills', this.kills.toLocaleString('ko-KR'));",
     "setText('death-stat-stamps', '+' + this.resultAwardTotal.toLocaleString('ko-KR'));",
-    "setText('death-stat-owned', '보유 ' + this.save.data.commemorativeStamps.toLocaleString('ko-KR'));",
+    "setText('death-stat-owned', t('보유 {n}', { n: this.save.data.commemorativeStamps.toLocaleString('ko-KR') }));",
   ]) {
     assert.ok(fn.includes(piece), `refreshResultStats 에 빠진 갱신이 있다: ${piece}`);
   }

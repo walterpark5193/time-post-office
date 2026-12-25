@@ -277,7 +277,7 @@ test('다시 뽑기/건너뛰기 버튼 — 인라인 SVG 16px + 짧은 라벨 +
     assert.ok(b.includes(`aria-label="${aria}"`), `#${id} aria-label 이 "${aria}" 가 아니다`);
     assert.ok(b.includes('<svg class="card-tool-ico"'), `#${id} 에 인라인 SVG 아이콘이 없다`);
     assert.ok(b.includes('aria-hidden="true"'), `#${id} 아이콘이 aria-hidden 이 아니다`);
-    assert.ok(b.includes(`<span class="card-tool-label">${label}</span>`), `#${id} 짧은 라벨이 없다`);
+    assert.ok(new RegExp(`<span class="card-tool-label"[^>]*>${label}</span>`).test(b), `#${id} 짧은 라벨이 없다`);
     assert.ok(b.includes('<span class="action-count-badge" aria-hidden="true">3</span>'), `#${id} 숫자 배지가 없다`);
     assert.ok(!textOutsideTags(b).includes('(남은'), `#${id} 글자에 (남은 N회) 괄호 문구가 남아 있다`);
     assert.equal(textOutsideTags(b).replace(/\s+/g, ' ').trim(), label + ' 3', `#${id} 보이는 글자가 라벨+숫자 배지가 아니다`);
@@ -409,7 +409,7 @@ test('[잠금 N] 버튼 — 16px 압정 SVG + 「잠금」 라벨 + 알약 배�
   assert.ok(b.includes('title="켜고 카드를 눌러 고정·해제"'), '#btn-mode-pin title 이 다르다');
   assert.ok(b.includes('<svg class="card-mode-ico"'), '#btn-mode-pin 에 인라인 SVG 아이콘이 없다');
   assert.ok(b.includes('aria-hidden="true"'), '#btn-mode-pin 아이콘이 aria-hidden 이 아니다');
-  assert.ok(b.includes('<span class="card-mode-label">잠금</span>'), '#btn-mode-pin 라벨이 「잠금」이 아니다');
+  assert.ok(new RegExp('<span class="card-mode-label"[^>]*>잠금</span>').test(b), '#btn-mode-pin 라벨이 「잠금」이 아니다');
   assert.ok(b.includes('<span class="action-count-badge" aria-hidden="true">3</span>'), '#btn-mode-pin 숫자 배지(3)가 없다');
   assert.equal(textOutsideTags(b).replace(/\s+/g, ' ').trim(), '잠금 3', '#btn-mode-pin 보이는 글자가 「잠금 3」이 아니다');
   assert.ok(!EMOJI.test(b), '#btn-mode-pin 에 이모지가 있다');
@@ -423,7 +423,7 @@ test('[제외 N] 버튼 — 16px 차단 SVG + 「제외」 라벨 + 알약 배�
   assert.ok(b.includes('<svg class="card-mode-ico"'), '#btn-mode-banish 에 인라인 SVG 아이콘이 없다');
   assert.ok(b.includes('aria-hidden="true"'), '#btn-mode-banish 아이콘이 aria-hidden 이 아니다');
   assert.ok(b.includes('class="ico-accent"'), '#btn-mode-banish 차단 아이콘 인주 빨강 강조가 없다');
-  assert.ok(b.includes('<span class="card-mode-label">제외</span>'), '#btn-mode-banish 라벨이 「제외」가 아니다');
+  assert.ok(new RegExp('<span class="card-mode-label"[^>]*>제외</span>').test(b), '#btn-mode-banish 라벨이 「제외」가 아니다');
   assert.ok(b.includes('<span class="action-count-badge" aria-hidden="true">5</span>'), '#btn-mode-banish 숫자 배지가 없다');
   assert.equal(textOutsideTags(b).replace(/\s+/g, ' ').trim(), '제외 5', '#btn-mode-banish 보이는 글자가 「제외 5」가 아니다');
   assert.ok(!EMOJI.test(b), '#btn-mode-banish 에 이모지가 있다');

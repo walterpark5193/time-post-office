@@ -67,6 +67,7 @@ import type { MenuControllerHandle } from '../ui/MenuController';
 import { closeScreen, isTossScreenAvailable, resolveBackAction, subscribeBackEvent, unsubscribeBackEvent, type BackAction, type BackRoutingState } from '../platform/screen';
 import { renderJournal, isJournalTab, type JournalTab } from '../ui/DeliveryJournal';
 import { shareCardImage } from '../ui/ShareCard';
+import { onLocaleChange, t } from '../i18n';
 import { WORLD_NODE_POS, ROUTE_EDGE_PAD, difficultyStars, routePathD, routeSegmentState, stageShortName, ROUTE_EDGE_ANGLE_OFFSET, ROUTE_SEGMENT_BEND, type RouteNodeBox } from '../ui/stageMapArt';
 import { createCharPortrait, createIconSep, createMapIcon, createStageStamp, dailyModifierIcon, renderStampsPill, stageCropImg, type MapIconName } from '../ui/mapIcons';
 import mapWorldUrl from '../assets/map-world.webp?url';
@@ -1886,15 +1887,15 @@ export class GameScene {
       if (chips.childElementCount > 0) head.appendChild(chips);
     }
     const bgmBtn = document.getElementById('btn-bgm-toggle');
-    if (bgmBtn) { bgmBtn.textContent = this.audio.bgmMuted ? '음악 꺼짐' : '음악 켜짐'; bgmBtn.setAttribute('aria-pressed', this.audio.bgmMuted ? 'false' : 'true'); }
+    if (bgmBtn) { bgmBtn.textContent = t(this.audio.bgmMuted ? '음악 꺼짐' : '음악 켜짐'); bgmBtn.setAttribute('aria-pressed', this.audio.bgmMuted ? 'false' : 'true'); }
     const sfxBtn = document.getElementById('btn-sfx-toggle');
-    if (sfxBtn) { sfxBtn.textContent = this.audio.sfxMuted ? '효과음 꺼짐' : '효과음 켜짐'; sfxBtn.setAttribute('aria-pressed', this.audio.sfxMuted ? 'false' : 'true'); }
+    if (sfxBtn) { sfxBtn.textContent = t(this.audio.sfxMuted ? '효과음 꺼짐' : '효과음 켜짐'); sfxBtn.setAttribute('aria-pressed', this.audio.sfxMuted ? 'false' : 'true'); }
     const effectBtn = document.getElementById('btn-effect-toggle');
-    if (effectBtn) { effectBtn.textContent = this.effectDim ? '효과 옅게' : '효과 보통'; effectBtn.setAttribute('aria-pressed', this.effectDim ? 'true' : 'false'); }
+    if (effectBtn) { effectBtn.textContent = t(this.effectDim ? '효과 옅게' : '효과 보통'); effectBtn.setAttribute('aria-pressed', this.effectDim ? 'true' : 'false'); }
     const damageBtn = document.getElementById('btn-damage-toggle');
-    if (damageBtn) { damageBtn.textContent = this.damageNumbers ? '숫자 켜짐' : '숫자 꺼짐'; damageBtn.setAttribute('aria-pressed', this.damageNumbers ? 'true' : 'false'); }
+    if (damageBtn) { damageBtn.textContent = t(this.damageNumbers ? '숫자 켜짐' : '숫자 꺼짐'); damageBtn.setAttribute('aria-pressed', this.damageNumbers ? 'true' : 'false'); }
     const shakeBtn = document.getElementById('btn-shake-toggle');
-    if (shakeBtn) { shakeBtn.textContent = this.screenShake ? '흔들림 켜짐' : '흔들림 꺼짐'; shakeBtn.setAttribute('aria-pressed', this.screenShake ? 'true' : 'false'); }
+    if (shakeBtn) { shakeBtn.textContent = t(this.screenShake ? '흔들림 켜짐' : '흔들림 꺼짐'); shakeBtn.setAttribute('aria-pressed', this.screenShake ? 'true' : 'false'); }
     this.syncJuiceToggleUi();
   }
 
@@ -1905,7 +1906,7 @@ export class GameScene {
     const syncStartGate = (): void => {
       if (this.artAtlas.ready) {
         startBtn.disabled = false;
-        startBtn.textContent = '배달 출발!';
+        startBtn.textContent = t('배달 출발!');
         const dailyBtn = document.getElementById('btn-start-daily') as HTMLButtonElement | null;
         if (dailyBtn) dailyBtn.disabled = false;
         // 아틀라스 로드 전에 그려진 캐릭터 카드에 초상을 채우기 위해 다시 그린다
@@ -1915,10 +1916,10 @@ export class GameScene {
         // 실패 시에도 버튼을 살려 두어 눌러 재시도할 수 있게 한다.
         // 문구는 모바일 폭에서 한 줄에 들어가도록 짧게 유지한다.
         startBtn.disabled = false;
-        startBtn.textContent = '그림 준비 실패 · 눌러서 다시 시도';
+        startBtn.textContent = t('그림 준비 실패 · 눌러서 다시 시도');
       } else {
         startBtn.disabled = true;
-        startBtn.textContent = '게임 준비 중…';
+        startBtn.textContent = t('게임 준비 중…');
       }
     };
     this.artAtlas.onStateChange = syncStartGate;
@@ -2262,6 +2263,20 @@ export class GameScene {
       }
     });
     this.refreshResumeButton();
+    // i18n — 설정에서 언어를 바꾸면 정적 문구(data-i18n)는 applyStaticI18n 이 다시 칠하고,
+    // 동적으로 그린 것(설정 토글·시작 버튼·HUD·캐릭터·지도 선택·도감·기록)을 새 언어로 다시 칠한다.
+    onLocaleChange(() => {
+      this.hudCache = '';
+      this.updateHud(true);
+      this.updateFeverHud(true);
+      this.artAtlas.onStateChange?.();
+      this.renderCharacterSelect();
+      this.renderStageSelect();
+      this.renderDailyChallengeCard();
+      this.syncStampsPill();
+      this.renderCodex();
+      this.renderJournalScreen();
+    });
     // 디버그 버튼/패널은 ?debug=1일 때만 생성한다 (일반 플레이에는 DOM 자체가 없음)
     if (import.meta.env.DEV && new URLSearchParams(window.location.search).get('debug') === '1') { // 프로덕션 디버그 악용 차단
       this.createDebugUi();
@@ -4893,7 +4908,7 @@ export class GameScene {
     const chip = document.getElementById('quick-mode-chip');
     if (chip) {
       const q = this.cfg.game.quickMode;
-      chip.textContent = q.name + ' · 보상 ' + Math.round(q.rewardMultiplier * 100) + '%';
+      chip.textContent = t('특급 배달 · 보상 {pct}%', { pct: Math.round(q.rewardMultiplier * 100) });
     }
   }
 
@@ -5230,7 +5245,7 @@ export class GameScene {
     this.audio.stopBgm();
     this.input.resetAll();
     this.accumulator = 0; this.lastRafMs = 0;
-    document.getElementById('pause-reason')!.textContent = reason;
+    document.getElementById('pause-reason')!.textContent = t(reason);
     // 현재 출격 중인 배달원 이름·고유 특성·고유 규칙
     const ch = this.cfg.game.characters[this.selectedCharacterIdx()];
     const pauseTrait = document.getElementById('pause-trait');
@@ -5492,8 +5507,8 @@ export class GameScene {
     this.resultWasOvertime = wasOvertime;
     this.resultOvertimeSec = overtimeSec;
     this.resultAwardTotal = award;
-    document.getElementById('death-pill')!.textContent = clearedFinal ? '배달 완료 영수증' : '반송장';
-    document.getElementById('death-title')!.textContent = clearedFinal ? '새벽 배달 완료!' : '배달 실패… 반송 처리';
+    document.getElementById('death-pill')!.textContent = t(clearedFinal ? '배달 완료 영수증' : '반송장');
+    document.getElementById('death-title')!.textContent = t(clearedFinal ? '새벽 배달 완료!' : '배달 실패… 반송 처리');
     this.refreshResultStats();
     // 특급 배달(5분)로 끝난 판은 결과 화면 상단에 모드·보상 배율 배지를 띄운다
     const runQuickBadge = this.quick();
@@ -5501,7 +5516,7 @@ export class GameScene {
     if (modeBadge) {
       modeBadge.classList.toggle('hidden', !runQuickBadge);
       if (runQuickBadge) {
-        modeBadge.textContent = runQuickBadge.name + ' · 보상 ' + Math.round(runQuickBadge.rewardMultiplier * 100) + '%';
+        modeBadge.textContent = t('특급 배달 · 보상 {pct}%', { pct: Math.round(runQuickBadge.rewardMultiplier * 100) });
       }
     }
     this.hudCache = '';
@@ -5509,9 +5524,9 @@ export class GameScene {
     document.getElementById('death-overlay')!.classList.remove('hidden');
     // 결과 화면 광고 UI — 2배 버튼(광고 보고 우표 2배 받기) · 전면 안내 문구 · 전면/보상형 미리 로드 (E10)
     this.setupResultAdUi();
-    const t = this.cfg.game.tuning;
-    this.audio.playTone(clearedFinal ? t.endRunClearToneHz : t.endRunFailToneHz,
-      t.endRunToneSec, t.endRunToneGain, 'triangle');
+    const tuning = this.cfg.game.tuning;
+    this.audio.playTone(clearedFinal ? tuning.endRunClearToneHz : tuning.endRunFailToneHz,
+      tuning.endRunToneSec, tuning.endRunToneGain, 'triangle');
   }
 
   /**
@@ -5547,20 +5562,20 @@ export class GameScene {
       const el = document.getElementById(id);
       if (el) el.textContent = text;
     };
-    setText('death-stat-survival', mm + '분 ' + ss + '초');
+    setText('death-stat-survival', t('{m}분 {s}초', { m: mm, s: ss }));
     const overtimeEl = document.getElementById('death-stat-overtime');
     if (overtimeEl) {
       overtimeEl.classList.toggle('hidden', !this.resultWasOvertime);
       if (this.resultWasOvertime) {
         const om = Math.floor(this.resultOvertimeSec / 60);
         const os = Math.floor(this.resultOvertimeSec % 60);
-        overtimeEl.textContent = '연장 ' + om + '분 ' + os + '초';
+        overtimeEl.textContent = t('연장 {m}분 {s}초', { m: om, s: os });
       }
     }
     setText('death-stat-level', 'Lv.' + this.level);
     setText('death-stat-kills', this.kills.toLocaleString('ko-KR'));
     setText('death-stat-stamps', '+' + this.resultAwardTotal.toLocaleString('ko-KR'));
-    setText('death-stat-owned', '보유 ' + this.save.data.commemorativeStamps.toLocaleString('ko-KR'));
+    setText('death-stat-owned', t('보유 {n}', { n: this.save.data.commemorativeStamps.toLocaleString('ko-KR') }));
   }
 
   /** 결과 화면 광고 UI — 2배 버튼·전면 안내 문구 갱신 + 광고 미리 로드 */
@@ -5582,11 +5597,11 @@ export class GameScene {
         // 판당 1회 사용 완료 — 버튼을「받기 완료」로 바꿔 보여 준다
         btn.classList.remove('hidden');
         btn.disabled = true;
-        btn.textContent = '받기 완료';
+        btn.textContent = t('받기 완료');
       } else if (canDouble) {
         btn.classList.remove('hidden');
         btn.disabled = false;
-        btn.textContent = '광고 보고 우표 2배 받기 (+' + this.runBaseAward + '장)';
+        btn.textContent = t('광고 보고 우표 2배 받기 (+{n}장)', { n: this.runBaseAward });
       } else {
         btn.classList.add('hidden');
         btn.disabled = false;
@@ -5603,7 +5618,7 @@ export class GameScene {
     const btn = document.getElementById('btn-ad-double') as HTMLButtonElement | null;
     if (btn) {
       btn.disabled = true;
-      btn.textContent = '광고 불러오는 중…';
+      btn.textContent = t('광고 불러오는 중…');
     }
     const res = await this.ad.requestDouble();
     if (!this.over) return;
@@ -6423,7 +6438,7 @@ export class GameScene {
       };
     });
     document.getElementById('card-popup-title')!.textContent =
-      '소포 상자 개봉! 승급할 무기를 고르세요';
+      t('소포 상자 개봉! 승급할 무기를 고르세요');
     // 표시 카드(evo:i)로 currentLevelUpChoices 동기화 — 직전 레벨업 카드가 남지 않게 (PR #82)
     // levelUpPopupOpen=false 라 리롤·제외 버튼은 기존 가드대로 숨김.
     this.pinnedLevelUpSlots.clear();
@@ -7006,8 +7021,8 @@ export class GameScene {
     // (pendingLevels 는 이번 회차를 포함한 남은 횟수: 첫 회차 = level - pendingLevels + 1)
     const currentStepLevel = Math.max(2, this.level - this.pendingLevels + 1);
     document.getElementById('card-popup-title')!.textContent = this.pendingLevels > 1
-      ? '레벨 업! ' + currentStepLevel + '레벨 (남은 ' + this.pendingLevels + '회) — 능력을 고르세요'
-      : '레벨 업! ' + currentStepLevel + '레벨 — 능력을 고르세요';
+      ? t('레벨 업! {level}레벨 (남은 {n}회) — 능력을 고르세요', { level: currentStepLevel, n: this.pendingLevels })
+      : t('레벨 업! {level}레벨 — 능력을 고르세요', { level: currentStepLevel });
     this.levelUpPopupOpen = true;
     this.updateLevelUpControls();
     this.cardPopup.setCards(choices);
@@ -7047,7 +7062,7 @@ export class GameScene {
     if (autoAll) {
       // 다중 레벨업(남은 2회 이상)일 때만 — 남은 회차를 한 번에 자동 선택한다
       autoAll.classList.toggle('hidden', !(this.levelUpPopupOpen && this.pendingLevels >= 2));
-      autoAll.textContent = '남은 ' + this.pendingLevels + '회 자동 선택';
+      autoAll.textContent = t('남은 {n}회 자동 선택', { n: this.pendingLevels });
     }
     this.syncLevelUpModeButtons();
     this.syncCodexButtons();
@@ -8643,7 +8658,7 @@ export class GameScene {
     const btn = document.getElementById('btn-ad-revive-watch') as HTMLButtonElement | null;
     if (btn) {
       btn.disabled = false;
-      btn.textContent = '광고 보고 이어 달리기';
+      btn.textContent = t('광고 보고 이어 달리기');
     }
     clearToast();
     document.getElementById('ad-revive-modal')?.classList.remove('hidden');
@@ -8658,7 +8673,7 @@ export class GameScene {
     const btn = document.getElementById('btn-ad-revive-watch') as HTMLButtonElement | null;
     if (btn) {
       btn.disabled = false;
-      btn.textContent = '광고 보고 이어 달리기';
+      btn.textContent = t('광고 보고 이어 달리기');
     }
   }
 
@@ -8757,7 +8772,7 @@ export class GameScene {
   private syncJuiceToggleUi(): void {
     const btn = document.getElementById('btn-juice-toggle');
     if (!btn) return;
-    btn.textContent = this.juiceFx ? '연출 켜짐' : '연출 꺼짐';
+    btn.textContent = t(this.juiceFx ? '연출 켜짐' : '연출 꺼짐');
     btn.setAttribute('aria-pressed', this.juiceFx ? 'true' : 'false');
   }
 
@@ -9986,8 +10001,8 @@ export class GameScene {
     if (!force && key === this.feverHudKey) return;
     this.feverHudKey = key;
     const text = active
-      ? '특급 피버 ' + this.feverActiveSec.toFixed(1) + 's'
-      : '피버 ' + Math.round(pct) + '%';
+      ? t('특급 피버 {sec}s', { sec: this.feverActiveSec.toFixed(1) })
+      : t('피버 {pct}%', { pct: Math.round(pct) });
     fill.style.width = pct + '%';
     label.textContent = text;
     bar.classList.toggle('is-active', active);
@@ -15619,7 +15634,7 @@ export class GameScene {
     const mm = Math.floor(this.gameTime / 60);
     const ss = Math.floor(this.gameTime % 60);
     const timer = (mm < 10 ? '0' : '') + mm + ':' + (ss < 10 ? '0' : '') + ss;
-    const hpText = '체력 ' + Math.ceil(this.hp) + '/' + this.maxHp;
+    const hpText = t('체력 {hp}/{max}', { hp: Math.ceil(this.hp), max: this.maxHp });
     const bossHp = this.bossEnemyId >= 0 && this.enemies.active[this.bossEnemyId] === 1
       ? Math.ceil(this.enemies.hp[this.bossEnemyId]) : -1;
     const overtimeOn = this.overtimeActive;
@@ -15641,11 +15656,11 @@ export class GameScene {
     this.hudEl('game-overtime-badge')?.classList.toggle('hidden', !overtimeOn);
     // 특급 배달(5분) HUD 칩 — 특급 배달 런에만 보인다
     this.hudEl('quick-mode-chip')?.classList.toggle('hidden', !this.runQuickMode);
-    this.hudEl('game-level')!.textContent = '레벨 ' + this.level;
+    this.hudEl('game-level')!.textContent = t('레벨 {level}', { level: this.level });
     this.hudEl('game-hp-text')!.textContent = hpText;
-    this.hudEl('game-kills')!.textContent = '처치 ' + this.kills;
+    this.hudEl('game-kills')!.textContent = t('처치 {n}', { n: this.kills });
     this.hudEl('game-stamps')!.textContent =
-      '기념 우표 ' + this.save.data.commemorativeStamps;
+      t('기념 우표 {n}', { n: this.save.data.commemorativeStamps });
     if (bossHp >= 0) {
       this.hudEl('boss-hp-fill')!.style.width =
         Math.max(0, bossHp / this.bossMaxHp * 100) + '%';
@@ -16581,7 +16596,7 @@ export class GameScene {
       if (ok) { logEvent('share_result', { result: 'card_image' }); return; }
       try {
         if (navigator.share) {
-          await navigator.share({ title: '시간 우체국', text });
+          await navigator.share({ title: t('시간 우체국'), text });
           logEvent('share_result', { result: 'shared' });
         } else {
           await navigator.clipboard.writeText(text);

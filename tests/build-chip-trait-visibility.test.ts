@@ -80,7 +80,7 @@ test('공유 목록은 칩 DOM 이 아니라 상태에서 만들되 보조 장�
   assert.ok(share.includes("const text = lines.join('\\n');"), '공유 텍스트 줄바꿈 조립이 바뀌었다');
   assert.ok(share.includes('shareCardImage({') && share.includes('weapons, letterTitle: this.runNewLetters[0]?.title,'),
     '공유 카드 이미지에 weapons 목록이 그대로 전달되지 않는다');
-  assert.ok(share.includes('navigator.share({ title: \'시간 우체국\', text })'), '웹 공유 폴백 텍스트가 바뀌었다');
+  assert.ok(share.includes("navigator.share({ title: t('시간 우체국'), text })"), '웹 공유 폴백 텍스트가 바뀌었다');
   // 공유 버튼 코드가 빌드 요약 칩 DOM 을 읽지 않는다
   assert.ok(!share.includes('build-summary-chip') && !share.includes('querySelector'), '공유 목록이 칩 DOM 을 읽는다');
 });

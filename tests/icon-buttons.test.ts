@@ -77,7 +77,7 @@ test('아이콘 + 짧은 라벨 버튼 4종 — SVG + 「배달원」/「메인�
     assert.ok(b.includes('<svg'), `#${id} 에 인라인 SVG 아이콘이 없다`);
     assert.ok(b.includes(`aria-label="${aria}"`), `#${id} 의 aria-label 이 바뀌었다`);
     assert.ok(b.includes(`title="${aria}"`), `#${id} 의 title 이 바뀌었다`);
-    assert.ok(b.includes(`<span>${label}</span>`), `#${id} 의 짧은 라벨이 없다`);
+    assert.ok(new RegExp(`<span[^>]*>${label}</span>`).test(b), `#${id} 의 짧은 라벨이 없다`);
     assert.ok(!b.includes(aria + '<'), `#${id} 에 긴 라벨 문구가 남아 있다`);
     assert.ok(!EMOJI.test(b), `#${id} 에 이모지가 들어 있다`);
   }
@@ -89,7 +89,7 @@ test('하단 모드 토글 [잠금 N]·[제외 N] — 인라인 SVG 아이콘 + 
   assert.ok(pin.includes('<svg class="card-mode-ico"'), '#btn-mode-pin 에 SVG 아이콘이 없다');
   assert.ok(pin.includes('aria-label="잠금 모드 (남은 3회)"'), '#btn-mode-pin aria-label 이 바뀌었다');
   assert.ok(pin.includes('title="켜고 카드를 눌러 고정·해제"'), '#btn-mode-pin title 이 바뀌었다');
-  assert.ok(pin.includes('<span class="card-mode-label">잠금</span>'), '#btn-mode-pin 라벨이 없다');
+  assert.ok(new RegExp('<span class="card-mode-label"[^>]*>잠금</span>').test(pin), '#btn-mode-pin 라벨이 없다');
   assert.ok(pin.includes('<span class="action-count-badge" aria-hidden="true">3</span>'), '#btn-mode-pin 숫자 배지(3)가 없다');
   assert.ok(!EMOJI.test(pin), '#btn-mode-pin 에 이모지가 들어 있다');
   const banish = buttonById('btn-mode-banish');
@@ -97,7 +97,7 @@ test('하단 모드 토글 [잠금 N]·[제외 N] — 인라인 SVG 아이콘 + 
   assert.ok(banish.includes('<svg class="card-mode-ico"'), '#btn-mode-banish 에 SVG 아이콘이 없다');
   assert.ok(banish.includes('aria-label="제외 모드 (남은 5회)"'), '#btn-mode-banish aria-label 이 바뀌었다');
   assert.ok(banish.includes('title="켜고 카드를 눌러 제외"'), '#btn-mode-banish title 이 바뀌었다');
-  assert.ok(banish.includes('<span class="card-mode-label">제외</span>'), '#btn-mode-banish 라벨이 없다');
+  assert.ok(new RegExp('<span class="card-mode-label"[^>]*>제외</span>').test(banish), '#btn-mode-banish 라벨이 없다');
   assert.ok(banish.includes('<span class="action-count-badge" aria-hidden="true">5</span>'), '#btn-mode-banish 숫자 배지가 없다');
   assert.ok(!EMOJI.test(banish), '#btn-mode-banish 에 이모지가 들어 있다');
 });

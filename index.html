@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>시간 우체국</title>
+  <title data-i18n="시간 우체국">시간 우체국</title>
   <meta name="description" content="이동만 하면 자동 공격! 5분 특급 배달로 시작하는 따뜻하고 웃긴 뱀서라이크" />
   <meta name="theme-color" content="#211913" />
 </head>
@@ -23,7 +23,7 @@
 </noscript>
 
 <!-- 메인 HTML5 Canvas 2D -->
-<canvas id="game-canvas" aria-label="시간 우체국 게임 화면"></canvas>
+<canvas id="game-canvas" aria-label="시간 우체국 게임 화면" data-i18n-aria-label="시간 우체국 게임 화면"></canvas>
 
 <!-- 타격 연출: 화면 가장자리 비네트 (가운데는 투명 — GameScene이 체력·보스·시간 정지에 따라 색을 갱신) -->
 <div id="juice-vignette" class="hidden" aria-hidden="true"></div>
@@ -85,12 +85,12 @@
   <div id="game-exp-track"><div id="game-exp-fill"></div></div>
   <div id="game-hud-row" class="mono">
     <span id="game-timer">00:00</span>
-    <span id="game-overtime-badge" class="overtime-badge hidden">연장 근무</span>
+    <span id="game-overtime-badge" class="overtime-badge hidden" data-i18n="연장 근무">연장 근무</span>
     <span id="game-level">레벨 1</span>
     <span id="game-hp-text">체력 100/100</span>
     <span id="game-kills">처치 0</span>
     <span id="game-stamps">기념 우표 0</span>
-    <button id="btn-game-pause" type="button" class="btn icon-btn" aria-label="일시정지" title="일시정지">
+    <button id="btn-game-pause" type="button" class="btn icon-btn" aria-label="일시정지" title="일시정지" data-i18n-aria-label="일시정지" data-i18n-title="일시정지">
       <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="6.9" y="5" width="3.7" height="14" rx="1.2" fill="currentColor" stroke="none"/><rect x="13.4" y="5" width="3.7" height="14" rx="1.2" fill="currentColor" stroke="none"/></svg>
     </button>
   </div>
@@ -105,13 +105,13 @@
     <span id="char-rule-icon" class="skill-icon char-rule-ico" aria-hidden="true"></span>
     <span id="char-rule-text" class="mono"></span>
   </div>
-  <div id="night-surcharge-chip" class="night-surcharge-chip hidden mono" aria-hidden="true">야간 할증 (+60%)</div>
-  <div id="quick-mode-chip" class="quick-mode-chip hidden mono" aria-hidden="true">특급 배달 · 보상 60%</div>
-  <div id="daily-run-chip" class="daily-run-chip hidden mono" aria-hidden="true">오늘의 특급</div>
+  <div id="night-surcharge-chip" class="night-surcharge-chip hidden mono" aria-hidden="true" data-i18n="야간 할증 (+60%)">야간 할증 (+60%)</div>
+  <div id="quick-mode-chip" class="quick-mode-chip hidden mono" aria-hidden="true" data-i18n="특급 배달 · 보상 60%">특급 배달 · 보상 60%</div>
+  <div id="daily-run-chip" class="daily-run-chip hidden mono" aria-hidden="true" data-i18n="오늘의 특급">오늘의 특급</div>
   <div id="game-build" class="mono"></div>
   <!-- 수취인 지정 소포 운반 중 칩 (GameScene이 운반 중에만 표시) -->
   <div id="parcel-carry-chip" class="hidden" aria-hidden="true">
-    <span class="parcel-chip-icon" aria-hidden="true">소포</span>
+    <span class="parcel-chip-icon" aria-hidden="true" data-i18n="소포">소포</span>
     <span id="parcel-carry-name"></span>
   </div>
   <div id="boss-hud" class="hidden">
@@ -121,12 +121,12 @@
 </div>
 
 <!-- 긴급 회피(대시) 버튼 — PC·모바일 모두 우측 하단 구석에 표시되고, 배달 중에만 보인다 (PC는 Space·Shift 키) -->
-<button id="btn-dash" type="button" class="dash-btn hidden" aria-label="긴급 회피 대시 · 준비 완료" title="긴급 회피 대시 (Space / Shift 키)">
+<button id="btn-dash" type="button" class="dash-btn hidden" aria-label="긴급 회피 대시 · 준비 완료" title="긴급 회피 대시 (Space / Shift 키)" data-i18n-aria-label="긴급 회피 대시 · 준비 완료" data-i18n-title="긴급 회피 대시 (Space / Shift 키)">
   <svg class="dash-ring" viewBox="0 0 44 44" aria-hidden="true">
     <circle class="dash-ring-track" cx="22" cy="22" r="20" />
     <circle id="btn-dash-ring" class="dash-ring-fill" cx="22" cy="22" r="20" />
   </svg>
-  <span class="dash-label">대시</span>
+  <span class="dash-label" data-i18n="대시">대시</span>
   <span id="btn-dash-sec" class="dash-sec mono" aria-hidden="true"></span>
   <span class="key-cap key-cap-dash mono" aria-hidden="true">Space</span>
 </button>
@@ -134,7 +134,7 @@
 <!-- 캐릭터 스킬 버튼 2개 — PC·모바일 모두 배달 중에만 보인다 (PC는 Q 일반 스킬 · E 궁극기)
      우측 하단 구석 클러스터: 궁극기(오른쪽) · 일반 스킬(궁극기 왼쪽 나란히) · 대시(궁극기 바로 아래)
      PC에서는 버튼 모서리에 작은 키 캡(Q/E/Space)만 은은하게 붙는다 -->
-<button id="btn-skill-normal" type="button" class="skill-btn skill-btn-basic hidden" aria-label="일반 스킬 · 준비 완료 (Q 키)">
+<button id="btn-skill-normal" type="button" class="skill-btn skill-btn-basic hidden" aria-label="일반 스킬 · 준비 완료 (Q 키)" data-i18n-aria-label="일반 스킬 · 준비 완료 (Q 키)">
   <svg class="dash-ring" viewBox="0 0 44 44" aria-hidden="true">
     <circle class="dash-ring-track" cx="22" cy="22" r="20" />
     <circle id="btn-skill-normal-ring" class="dash-ring-fill" cx="22" cy="22" r="20" />
@@ -143,7 +143,7 @@
   <span id="btn-skill-normal-sec" class="skill-btn-sec mono" aria-hidden="true"></span>
   <span class="key-cap mono" aria-hidden="true">Q</span>
 </button>
-<button id="btn-skill-ult" type="button" class="skill-btn skill-btn-ult hidden" aria-label="궁극기 · 준비 완료 (E 키)">
+<button id="btn-skill-ult" type="button" class="skill-btn skill-btn-ult hidden" aria-label="궁극기 · 준비 완료 (E 키)" data-i18n-aria-label="궁극기 · 준비 완료 (E 키)">
   <svg class="dash-ring" viewBox="0 0 44 44" aria-hidden="true">
     <circle class="dash-ring-track" cx="22" cy="22" r="20" />
     <circle id="btn-skill-ult-ring" class="dash-ring-fill" cx="22" cy="22" r="20" />
@@ -154,8 +154,8 @@
 </button>
 
 <!-- 수취인 지정 소포: 운반 중 [열어보기] 버튼 (PC는 F/E 키) — 운반 중에만 표시된다 -->
-<button id="btn-parcel-open" type="button" class="hidden" aria-label="수취인 지정 소포 열어보기">
-  <span class="parcel-open-label">열어보기</span>
+<button id="btn-parcel-open" type="button" class="hidden" aria-label="수취인 지정 소포 열어보기" data-i18n-aria-label="수취인 지정 소포 열어보기">
+  <span class="parcel-open-label" data-i18n="열어보기">열어보기</span>
   <span class="parcel-open-key mono" aria-hidden="true">F</span>
 </button>
 
@@ -163,7 +163,7 @@
 <div id="time-stop-overlay" class="hidden" aria-hidden="true">
   <div id="time-stop-banner">
     <span class="time-stop-bars" aria-hidden="true"></span>
-    <span class="time-stop-label">시간 정지</span>
+    <span class="time-stop-label" data-i18n="시간 정지">시간 정지</span>
     <span id="time-stop-sec" class="mono">4.0s</span>
   </div>
 </div>
@@ -181,7 +181,7 @@
 <!-- 긴급 배달 미션: 상단 HUD 아래 미션 배너 (GameScene이 미션 중에만 표시) -->
 <div id="delivery-banner" class="hidden" aria-hidden="true">
   <span class="delivery-banner-icon" aria-hidden="true">!</span>
-  <span class="delivery-banner-label">긴급 배달 · 남은 시간</span>
+  <span class="delivery-banner-label" data-i18n="긴급 배달 · 남은 시간">긴급 배달 · 남은 시간</span>
   <span id="delivery-banner-sec" class="mono">40s</span>
 </div>
 
@@ -225,26 +225,26 @@
 <div id="death-overlay" class="overlay z30 hidden" role="dialog" aria-modal="true" aria-labelledby="death-title">
   <div class="modal-box sm death-box">
     <div class="death-head">
-      <div id="death-mode-badge" class="death-mode-badge hidden">특급 배달 · 보상 60%</div>
-      <div class="pill" id="death-pill">반송장</div>
-      <h2 class="modal-title" id="death-title">배달 실패</h2>
+      <div id="death-mode-badge" class="death-mode-badge hidden" data-i18n="특급 배달 · 보상 60%">특급 배달 · 보상 60%</div>
+      <div class="pill" id="death-pill" data-i18n="반송장" data-autofit>반송장</div>
+      <h2 class="modal-title" id="death-title" data-i18n="배달 실패" data-autofit>배달 실패</h2>
       <!-- 핵심 수치 4칸 — 생존·레벨·처치·우표 (GameScene.refreshResultStats 가 갱신) -->
-      <div id="death-stats" class="death-stats" aria-label="이번 판 기록">
+      <div id="death-stats" class="death-stats" aria-label="이번 판 기록" data-i18n-aria-label="이번 판 기록">
         <div class="death-stat">
-          <span class="death-stat-label">생존</span>
+          <span class="death-stat-label" data-i18n="생존">생존</span>
           <strong class="death-stat-value mono" id="death-stat-survival">0분 0초</strong>
           <span class="death-stat-sub hidden" id="death-stat-overtime"></span>
         </div>
         <div class="death-stat">
-          <span class="death-stat-label">레벨</span>
+          <span class="death-stat-label" data-i18n="레벨">레벨</span>
           <strong class="death-stat-value mono" id="death-stat-level">Lv.1</strong>
         </div>
         <div class="death-stat">
-          <span class="death-stat-label">처치</span>
+          <span class="death-stat-label" data-i18n="처치">처치</span>
           <strong class="death-stat-value mono" id="death-stat-kills">0</strong>
         </div>
         <div class="death-stat death-stat-stamps">
-          <span class="death-stat-label">우표</span>
+          <span class="death-stat-label" data-i18n="우표">우표</span>
           <strong class="death-stat-value mono" id="death-stat-stamps">+0</strong>
           <span class="death-stat-sub" id="death-stat-owned">보유 0</span>
         </div>
@@ -255,14 +255,14 @@
     <div class="stack-col death-actions">
       <!-- 보상형 ② 결과 2배 버튼 (E10) — baseAward ≥ 1 · 판당 1회 · 일일 특급 비활성 · 광고 미지원/웹이면 숨김 -->
       <button id="btn-ad-double" type="button" class="btn ad-double-btn hidden">광고 보고 우표 2배 받기 (+0장)</button>
-      <button id="btn-restart" type="button" class="btn btn-primary">다시 배달하기</button>
-      <button id="btn-to-select" type="button" class="btn btn-menu-sub icon-label-btn" aria-label="배달원 선택으로" title="배달원 선택으로">
+      <button id="btn-restart" type="button" class="btn btn-primary" data-i18n="다시 배달하기" data-autofit>다시 배달하기</button>
+      <button id="btn-to-select" type="button" class="btn btn-menu-sub icon-label-btn" aria-label="배달원 선택으로" title="배달원 선택으로" data-i18n-aria-label="배달원 선택으로" data-i18n-title="배달원 선택으로">
         <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="8.4" r="4"/><path d="M4.8 20c.6-3.6 3.5-6 7.2-6s6.6 2.4 7.2 6"/></svg>
-        <span>배달원</span>
+        <span data-i18n="배달원">배달원</span>
       </button>
     </div>
     <!-- 전면 광고 안내 (E10) — 노출 가능한 판이면 미리 알려 준다(가이드: 예상 가능) -->
-    <p id="ad-interstitial-notice" class="ad-notice hidden">다음 판 준비 중에 짧은 광고가 나올 수 있어요</p>
+    <p id="ad-interstitial-notice" class="ad-notice hidden" data-i18n="다음 판 준비 중에 짧은 광고가 나올 수 있어요">다음 판 준비 중에 짧은 광고가 나올 수 있어요</p>
   </div>
 </div>
 
@@ -275,7 +275,7 @@
 
     <!-- 본게임 전용 상단 탐색 바 (뒤로 / 화면 제목 / 보유 기념 우표) -->
     <header class="menu-topbar menu-only">
-      <button id="btn-menu-back" type="button" class="btn menu-back-btn icon-btn hidden" aria-label="뒤로" title="뒤로">
+      <button id="btn-menu-back" type="button" class="btn menu-back-btn icon-btn hidden" aria-label="뒤로" title="뒤로" data-i18n-aria-label="뒤로" data-i18n-title="뒤로">
         <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M19.2 12H5"/><path d="M5 12l5.6-5.6M5 12l5.6 5.6"/></svg>
       </button>
       <div id="menu-step-title" class="menu-step-title"></div>
@@ -307,12 +307,12 @@
         </div>
         <div class="hero-copy">
           <div class="hero-kicker" aria-hidden="true">Time Post Office</div>
-          <div id="mode-pill" class="pill hero-pill">시간 우체국</div>
+          <div id="mode-pill" class="pill hero-pill" data-i18n="시간 우체국" data-autofit>시간 우체국</div>
           <div class="hero-title-row">
-            <h1 class="modal-title menu-main-title">시간 우체국</h1>
+            <h1 class="modal-title menu-main-title" data-i18n="시간 우체국" data-autofit>시간 우체국</h1>
             <span class="hero-seal-red" aria-hidden="true"><span>우</span><span>체</span><span>국</span></span>
           </div>
-          <p id="start-desc" class="modal-desc hero-desc">
+          <p id="start-desc" class="modal-desc hero-desc" data-i18n="전하지 못한 마음을 배달합니다.">
             전하지 못한 마음을 배달합니다.
           </p>
         </div>
@@ -321,9 +321,9 @@
       <div class="menu-btn-stack menu-only">
         <!-- 저장된 「이어서 배달」 기록이 있을 때만 보인다 (GameScene.refreshResumeButton) -->
         <button id="btn-menu-resume" type="button" class="btn menu-resume-btn hidden">
-          <span class="menu-resume-tag" aria-hidden="true">미완료</span>
+          <span class="menu-resume-tag" aria-hidden="true" data-i18n="미완료">미완료</span>
           <span class="menu-resume-body">
-            <span class="menu-resume-label">이어서 배달</span>
+            <span class="menu-resume-label" data-i18n="이어서 배달">이어서 배달</span>
             <span id="menu-resume-detail" class="menu-resume-detail">—</span>
           </span>
           <span class="menu-resume-go" aria-hidden="true">
@@ -334,20 +334,20 @@
           <span class="menu-play-ico" aria-hidden="true">
             <svg viewBox="0 0 24 24" width="17" height="17"><path d="M8.4 5.2l10.4 6.8-10.4 6.8z" fill="currentColor" /></svg>
           </span>
-          <span class="menu-play-label">게임 시작</span>
+          <span class="menu-play-label" data-i18n="게임 시작" data-autofit>게임 시작</span>
         </button>
         <!-- 보조 메뉴 — 한 줄 4칸 아이콘 버튼 바 (아이콘 아래 짧은 한 단어 라벨, 전체 이름은 aria-label·title) -->
-        <nav class="menu-icon-bar" aria-label="우체국 메뉴">
-          <button id="btn-menu-upgrades" type="button" class="btn menu-icon-btn" aria-label="영구 강화" title="영구 강화">
+        <nav class="menu-icon-bar" aria-label="우체국 메뉴" data-i18n-aria-label="우체국 메뉴">
+          <button id="btn-menu-upgrades" type="button" class="btn menu-icon-btn" aria-label="영구 강화" title="영구 강화" data-i18n-aria-label="영구 강화" data-i18n-title="영구 강화">
             <span class="menu-icon-glyph" aria-hidden="true">
               <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" focusable="false">
                 <circle cx="12" cy="12" r="9.1" />
                 <path class="menu-ico-accent" d="M12 16.4V8.3M8.5 11.5 12 8l3.5 3.5" />
               </svg>
             </span>
-            <span class="menu-icon-label">강화</span>
+            <span class="menu-icon-label" data-i18n="강화" data-autofit>강화</span>
           </button>
-          <button id="btn-menu-codex" type="button" class="btn menu-icon-btn" aria-label="우체국 도감" title="우체국 도감">
+          <button id="btn-menu-codex" type="button" class="btn menu-icon-btn" aria-label="우체국 도감" title="우체국 도감" data-i18n-aria-label="우체국 도감" data-i18n-title="우체국 도감">
             <span class="menu-icon-glyph" aria-hidden="true">
               <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" focusable="false">
                 <path d="M12 6C10.23 4.82 8.04 4.29 5.16 4.4c-.99 0-1.76.77-1.76 1.76v10.78c0 .99.77 1.76 1.76 1.76 2.64-.11 4.95.44 7.04 1.65" />
@@ -357,9 +357,9 @@
                 <circle class="menu-ico-accent" cx="16.95" cy="11.3" r="1.75" />
               </svg>
             </span>
-            <span class="menu-icon-label">도감</span>
+            <span class="menu-icon-label" data-i18n="도감" data-autofit>도감</span>
           </button>
-          <button id="btn-menu-journal" type="button" class="btn menu-icon-btn" aria-label="기록 · 업적" title="기록 · 업적">
+          <button id="btn-menu-journal" type="button" class="btn menu-icon-btn" aria-label="기록 · 업적" title="기록 · 업적" data-i18n-aria-label="기록 · 업적" data-i18n-title="기록 · 업적">
             <span class="menu-icon-glyph" aria-hidden="true">
               <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" focusable="false">
                 <circle cx="12" cy="9.2" r="5.6" />
@@ -367,16 +367,16 @@
                 <path class="menu-ico-accent-fill" d="M12 6.4l.95 1.95 2.15.31-1.56 1.52.37 2.15L12 11.26l-1.91 1.07.37-2.15-1.56-1.52 2.15-.31z" />
               </svg>
             </span>
-            <span class="menu-icon-label">기록</span>
+            <span class="menu-icon-label" data-i18n="기록" data-autofit>기록</span>
           </button>
-          <button id="btn-menu-settings" type="button" class="btn menu-icon-btn" aria-label="설정" title="설정">
+          <button id="btn-menu-settings" type="button" class="btn menu-icon-btn" aria-label="설정" title="설정" data-i18n-aria-label="설정" data-i18n-title="설정">
             <span class="menu-icon-glyph" aria-hidden="true">
               <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" focusable="false">
                 <path d="M18.82 10.04 21.45 10.33 21.45 13.67 18.82 13.96 18.21 15.44 19.86 17.51 17.51 19.86 15.44 18.21 13.96 18.82 13.67 21.45 10.33 21.45 10.04 18.82 8.56 18.21 6.49 19.86 4.14 17.51 5.79 15.44 5.18 13.96 2.55 13.67 2.55 10.33 5.18 10.04 5.79 8.56 4.14 6.49 6.49 4.14 8.56 5.79 10.04 5.18 10.33 2.55 13.67 2.55 13.96 5.18 15.44 5.79 17.51 4.14 19.86 6.49 18.21 8.56Z" />
                 <circle class="menu-ico-accent" cx="12" cy="12" r="3" />
               </svg>
             </span>
-            <span class="menu-icon-label">설정</span>
+            <span class="menu-icon-label" data-i18n="설정" data-autofit>설정</span>
           </button>
         </nav>
       </div>
@@ -384,12 +384,12 @@
 
     <!-- 화면 2: 배달원(캐릭터) 선택 (1단계) -->
     <section data-screen="character" class="menu-screen">
-      <p class="menu-guide menu-only">
+      <p class="menu-guide menu-only" data-i18n="배달원 선택 · 잠긴 배달원은 기념 우표로 해금">
         배달원 선택 · 잠긴 배달원은 기념 우표로 해금
       </p>
       <div id="character-select"></div>
       <div class="menu-footer-bar menu-only">
-        <button id="btn-menu-to-stage" type="button" class="btn btn-primary">
+        <button id="btn-menu-to-stage" type="button" class="btn btn-primary" data-i18n="지도 열기 →" data-autofit>
           지도 열기 →
         </button>
       </div>
@@ -409,41 +409,41 @@
         <div id="stage-detail-head"></div>
       <!-- 배달 모드 전환: 정규 배달(15분, 기본) ↔ 특급 배달(5분 퀵 모드) — 고른 모드는 localStorage 에 저장 -->
       <div class="detail-section">
-        <div class="detail-section-label" role="img" aria-label="배달 방식" title="배달 방식">
+        <div class="detail-section-label" role="img" aria-label="배달 방식" title="배달 방식" data-i18n-aria-label="배달 방식" data-i18n-title="배달 방식">
           <svg class="map-ico map-ico-route" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4.6 18.6c4.8 0 2.6-7.2 7.4-7.2s2.8 5.4 7.4 5.4"/><circle cx="4.6" cy="18.6" r="1.5" fill="currentColor" stroke="none"/><circle cx="19.4" cy="16.8" r="1.5" fill="currentColor" stroke="none"/></svg>
-          <span class="detail-section-word" aria-hidden="true">배달 방식</span>
+          <span class="detail-section-word" aria-hidden="true" data-i18n="배달 방식" data-autofit>배달 방식</span>
         </div>
-        <div class="quick-mode-box menu-only" role="group" aria-label="배달 모드">
-          <button id="btn-mode-normal" type="button" class="mode-seg-btn is-on" aria-pressed="true" aria-label="정규 15분 · 무기 6칸" title="정규 15분 · 무기 6칸">
-            <span class="mode-node-main" aria-hidden="true"><svg class="map-ico map-ico-clock" viewBox="0 0 24 24" focusable="false" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12.4" r="8"/><path d="M12 7.8v4.6l3.1 1.9"/><path d="M9.6 2.2h4.8M12 2.2v2.2"/></svg><span class="mode-node-title">15분</span> <span class="mode-node-kind">정규</span></span>
-            <span class="mode-node-sub" aria-hidden="true"><svg class="map-ico map-ico-blade" viewBox="0 0 24 24" focusable="false" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M19.4 4.6l-9.8 9.8M6.2 12.2l5.6 5.6M8.6 15.4l-3.4 3.4"/></svg><span class="mode-node-word">무기</span> <span class="mode-node-slot"><b class="chip-num">6</b><span class="mode-node-unit">칸</span></span></span>
+        <div class="quick-mode-box menu-only" role="group" aria-label="배달 모드" data-i18n-aria-label="배달 모드">
+          <button id="btn-mode-normal" type="button" class="mode-seg-btn is-on" aria-pressed="true" aria-label="정규 15분 · 무기 6칸" title="정규 15분 · 무기 6칸" data-i18n-aria-label="정규 15분 · 무기 6칸" data-i18n-title="정규 15분 · 무기 6칸">
+            <span class="mode-node-main" aria-hidden="true"><svg class="map-ico map-ico-clock" viewBox="0 0 24 24" focusable="false" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12.4" r="8"/><path d="M12 7.8v4.6l3.1 1.9"/><path d="M9.6 2.2h4.8M12 2.2v2.2"/></svg><span class="mode-node-title" data-i18n="15분">15분</span> <span class="mode-node-kind" data-i18n="정규">정규</span></span>
+            <span class="mode-node-sub" aria-hidden="true"><svg class="map-ico map-ico-blade" viewBox="0 0 24 24" focusable="false" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M19.4 4.6l-9.8 9.8M6.2 12.2l5.6 5.6M8.6 15.4l-3.4 3.4"/></svg><span class="mode-node-word" data-i18n="무기">무기</span> <span class="mode-node-slot"><b class="chip-num">6</b><span class="mode-node-unit" data-i18n="칸">칸</span></span></span>
           </button>
-          <button id="btn-mode-express" type="button" class="mode-seg-btn" aria-pressed="false" aria-label="특급 5분 · 무기 4칸" title="특급 5분 · 무기 4칸">
-            <span class="mode-node-main" aria-hidden="true"><svg class="map-ico map-ico-bolt" viewBox="0 0 24 24" focusable="false" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M13.4 2.6L5.2 13.6h5.6l-1 7.8 8.4-11.2h-5.7z" fill="currentColor" stroke="none"/></svg><span class="mode-node-title">5분</span> <span class="mode-node-kind">특급</span></span>
-            <span class="mode-node-sub" aria-hidden="true"><svg class="map-ico map-ico-blade" viewBox="0 0 24 24" focusable="false" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M19.4 4.6l-9.8 9.8M6.2 12.2l5.6 5.6M8.6 15.4l-3.4 3.4"/></svg><span class="mode-node-word">무기</span> <span class="mode-node-slot"><b class="chip-num">4</b><span class="mode-node-unit">칸</span></span></span>
+          <button id="btn-mode-express" type="button" class="mode-seg-btn" aria-pressed="false" aria-label="특급 5분 · 무기 4칸" title="특급 5분 · 무기 4칸" data-i18n-aria-label="특급 5분 · 무기 4칸" data-i18n-title="특급 5분 · 무기 4칸">
+            <span class="mode-node-main" aria-hidden="true"><svg class="map-ico map-ico-bolt" viewBox="0 0 24 24" focusable="false" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M13.4 2.6L5.2 13.6h5.6l-1 7.8 8.4-11.2h-5.7z" fill="currentColor" stroke="none"/></svg><span class="mode-node-title" data-i18n="5분">5분</span> <span class="mode-node-kind" data-i18n="특급">특급</span></span>
+            <span class="mode-node-sub" aria-hidden="true"><svg class="map-ico map-ico-blade" viewBox="0 0 24 24" focusable="false" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M19.4 4.6l-9.8 9.8M6.2 12.2l5.6 5.6M8.6 15.4l-3.4 3.4"/></svg><span class="mode-node-word" data-i18n="무기">무기</span> <span class="mode-node-slot"><b class="chip-num">4</b><span class="mode-node-unit" data-i18n="칸">칸</span></span></span>
           </button>
         </div>
       </div>
-      <div id="quick-build-box" class="quick-build-box menu-only hidden" role="group" aria-label="특급 빌드 방향">
-        <div class="detail-section-label" role="img" aria-label="특급 빌드 방향" title="특급 빌드 방향">
+      <div id="quick-build-box" class="quick-build-box menu-only hidden" role="group" aria-label="특급 빌드 방향" data-i18n-aria-label="특급 빌드 방향">
+        <div class="detail-section-label" role="img" aria-label="특급 빌드 방향" title="특급 빌드 방향" data-i18n-aria-label="특급 빌드 방향" data-i18n-title="특급 빌드 방향">
           <svg class="map-ico map-ico-bolt" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M13.4 2.6L5.2 13.6h5.6l-1 7.8 8.4-11.2h-5.7z" fill="currentColor" stroke="none"/></svg>
         </div>
         <div class="quick-build-row">
-          <button type="button" class="mode-seg-btn" data-build-dir="blast" aria-pressed="false" title="폭발 계열 무기 카드가 더 자주 나와요">폭발</button>
-          <button type="button" class="mode-seg-btn" data-build-dir="chain" aria-pressed="false" title="연쇄·유도 계열 무기 카드가 더 자주 나와요">연쇄</button>
-          <button type="button" class="mode-seg-btn" data-build-dir="guard" aria-pressed="false" title="방어·장판 계열 무기 카드가 더 자주 나와요">방어</button>
+          <button type="button" class="mode-seg-btn" data-build-dir="blast" aria-pressed="false" title="폭발 계열 무기 카드가 더 자주 나와요" data-i18n="폭발" data-i18n-title="폭발 계열 무기 카드가 더 자주 나와요" data-autofit>폭발</button>
+          <button type="button" class="mode-seg-btn" data-build-dir="chain" aria-pressed="false" title="연쇄·유도 계열 무기 카드가 더 자주 나와요" data-i18n="연쇄" data-i18n-title="연쇄·유도 계열 무기 카드가 더 자주 나와요" data-autofit>연쇄</button>
+          <button type="button" class="mode-seg-btn" data-build-dir="guard" aria-pressed="false" title="방어·장판 계열 무기 카드가 더 자주 나와요" data-i18n="방어" data-i18n-title="방어·장판 계열 무기 카드가 더 자주 나와요" data-autofit>방어</button>
         </div>
       </div>
       <div class="night-surcharge-box menu-only">
         <button id="btn-night-surcharge" type="button" class="night-toggle" aria-pressed="false"
           aria-label="야간 할증 — 적 강화 · 보상 +60%"
-          title="야간 할증 — 적 HP +40% · 이속 +15% · 스폰 +25% / 보상 +60%">
+          title="야간 할증 — 적 HP +40% · 이속 +15% · 스폰 +25% / 보상 +60%" data-i18n-aria-label="야간 할증 — 적 강화 · 보상 +60%" data-i18n-title="야간 할증 — 적 HP +40% · 이속 +15% · 스폰 +25% / 보상 +60%">
           <span class="night-toggle-icon" aria-hidden="true">
             <svg class="map-ico map-ico-moon" viewBox="0 0 24 24" focusable="false" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20.2 14.4A8.4 8.4 0 1 1 9.6 3.8a6.7 6.7 0 0 0 10.6 10.6Z" fill="currentColor" stroke="none"/></svg>
           </span>
-          <span class="night-toggle-title" aria-hidden="true">야간 할증</span>
+          <span class="night-toggle-title" aria-hidden="true" data-i18n="야간 할증" data-autofit>야간 할증</span>
           <span class="night-toggle-fx" aria-hidden="true">
-            <span class="night-fx night-fx-enemy"><svg class="map-ico map-ico-enemyUp" viewBox="0 0 24 24" focusable="false" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8.2 6.2c-3 0-5.2 2-5.2 4.7 0 1.6.8 2.9 2 3.6v1.9c0 .5.4.9.9.9h4.6c.5 0 .9-.4.9-.9v-1.9c1.2-.7 2-2 2-3.6 0-2.7-2.2-4.7-5.2-4.7z"/><circle cx="6.4" cy="10.8" r="1.05" fill="currentColor" stroke="none"/><circle cx="10" cy="10.8" r="1.05" fill="currentColor" stroke="none"/><path d="M17.4 19.2V7.4M14.7 10.1l2.7-2.7 2.7 2.7M14.7 19.2h5.4"/></svg><span class="night-fx-word">적↑</span></span>
+            <span class="night-fx night-fx-enemy"><svg class="map-ico map-ico-enemyUp" viewBox="0 0 24 24" focusable="false" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8.2 6.2c-3 0-5.2 2-5.2 4.7 0 1.6.8 2.9 2 3.6v1.9c0 .5.4.9.9.9h4.6c.5 0 .9-.4.9-.9v-1.9c1.2-.7 2-2 2-3.6 0-2.7-2.2-4.7-5.2-4.7z"/><circle cx="6.4" cy="10.8" r="1.05" fill="currentColor" stroke="none"/><circle cx="10" cy="10.8" r="1.05" fill="currentColor" stroke="none"/><path d="M17.4 19.2V7.4M14.7 10.1l2.7-2.7 2.7 2.7M14.7 19.2h5.4"/></svg><span class="night-fx-word" data-i18n="적↑" data-autofit>적↑</span></span>
             <span class="night-fx night-fx-reward"><svg class="map-ico map-ico-stamp" viewBox="0 0 24 24" focusable="false" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="3" width="14" height="18" rx="1.6"/><rect x="7.8" y="5.8" width="8.4" height="12.4" rx="1"/><path d="M12 8.1l1.08 2.19 2.42.35-1.75 1.7.41 2.41L12 13.6l-2.16 1.15.41-2.41-1.75-1.7 2.42-.35z" fill="currentColor" stroke="none"/></svg><b class="night-fx-num mono">+60%</b></span>
           </span>
           <span class="night-toggle-track" aria-hidden="true"><span class="night-toggle-knob"></span></span>
@@ -451,7 +451,7 @@
       </div>
       <div id="daily-challenge-card" class="daily-card menu-only">
         <div class="daily-card-head">
-          <span class="daily-card-badge mono" role="img" aria-label="오늘의 특급" title="오늘의 특급">
+          <span class="daily-card-badge mono" role="img" aria-label="오늘의 특급" title="오늘의 특급" data-i18n-aria-label="오늘의 특급" data-i18n-title="오늘의 특급">
             <svg class="map-ico map-ico-daily" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="5.2" width="16" height="15.2" rx="2"/><path d="M4 9.6h16M8.2 3.4v3.6M15.8 3.4v3.6"/><path d="M12.9 10.8l-2.9 4.2h2.6l-.5 3.2 3-4.5h-2.6z" fill="currentColor" stroke="none"/></svg>
           </span>
           <span id="daily-card-status" class="daily-card-status mono" role="img" aria-label="미완료" title="미완료">
@@ -459,15 +459,15 @@
           </span>
         </div>
         <div id="daily-card-meta" class="daily-card-meta"></div>
-        <button id="btn-start-daily" type="button" class="btn daily-start-btn" aria-label="오늘의 특급 출발 · 우표 +50" title="오늘의 특급 출발 · 우표 +50" disabled>
-          <span class="daily-start-main" aria-hidden="true"><svg class="map-ico map-ico-daily" viewBox="0 0 24 24" focusable="false" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="5.2" width="16" height="15.2" rx="2"/><path d="M4 9.6h16M8.2 3.4v3.6M15.8 3.4v3.6"/><path d="M12.9 10.8l-2.9 4.2h2.6l-.5 3.2 3-4.5h-2.6z" fill="currentColor" stroke="none"/></svg><span class="daily-start-word">출발</span></span>
+        <button id="btn-start-daily" type="button" class="btn daily-start-btn" aria-label="오늘의 특급 출발 · 우표 +50" title="오늘의 특급 출발 · 우표 +50" disabled data-i18n-aria-label="오늘의 특급 출발 · 우표 +50" data-i18n-title="오늘의 특급 출발 · 우표 +50">
+          <span class="daily-start-main" aria-hidden="true"><svg class="map-ico map-ico-daily" viewBox="0 0 24 24" focusable="false" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="5.2" width="16" height="15.2" rx="2"/><path d="M4 9.6h16M8.2 3.4v3.6M15.8 3.4v3.6"/><path d="M12.9 10.8l-2.9 4.2h2.6l-.5 3.2 3-4.5h-2.6z" fill="currentColor" stroke="none"/></svg><span class="daily-start-word" data-i18n="출발" data-autofit>출발</span></span>
           <span class="daily-start-reward" aria-hidden="true"><svg class="map-ico map-ico-stamp" viewBox="0 0 24 24" focusable="false" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="3" width="14" height="18" rx="1.6"/><rect x="7.8" y="5.8" width="8.4" height="12.4" rx="1"/><path d="M12 8.1l1.08 2.19 2.42.35-1.75 1.7.41 2.41L12 13.6l-2.16 1.15.41-2.41-1.75-1.7 2.42-.35z" fill="currentColor" stroke="none"/></svg><b class="chip-num">+50</b></span>
         </button>
       </div>
       </div>
       <div class="menu-footer-bar">
         <div id="menu-run-summary" class="menu-summary-text menu-only">—</div>
-        <button id="btn-start-bench" type="button" class="btn btn-primary" disabled>
+        <button id="btn-start-bench" type="button" class="btn btn-primary" disabled data-i18n="게임 준비 중…" data-autofit>
           게임 준비 중…
         </button>
       </div>
@@ -475,32 +475,32 @@
 
     <!-- 화면 4: 영구 강화 — 스킬 트리 방사형 휠 (6계열 × 노드 7 + 전설 1 = 48노드, PR #121) -->
     <section data-screen="upgrades" class="menu-screen">
-      <p class="menu-guide menu-only">
+      <p class="menu-guide menu-only" data-i18n="기념 우표로 스킬 트리를 영구 강화 — 6계열 42노드 + 전설 6종 · 찍은 노드와 다음 노드까지 공개">
         기념 우표로 스킬 트리를 영구 강화 — 6계열 42노드 + 전설 6종 · 찍은 노드와 다음 노드까지 공개
       </p>
       <div id="meta-upgrades" class="skill-tree"></div>
       <div class="menu-footer-bar menu-only">
-        <button id="btn-upgrades-done" type="button" class="btn btn-menu-sub icon-label-btn" aria-label="메인 화면으로" title="메인 화면으로">
+        <button id="btn-upgrades-done" type="button" class="btn btn-menu-sub icon-label-btn" aria-label="메인 화면으로" title="메인 화면으로" data-i18n-aria-label="메인 화면으로" data-i18n-title="메인 화면으로">
           <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4.2 11.4 12 4.4l7.8 7"/><path d="M6.4 10.4v8.1c0 .6.5 1.1 1.1 1.1h9c.6 0 1.1-.5 1.1-1.1v-8.1"/><path d="M10.2 19.6v-5.1h3.6v5.1"/></svg>
-          <span>메인</span>
+          <span data-i18n="메인">메인</span>
         </button>
       </div>
     </section>
 
     <!-- 화면 5: 우체국 도감(아카이브) — 상단 탭 고정 · 내부 목록만 스크롤 -->
     <section data-screen="codex" class="menu-screen codex-screen">
-      <div id="codex-tabs" class="codex-tabs" role="tablist" aria-label="우체국 도감">
-        <button type="button" class="codex-tab active" role="tab" aria-selected="true" data-codex-tab="weapons">무기</button>
-        <button type="button" class="codex-tab" role="tab" aria-selected="false" data-codex-tab="passives">보조 장비</button>
-        <button type="button" class="codex-tab" role="tab" aria-selected="false" data-codex-tab="enemies">적 · 보스</button>
-        <button type="button" class="codex-tab" role="tab" aria-selected="false" data-codex-tab="characters">배달원</button>
-        <button type="button" class="codex-tab" role="tab" aria-selected="false" data-codex-tab="letters">편지</button>
+      <div id="codex-tabs" class="codex-tabs" role="tablist" aria-label="우체국 도감" data-i18n-aria-label="우체국 도감">
+        <button type="button" class="codex-tab active" role="tab" aria-selected="true" data-codex-tab="weapons" data-i18n="무기" data-autofit>무기</button>
+        <button type="button" class="codex-tab" role="tab" aria-selected="false" data-codex-tab="passives" data-i18n="보조 장비" data-autofit>보조 장비</button>
+        <button type="button" class="codex-tab" role="tab" aria-selected="false" data-codex-tab="enemies" data-i18n="적 · 보스" data-autofit>적 · 보스</button>
+        <button type="button" class="codex-tab" role="tab" aria-selected="false" data-codex-tab="characters" data-i18n="배달원" data-autofit>배달원</button>
+        <button type="button" class="codex-tab" role="tab" aria-selected="false" data-codex-tab="letters" data-i18n="편지" data-autofit>편지</button>
       </div>
       <div id="codex-body" class="codex-body modal-scroll" role="tabpanel" tabindex="0"></div>
       <div class="menu-footer-bar menu-only codex-footer">
-        <button id="btn-codex-done" type="button" class="btn btn-menu-sub icon-label-btn" aria-label="메인 화면으로" title="메인 화면으로">
+        <button id="btn-codex-done" type="button" class="btn btn-menu-sub icon-label-btn" aria-label="메인 화면으로" title="메인 화면으로" data-i18n-aria-label="메인 화면으로" data-i18n-title="메인 화면으로">
           <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4.2 11.4 12 4.4l7.8 7"/><path d="M6.4 10.4v8.1c0 .6.5 1.1 1.1 1.1h9c.6 0 1.1-.5 1.1-1.1v-8.1"/><path d="M10.2 19.6v-5.1h3.6v5.1"/></svg>
-          <span>메인</span>
+          <span data-i18n="메인">메인</span>
         </button>
       </div>
       <!-- 무기 도감 하단 상세 시트 — 우표첩 격자 칸을 누르면 열린다 (배경 클릭·✕·ESC 로 닫힘) -->
@@ -509,7 +509,7 @@
           <div class="codex-sheet-head">
             <span id="codex-sheet-badge" class="codex-badge codex-sheet-badge hidden"></span>
             <h2 id="codex-sheet-title" class="codex-sheet-title"></h2>
-            <button id="btn-codex-sheet-close" type="button" class="btn icon-btn codex-sheet-close" aria-label="닫기" title="닫기">
+            <button id="btn-codex-sheet-close" type="button" class="btn icon-btn codex-sheet-close" aria-label="닫기" title="닫기" data-i18n-aria-label="닫기" data-i18n-title="닫기">
               <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6.4 6.4 17.6 17.6M17.6 6.4 6.4 17.6"/></svg>
             </button>
           </div>
@@ -520,22 +520,22 @@
 
     <!-- 화면 6: 기록 · 업적 — 상단 탭(최고 기록 · 업적) 고정 · 하단 뒤로/메인 화면으로 · 목록만 내부 스크롤 -->
     <section data-screen="journal" class="menu-screen journal-screen">
-      <div id="journal-tabs" class="codex-tabs journal-tabs" role="tablist" aria-label="기록 · 업적">
-        <button type="button" class="codex-tab active" role="tab" aria-selected="true" data-journal-tab="records">최고 기록</button>
-        <button type="button" class="codex-tab" role="tab" aria-selected="false" data-journal-tab="achievements">업적</button>
-        <button type="button" class="codex-tab" role="tab" aria-selected="false" data-journal-tab="mastery">숙련 의뢰</button>
+      <div id="journal-tabs" class="codex-tabs journal-tabs" role="tablist" aria-label="기록 · 업적" data-i18n-aria-label="기록 · 업적">
+        <button type="button" class="codex-tab active" role="tab" aria-selected="true" data-journal-tab="records" data-i18n="최고 기록" data-autofit>최고 기록</button>
+        <button type="button" class="codex-tab" role="tab" aria-selected="false" data-journal-tab="achievements" data-i18n="업적" data-autofit>업적</button>
+        <button type="button" class="codex-tab" role="tab" aria-selected="false" data-journal-tab="mastery" data-i18n="숙련 의뢰" data-autofit>숙련 의뢰</button>
       </div>
       <div id="journal-body" class="codex-body journal-body" role="tabpanel" tabindex="0"></div>
       <div class="menu-footer-bar menu-only codex-footer journal-footer">
-        <button id="btn-journal-done" type="button" class="btn btn-primary icon-label-btn" aria-label="메인 화면으로" title="메인 화면으로">
+        <button id="btn-journal-done" type="button" class="btn btn-primary icon-label-btn" aria-label="메인 화면으로" title="메인 화면으로" data-i18n-aria-label="메인 화면으로" data-i18n-title="메인 화면으로">
           <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4.2 11.4 12 4.4l7.8 7"/><path d="M6.4 10.4v8.1c0 .6.5 1.1 1.1 1.1h9c.6 0 1.1-.5 1.1-1.1v-8.1"/><path d="M10.2 19.6v-5.1h3.6v5.1"/></svg>
-          <span>메인</span>
+          <span data-i18n="메인">메인</span>
         </button>
       </div>
     </section>
 
     <!-- 앱인토스 배너 광고 슬롯 (E10) — 메뉴 화면 맨 아래(안전 영역 위). 웹·미부착·광고 제거 패스면 숨김(공간 0) -->
-    <div id="toss-banner-menu" class="toss-banner-slot hidden" aria-label="광고"></div>
+    <div id="toss-banner-menu" class="toss-banner-slot hidden" aria-label="광고" data-i18n-aria-label="광고"></div>
 
   </div>
 </div>
@@ -544,72 +544,92 @@
 <div id="settings-modal" class="overlay z45 hidden" role="dialog" aria-modal="true" aria-labelledby="settings-title">
   <div class="modal-box modal-scroll">
     <div class="modal-head-row">
-      <h2 class="modal-title" id="settings-title" style="margin:0;">설정</h2>
-      <button id="btn-close-settings" type="button" class="btn icon-btn" aria-label="닫기" title="닫기">
+      <h2 class="modal-title" id="settings-title" style="margin:0;" data-i18n="설정" data-autofit>설정</h2>
+      <button id="btn-close-settings" type="button" class="btn icon-btn" aria-label="닫기" title="닫기" data-i18n-aria-label="닫기" data-i18n-title="닫기">
         <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6.4 6.4 17.6 17.6M17.6 6.4 6.4 17.6"/></svg>
       </button>
     </div>
 
     <div class="settings-section">
-      <div class="settings-section-title">소리</div>
+      <div class="settings-section-title" data-i18n="소리">소리</div>
       <div class="settings-row">
         <div>
-          <div class="settings-item-name">배경 음악</div>
-          <div class="settings-item-desc">배경 음악 켜기/끄기</div>
+          <div class="settings-item-name" data-i18n="배경 음악" data-autofit>배경 음악</div>
+          <div class="settings-item-desc" data-i18n="배경 음악 켜기/끄기">배경 음악 켜기/끄기</div>
         </div>
-        <button id="btn-bgm-toggle" type="button" class="btn settings-toggle-btn" aria-pressed="true">음악 켜짐</button>
+        <button id="btn-bgm-toggle" type="button" class="btn settings-toggle-btn" aria-pressed="true" data-i18n="음악 켜짐" data-autofit>음악 켜짐</button>
       </div>
       <div class="settings-row">
         <div>
-          <div class="settings-item-name">효과음</div>
-          <div class="settings-item-desc">효과음 켜기/끄기</div>
+          <div class="settings-item-name" data-i18n="효과음" data-autofit>효과음</div>
+          <div class="settings-item-desc" data-i18n="효과음 켜기/끄기">효과음 켜기/끄기</div>
         </div>
-        <button id="btn-sfx-toggle" type="button" class="btn settings-toggle-btn" aria-pressed="true">효과음 켜짐</button>
+        <button id="btn-sfx-toggle" type="button" class="btn settings-toggle-btn" aria-pressed="true" data-i18n="효과음 켜짐" data-autofit>효과음 켜짐</button>
       </div>
     </div>
 
     <div class="settings-section">
-      <div class="settings-section-title">화면</div>
+      <div class="settings-section-title" data-i18n="화면">화면</div>
       <div class="settings-row">
         <div>
-          <div class="settings-item-name">화면 효과</div>
-          <div class="settings-item-desc">화면 효과를 옅게 표시</div>
+          <div class="settings-item-name" data-i18n="화면 효과" data-autofit>화면 효과</div>
+          <div class="settings-item-desc" data-i18n="화면 효과를 옅게 표시">화면 효과를 옅게 표시</div>
         </div>
-        <button id="btn-effect-toggle" type="button" class="btn settings-toggle-btn" aria-pressed="false">효과 보통</button>
+        <button id="btn-effect-toggle" type="button" class="btn settings-toggle-btn" aria-pressed="false" data-i18n="효과 보통" data-autofit>효과 보통</button>
       </div>
       <div class="settings-row">
         <div>
-          <div class="settings-item-name">데미지 숫자</div>
-          <div class="settings-item-desc">피해 숫자 표시</div>
+          <div class="settings-item-name" data-i18n="데미지 숫자" data-autofit>데미지 숫자</div>
+          <div class="settings-item-desc" data-i18n="피해 숫자 표시">피해 숫자 표시</div>
         </div>
-        <button id="btn-damage-toggle" type="button" class="btn settings-toggle-btn" aria-pressed="true">숫자 켜짐</button>
+        <button id="btn-damage-toggle" type="button" class="btn settings-toggle-btn" aria-pressed="true" data-i18n="숫자 켜짐" data-autofit>숫자 켜짐</button>
       </div>
       <div class="settings-row">
         <div>
-          <div class="settings-item-name">화면 흔들림</div>
-          <div class="settings-item-desc">타격·보스·승급 시 화면 진동</div>
+          <div class="settings-item-name" data-i18n="화면 흔들림" data-autofit>화면 흔들림</div>
+          <div class="settings-item-desc" data-i18n="타격·보스·승급 시 화면 진동">타격·보스·승급 시 화면 진동</div>
         </div>
-        <button id="btn-shake-toggle" type="button" class="btn settings-toggle-btn" aria-pressed="true">흔들림 켜짐</button>
+        <button id="btn-shake-toggle" type="button" class="btn settings-toggle-btn" aria-pressed="true" data-i18n="흔들림 켜짐" data-autofit>흔들림 켜짐</button>
       </div>
       <div class="settings-row">
         <div>
-          <div class="settings-item-name">타격 연출</div>
-          <div class="settings-item-desc">타격 연출 켜기/끄기</div>
+          <div class="settings-item-name" data-i18n="타격 연출" data-autofit>타격 연출</div>
+          <div class="settings-item-desc" data-i18n="타격 연출 켜기/끄기">타격 연출 켜기/끄기</div>
         </div>
-        <button id="btn-juice-toggle" type="button" class="btn settings-toggle-btn" aria-pressed="true">연출 켜짐</button>
+        <button id="btn-juice-toggle" type="button" class="btn settings-toggle-btn" aria-pressed="true" data-i18n="연출 켜짐" data-autofit>연출 켜짐</button>
+      </div>
+    </div>
+
+    <!-- 언어 (i18n) — 1차 출시 7개 언어. 고르면 즉시 적용되고 저장된다(AppStorage time_post_office_locale_v1) -->
+    <div class="settings-section" id="language-section">
+      <div class="settings-section-title" data-i18n="언어">언어</div>
+      <div class="settings-row">
+        <div>
+          <div class="settings-item-name" data-i18n="표시 언어" data-autofit>표시 언어</div>
+          <div class="settings-item-desc" data-i18n="고르면 바로 적용되고 저장됩니다.">고르면 바로 적용되고 저장됩니다.</div>
+        </div>
+        <select id="language-select" class="settings-select" aria-label="표시 언어" data-i18n-aria-label="표시 언어">
+          <option value="ko" lang="ko">한국어</option>
+          <option value="en" lang="en">English</option>
+          <option value="zh-CN" lang="zh-CN">简体中文</option>
+          <option value="ja" lang="ja">日本語</option>
+          <option value="ru" lang="ru">Русский</option>
+          <option value="es" lang="es">Español</option>
+          <option value="pt-BR" lang="pt-BR">Português (Brasil)</option>
+        </select>
       </div>
     </div>
 
     <!-- 게임 정보 (E12·E13) — 제작·문의·버전·폰트 라이선스·음원 방식·AI 고지. 공개 저장소이므로 개인정보·사업자번호는 넣지 않는다 -->
     <div class="settings-section" id="game-info-section">
-      <div class="settings-section-title">게임 정보</div>
+      <div class="settings-section-title" data-i18n="게임 정보">게임 정보</div>
       <dl class="game-info-list">
-        <div class="game-info-row"><dt>제작</dt><dd>썸머글림(Summer Gleam)</dd></div>
-        <div class="game-info-row"><dt>문의</dt><dd id="game-info-contact">summergleam.cs@gmail.com</dd></div>
-        <div class="game-info-row"><dt>버전</dt><dd id="game-info-version">v0.3.0</dd></div>
-        <div class="game-info-row"><dt>폰트</dt><dd>Pretendard — Copyright 2021 The Pretendard Project Authors, SIL Open Font License 1.1</dd></div>
-        <div class="game-info-row"><dt>음악·효과음</dt><dd>Web Audio API 절차 합성(외부 음원 없음)</dd></div>
-        <div class="game-info-row"><dt>AI 고지</dt><dd>이 게임의 일러스트 일부는 생성형 AI 도구로 제작되었습니다.</dd></div>
+        <div class="game-info-row"><dt data-i18n="제작">제작</dt><dd data-i18n="썸머글림(Summer Gleam)">썸머글림(Summer Gleam)</dd></div>
+        <div class="game-info-row"><dt data-i18n="문의">문의</dt><dd id="game-info-contact">summergleam.cs@gmail.com</dd></div>
+        <div class="game-info-row"><dt data-i18n="버전">버전</dt><dd id="game-info-version">v0.3.0</dd></div>
+        <div class="game-info-row"><dt data-i18n="폰트">폰트</dt><dd>Pretendard — Copyright 2021 The Pretendard Project Authors, SIL Open Font License 1.1</dd></div>
+        <div class="game-info-row"><dt data-i18n="음악·효과음">음악·효과음</dt><dd data-i18n="Web Audio API 절차 합성(외부 음원 없음)">Web Audio API 절차 합성(외부 음원 없음)</dd></div>
+        <div class="game-info-row"><dt data-i18n="AI 고지">AI 고지</dt><dd data-i18n="이 게임의 일러스트 일부는 생성형 AI 도구로 제작되었습니다.">이 게임의 일러스트 일부는 생성형 AI 도구로 제작되었습니다.</dd></div>
       </dl>
     </div>
   </div>
@@ -618,11 +638,11 @@
 <!-- 첫 실행 1회 AI 고지 (E13) — 확인하면 settings.aiNoticeSeen = true 를 저장해 다시 뜨지 않는다 -->
 <div id="ai-notice-modal" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="ai-notice-title" aria-describedby="ai-notice-desc">
   <div class="modal-box sm ai-notice-box">
-    <div class="pill" id="ai-notice-pill">안내</div>
-    <h2 id="ai-notice-title" class="modal-title">시간 우체국</h2>
-    <p id="ai-notice-desc" class="modal-desc">시간 우체국의 일러스트 일부는 생성형 AI로 제작되었습니다.</p>
+    <div class="pill" id="ai-notice-pill" data-i18n="안내" data-autofit>안내</div>
+    <h2 id="ai-notice-title" class="modal-title" data-i18n="시간 우체국" data-autofit>시간 우체국</h2>
+    <p id="ai-notice-desc" class="modal-desc" data-i18n="시간 우체국의 일러스트 일부는 생성형 AI로 제작되었습니다.">시간 우체국의 일러스트 일부는 생성형 AI로 제작되었습니다.</p>
     <div class="stack-col ai-notice-actions">
-      <button id="btn-ai-notice-ok" type="button" class="btn btn-primary ai-notice-choice">확인</button>
+      <button id="btn-ai-notice-ok" type="button" class="btn btn-primary ai-notice-choice" data-i18n="확인" data-autofit>확인</button>
     </div>
   </div>
 </div>
@@ -631,7 +651,7 @@
 <div id="pause-modal" class="overlay z30 hidden" role="dialog" aria-modal="true" aria-labelledby="pause-title">
   <div class="modal-box sm pause-box">
     <div class="pause-head">
-      <h2 class="modal-title" id="pause-title">일시정지</h2>
+      <h2 class="modal-title" id="pause-title" data-i18n="일시정지" data-autofit>일시정지</h2>
       <p id="pause-reason" class="modal-desc">잠시 배달을 멈췄습니다.</p>
       <p id="pause-trait" class="pause-trait"></p>
       <p id="pause-rule" class="pause-rule"></p>
@@ -639,13 +659,13 @@
     <!-- 현재 빌드 요약: 무기별 딜량·DPS + 진화 조합표 (GameScene이 동적 생성) -->
     <div id="pause-build" class="pause-build modal-scroll"></div>
     <div class="stack-col pause-actions">
-      <button id="btn-resume" type="button" class="btn btn-primary">계속하기</button>
-      <button id="btn-pause-settings" type="button" class="btn btn-menu-sub menu-only">설정</button>
-      <button id="btn-pause-to-save" type="button" class="btn">저장 기록 관리</button>
+      <button id="btn-resume" type="button" class="btn btn-primary" data-i18n="계속하기" data-autofit>계속하기</button>
+      <button id="btn-pause-settings" type="button" class="btn btn-menu-sub menu-only" data-i18n="설정" data-autofit>설정</button>
+      <button id="btn-pause-to-save" type="button" class="btn" data-i18n="저장 기록 관리" data-autofit>저장 기록 관리</button>
       <!-- 앱인토스(토스 미니앱) 환경에서만 보인다 — Screen.close 브리지가 있을 때 GameScene 이 토글 (웹은 숨김) -->
-      <button id="btn-pause-quit" type="button" class="btn hidden">배달 그만두고 나가기</button>
+      <button id="btn-pause-quit" type="button" class="btn hidden" data-i18n="배달 그만두고 나가기" data-autofit>배달 그만두고 나가기</button>
       <!-- 연장 근무 중에만 표시된다 (GameScene이 토글) -->
-      <button id="btn-overtime-finish" type="button" class="btn hidden">연장 근무 종료 (결과 보기)</button>
+      <button id="btn-overtime-finish" type="button" class="btn hidden" data-i18n="연장 근무 종료 (결과 보기)" data-autofit>연장 근무 종료 (결과 보기)</button>
     </div>
   </div>
 </div>
@@ -654,12 +674,12 @@
      상단 X 버튼은 화면 안에 두지 않는다 — 앱인토스 내비게이션 바가 처리하고, 별도 X 는 검수 반려 사유. -->
 <div id="exit-confirm-modal" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="exit-confirm-title" aria-describedby="exit-confirm-desc">
   <div class="modal-box sm exit-confirm-box">
-    <div class="pill" id="exit-confirm-pill">종료 확인</div>
-    <h2 id="exit-confirm-title" class="modal-title">배달을 그만두고 나갈까요?</h2>
-    <p id="exit-confirm-desc" class="modal-desc">지금 나가도 진행 중인 배달은 저장돼요.</p>
+    <div class="pill" id="exit-confirm-pill" data-i18n="종료 확인" data-autofit>종료 확인</div>
+    <h2 id="exit-confirm-title" class="modal-title" data-i18n="배달을 그만두고 나갈까요?" data-autofit>배달을 그만두고 나갈까요?</h2>
+    <p id="exit-confirm-desc" class="modal-desc" data-i18n="지금 나가도 진행 중인 배달은 저장돼요.">지금 나가도 진행 중인 배달은 저장돼요.</p>
     <div class="stack-col exit-confirm-actions">
-      <button id="btn-exit-continue" type="button" class="btn btn-primary exit-confirm-choice">계속 달리기</button>
-      <button id="btn-exit-leave" type="button" class="btn btn-menu-sub exit-confirm-choice">나가기</button>
+      <button id="btn-exit-continue" type="button" class="btn btn-primary exit-confirm-choice" data-i18n="계속 달리기" data-autofit>계속 달리기</button>
+      <button id="btn-exit-leave" type="button" class="btn btn-menu-sub exit-confirm-choice" data-i18n="나가기" data-autofit>나가기</button>
     </div>
   </div>
 </div>
@@ -668,12 +688,12 @@
      판당 1회 · 일일 특급 비활성 · 웹/광고 미지원이면 아예 뜨지 않는다. 리워드는 userEarnedReward 때만 지급. -->
 <div id="ad-revive-modal" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="ad-revive-title" aria-describedby="ad-revive-desc">
   <div class="modal-box sm ad-revive-box">
-    <div class="pill" id="ad-revive-pill">광고 부활</div>
-    <h2 id="ad-revive-title" class="modal-title">한 번 더 달릴까요?</h2>
-    <p id="ad-revive-desc" class="modal-desc">광고를 보면 체력 50%로 이어서 달립니다 (한 판에 1회)</p>
+    <div class="pill" id="ad-revive-pill" data-i18n="광고 부활" data-autofit>광고 부활</div>
+    <h2 id="ad-revive-title" class="modal-title" data-i18n="한 번 더 달릴까요?" data-autofit>한 번 더 달릴까요?</h2>
+    <p id="ad-revive-desc" class="modal-desc" data-i18n="광고를 보면 체력 50%로 이어서 달립니다 (한 판에 1회)">광고를 보면 체력 50%로 이어서 달립니다 (한 판에 1회)</p>
     <div class="stack-col ad-revive-actions">
-      <button id="btn-ad-revive-watch" type="button" class="btn btn-primary ad-revive-choice">광고 보고 이어 달리기</button>
-      <button id="btn-ad-revive-skip" type="button" class="btn btn-menu-sub ad-revive-choice">여기서 마치기</button>
+      <button id="btn-ad-revive-watch" type="button" class="btn btn-primary ad-revive-choice" data-i18n="광고 보고 이어 달리기" data-autofit>광고 보고 이어 달리기</button>
+      <button id="btn-ad-revive-skip" type="button" class="btn btn-menu-sub ad-revive-choice" data-i18n="여기서 마치기" data-autofit>여기서 마치기</button>
     </div>
   </div>
 </div>
@@ -683,7 +703,7 @@
   <div class="modal-box lg">
     <div class="modal-head-row">
       <h2 class="modal-title" id="card-popup-title" style="margin:0; font-size:16px;">레벨 업! 능력을 고르세요</h2>
-      <button id="btn-levelup-recipes" type="button" class="btn icon-btn levelup-recipe-btn hidden" aria-label="승급·결합 조합표" title="승급·결합 조합표" aria-haspopup="dialog" aria-controls="levelup-recipe-modal">
+      <button id="btn-levelup-recipes" type="button" class="btn icon-btn levelup-recipe-btn hidden" aria-label="승급·결합 조합표" title="승급·결합 조합표" aria-haspopup="dialog" aria-controls="levelup-recipe-modal" data-i18n-aria-label="승급·결합 조합표" data-i18n-title="승급·결합 조합표">
         <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M7 4.5h9.5A1.5 1.5 0 0 1 18 6v12.5"/><path d="M7 4.5A1.5 1.5 0 0 0 5.5 6v12A1.5 1.5 0 0 0 7 19.5h10.5A1.5 1.5 0 0 0 19 18H7.5"/><path d="M8.8 8.4h6.2M8.8 11.4h6.2M8.8 14.4h4.2"/></svg>
         <span id="levelup-recipe-dot" class="levelup-recipe-dot hidden" aria-hidden="true"></span>
       </button>
@@ -695,17 +715,17 @@
           <span class="card-icon" aria-hidden="true"><span class="skill-icon"></span></span>
           <div class="card-head">
             <div class="card-tag-row">
-              <div class="card-tag val-amber">카드 A</div>
+              <div class="card-tag val-amber" data-i18n="카드 A">카드 A</div>
               <span class="card-axis hidden"></span>
             </div>
-            <div class="card-name">발걸음 보정</div>
+            <div class="card-name" data-i18n="발걸음 보정" data-autofit>발걸음 보정</div>
           </div>
-          <div class="card-sub">잠금이 풀린 뒤 카드를 눌러 선택합니다.</div>
+          <div class="card-sub" data-i18n="잠금이 풀린 뒤 카드를 눌러 선택합니다.">잠금이 풀린 뒤 카드를 눌러 선택합니다.</div>
         </button>
         <span class="card-pin-mark hidden" data-pin-mark-slot="0" aria-hidden="true">
           <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M9.2 3.8h5.6l-.8 4.4 2.6 2.6v1.6H7.4v-1.6l2.6-2.6z"/><path d="M12 12.4v7.8"/></svg>
         </span>
-        <button type="button" class="card-codex-btn hidden" data-codex-slot="0" title="도감 보기" aria-label="도감 보기">
+        <button type="button" class="card-codex-btn hidden" data-codex-slot="0" title="도감 보기" aria-label="도감 보기" data-i18n-title="도감 보기" data-i18n-aria-label="도감 보기">
           <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 6C10.23 4.82 8.04 4.29 5.16 4.4c-.99 0-1.76.77-1.76 1.76v10.78c0 .99.77 1.76 1.76 1.76 2.64-.11 4.95.44 7.04 1.65"/><path d="M12 6C13.77 4.82 15.96 4.29 18.84 4.4c.99 0 1.76.77 1.76 1.76v10.78c0 .99-.77 1.76-1.76 1.76-2.64-.11-4.95.44-7.04 1.65"/><path d="M12 6v14.3"/></svg>
         </button>
       </div>
@@ -714,17 +734,17 @@
           <span class="card-icon" aria-hidden="true"><span class="skill-icon"></span></span>
           <div class="card-head">
             <div class="card-tag-row">
-              <div class="card-tag val-sky">카드 B</div>
+              <div class="card-tag val-sky" data-i18n="카드 B">카드 B</div>
               <span class="card-axis hidden"></span>
             </div>
-            <div class="card-name">우표 자석 확인</div>
+            <div class="card-name" data-i18n="우표 자석 확인" data-autofit>우표 자석 확인</div>
           </div>
-          <div class="card-sub">잠금 중 실수로 눌리는 입력을 막습니다.</div>
+          <div class="card-sub" data-i18n="잠금 중 실수로 눌리는 입력을 막습니다.">잠금 중 실수로 눌리는 입력을 막습니다.</div>
         </button>
         <span class="card-pin-mark hidden" data-pin-mark-slot="1" aria-hidden="true">
           <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M9.2 3.8h5.6l-.8 4.4 2.6 2.6v1.6H7.4v-1.6l2.6-2.6z"/><path d="M12 12.4v7.8"/></svg>
         </span>
-        <button type="button" class="card-codex-btn hidden" data-codex-slot="1" title="도감 보기" aria-label="도감 보기">
+        <button type="button" class="card-codex-btn hidden" data-codex-slot="1" title="도감 보기" aria-label="도감 보기" data-i18n-title="도감 보기" data-i18n-aria-label="도감 보기">
           <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 6C10.23 4.82 8.04 4.29 5.16 4.4c-.99 0-1.76.77-1.76 1.76v10.78c0 .99.77 1.76 1.76 1.76 2.64-.11 4.95.44 7.04 1.65"/><path d="M12 6C13.77 4.82 15.96 4.29 18.84 4.4c.99 0 1.76.77 1.76 1.76v10.78c0 .99-.77 1.76-1.76 1.76-2.64-.11-4.95.44-7.04 1.65"/><path d="M12 6v14.3"/></svg>
         </button>
       </div>
@@ -733,45 +753,45 @@
           <span class="card-icon" aria-hidden="true"><span class="skill-icon"></span></span>
           <div class="card-head">
             <div class="card-tag-row">
-              <div class="card-tag val-green">카드 C</div>
+              <div class="card-tag val-green" data-i18n="카드 C">카드 C</div>
               <span class="card-axis hidden"></span>
             </div>
-            <div class="card-name">기념 우표 기록</div>
+            <div class="card-name" data-i18n="기념 우표 기록" data-autofit>기념 우표 기록</div>
           </div>
-          <div class="card-sub">선택 시 기념 우표 +5 저장 연동</div>
+          <div class="card-sub" data-i18n="선택 시 기념 우표 +5 저장 연동">선택 시 기념 우표 +5 저장 연동</div>
         </button>
         <span class="card-pin-mark hidden" data-pin-mark-slot="2" aria-hidden="true">
           <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M9.2 3.8h5.6l-.8 4.4 2.6 2.6v1.6H7.4v-1.6l2.6-2.6z"/><path d="M12 12.4v7.8"/></svg>
         </span>
-        <button type="button" class="card-codex-btn hidden" data-codex-slot="2" title="도감 보기" aria-label="도감 보기">
+        <button type="button" class="card-codex-btn hidden" data-codex-slot="2" title="도감 보기" aria-label="도감 보기" data-i18n-title="도감 보기" data-i18n-aria-label="도감 보기">
           <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 6C10.23 4.82 8.04 4.29 5.16 4.4c-.99 0-1.76.77-1.76 1.76v10.78c0 .99.77 1.76 1.76 1.76 2.64-.11 4.95.44 7.04 1.65"/><path d="M12 6C13.77 4.82 15.96 4.29 18.84 4.4c.99 0 1.76.77 1.76 1.76v10.78c0 .99-.77 1.76-1.76 1.76-2.64-.11-4.95.44-7.04 1.65"/><path d="M12 6v14.3"/></svg>
         </button>
       </div>
     </div>
     <div id="card-mode-row" class="card-mode-row hidden">
-      <button id="btn-mode-pin" type="button" class="btn card-mode-btn" aria-label="잠금 모드 (남은 3회)" aria-pressed="false" title="켜고 카드를 눌러 고정·해제">
+      <button id="btn-mode-pin" type="button" class="btn card-mode-btn" aria-label="잠금 모드 (남은 3회)" aria-pressed="false" title="켜고 카드를 눌러 고정·해제" data-i18n-aria-label="잠금 모드 (남은 3회)" data-i18n-title="켜고 카드를 눌러 고정·해제">
         <svg class="card-mode-ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M9.2 3.8h5.6l-.8 4.4 2.6 2.6v1.6H7.4v-1.6l2.6-2.6z"/><path d="M12 12.4v7.8"/></svg>
-        <span class="card-mode-label">잠금</span>
+        <span class="card-mode-label" data-i18n="잠금" data-autofit>잠금</span>
         <span class="action-count-badge" aria-hidden="true">3</span>
       </button>
-      <button id="btn-mode-banish" type="button" class="btn card-mode-btn" aria-label="제외 모드 (남은 5회)" aria-pressed="false" title="켜고 카드를 눌러 제외">
+      <button id="btn-mode-banish" type="button" class="btn card-mode-btn" aria-label="제외 모드 (남은 5회)" aria-pressed="false" title="켜고 카드를 눌러 제외" data-i18n-aria-label="제외 모드 (남은 5회)" data-i18n-title="켜고 카드를 눌러 제외">
         <svg class="card-mode-ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="8.4"/><path class="ico-accent" d="M6.1 17.9 17.9 6.1"/></svg>
-        <span class="card-mode-label">제외</span>
+        <span class="card-mode-label" data-i18n="제외" data-autofit>제외</span>
         <span class="action-count-badge" aria-hidden="true">5</span>
       </button>
     </div>
     <div class="card-tools">
-      <button id="btn-card-reroll" type="button" class="btn btn-primary card-tool-btn hidden" aria-label="다시 뽑기 (남은 3회)" title="카드를 다시 뽑습니다">
+      <button id="btn-card-reroll" type="button" class="btn btn-primary card-tool-btn hidden" aria-label="다시 뽑기 (남은 3회)" title="카드를 다시 뽑습니다" data-i18n-aria-label="다시 뽑기 (남은 3회)" data-i18n-title="카드를 다시 뽑습니다">
         <svg class="card-tool-ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M20.5 10a8.5 8.5 0 0 0-14.6-3.4L4 8.5"/><path d="M4 4.2v4.3h4.3"/><path d="M3.5 14a8.5 8.5 0 0 0 14.6 3.4L20 15.5"/><path d="M20 19.8v-4.3h-4.3"/></svg>
-        <span class="card-tool-label">다시 뽑기</span>
+        <span class="card-tool-label" data-i18n="다시 뽑기" data-autofit>다시 뽑기</span>
         <span class="action-count-badge" aria-hidden="true">3</span>
       </button>
-      <button id="btn-card-skip" type="button" class="btn card-tool-btn hidden" aria-label="건너뛰기 (남은 3회)">
+      <button id="btn-card-skip" type="button" class="btn card-tool-btn hidden" aria-label="건너뛰기 (남은 3회)" data-i18n-aria-label="건너뛰기 (남은 3회)">
         <svg class="card-tool-ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5.5 5.5 15 12l-9.5 6.5z"/><path d="M18.5 5.5v13"/></svg>
-        <span class="card-tool-label">건너뛰기</span>
+        <span class="card-tool-label" data-i18n="건너뛰기" data-autofit>건너뛰기</span>
         <span class="action-count-badge" aria-hidden="true">3</span>
       </button>
-      <button id="btn-card-auto-all" type="button" class="btn card-tool-btn card-tool-auto hidden">남은 0회 자동 선택</button>
+      <button id="btn-card-auto-all" type="button" class="btn card-tool-btn card-tool-auto hidden" data-i18n="남은 0회 자동 선택" data-autofit>남은 0회 자동 선택</button>
     </div>
   </div>
 </div>
@@ -782,9 +802,9 @@
   <div class="modal-box levelup-recipe-box modal-scroll">
     <div class="codex-quick-head">
       <div class="codex-quick-title-wrap">
-        <h2 id="levelup-recipe-title" class="codex-quick-title">승급·결합 조합표</h2>
+        <h2 id="levelup-recipe-title" class="codex-quick-title" data-i18n="승급·결합 조합표">승급·결합 조합표</h2>
       </div>
-      <button id="btn-levelup-recipe-close" type="button" class="btn icon-btn codex-quick-close" aria-label="닫기" title="닫기">
+      <button id="btn-levelup-recipe-close" type="button" class="btn icon-btn codex-quick-close" aria-label="닫기" title="닫기" data-i18n-aria-label="닫기" data-i18n-title="닫기">
         <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6.4 6.4 17.6 17.6M17.6 6.4 6.4 17.6"/></svg>
       </button>
     </div>
@@ -802,7 +822,7 @@
         <div id="codex-quick-badges" class="codex-quick-badges"></div>
         <h2 id="codex-quick-title" class="codex-quick-title"></h2>
       </div>
-      <button id="btn-codex-quick-close" type="button" class="btn icon-btn codex-quick-close" aria-label="닫기" title="닫기">
+      <button id="btn-codex-quick-close" type="button" class="btn icon-btn codex-quick-close" aria-label="닫기" title="닫기" data-i18n-aria-label="닫기" data-i18n-title="닫기">
         <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6.4 6.4 17.6 17.6M17.6 6.4 6.4 17.6"/></svg>
       </button>
     </div>
@@ -817,7 +837,7 @@
       <span class="chest-reveal-ring"></span>
       <span id="chest-reveal-chest-icon" class="skill-icon chest-reveal-chest-icon"></span>
     </div>
-    <h2 id="chest-reveal-title" class="modal-title chest-reveal-title">소포 상자 개봉!</h2>
+    <h2 id="chest-reveal-title" class="modal-title chest-reveal-title" data-i18n="소포 상자 개봉!" data-autofit>소포 상자 개봉!</h2>
     <div id="chest-reveal-result" class="chest-reveal-result">
       <div id="chest-reveal-icon-wrap" class="chest-reveal-icon-wrap hidden">
         <span id="chest-reveal-result-icon" class="skill-icon chest-reveal-result-icon"></span>
@@ -827,21 +847,21 @@
       <div id="chest-reveal-stamp" class="chest-reveal-stamp hidden"></div>
     </div>
     <p id="chest-reveal-desc" class="modal-desc chest-reveal-desc"></p>
-    <button id="btn-chest-reveal-continue" type="button" class="btn btn-primary chest-reveal-continue">계속하기</button>
+    <button id="btn-chest-reveal-continue" type="button" class="btn btn-primary chest-reveal-continue" data-i18n="계속하기" data-autofit>계속하기</button>
   </div>
 </div>
 
 <!-- 15분 클리어 후 연장 근무(엔드리스) 선택 모달 — 350ms 입력 잠금은 GameScene이 관리 -->
 <div id="overtime-modal" class="overlay z30 hidden" role="dialog" aria-modal="true" aria-labelledby="overtime-title">
   <div class="modal-box sm overtime-box">
-    <div class="pill" id="overtime-pill">배달 완료 영수증</div>
-    <h2 id="overtime-title" class="modal-title">새벽 배달 완료!</h2>
-    <p id="overtime-desc" class="modal-desc">연장 근무를 시작할까요?</p>
-    <p id="overtime-note" class="overtime-note">1분마다 적 강화 · 2분마다 엘리트 추가 (언제든 종료 가능)</p>
-    <p id="overtime-lock" class="overtime-lock mono">잠시 후 선택할 수 있습니다</p>
+    <div class="pill" id="overtime-pill" data-i18n="배달 완료 영수증" data-autofit>배달 완료 영수증</div>
+    <h2 id="overtime-title" class="modal-title" data-i18n="새벽 배달 완료!" data-autofit>새벽 배달 완료!</h2>
+    <p id="overtime-desc" class="modal-desc" data-i18n="연장 근무를 시작할까요?">연장 근무를 시작할까요?</p>
+    <p id="overtime-note" class="overtime-note" data-i18n="1분마다 적 강화 · 2분마다 엘리트 추가 (언제든 종료 가능)">1분마다 적 강화 · 2분마다 엘리트 추가 (언제든 종료 가능)</p>
+    <p id="overtime-lock" class="overtime-lock mono" data-i18n="잠시 후 선택할 수 있습니다">잠시 후 선택할 수 있습니다</p>
     <div class="stack-col overtime-actions">
-      <button id="btn-overtime-start" type="button" class="btn btn-primary overtime-choice">연장 근무 시작</button>
-      <button id="btn-overtime-leave" type="button" class="btn btn-menu-sub overtime-choice">정시 퇴근 (결과 보기)</button>
+      <button id="btn-overtime-start" type="button" class="btn btn-primary overtime-choice" data-i18n="연장 근무 시작" data-autofit>연장 근무 시작</button>
+      <button id="btn-overtime-leave" type="button" class="btn btn-menu-sub overtime-choice" data-i18n="정시 퇴근 (결과 보기)" data-autofit>정시 퇴근 (결과 보기)</button>
     </div>
   </div>
 </div>
@@ -849,13 +869,13 @@
 <!-- 수취인 지정 소포 [열어보기] 확인 모달 — 350ms 입력 잠금은 GameScene이 관리 -->
 <div id="parcel-open-modal" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="parcel-open-title">
   <div class="modal-box sm parcel-open-box">
-    <div class="pill" id="parcel-open-pill">수취인 지정 소포</div>
-    <h2 id="parcel-open-title" class="modal-title">소포를 열어볼까요?</h2>
+    <div class="pill" id="parcel-open-pill" data-i18n="수취인 지정 소포" data-autofit>수취인 지정 소포</div>
+    <h2 id="parcel-open-title" class="modal-title" data-i18n="소포를 열어볼까요?" data-autofit>소포를 열어볼까요?</h2>
     <p id="parcel-open-desc" class="modal-desc"></p>
-    <p id="parcel-open-lock" class="parcel-open-lock mono">잠시 후 선택할 수 있습니다</p>
+    <p id="parcel-open-lock" class="parcel-open-lock mono" data-i18n="잠시 후 선택할 수 있습니다">잠시 후 선택할 수 있습니다</p>
     <div class="stack-col parcel-open-actions">
-      <button id="btn-parcel-open-confirm" type="button" class="btn btn-primary parcel-open-choice">열어보기</button>
-      <button id="btn-parcel-open-cancel" type="button" class="btn btn-menu-sub parcel-open-choice">그만두기 (계속 배달)</button>
+      <button id="btn-parcel-open-confirm" type="button" class="btn btn-primary parcel-open-choice" data-i18n="열어보기" data-autofit>열어보기</button>
+      <button id="btn-parcel-open-cancel" type="button" class="btn btn-menu-sub parcel-open-choice" data-i18n="그만두기 (계속 배달)" data-autofit>그만두기 (계속 배달)</button>
     </div>
   </div>
 </div>
@@ -863,12 +883,12 @@
 <!-- 잠긴 배달원 해금 확인 모달 — 카드 클릭 즉시 차감하지 않고 [해금하기] 확정 뒤에만 해금한다 -->
 <div id="unlock-confirm-modal" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="unlock-confirm-title" aria-describedby="unlock-confirm-desc">
   <div class="modal-box sm unlock-confirm-box">
-    <div class="pill" id="unlock-confirm-pill">기념 우표 교환</div>
-    <h2 id="unlock-confirm-title" class="modal-title">배달원 해금</h2>
+    <div class="pill" id="unlock-confirm-pill" data-i18n="기념 우표 교환" data-autofit>기념 우표 교환</div>
+    <h2 id="unlock-confirm-title" class="modal-title" data-i18n="배달원 해금" data-autofit>배달원 해금</h2>
     <p id="unlock-confirm-desc" class="modal-desc"></p>
     <div class="stack-col unlock-confirm-actions">
-      <button id="btn-unlock-confirm" type="button" class="btn btn-primary unlock-confirm-choice">해금하기</button>
-      <button id="btn-unlock-cancel" type="button" class="btn btn-menu-sub unlock-confirm-choice">취소</button>
+      <button id="btn-unlock-confirm" type="button" class="btn btn-primary unlock-confirm-choice" data-i18n="해금하기" data-autofit>해금하기</button>
+      <button id="btn-unlock-cancel" type="button" class="btn btn-menu-sub unlock-confirm-choice" data-i18n="취소" data-autofit>취소</button>
     </div>
   </div>
 </div>

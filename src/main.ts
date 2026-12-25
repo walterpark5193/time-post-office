@@ -3,6 +3,8 @@ import { CONFIG } from './config/loadConfig';
 import { startMainGame } from './core/Engine';
 import { AppStorage } from './save/AppStorage';
 import { logAppOpen } from './analytics/Analytics';
+import { initI18n, applyStaticI18n, bindLanguageSelect } from './i18n';
+import { initAutoFit } from './utils/autofit';
 
 declare global {
   interface Window {
@@ -38,6 +40,12 @@ async function bootstrap(): Promise<void> {
   AppStorage.installFlushHooks();
   // 저장소 preload — GameScene 생성(SaveManager.load) 전에 반드시 끝낸다.
   await AppStorage.preloadAll();
+  // i18n — 저장된 언어 → window.__TPO_LOCALE__ → navigator.language → ko.
+  // 정적 문구(data-i18n)를 칠하고, 자동 축소([data-autofit])를 걸고, 설정의 언어 선택을 연결한다.
+  initI18n();
+  applyStaticI18n(document);
+  bindLanguageSelect();
+  initAutoFit();
   // 지표 로깅: 부팅 1회 app_open (D1·활성일 판정, 로컬 전용)
   logAppOpen();
   const params = new URLSearchParams(window.location.search);
