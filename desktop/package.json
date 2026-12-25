@@ -1,0 +1,91 @@
+{
+  "name": "time-post-office-desktop",
+  "version": "0.3.0",
+  "private": true,
+  "description": "시간 우체국 (Time Post Office) — Electron 데스크톱 래퍼",
+  "main": "main.cjs",
+  "author": "Summer Gleam",
+  "license": "UNLICENSED",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/walterpark5193/time-post-office.git"
+  },
+  "scripts": {
+    "start": "electron .",
+    "dev": "electron .",
+    "pack:win": "electron-builder --win",
+    "pack:win:dir": "electron-builder --win --dir",
+    "pack:linux:dir": "electron-builder --linux dir"
+  },
+  "devDependencies": {
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0"
+  },
+  "build": {
+    "appId": "com.summergleam.timepostoffice",
+    "productName": "시간 우체국",
+    "copyright": "Copyright © 2026 Summer Gleam",
+    "directories": {
+      "output": "release",
+      "buildResources": "build"
+    },
+    "files": [
+      "main.cjs",
+      "preload.cjs",
+      "package.json",
+      "build/icon.png",
+      "build/icon.ico"
+    ],
+    "extraResources": [
+      {
+        "from": "../dist-desktop",
+        "to": "app",
+        "filter": [
+          "**/*"
+        ]
+      }
+    ],
+    "asar": true,
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.ico",
+      "executableName": "time-post-office",
+      "signtoolOptions": {
+        "publisherName": "Summer Gleam"
+      }
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "시간 우체국",
+      "artifactName": "TimePostOffice-Setup-${version}.${ext}"
+    },
+    "portable": {
+      "artifactName": "TimePostOffice-${version}-portable.${ext}"
+    },
+    "linux": {
+      "target": [
+        "dir"
+      ],
+      "category": "Game",
+      "executableName": "time-post-office",
+      "icon": "build/icon.png"
+    }
+  }
+}
