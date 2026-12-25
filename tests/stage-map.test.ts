@@ -97,8 +97,10 @@ test('맵 선택 소스에 한자(完 등 CJK)가 남아 있지 않다', () => {
   const root = process.cwd();
   const read = (rel: string): string => fs.readFileSync(path.join(root, rel), 'utf8');
   const cjk = /[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff]/;
-  for (const rel of ['src/ui/stageMapArt.ts', 'index.html']) {
-    assert.ok(!cjk.test(read(rel)), `${rel} 에 한자가 남아 있다`);
+  // i18n 언어 선택 목록(#language-select)의 「简体中文 · 日本語」는 원어 표기라 정상 — 맵 선택 밖이므로 검사에서 뺀다
+  const mapHtml = read('index.html').replace(/<select[^>]*id="language-select"[\s\S]*?<\/select>/, '');
+  for (const [rel, src] of [['src/ui/stageMapArt.ts', read('src/ui/stageMapArt.ts')], ['index.html', mapHtml]] as const) {
+    assert.ok(!cjk.test(src), `${rel} 에 한자가 남아 있다`);
   }
   // GameScene 의 맵 선택 렌더 구간만 검사한다(다른 화면의 편지 봉투 소인 完 은 대상 밖)
   const gameSource = read('src/game/GameScene.ts');
@@ -246,7 +248,7 @@ test('세부 지도는 v4.1 짧은 라벨만 복원하고 자세한 뜻은 aria-
   for (const cls of ['.detail-section-word', '.mode-node-kind', '.mode-node-word', '.mode-node-slot', '.mode-node-unit', '.night-toggle-title', '.night-fx-word']) {
     assert.ok(css.includes(cls), `CSS 에 ${cls} 스타일이 없다`);
   }
-  // 하단 주 CTA 문구는 유지 (시작 버튼 글자는 GameScene 이 '배달 출발!' 로 되돌린다)
+  // 하단 주 CTA 문구는 유지 (시작 버튼 글자는 GameScene 이 '배달 출발!' 로 되돌린다 — i18n t() 경유)
   const game = read('src/game/GameScene.ts');
-  assert.ok(game.includes("startBtn.textContent = '배달 출발!'"), '주 CTA 문구가 사라졌다');
+  assert.ok(game.includes("startBtn.textContent = t('배달 출발!')"), '주 CTA 문구가 사라졌다');
 });

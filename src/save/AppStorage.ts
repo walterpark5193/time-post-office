@@ -28,7 +28,7 @@
 
 /** 저장 키 전수 — engine.json save.* · Stages.ts · RunCheckpoint.ts · DailyChallenge.ts · GameScene.ts 의 키와 1:1 */
 export const APP_STORAGE_KEYS: readonly string[] = Object.freeze([
-  // 본게임 19개
+  // 본게임 20개
   'time_post_office_save_v1',
   'time_post_office_save_v1_backup',
   'time_post_office_save_v1_corrupt_stash',
@@ -48,6 +48,7 @@ export const APP_STORAGE_KEYS: readonly string[] = Object.freeze([
   'time_post_office_juice_fx_v1',
   'time_post_office_analytics_v1', // 로컬 지표 로깅(src/analytics/Analytics.ts)
   'time_post_office_quick_build_v1', // 특급 시작 빌드 방향 선택
+  'time_post_office_locale_v1', // i18n 표시 언어(src/i18n/index.ts — ko·en·zh-CN·ja·ru·es·pt-BR)
   // 벤치 전용 3개(?bench=1 — 토스 번들에서는 BenchScene 자체가 빠진다)
   'time_post_office_bench_save_v1',
   'time_post_office_bench_save_v1_backup',

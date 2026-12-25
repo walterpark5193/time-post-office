@@ -12,6 +12,7 @@
 
 import { STAGES } from '../game/Stages';
 import { renderRunSummary } from './mapIcons';
+import { onLocaleChange, t } from '../i18n';
 import {
   MENU_BACK_EVENT,
   MENU_SCREEN_EVENT,
@@ -130,7 +131,7 @@ export function initMainMenu(
       backBtn.classList.toggle('hidden', screen === 'title');
     }
     if (stepTitle) {
-      stepTitle.textContent = SCREEN_TITLES[screen];
+      stepTitle.textContent = t(SCREEN_TITLES[screen]);
       // CSS ::after 가 읽는 영문 부제 (좁은 화면에서는 숨긴다)
       stepTitle.dataset.en = SCREEN_TITLES_EN[screen];
     }
@@ -226,6 +227,11 @@ export function initMainMenu(
   );
 
   setScreen('title');
+
+  // 언어가 바뀌면 현재 화면 제목을 새 언어로 다시 칠한다(정적 문구는 applyStaticI18n 이 맡는다)
+  onLocaleChange(() => {
+    if (stepTitle) stepTitle.textContent = t(SCREEN_TITLES[currentScreen]);
+  });
 
   function isSettingsOpen(): boolean {
     return !!settingsModal && !settingsModal.classList.contains('hidden');

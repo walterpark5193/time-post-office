@@ -1,6 +1,7 @@
 import type { EngineConfig } from '../config/types';
 import { startGameScene } from '../game/GameScene';
 import { initMainMenu } from '../ui/MenuController';
+import { t } from '../i18n';
 
 /**
  * [MODULE: src/core/Engine.ts]
@@ -13,18 +14,18 @@ export function startMainGame(cfg: EngineConfig): void {
   document.getElementById('btn-pause-to-save')?.classList.add('hidden');
 
   const pill = document.getElementById('mode-pill');
-  if (pill) pill.textContent = '시간 우체국';
+  if (pill) pill.textContent = t('시간 우체국');
 
   const title = document.querySelector<HTMLElement>('#start-overlay .modal-title');
-  if (title) title.textContent = '시간 우체국';
+  if (title) title.textContent = t('시간 우체국');
 
   const desc = document.getElementById('start-desc');
   if (desc) {
-    desc.textContent = '전하지 못한 마음을 배달합니다.';
+    desc.textContent = t('전하지 못한 마음을 배달합니다.');
   }
 
   const startBtn = document.getElementById('btn-start-bench');
-  if (startBtn) startBtn.textContent = '배달 출발!';
+  if (startBtn) startBtn.textContent = t('배달 출발!');
 
   const menu = initMainMenu(cfg.game.characters[0]?.name ?? '');
   startGameScene(cfg, menu);

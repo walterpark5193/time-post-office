@@ -134,6 +134,6 @@ test('보존 항목 — 일시정지 진화 조합표의 보유 무기 줄·결�
     '진화 조합표 보유 무기 행 순서가 바뀌었다');
   // 결과 2배 버튼의 (+N장) 안내 그대로
   assert.ok(html.includes('id="btn-ad-double"'), 'index.html 에 결과 2배 버튼이 없다');
-  assert.ok(game.includes("btn.textContent = '광고 보고 우표 2배 받기 (+' + this.runBaseAward + '장)';"),
+  assert.ok(game.includes("btn.textContent = t('광고 보고 우표 2배 받기 (+{n}장)', { n: this.runBaseAward });"),
     '결과 2배 버튼의 (+N장) 안내가 바뀌었다');
 });

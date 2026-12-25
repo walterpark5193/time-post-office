@@ -9,7 +9,7 @@
  *   · 백엔드 실패: flush false · 캐시/큐 유지 · 복구 후 true · 1회 재시도
  *   · flush(timeoutMs)/preloadAll(timeoutMs) 시간 초과
  *   · StorageBackend 교체(setBackend) — 추후 토스 Storage SDK 연결 지점
- *   · APP_STORAGE_KEYS 22개 ↔ 실제 소스의 저장 키 일치(누락 방지)
+ *   · APP_STORAGE_KEYS 23개 ↔ 실제 소스의 저장 키 일치(누락 방지)
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -273,9 +273,9 @@ test('기본 백엔드는 localStorageBackend — resetForTests 뒤 getBackend()
   assert.equal(getItem(SAVE_KEY), null);
 });
 
-test('APP_STORAGE_KEYS — 22개(본게임 19 + 벤치 3) · 중복 0 · 실제 소스의 time_post_office_* 저장 키 누락 0', () => {
-  assert.equal(APP_STORAGE_KEYS.length, 22);
-  assert.equal(new Set(APP_STORAGE_KEYS).size, 22);
+test('APP_STORAGE_KEYS — 23개(본게임 20 + 벤치 3) · 중복 0 · 실제 소스의 time_post_office_* 저장 키 누락 0', () => {
+  assert.equal(APP_STORAGE_KEYS.length, 23);
+  assert.equal(new Set(APP_STORAGE_KEYS).size, 23);
   const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
   const engine = JSON.parse(fs.readFileSync(path.join(root, 'src/config/engine.json'), 'utf8'));
   for (const k of ['storageKey', 'backupKey', 'corruptTestStashKey', 'benchStorageKey', 'benchBackupKey', 'benchCorruptTestStashKey']) {
