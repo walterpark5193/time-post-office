@@ -188,20 +188,25 @@ test('레벨업·진화 선택 카드 축 태그 — 글자 앞 인라인 SVG + 
     '.card-axis .axis-ico 12px 규칙이 없다');
 });
 
-/* ③ 도감 무기 카드 분류 배지 3종 */
-test('도감 무기 카드 분류 배지 — 진화·합체·배달 노선 앞 인라인 SVG 아이콘, 배지 글자 유지', () => {
-  const codex = stripComments(methodBody(game, 'private buildCodexWeapons(): HTMLElement {'));
-  assert.equal(occurrences(codex, "badge.textContent = '승급';\n        badge.prepend(createCodexBadgeIcon('evo'));"), 1,
-    '진화 배지 아이콘이 없다');
-  assert.equal(occurrences(codex, "badge.textContent = '결합';\n      badge.prepend(createCodexBadgeIcon('fusion'));"), 1,
-    '합체 배지 아이콘이 없다');
-  assert.equal(occurrences(codex, "routeBadge.textContent = '배달 노선';\n        routeBadge.prepend(createCodexBadgeIcon('route'));"), 2,
-    '진화·합체 카드 배달 노선 배지 아이콘이 없다');
-  assert.equal(occurrences(stripComments(game), "routeBadge.prepend(createCodexBadgeIcon('route'));"), 2,
-    '배달 노선 배지 아이콘은 진화·합체 카드 두 곳에만 붙는다');
-  // 배지 글자는 그대로 (아이콘은 aria-hidden 장식)
-  assert.ok(codex.includes("badge.className = 'codex-badge is-evo';") && codex.includes("badge.className = 'codex-badge is-fusion';"));
-  assert.equal(occurrences(codex, "routeBadge.className = 'codex-badge is-route';"), 2);
+/* ③ 도감 무기 분류 배지 3종 (PR #166: 배지 → 상세 시트 머리 · 격자 칸은 색 구분만) */
+test('도감 무기 분류 배지 — 상세 시트 승급·결합 배지 앞 인라인 SVG 아이콘 + 배달 노선 표시', () => {
+  const sheet = stripComments(methodBody(game, "private fillCodexSheetBadge(badge: HTMLElement, kind: 'base' | 'evo' | 'fusion'): void {"));
+  assert.equal(occurrences(sheet, "badge.textContent = '승급';\n      badge.prepend(createCodexBadgeIcon('evo'));"), 1,
+    '승급 배지 아이콘이 없다');
+  assert.equal(occurrences(sheet, "badge.textContent = '결합';\n      badge.prepend(createCodexBadgeIcon('fusion'));"), 1,
+    '결합 배지 아이콘이 없다');
+  assert.ok(sheet.includes("badge.classList.add('is-evo');") && sheet.includes("badge.classList.add('is-fusion');"));
+  // 「배달 노선」 배지는 상세 시트 헬퍼 한 곳(appendCodexSheetRouteBadge)에만 붙고, 발견한 무기에만 붙는다
+  const routeFn = stripComments(methodBody(game, 'private appendCodexSheetRouteBadge('));
+  assert.equal(occurrences(routeFn, "routeBadge.textContent = '배달 노선';"), 1, '배달 노선 배지 문구가 없다');
+  assert.equal(occurrences(routeFn, "routeBadge.prepend(createCodexBadgeIcon('route'));"), 1, '배달 노선 배지 아이콘이 없다');
+  assert.equal(occurrences(stripComments(game), "routeBadge.prepend(createCodexBadgeIcon('route'));"), 1,
+    '배달 노선 배지 아이콘은 상세 시트 헬퍼 한 곳에만 붙는다');
+  assert.equal(occurrences(routeFn, "routeBadge.className = 'codex-badge codex-sheet-badge is-route';"), 1);
+  // 격자 칸은 과한 배지 없이 색 구분만 — 칸 안에는 분류 배지 문자열이 없다
+  const cell = stripComments(methodBody(game, 'private makeCodexStampCell('));
+  assert.ok(!cell.includes('codex-badge'), '격자 칸에 분류 배지가 남아 있다');
+  assert.ok(cell.includes("route.appendChild(createCodexBadgeIcon('route'));"), '격자 칸의 작은 배달 노선 표시가 없다');
   assert.ok(axisSrc.includes('CODEX_BADGE_ICONS') && CODEX_BADGE_ICONS.evo.length > 0
     && CODEX_BADGE_ICONS.fusion.length > 0 && CODEX_BADGE_ICONS.route.length > 0);
   assert.equal(CODEX_BADGE_ICONS.route, AXIS_ICONS.routeLink, '배달 노선 배지 아이콘이 축 아이콘과 다르다');

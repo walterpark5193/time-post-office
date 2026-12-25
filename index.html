@@ -503,6 +503,19 @@
           <span>메인</span>
         </button>
       </div>
+      <!-- 무기 도감 하단 상세 시트 — 우표첩 격자 칸을 누르면 열린다 (배경 클릭·✕·ESC 로 닫힘) -->
+      <div id="codex-weapon-sheet" class="codex-sheet-layer hidden">
+        <div class="codex-sheet" role="dialog" aria-modal="true" aria-labelledby="codex-sheet-title">
+          <div class="codex-sheet-head">
+            <span id="codex-sheet-badge" class="codex-badge codex-sheet-badge hidden"></span>
+            <h2 id="codex-sheet-title" class="codex-sheet-title"></h2>
+            <button id="btn-codex-sheet-close" type="button" class="btn icon-btn codex-sheet-close" aria-label="닫기" title="닫기">
+              <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6.4 6.4 17.6 17.6M17.6 6.4 6.4 17.6"/></svg>
+            </button>
+          </div>
+          <div id="codex-sheet-body" class="codex-sheet-body"></div>
+        </div>
+      </div>
     </section>
 
     <!-- 화면 6: 기록 · 업적 — 상단 탭(최고 기록 · 업적) 고정 · 하단 뒤로/메인 화면으로 · 목록만 내부 스크롤 -->

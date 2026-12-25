@@ -132,8 +132,6 @@ test('새 용어 — 레벨업 조합표 아이콘·팝업 제목·배지·조�
     "this.buildStatHead('승급 조합표'",
     "this.buildStatHead('결합 조합표'",
     "empty.textContent = '승급 가능한 무기가 없습니다.'",
-    "'현재 배달원(' + curChar.name + ') 결합 가능'",
-    "')은 결합 불가'",
     "'이 보조 장비로 승급하는 무기'",
     "descEl.textContent = '승급 조건을 채우지 못해 기념 우표로 대신 지급했습니다.'",
     "headline.textContent = '승급 성공!'",
@@ -196,7 +194,11 @@ test('내부 식별자 보존 — evo:/fuse:·CSS 클래스·필드명·id 는 �
   ]) {
     assert.ok(game.includes(token), `GameScene.ts 내부 식별자 «${token}» 가 사라졌다`);
   }
-  for (const cls of ['is-fusion', 'is-evo', 'evo-row', 'codex-evo', 'lr-tag']) {
+  // 도감 무기 카드의 옛 결합 가능 배달원 문구는 PR #166 우표첩 격자·상세 시트로 대체되며 사라졌다
+  assert.ok(!game.includes("'현재 배달원(' + curChar.name + ') 결합 가능'"), '옛 결합 가능 배달원 문구가 남아 있다');
+  assert.ok(!game.includes("')은 결합 불가'"), '옛 결합 불가 배달원 문구가 남아 있다');
+  // 그 밖의 내부 식별자·클래스는 그대로 — 구 도감 카드 클래스(codex-evo-*)만 새 격자(codex-stamp)로 교체됐다
+  for (const cls of ['is-fusion', 'is-evo', 'evo-row', 'codex-stamp', 'lr-tag']) {
     assert.ok(css.includes(cls) || game.includes(cls), `CSS 클래스 «${cls}» 가 사라졌다`);
   }
   // 도감/카드 클래스는 스타일시트에 남아 있어야 한다
