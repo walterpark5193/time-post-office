@@ -29,7 +29,10 @@ import {
 import { ART_POSE, PoseAnim } from '../render/PoseAnim';
 import { ProjectileIconSheet } from '../render/ProjectileIcons';
 import { FieldSpriteSheet } from '../render/FieldSprites';
-import { FloorTileSheet, FLOOR_TILE_SIZE } from '../render/FloorTiles';
+import {
+  FloorTileSheet, FLOOR_TILE_SIZE, FLOOR_LAYER_TUNING, FLOOR_TILE_ALPHA, FLOOR_GRID_ALPHA,
+  FLOOR_VIGNETTE_COLOR, FLOOR_VIGNETTE_MAX_ALPHA,
+} from '../render/FloorTiles';
 import { ExpStampSheet, expStampKindForEnemy, expStampKindForExp } from '../render/ExpStampIcons';
 import {
   EffectPool, EFFECT_BLADE, EFFECT_HOURGLASS, EFFECT_INK, EFFECT_STAMP, EFFECT_STEAM, EFFECT_BELL,
@@ -144,6 +147,8 @@ import {
  *   (PR #114: 본관 10종/한양 4종/서부 4종 전용, spawnWeightMul 0인 적은 스폰 추첨에서 제외). 사운드는 WebAudio 절차 생성 + 음소거 토글.
  * - PR #115: 맵별 AI 일러스트 배경 타일 384px(bg-hq/bg-hanyang/bg-west.png, FloorTiles)을 createPattern으로 깔고
  *   격자선은 타일 위에 그린다. 이미지 로드 전·실패 시에만 기존 절차적 bakeFloorPattern() 192px 폴백.
+ * - PR #169(안 3): 같은 골격 위에 일러스트 언더레이(bg-illust-*.webp · 맵별 불투명도) → 보강 타일 60% → 격자선 95%
+ *   → 가장자리 비네트(중앙 45% 투명 → 모서리 10% #241a10) → 엣지 프레임(bg-edge-*.webp) 순서로 깐다.
  * - 배달 노선 그리기(engine.json game.deliveryRoute): 지나온 길이 6.5초 남고, 그 선이
  *   고리로 닫히면 고리 안쪽 적 전체에 소인 폭발. 이동 동선 자체가 공격이 된다.
  * - 범위 밖: 우체국 확장.
@@ -545,6 +550,9 @@ export class GameScene {
   private readonly floorTilePatterns: (CanvasPattern | null)[] = [];
   /** 스테이지 인덱스별 배경 타일 한 변 크기(px) — 실제 이미지 naturalWidth */
   private readonly floorTileSizes: number[] = [];
+  /** PR #169 안 3: 가장자리 비네트 그라디언트 캐시 — 논리 해상도(lw×lh)가 바뀔 때만 1회 재생성 */
+  private floorVignette: CanvasGradient | null = null;
+  private floorVignetteKey = '';
   // 빌드
   private readonly save: SaveManager;
   private readonly evolutionByWeapon: (EvolutionDef | null)[];
@@ -14399,6 +14407,30 @@ export class GameScene {
 
   /* ---------------- 렌더 ---------------- */
 
+  /** PR #169 안 3: 이미지를 (dx,dy,dw,dh)에 cover 크롭으로 꽉 채워 그린다 — 비율 유지(찌그러짐 없음), 초점으로 크롭 위치 선택 */
+  private drawFloorCover(ctx: CanvasRenderingContext2D, img: HTMLImageElement, dx: number, dy: number,
+    dw: number, dh: number, focusX = 0.5, focusY = 0.5): void {
+    const iw = img.naturalWidth; const ih = img.naturalHeight;
+    if (iw <= 0 || ih <= 0 || dw <= 0 || dh <= 0) return;
+    const scale = Math.max(dw / iw, dh / ih);
+    const sw = Math.min(iw, dw / scale); const sh = Math.min(ih, dh / scale);
+    const sx = Math.max(0, Math.min(iw - sw, focusX * (iw - sw)));
+    const sy = Math.max(0, Math.min(ih - sh, focusY * (ih - sh)));
+    ctx.drawImage(img, sx, sy, sw, sh, dx, dy, dw, dh);
+  }
+
+  /** PR #169 안 3: 가장자리 비네트 그라디언트(단위 원 좌표) — 시안의 타원 프로필 smoothstep(중앙 45%→모서리 105%)을 스톱 9개로 근사 */
+  private makeFloorVignette(ctx: CanvasRenderingContext2D): CanvasGradient {
+    const s2 = Math.SQRT2;
+    const g = ctx.createRadialGradient(0, 0, 0.45 * s2, 0, 0, 1.05 * s2);
+    for (let i = 0; i <= 8; i++) {
+      const t = i / 8;
+      const smooth = t * t * (3 - 2 * t);
+      g.addColorStop(t, `rgba(${FLOOR_VIGNETTE_COLOR}, ${(FLOOR_VIGNETTE_MAX_ALPHA * smooth).toFixed(4)})`);
+    }
+    return g;
+  }
+
   /** 스테이지 바닥 패턴 192px 타일을 오프스크린 캔버스에 1회 그려 패턴으로 반환 */
   private bakeFloorPattern(stage: StageDef): CanvasPattern | null {
     const tile = 192;
@@ -14613,6 +14645,10 @@ export class GameScene {
     // PR #115: 스테이지별 AI 일러스트 배경 타일(384px, 이음매 없는 반복)을 createPattern으로 채운다.
     // 이미지 로드 전·실패 시에는 아래 절차 패턴(192px)으로 폴백한다. 패턴은 스테이지 인덱스별로
     // 1회 만들어 캐시하므로 매 프레임 재생성하지 않는다.
+    // PR #169 안 3: fillRect(stage.floor) 다음에 ① 일러스트 언더레이 ② 보강 타일(60%) ③ 격자선(95%)
+    //   ④ 가장자리 비네트 ⑤ 엣지 프레임 순서로 깐다. 타일 미로드(폴백)면 새 레이어는 그리지 않고 예전
+    //   절차 패턴 외관을 그대로 유지한다. 일러스트·엣지 프레임만 로드 실패하면 조용히 건너뛴다.
+    const layerTune = FLOOR_LAYER_TUNING[stage.pattern];
     const tileImg = this.floorTileSheet.image(stage.pattern);
     let tileDrawn = false;
     if (tileImg !== null) {
@@ -14625,21 +14661,32 @@ export class GameScene {
         }
       }
       if (tilePattern !== null) {
+        // ① 일러스트 언더레이 — 화면 기준 cover 크롭(찌그러짐 없음), 맵별 불투명도
+        const illusImg = this.floorTileSheet.illustration(stage.pattern);
+        if (illusImg !== null) {
+          ctx.globalAlpha = layerTune.illustAlpha;
+          this.drawFloorCover(ctx, illusImg, 0, 0, lw, lh);
+          ctx.globalAlpha = 1;
+        }
+        // ② 보강 타일 패턴 — 기존 격자 스크롤과 같은 오프셋 정렬
         const tile = this.floorTileSizes[stageIdx] || FLOOR_TILE_SIZE;
         const offX = -(((camX % tile) + tile) % tile);
         const offY = -(((camY % tile) + tile) % tile);
         if (typeof tilePattern.setTransform === 'function') {
           tilePattern.setTransform(new DOMMatrix().translate(offX, offY));
         }
+        ctx.globalAlpha = FLOOR_TILE_ALPHA;
         ctx.fillStyle = tilePattern;
         ctx.fillRect(0, 0, lw, lh);
+        ctx.globalAlpha = 1;
         tileDrawn = true;
       }
     }
-    // 격자선: 배경 타일 위에 그려 텍스처에 파묻히지 않게 한다 (타일 미로드 폴백에서는 예전처럼
-    // 격자선 → 반투명 획 패턴 순서라 외관이 그대로다 — PR #115)
+    // ③ 격자선: 배경 타일 위에 그려 텍스처에 파묻히지 않게 한다 (타일 미로드 폴백에서는 예전처럼
+    // 격자선 → 반투명 획 패턴 순서라 외관이 그대로다 — PR #115). 안 3에서는 95% 불투명.
     ctx.strokeStyle = stage.tileLine;
     ctx.lineWidth = 1.5;
+    if (tileDrawn) ctx.globalAlpha = FLOOR_GRID_ALPHA;
     ctx.beginPath();
     for (let x = -(camX & (cell - 1)); x <= lw; x += cell) {
       ctx.moveTo(x + 0.5, 0); ctx.lineTo(x + 0.5, lh);
@@ -14648,6 +14695,30 @@ export class GameScene {
       ctx.moveTo(0, y + 0.5); ctx.lineTo(lw, y + 0.5);
     }
     ctx.stroke();
+    ctx.globalAlpha = 1;
+    // ④ 가장자리 비네트(중앙 45% 반경 투명 → 모서리 최대 10% #241a10) → ⑤ 엣지 프레임
+    if (tileDrawn) {
+      const vKey = lw + 'x' + lh;
+      if (this.floorVignette === null || this.floorVignetteKey !== vKey) {
+        this.floorVignette = this.makeFloorVignette(ctx);
+        this.floorVignetteKey = vKey;
+      }
+      // 단위 원 좌표(반지름 1 = 화면 반폭/반높이)로 그려 타원형 radial 프로필을 만든다
+      ctx.save();
+      ctx.translate(lw * 0.5, lh * 0.5);
+      ctx.scale(lw * 0.5, lh * 0.5);
+      ctx.fillStyle = this.floorVignette;
+      ctx.fillRect(-1, -1, 2, 2);
+      ctx.restore();
+      const edgeImg = this.floorTileSheet.edgeFrame(stage.pattern);
+      if (edgeImg !== null) {
+        // 16:9 프레임을 cover 크롭(세로 모바일 화면에서는 중앙이 복잡해지지 않게 약화)
+        const portrait = lh > lw;
+        ctx.globalAlpha = layerTune.edgeAlpha * (portrait ? layerTune.edgeAlphaPortrait : 1);
+        this.drawFloorCover(ctx, edgeImg, 0, 0, lw, lh);
+        ctx.globalAlpha = 1;
+      }
+    }
 
     // 스테이지 절차 패턴(폴백): 192px 타일을 오프스크린 캔버스에 1회 베이킹해
     // createPattern으로 채운다 (매 프레임 타일별 path 재구성 방지 — PR #6 Major)
