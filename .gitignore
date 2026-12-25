@@ -2,6 +2,11 @@ node_modules/
 dist/
 # 앱인토스(토스) 타깃 빌드 산출물 (npm run build:toss)
 dist-toss/
+# 데스크톱(Electron) 타깃 빌드 산출물 (npm run build:desktop)
+dist-desktop/
+# Electron 래퍼 의존성·패키징 산출물 (desktop/)
+desktop/node_modules/
+desktop/release/
 .DS_Store
 *.local
 .vite/

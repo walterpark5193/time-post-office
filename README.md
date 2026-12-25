@@ -19,6 +19,17 @@ npm run build     # typecheck + vite build → dist/
 npm run preview   # 빌드 결과 확인
 ```
 
+PC 데스크톱 래퍼(Electron, 스팀·스토브용 `.exe` 프로토타입):
+
+```bash
+npm run build:desktop    # VITE_BUILD_TARGET=desktop → dist-desktop/
+npm run desktop:install  # desktop/ 의존성 설치 (최초 1회)
+npm run desktop:dev      # Electron 창으로 실행
+npm run desktop:pack:win # Windows NSIS·portable 패키징 (Windows 권장)
+```
+
+자세한 동작·저장 위치·다음 단계는 [`desktop/README.md`](desktop/README.md) 를 보세요.
+
 `npm run dev` 로 본게임이 바로 실행됩니다. 벤치는 주소 끝에 **`?bench=1`**, 디버그 패널은 **`?debug=1`** 을 붙이세요.
 GitHub Pages 배포 주소는 `https://<user>.github.io/time-post-office/?bench=1` 입니다.
 
@@ -51,6 +62,8 @@ src/
   bench/
     BenchScene.ts          # Phase 0 벤치 씬 (?bench=1 전용, 동적 청크)
     BenchMetrics.ts        # 10초 링버퍼·p95·<30fps 지속 계측
+desktop/                   # PC 래퍼(Electron) — main.cjs·preload.cjs·package.json·build/아이콘
+desktop/README.md          # 데스크톱 빌드·실행·저장 위치·Steamworks/스토브 다음 단계
 scripts/subset-font.mjs    # Pretendard 사용 글자만 서브셋 → public/fonts
 public/fonts/tpo-subset.woff2
 .github/workflows/deploy.yml
