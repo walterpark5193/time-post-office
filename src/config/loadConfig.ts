@@ -56,13 +56,13 @@ const TRAIT_KEYS = ['attack', 'speed', 'haste', 'crit', 'armor', 'magnet', 'vita
 const CHARACTER_RULE_KINDS = [
   'specialist', 'dashInk', 'lightLoadout', 'thorns', 'routeMaster', 'overclockFever'
 ];
-// 배달원별 선호 무기 풀(하드 필터 26종 — Wave 6 합체 24종 + 시작 무기 결합 6종 = 결합 30종, 공통 48종 전원 합체 참여)
+// 배달원별 선호 무기 풀(하드 필터 26종 — Wave 6 합체 24종 + 시작 무기 융합 6종 = 융합 30종, 공통 48종 전원 합체 참여)
 const PREFERRED_POOL_SIZE = 26;        // 캐릭터당 선호 무기 수
 const PREFERRED_MIN_CHARS = 3;         // 비시작 일반 무기당 최소 등장 캐릭터 수
 const PREFERRED_MAX_CHARS = 4;         // 비시작 일반 무기당 최대 등장 캐릭터 수
 const PREFERRED_FUSIONS_PER_CHAR_MIN = 8;  // 캐릭터당 합체 쌍이 모두 풀에 포함되는 최소 합체 수
-const PREFERRED_FUSION_CHARS_MIN = 2;      // 합체 1종당 둘 다 선호하는 최소 캐릭터 수 (시작 무기 결합은 1명)
-const FUSION_MAX_PARTICIPANTS = 2;     // 한 무기가 참여할 수 있는 결합 최대 수 (시작 무기 결합 추가로 2개 허용)
+const PREFERRED_FUSION_CHARS_MIN = 2;      // 합체 1종당 둘 다 선호하는 최소 캐릭터 수 (시작 무기 융합은 1명)
+const FUSION_MAX_PARTICIPANTS = 2;     // 한 무기가 참여할 수 있는 융합 최대 수 (시작 무기 융합 추가로 2개 허용)
 const PREFERRED_MAX_SAME_BEHAVIOR = 2; // 캐릭터 풀 안 같은 behavior 최대 종수
 const PREFERRED_EVO_PASSIVE_MIN = 10;  // 진화 패시브(시작 무기 포함) 최소 종수
 const PREFERRED_EVO_PASSIVE_MAX = 12;  // 진화 패시브(시작 무기 포함) 최대 종수
@@ -476,7 +476,7 @@ export function validateEngineConfig(raw: unknown): EngineConfig {
     str(o, 'stampText', 'game.evolutions[' + i + ']');
     if (!weaponIds.has(o.weaponId as string)) fail('game.evolutions[' + i + '].weaponId', '존재하는 무기 id');
     if ((weapons.find((w) => isObj(w) && w.id === o.weaponId) as Record<string, unknown>).fusionOnly === true) {
-      fail('game.evolutions[' + i + '].weaponId', '결합 전용 무기는 추가 승급 불가');
+      fail('game.evolutions[' + i + '].weaponId', '융합 전용 무기는 추가 승급 불가');
     }
     if (!passiveIds.has(o.passiveId as string)) fail('game.evolutions[' + i + '].passiveId', '존재하는 패시브 id');
     if (evoWeapons.has(o.weaponId as string)) fail('game.evolutions[' + i + '].weaponId', '무기당 승급 1종');
@@ -499,8 +499,8 @@ export function validateEngineConfig(raw: unknown): EngineConfig {
   });
 
   // 합체 진화 30종 (game.fusions) — 무기 쌍 → 합체 무기. 진화와 별도 분류
-  // 한 무기는 최대 2개 결합의 재료가 될 수 있다 (시작 무기 결합 6종이 기존 공통 무기와 짝을 이루는 구조).
-  // 같은 무기 쌍의 결합은 중복될 수 없다.
+  // 한 무기는 최대 2개 융합의 재료가 될 수 있다 (시작 무기 융합 6종이 기존 공통 무기와 짝을 이루는 구조).
+  // 같은 무기 쌍의 융합은 중복될 수 없다.
   const fusions = game.fusions;
   if (!Array.isArray(fusions) || fusions.length === 0) fail('game.fusions', '비어 있지 않은 배열');
   const fusionWeaponIds = new Set<string>();
@@ -515,21 +515,21 @@ export function validateEngineConfig(raw: unknown): EngineConfig {
     const wa = o.weaponA as string;
     const wb = o.weaponB as string;
     if (!weaponIds.has(wid)) fail(p + '.weaponId', '존재하는 무기 id');
-    if (fusionWeaponIds.has(wid)) fail(p + '.weaponId', '결합 무기당 정의 1종');
+    if (fusionWeaponIds.has(wid)) fail(p + '.weaponId', '융합 무기당 정의 1종');
     fusionWeaponIds.add(wid);
     const defW = weapons.find((w) => isObj(w) && w.id === wid) as Record<string, unknown>;
     if (defW.fusionOnly !== true) fail(p + '.weaponId', 'fusionOnly 무기 id');
     if (wa === wb) fail(p + '.weaponB', 'weaponA 와 다른 무기 id');
     const pairKey = [wa, wb].sort().join('+');
-    if (fusionPairUsed.has(pairKey)) fail(p, '같은 무기 쌍의 결합 중복');
+    if (fusionPairUsed.has(pairKey)) fail(p, '같은 무기 쌍의 융합 중복');
     fusionPairUsed.add(pairKey);
     for (const [key, val] of [['weaponA', wa], ['weaponB', wb]] as [string, string][]) {
       if (!weaponIds.has(val)) fail(p + '.' + key, '존재하는 무기 id');
       const src = weapons.find((w) => isObj(w) && w.id === val) as Record<string, unknown>;
-      if (src.fusionOnly === true) fail(p + '.' + key, '일반 무기 id (결합 무기는 재료가 될 수 없다)');
+      if (src.fusionOnly === true) fail(p + '.' + key, '일반 무기 id (융합 무기는 재료가 될 수 없다)');
       const use = (fusionUseCount.get(val) ?? 0) + 1;
       if (use > FUSION_MAX_PARTICIPANTS) {
-        fail(p + '.' + key, '다른 결합과 합쳐 한 무기당 결합 참여 최대 ' + FUSION_MAX_PARTICIPANTS + '개 (현재 ' + use + '개)');
+        fail(p + '.' + key, '다른 융합과 합쳐 한 무기당 융합 참여 최대 ' + FUSION_MAX_PARTICIPANTS + '개 (현재 ' + use + '개)');
       }
       fusionUseCount.set(val, use);
     }
@@ -549,14 +549,14 @@ export function validateEngineConfig(raw: unknown): EngineConfig {
     }
     // 연쇄 상한: 합체 무기 chain + 레벨 보너스 2 + chainBonus <= maxChainTargets
     if ((defW.chain as number) + 2 + (o.chainBonus as number) > (tuning.maxChainTargets as number)) {
-      fail(p + '.chainBonus', '결합 무기 chain + 2 + chainBonus <= maxChainTargets');
+      fail(p + '.chainBonus', '융합 무기 chain + 2 + chainBonus <= maxChainTargets');
     }
   });
   // fusionOnly 무기는 반드시 합체 정의 1종에 연결돼야 한다 (누락된 합체 전용 무기 금지)
   weapons.forEach((w, i) => {
     const o = w as Record<string, unknown>;
     if (o.fusionOnly === true && !fusionWeaponIds.has(o.id as string)) {
-      fail('game.weapons[' + i + '].fusionOnly', 'game.fusions[].weaponId 와 연결된 결합 무기');
+      fail('game.weapons[' + i + '].fusionOnly', 'game.fusions[].weaponId 와 연결된 융합 무기');
     }
   });
 
@@ -846,7 +846,7 @@ export function validateEngineConfig(raw: unknown): EngineConfig {
   // ── 배달원별 선호 무기 풀(preferredWeaponIds) 검증 ──
   // 캐릭터마다 26종 · 비시작 일반 무기(!startOnly && !fusionOnly)만 · 중복 없음.
   // 비시작 일반 무기 48종은 각각 3~4명의 풀에 등장(총 6명×26 = 156칸), 캐릭터마다 합체 쌍이
-  // 모두 풀에 포함되는 공통 결합 최소 8종 + 시작 무기 결합 1종(그 캐릭터 시작 무기 + 선호 풀 파트너).
+  // 모두 풀에 포함되는 공통 융합 최소 8종 + 시작 무기 융합 1종(그 캐릭터 시작 무기 + 선호 풀 파트너).
   // 같은 behavior 최대 2종 · 진화 패시브(시작 무기 포함) 9~10종 · 단일 패시브 최대 3종.
   const normalWeaponIds: string[] = [];
   const weaponBehavior = new Map<string, string>();
@@ -928,8 +928,8 @@ export function validateEngineConfig(raw: unknown): EngineConfig {
         + PREFERRED_MIN_CHARS + '~' + PREFERRED_MAX_CHARS + '명 (현재 ' + n + '명)');
     }
   }
-  // 합체 쌍 — 캐릭터마다 결합 쌍이 모두 풀(시작 무기 포함)에 들어오는 결합 최소 N종 · 공통 결합은 둘 다 선호하는 캐릭터 최소 2명
-  // 시작 무기(startOnly)가 낀 결합은 그 캐릭터의 시작 무기 + 선호 풀의 파트너로만 도달할 수 있으므로 1명이면 충분하다.
+  // 합체 쌍 — 캐릭터마다 융합 쌍이 모두 풀(시작 무기 포함)에 들어오는 융합 최소 N종 · 공통 융합은 둘 다 선호하는 캐릭터 최소 2명
+  // 시작 무기(startOnly)가 낀 융합은 그 캐릭터의 시작 무기 + 선호 풀의 파트너로만 도달할 수 있으므로 1명이면 충분하다.
   const startOnlyIds = new Set<string>();
   weapons.forEach((w) => { if (isObj(w) && w.startOnly === true) startOnlyIds.add(w.id as string); });
   const fusionCharCount = new Map<string, number>();
@@ -953,7 +953,7 @@ export function validateEngineConfig(raw: unknown): EngineConfig {
       }
     });
     if (covered < PREFERRED_FUSIONS_PER_CHAR_MIN) {
-      fail('game.characters[' + i + '].preferredWeaponIds', '결합 쌍이 모두 풀에 포함되는 결합 최소 '
+      fail('game.characters[' + i + '].preferredWeaponIds', '융합 쌍이 모두 풀에 포함되는 융합 최소 '
         + PREFERRED_FUSIONS_PER_CHAR_MIN + '종 (현재 ' + covered + '종)');
     }
   });
@@ -965,7 +965,7 @@ export function validateEngineConfig(raw: unknown): EngineConfig {
     const need = involvesStart ? 1 : PREFERRED_FUSION_CHARS_MIN;
     if (n < need) {
       fail('game.fusions[' + i + ']', involvesStart
-        ? '시작 무기 결합의 파트너가 그 캐릭터 선호 풀에 없다 (현재 ' + n + '명)'
+        ? '시작 무기 융합의 파트너가 그 캐릭터 선호 풀에 없다 (현재 ' + n + '명)'
         : '둘 다 선호하는 캐릭터 최소 ' + PREFERRED_FUSION_CHARS_MIN + '명 (현재 ' + n + '명)');
     }
   });

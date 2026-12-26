@@ -58,7 +58,7 @@ test('레벨업 무기 카드 sub — 역할 · 피해 · 재사용 1줄, 진화
   assert.ok(!game.includes('private fusionHintForWeapon'), 'fusionHintForWeapon 메서드가 남아 있다');
   assert.equal(occurrences(stripComments(game), 'evolutionHintForWeapon'), 0);
   assert.equal(occurrences(stripComments(game), 'fusionHintForWeapon'), 0);
-  // 「결합 가능」 배지(.card-fuse-ready)는 제거 — 이제 같은 조합식 색 테두리(recipeGroup)가 표시를 맡는다 (PR #164)
+  // 「융합 가능」 배지(.card-fuse-ready)는 제거 — 이제 같은 조합식 색 테두리(recipeGroup)가 표시를 맡는다 (PR #164)
   assert.ok(!code.includes('fuseReady'), '옛 fuseReady 배지 필드가 남아 있다');
   assert.ok(!game.includes('fusionReadyForWeaponCard'), '옛 fusionReadyForWeaponCard 메서드가 남아 있다');
   // 데이터 — 모든 비합체 무기는 빠짐없이 역할·피해·재사용 문구가 만들어진다
@@ -76,7 +76,7 @@ test('레벨업 합체 카드 sub — f.desc 1줄 (Lv.8 고정 · 진화 불가 
     '합체 카드에 「Lv.8 고정 · 진화 불가」 문구가 남아 있다');
   assert.ok(!code.includes('추가 승급 불가'), '「추가 진화 불가」 문구가 남아 있다');
   assert.ok(!code.includes('두 무기의 승급은 사라집니다'), '「두 무기의 진화는 사라집니다」 문구가 남아 있다');
-  assert.ok(!code.includes("→ 결합 · Lv."), '재료 무기 나열 문구가 남아 있다');
+  assert.ok(!code.includes("→ 융합 · Lv."), '재료 무기 나열 문구가 남아 있다');
   assert.ok(engine.game.weaponMaxLevel === 8 && FUS.length > 0);
   for (const f of FUS.slice(0, 3)) {
     assert.equal(typeof f.desc, 'string');
@@ -226,7 +226,7 @@ test('팝업 내용 — 무기·합체는 도감 드로어 재사용, 보조 장
   const head = stripComments(methodBody(game, 'private fillQuickCodexHead(iconId: string, name: string, kinds: Array<\'evo\' | \'fusion\' | \'route\'>): void {'));
   assert.ok(head.includes("badge.className = 'codex-badge ' + (kind === 'evo' ? 'is-evo' : kind === 'fusion' ? 'is-fusion' : 'is-route');"));
   assert.ok(head.includes("badge.prepend(createCodexBadgeIcon(kind));"), '팝업 배지에 도감 배지 아이콘이 없다');
-  assert.ok(head.includes("badge.textContent = kind === 'evo' ? '승급' : kind === 'fusion' ? '결합' : '배달 노선';"));
+  assert.ok(head.includes("badge.textContent = kind === 'evo' ? '승급' : kind === 'fusion' ? '융합' : '배달 노선';"));
   // 미발견 가림 — 보조 장비 팝업의 진화 무기 목록도 isDiscovered 규칙
   const links = stripComments(methodBody(game, 'private buildQuickCodexPassiveLinks(passiveIdx: number): HTMLElement {'));
   assert.ok(links.includes('const mats = this.evolutionMatsForPassive(passiveIdx);'), '진화 재료를 evolutionMatsForPassive 로 모으지 않는다');

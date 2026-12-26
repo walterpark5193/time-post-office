@@ -226,7 +226,7 @@ test('index.html — data-i18n 정적 문구 · data-autofit 대상 · <title da
   assert.ok(html.includes('data-i18n-aria-label="일시정지"') && html.includes('data-i18n-title="일시정지"'), 'aria/title i18n 누락');
   assert.ok(html.includes('data-i18n-aria-label="뒤로"'), '뒤로 버튼 aria i18n');
   assert.ok(html.includes('data-i18n-aria-label="닫기"'), '닫기 aria i18n');
-  assert.ok(html.includes('data-i18n="승급·결합 조합표"'), '조합표 제목 data-i18n');
+  assert.ok(html.includes('data-i18n="승급·융합 조합표"'), '조합표 제목 data-i18n');
   // 자동 축소 대상 — 버튼·탭·토글·제목 등
   const autofitCount = (html.match(/data-autofit/g) ?? []).length;
   assert.ok(autofitCount >= 60, `data-autofit 대상이 너무 적다: ${autofitCount}`);
@@ -236,7 +236,7 @@ test('index.html — data-i18n 정적 문구 · data-autofit 대상 · <title da
   assert.ok(/class="codex-tab[^"]*"[^>]*data-autofit/.test(html), '도감 탭에 data-autofit 없다');
   // 기존 마크업 계약 유지(테스트가 단언하던 조각)
   assert.ok(html.includes('aria-label="닫기" title="닫기"'), '닫기 버튼 aria/title 순서가 깨졌다');
-  assert.ok(html.includes('>승급·결합 조합표</h2>'), '조합표 제목 텍스트가 바뀌었다');
+  assert.ok(html.includes('>승급·융합 조합표</h2>'), '조합표 제목 텍스트가 바뀌었다');
   assert.ok(html.includes('id="card-mode-row" class="card-mode-row hidden"'), '#card-mode-row 마크업');
 });
 

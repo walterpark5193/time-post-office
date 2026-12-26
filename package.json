@@ -22,7 +22,7 @@
     "test:save-v9": "esbuild tests/save-v9.test.ts --bundle --platform=node --format=esm --outfile=/tmp/save-v9-test.mjs && node --test /tmp/save-v9-test.mjs",
     "test:ads": "esbuild tests/ads.test.ts --bundle --platform=node --format=esm --outfile=/tmp/ads-test.mjs && node --test /tmp/ads-test.mjs",
     "test:checkpoint-v3": "esbuild tests/checkpoint-v3.test.ts --bundle --platform=node --format=esm --outfile=/tmp/checkpoint-v3-test.mjs && node --test /tmp/checkpoint-v3-test.mjs",
-    "test": "npm run test:storage && npm run test:screen && npm run test:save && npm run test:save-v9 && npm run test:ads && npm run test:checkpoint-v3 && npm run test:iap && npm run test:qa-core && npm run test:qa-save && npm run test:qa-config && npm run test:shuffle-bag && npm run test:stage-map && npm run test:toggle-toast && npm run test:toast-cleanup && npm run test:icon-buttons && npm run test:skill-buttons && npm run test:duplicate-ui && npm run test:build-chip-trait && npm run test:char-copy && npm run test:route-badge && npm run test:axis-icons && npm run test:levelup-controls-pin && npm run test:levelup-codex && npm run test:terminology && npm run test:levelup-recipe-color && npm run test:codex-weapons-grid && npm run test:i18n && npm run test:ingame-bg && npm run test:title-screen && npm run test:build-evo-badge && npm run test:weapon-fusion-coverage",
+    "test": "npm run test:storage && npm run test:screen && npm run test:save && npm run test:save-v9 && npm run test:ads && npm run test:checkpoint-v3 && npm run test:iap && npm run test:qa-core && npm run test:qa-save && npm run test:qa-config && npm run test:shuffle-bag && npm run test:stage-map && npm run test:toggle-toast && npm run test:toast-cleanup && npm run test:icon-buttons && npm run test:skill-buttons && npm run test:duplicate-ui && npm run test:build-chip-trait && npm run test:char-copy && npm run test:route-badge && npm run test:axis-icons && npm run test:levelup-controls-pin && npm run test:levelup-codex && npm run test:terminology && npm run test:levelup-recipe-color && npm run test:codex-weapons-grid && npm run test:i18n && npm run test:ingame-bg && npm run test:title-screen && npm run test:build-evo-badge && npm run test:weapon-fusion-coverage && npm run test:weapon-tags",
     "test:qa-core": "esbuild tests/qa-core.test.ts --bundle --platform=node --format=esm --outfile=/tmp/qa-core.mjs && node --test /tmp/qa-core.mjs",
     "test:qa-save": "esbuild tests/qa-save.test.ts --bundle --platform=node --format=esm --outfile=/tmp/qa-save.mjs && node --test /tmp/qa-save.mjs",
     "test:qa-config": "esbuild tests/qa-config.test.ts --bundle --platform=node --format=esm --outfile=/tmp/qa-config.mjs && node --test /tmp/qa-config.mjs",
@@ -48,7 +48,8 @@
     "test:build-evo-badge": "esbuild tests/build-evo-badge.test.ts --bundle --platform=node --format=esm --outfile=/tmp/build-evo-badge.mjs && node --test /tmp/build-evo-badge.mjs",
     "test:weapon-fusion-coverage": "esbuild tests/weapon-fusion-coverage.test.ts --bundle --platform=node --format=esm --outfile=/tmp/weapon-fusion-coverage.mjs && node --test /tmp/weapon-fusion-coverage.mjs",
     "i18n:extract": "node scripts/i18n-extract.mjs",
-    "test:iap": "esbuild tests/iap.test.ts --bundle --platform=node --format=esm --outfile=/tmp/iap-test.mjs && node --test /tmp/iap-test.mjs"
+    "test:iap": "esbuild tests/iap.test.ts --bundle --platform=node --format=esm --outfile=/tmp/iap-test.mjs && node --test /tmp/iap-test.mjs",
+    "test:weapon-tags": "esbuild tests/weapon-tags.test.ts --bundle --platform=node --format=esm --outfile=/tmp/weapon-tags.mjs && node --test /tmp/weapon-tags.mjs"
   },
   "devDependencies": {
     "subset-font": "^2.4.0",

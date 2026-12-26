@@ -5,7 +5,7 @@
  *   진화형은 기본 무기의 behavior 를 그대로 이어받고(진화 데이터에 behavior 없음), 합체 포함.
  * ② 도감 「무기」 탭 (PR #166 우표첩 격자) — 발견한 route-link 무기 칸에만 작은 노선 표시·상세 시트에는
  *   「배달 노선」 배지(.codex-badge.is-route) · 미발견(??? 가림) 칸에는 숨김 · aria-label 에도 「배달 노선」 포함.
- * ③ 레벨업·진화 선택 카드 축 태그 weaponAxisLabel('route-link') === '배달 노선'.
+ * ③ 레벨업·승급·융합 선택 카드 태그 — route-link 무기는 태그 8분류 'route' · 화면 라벨 「배달 노선」.
  * ④ CSS — .codex-badge.is-route 가 진화·합체 배지와 같은 크기 규칙을 쓰고 색으로 구분된다.
  *
  * 실행 (저장소 루트에서):
@@ -16,6 +16,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import { WEAPON_TAGS, weaponPrimaryTag } from '../src/game/weaponTags';
 
 const root = process.cwd();
 const read = (rel: string): string => fs.readFileSync(path.join(root, rel), 'utf8');
@@ -91,9 +92,9 @@ test('도감 상세 시트 — 발견한 route-link 무기에만 「배달 노�
   // 미발견 셀은 제목 ??? 외에는 아무것도 그리지 않는다(스포일러·문장 없음)
   assert.ok(open.includes("if (!known) {\n      titleEl.textContent = '???';"), '미발견 셀 시트 제목이 ??? 가 아니다');
   assert.ok(open.includes('bodyEl.classList.add(\'is-unknown\');'), '미발견 셀 본문 표시가 없다');
-  // 발견 분기(결합 / 승급·기본) 두 곳에서만 route 배지를 붙인다
+  // 발견 분기(융합 / 승급·기본) 두 곳에서만 route 배지를 붙인다
   assert.equal(occurrences(open, 'if (this.isRouteLinkWeapon(w)) this.appendCodexSheetRouteBadge(badgeEl);'), 2,
-    '발견한 결합·승급/기본 두 분기에서만 배달 노선 배지를 붙여야 한다');
+    '발견한 융합·승급/기본 두 분기에서만 배달 노선 배지를 붙여야 한다');
   const routeFn = stripComments(methodBody(game, 'private appendCodexSheetRouteBadge('));
   assert.equal(occurrences(routeFn, "routeBadge.className = 'codex-badge codex-sheet-badge is-route';"), 1);
   assert.equal(occurrences(routeFn, "routeBadge.textContent = '배달 노선';"), 1);
@@ -119,13 +120,23 @@ test('도감 무기 카드 aria-label — 실제로 route-link 무기만 「배�
   assert.equal(prefix('national_mail_net'), '');
 });
 
-/* ③ 레벨업·진화 선택 카드 축 태그 */
-test('weaponAxisLabel — route-link 축 태그는 「배달 노선」', () => {
-  const fn = methodBody(game, 'private weaponAxisLabel(w: WeaponDef): string {');
-  assert.ok(fn.includes("case 'route-link': return '배달 노선';"), "route-link 축 태그가 '배달 노선' 이 아니다");
-  assert.ok(!fn.includes("case 'route-link': return '노선';"), '옛 「노선」 태그가 남아 있다');
-  // 다른 축 태그는 그대로
-  assert.ok(fn.includes("case 'trail': return '장판';"), 'trail 축 태그가 바뀌었다');
+/* ③ 레벨업·승급·융합 선택 카드 태그 — route-link 는 8분류 'route' · 라벨 「배달 노선」 */
+test('태그 8분류 — route-link 무기는 태그 route, 화면 라벨은 「배달 노선」 (PR #156 표시 보존)', () => {
+  const weapons: Array<{ id: string; behavior: string }> = engine.game.weapons;
+  for (const id of ['delivery_signpost', 'postcode_beacon', 'sticky_postcode_net']) {
+    const w = weapons.find((x) => x.id === id)!;
+    assert.equal(weaponPrimaryTag(w), 'route', `${id} 가 route 태그가 아니다`);
+  }
+  assert.equal(WEAPON_TAGS.route.label, '배달 노선', 'route 태그 화면 라벨이 「배달 노선」 이 아니다');
+  assert.equal(WEAPON_TAGS.route.categoryName, '노선', 'route 태그 분류 이름이 「노선」 이 아니다');
+  // 선택 카드 3곳은 모두 weaponTagChoice 로 태그 라벨·id 를 싣는다(behavior 하드코딩 switch 없음)
+  assert.ok(!game.includes('weaponAxisLabel'), '옛 weaponAxisLabel switch 가 남아 있다');
+  const helper = methodBody(game, 'private weaponTagChoice(w: WeaponDef)');
+  assert.ok(helper.includes('WEAPON_TAGS[weaponTag].label'), '카드 태그 라벨이 WEAPON_TAGS 에서 오지 않는다');
+  // 다른 태그는 그대로 — trail(장판)은 제어, route-link 만 노선
+  assert.equal(weaponPrimaryTag({ behavior: 'trail' }), 'control');
+  assert.equal(weaponPrimaryTag({ behavior: 'chain' }), 'control');
+  assert.equal(WEAPON_TAGS.control.label, '제어');
 });
 
 /* ④ CSS */
@@ -139,4 +150,7 @@ test('CSS — .codex-badge.is-route 는 황동 계열 배지, 진화·합체와 
   const sizeBlock = css.slice(css.indexOf('.codex-badge.is-evo,'), css.indexOf('.codex-badge.is-evo,') + 220);
   assert.ok(sizeBlock.includes('.codex-badge.is-route {') && sizeBlock.includes('font-size: var(--fs-caption);')
     && sizeBlock.includes('padding: 1px 6px;'), 'route 배지가 진화·합체 배지와 같은 크기 규칙에 없다');
+  // 배달 노선 배지 data-weapon-tag="route" — route 태그 색 토큰과 같은 값
+  assert.ok(css.includes('--tag-route-ink: #6b501e;') && css.includes('--tag-route-tint: rgba(154, 122, 58, 0.14);'),
+    'route 태그 색 토큰이 .codex-badge.is-route 값과 다르다');
 });

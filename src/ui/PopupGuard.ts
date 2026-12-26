@@ -1,6 +1,7 @@
 import { appendHighlightedText, showToast } from '../utils/uiHelpers';
 import { applySkillIcon, fusionIconParts } from './SkillIcons';
-import { createAxisIcon, createAxisIconByName } from './axisIcons';
+import { createWeaponTagIcon } from './axisIcons';
+import type { WeaponTagId } from '../game/weaponTags';
 
 /** pointerup 좌표가 해당 엘리먼트의 화면 사각형 안인지 확인한다 (Minor 1). */
 function isPointInsideRect(el: HTMLElement, clientX: number, clientY: number): boolean {
@@ -152,7 +153,7 @@ export class PopupCardModal {
   }
 
   /** 레벨업 3지선다 등 동적 카드 내용으로 교체한다 (카드 개수는 3개 고정). */
-  setCards(cards: ReadonlyArray<{ id: string; tag: string; axis?: string; axisIcon?: string; name: string; sub: string; iconId?: string; recipeGroup?: number }>): void {
+  setCards(cards: ReadonlyArray<{ id: string; tag: string; axis?: string; weaponTag?: WeaponTagId; name: string; sub: string; iconId?: string; recipeGroup?: number }>): void {
     for (let i = 0; i < this.cards.length; i++) {
       const btn = this.cards[i];
       const card = cards[i];
@@ -173,7 +174,7 @@ export class PopupCardModal {
       const axis = btn.querySelector<HTMLElement>('.card-axis');
       const name = btn.querySelector('.card-name');
       const sub = btn.querySelector<HTMLElement>('.card-sub');
-      // 조합식 색 묶음 — 같은 승급·결합 조합식에 엮인 카드가 2장 이상 뜨면 같은 색 번호(0..2) 테두리
+      // 조합식 색 묶음 — 같은 승급·융합 조합식에 엮인 카드가 2장 이상 뜨면 같은 색 번호(0..2) 테두리
       const recipeGroup = typeof card.recipeGroup === 'number' ? card.recipeGroup : -1;
       btn.classList.toggle('is-recipe-linked', recipeGroup >= 0);
       if (recipeGroup >= 0) btn.dataset.recipeGroup = String(recipeGroup);
@@ -181,14 +182,18 @@ export class PopupCardModal {
       if (tag) tag.textContent = card.tag;
       if (axis) {
         const hasAxis = typeof card.axis === 'string' && card.axis.length > 0;
-        // 무기 행동 축 태그(.card-axis) — 글자 앞에 인라인 SVG 아이콘을 붙인다.
-        // 아이콘: 카드가 들고 온 axisIcon(behavior+조건에서 파생) 우선, 없으면 라벨→아이콘 표로 찾는다.
-        // 텍스트 노드로 라벨을 남기므로 .card-axis.textContent 는 그대로 라벨이다(아이콘은 aria-hidden).
+        // 무기 태그 8분류(.card-axis) — 글자 앞에 인라인 SVG 아이콘을 붙이고 data-weapon-tag 로 색을 고른다.
+        // 아이콘·색: 카드가 들고 온 weaponTag(behavior→태그 8분류)를 쓴다. 텍스트 노드로 라벨을 남기므로
+        // .card-axis.textContent 는 그대로 라벨이다(아이콘은 aria-hidden).
         axis.textContent = '';
         if (hasAxis) {
-          const ico = createAxisIconByName(card.axisIcon) ?? createAxisIcon(card.axis!);
+          if (card.weaponTag) axis.dataset.weaponTag = card.weaponTag;
+          else delete axis.dataset.weaponTag;
+          const ico = createWeaponTagIcon(card.weaponTag);
           if (ico) axis.appendChild(ico);
           axis.appendChild(document.createTextNode(card.axis!));
+        } else {
+          delete axis.dataset.weaponTag;
         }
         axis.classList.toggle('hidden', !hasAxis);
       }

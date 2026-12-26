@@ -69,12 +69,20 @@ public/fonts/tpo-subset.woff2
 .github/workflows/deploy.yml
 ```
 
-## 무기 결합 규칙
+## 무기 융합 규칙
 
-새 기본 무기를 낼 때는 결합 1개를 반드시 함께 낸다 — 시작 무기는 그 캐릭터가 뽑을 수 있는 일반 무기와 짝짓고,
-결과물은 `fusionOnly`(Lv.8 고정 · 추가 승급 불가), 한 무기의 결합 참여는 최대 2개, 아이콘은 `fuse:A+B` 합성이다.
-전문과 현재 구성(무기 84종 · 결합 30종)은 [`docs/weapon-fusion-rule.md`](docs/weapon-fusion-rule.md),
+새 기본 무기를 낼 때는 융합 1개를 반드시 함께 낸다 — 시작 무기는 그 캐릭터가 뽑을 수 있는 일반 무기와 짝짓고,
+결과물은 `fusionOnly`(Lv.8 고정 · 추가 승급 불가), 한 무기의 융합 참여는 최대 2개, 아이콘은 `fuse:A+B` 합성이다.
+전문과 현재 구성(무기 84종 · 융합 30종)은 [`docs/weapon-fusion-rule.md`](docs/weapon-fusion-rule.md),
 규칙 강제 테스트는 `tests/weapon-fusion-coverage.test.ts`(`npm run test:weapon-fusion-coverage`)다.
+
+## 무기 태그 8분류 · 세트 시너지 설계
+
+무기 카드의 태그 칩(`.card-axis`)은 **폭발 · 투사 · 추적 · 근접 · 궤도 · 제어 · 소환 · 배달 노선** 8개 큰 분류로 묶는다
+(내부 `behavior` 33종과 전투 수치는 그대로). 8개 분류 정의 표·behavior 전수 매핑·색 토큰·아이콘·향후 2세트 / 3세트
+시너지 초안(미구현)은 [`docs/weapon-tag-synergy-plan.md`](docs/weapon-tag-synergy-plan.md),
+데이터·아이콘은 `src/game/weaponTags.ts` · `src/ui/axisIcons.ts`, 테스트는 `tests/weapon-tags.test.ts`
+(`npm run test:weapon-tags`)다.
 
 ## 벤치 측정
 

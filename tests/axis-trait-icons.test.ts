@@ -1,14 +1,14 @@
 /**
- * tests/axis-trait-icons.test.ts — 무기 행동 축 아이콘 · 도감 분류 배지 아이콘 ·
- * 배달원 고유 특성/규칙 라벨 칩 통일 회귀 검사 (2026-12-24).
+ * tests/axis-trait-icons.test.ts — 무기 태그 8분류 아이콘 · 도감 분류 배지 아이콘 ·
+ * 배달원 고유 특성/규칙 라벨 칩 통일 회귀 검사 (2026-12-26 8분류 개편).
  *
- * ① 무기 행동 축 아이콘 세트(src/ui/axisIcons.ts) — engine.json 무기 78종을
- *   weaponAxisLabel 과 같은 behavior + 조건 규칙으로 라벨을 파생하면 37개 라벨이 나오고,
- *   전부 `AXIS_LABEL_TO_ICON` 에 빠짐없이 매핑되며 37개 아이콘이 모두 서로 다르다.
- *   `axisIconForWeapon(w)`(behavior+조건 파생)은 전 무기에서 라벨 매핑과 일치한다.
- *   아이콘 스타일은 mapIcons 와 같은 인쇄 선화풍(24 격자·stroke 1.8·currentColor·이모지 0).
- * ② 레벨업·진화 선택 카드 `.card-axis` — 글자 앞에 인라인 SVG(aria-hidden) + 라벨 텍스트 유지.
- * ③ 도감 무기 카드 분류 배지 3종(진화·합체·배달 노선) — 앞에 SVG 아이콘, 배지 글자는 그대로.
+ * ① 무기 태그 8분류(src/game/weaponTags.ts) — engine.json 무기 84종(행동 33종)이 전부
+ *   8개 태그 중 하나로 매핑되고, 태그마다 아이콘(src/ui/axisIcons.ts AXIS_ICONS)이 하나씩 있으며
+ *  8개 아이콘은 모두 실루엣이 다르다(37개 행동 축 선화 → 8개 큰 분류 채움/굵은선 아이콘).
+ *   아이콘 스타일은 24 격자·stroke currentColor·이모지 0, 채움(SOLID)과 선을 섞는다.
+ * ② 레벨업·승급·융합 선택 카드 `.card-axis` — data-weapon-tag(8분류) + 글자 앞 인라인 SVG
+ *   (aria-hidden) + 라벨 텍스트 유지. 색은 CSS --tag-<id>-ink/tint/line 토큰.
+ * ③ 도감 무기 카드 분류 배지 3종(승급·융합·배달 노선) — 앞에 SVG 아이콘, 배지 글자는 그대로.
  * ④ 배달원 선택 카드 고유 규칙 줄 — 특성 줄과 같은 밴드([rule_<id> 아이콘] + 「고유 규칙」 라벨 칩 + 문구),
  *   접두 「고유 규칙:」는 라벨 칩으로, 전체 문구는 aria-label, 잠긴 배달원 ??? 유지.
  * ⑤ 도감 「배달원」 탭 — 선택 카드와 같은 밴드 구조(스탯 아이콘 createMetaIcon 재사용·
@@ -23,10 +23,10 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import { AXIS_ICONS, CODEX_BADGE_ICONS, isWeaponTagId } from '../src/ui/axisIcons';
 import {
-  AXIS_ICONS, AXIS_LABEL_TO_ICON, CODEX_BADGE_ICONS,
-  axisIconForWeapon, axisIconNameForLabel, isAxisIconName,
-} from '../src/ui/axisIcons';
+  WEAPON_TAG_IDS, WEAPON_TAGS, BEHAVIOR_TO_TAG, behaviorToTag, weaponPrimaryTag, countOwnedWeaponTags,
+} from '../src/game/weaponTags';
 
 const root = process.cwd();
 const read = (rel: string): string => fs.readFileSync(path.join(root, rel), 'utf8');
@@ -34,6 +34,7 @@ const css = read('src/styles/main.css');
 const game = read('src/game/GameScene.ts');
 const popup = read('src/ui/PopupGuard.ts');
 const axisSrc = read('src/ui/axisIcons.ts');
+const tagsSrc = read('src/game/weaponTags.ts');
 const engine = JSON.parse(read('src/config/engine.json'));
 
 function methodBody(src: string, signature: string): string {
@@ -46,155 +47,140 @@ function methodBody(src: string, signature: string): string {
 const stripComments = (s: string): string => s.replace(/\/\/.*$/gm, '');
 const occurrences = (s: string, needle: string): number => s.split(needle).length - 1;
 
-interface W { id: string; behavior: string; blastRadius: number; fanHalfAngleRad?: number; zoneSec?: number; hits?: number }
-
-/** GameScene.weaponAxisLabel() 과 같은 behavior + 조건 규칙 (테스트 쪽 재현) */
-function axisLabelOf(w: W): string | undefined {
-  switch (w.behavior) {
-    case 'orbit': return '궤도';
-    case 'boomerang': return '왕복';
-    case 'mine': return '설치';
-    case 'summon': return '소환';
-    case 'chain': return '연쇄';
-    case 'trail': return '장판';
-    case 'spread': return w.fanHalfAngleRad !== undefined ? '부채꼴' : '방사';
-    case 'homing': return w.blastRadius > 0 ? '유도·폭발' : '유도';
-    case 'bomb': return w.zoneSec !== undefined ? '폭발·장판' : '폭발';
-    case 'cart': return '횡단';
-    case 'radial': return w.hits !== undefined && w.hits > 1 ? '연타·충격파' : '충격파';
-    case 'slowPulse': return '둔화';
-    case 'beam': return '저격';
-    case 'knockback': return '넉백';
-    case 'intercept': return '요격';
-    case 'artillery': return '낙하·폭발';
-    case 'route-link': return '배달 노선';
-    case 'bounce': return '반사';
-    case 'vortex': return '끌어당김';
-    case 'aura': return '오라';
-    case 'turret': return '포탑';
-    case 'slash': return '베기';
-    case 'arc': return '포물선';
-    case 'spiral': return '나선';
-    case 'ricochet': return '도탄';
-    case 'tether': return '연결';
-    case 'sweep': return '회전빔';
-    case 'flame': return '화염';
-    case 'cluster': return '분열';
-    case 'mark': return '표식';
-    case 'wipe': return '광역';
-    case 'pendulum': return '진자';
-    case 'decoy': return '유인';
-    default: return undefined;
-  }
-}
+interface W { id: string; name: string; behavior: string; fusionOnly?: boolean }
 const WEAPONS: W[] = engine.game.weapons;
-const LABELS = [...new Set(WEAPONS.map((w) => axisLabelOf(w)).filter((x): x is string => !!x))].sort();
+const BEHAVIORS = [...new Set(WEAPONS.map((w) => w.behavior))].sort();
 
-/* ① 아이콘 세트 */
-test('무기 84종 → 행동 축 라벨 37개 전부에 아이콘 매핑이 있다 (빠짐 0)', () => {
+/* ① 태그 8분류 + 아이콘 세트 */
+test('무기 84종 → 태그 8분류 — 행동 33종 전부가 8개 태그 하나로 매핑된다', () => {
   assert.equal(WEAPONS.length, 84);
-  assert.equal(LABELS.length, 37);
-  assert.equal(Object.keys(AXIS_LABEL_TO_ICON).length, 37);
-  for (const label of LABELS) {
-    const name = axisIconNameForLabel(label);
-    assert.ok(name, `라벨 「${label}」 에 매핑된 아이콘이 없다`);
-    assert.ok(isAxisIconName(name), `라벨 「${label}」 아이콘 ${name} 이 AXIS_ICONS 에 없다`);
-    assert.ok(AXIS_ICONS[name!].length > 0, `아이콘 ${name} 이 비었다`);
-  }
-  // 라벨마다 아이콘이 하나씩 — 37개 라벨이 모두 다른 그림이다
-  const names = LABELS.map((l) => AXIS_LABEL_TO_ICON[l]);
-  assert.equal(new Set(names).size, 37, '두 라벨이 같은 아이콘을 쓴다');
-  assert.equal(Object.keys(AXIS_ICONS).length, 37);
-  assert.equal(axisIconNameForLabel('없는 라벨'), null);
-  assert.equal(axisIconNameForLabel(''), null);
-});
-
-test('axisIconForWeapon — behavior+조건 파생이 전 무기에서 라벨 매핑과 일치한다', () => {
+  assert.equal(BEHAVIORS.length, 33);
+  assert.equal(WEAPON_TAG_IDS.length, 8);
+  assert.deepEqual(Object.keys(WEAPON_TAGS).sort(), [...WEAPON_TAG_IDS].sort());
+  assert.deepEqual(Object.keys(BEHAVIOR_TO_TAG).sort(), BEHAVIORS, 'behavior 33종과 매핑 키가 다르다');
+  const tagsUsed = new Set<string>();
   for (const w of WEAPONS) {
-    const label = axisLabelOf(w)!;
-    assert.equal(axisIconForWeapon(w), AXIS_LABEL_TO_ICON[label],
-      `${w.id}(${w.behavior}): behavior 파생 아이콘이 라벨 「${label}」 매핑과 다르다`);
+    const tag = weaponPrimaryTag(w);
+    assert.ok(WEAPON_TAG_IDS.includes(tag), `${w.id}(${w.behavior}) 태그 ${tag} 가 8분류가 아니다`);
+    tagsUsed.add(tag);
   }
-  assert.equal(axisIconForWeapon({ behavior: 'nope', blastRadius: 0 }), null);
-  // 조건부 라벨 4종 — 조건이 아이콘을 가른다
-  assert.equal(axisIconForWeapon({ behavior: 'spread', blastRadius: 0 }), 'radial');
-  assert.equal(axisIconForWeapon({ behavior: 'spread', blastRadius: 0, fanHalfAngleRad: 0.5 }), 'fan');
-  assert.equal(axisIconForWeapon({ behavior: 'homing', blastRadius: 0 }), 'homing');
-  assert.equal(axisIconForWeapon({ behavior: 'homing', blastRadius: 30 }), 'homingBlast');
-  assert.equal(axisIconForWeapon({ behavior: 'bomb', blastRadius: 0 }), 'blast');
-  assert.equal(axisIconForWeapon({ behavior: 'bomb', blastRadius: 0, zoneSec: 3 }), 'blastZone');
-  assert.equal(axisIconForWeapon({ behavior: 'radial', blastRadius: 0 }), 'shockwave');
-  assert.equal(axisIconForWeapon({ behavior: 'radial', blastRadius: 0, hits: 3 }), 'shockwaveHits');
+  assert.equal(tagsUsed.size, 8, '84종이 8개 태그를 전부 쓰지 않는다');
+  assert.throws(() => behaviorToTag('nope'), /알 수 없는 무기 behavior/);
+  assert.equal(behaviorToTag('route-link'), 'route');
+  assert.equal(behaviorToTag('bomb'), 'blast');
+  // 보유 무기 태그 세기 — 합 84 · 8키 전부 존재
+  const counts = countOwnedWeaponTags(WEAPONS);
+  assert.deepEqual(Object.keys(counts).sort(), [...WEAPON_TAG_IDS].sort());
+  assert.equal(Object.values(counts).reduce((a, b) => a + b, 0), 84);
+  assert.equal(counts.route, 3);
+  assert.equal(counts.blast, 13);
 });
 
-test('weaponAxisLabel 과 axisIconForWeapon 의 behavior 목록·조건이 일치한다 (소스)', () => {
-  const labelFn = methodBody(game, 'private weaponAxisLabel(w: WeaponDef): string {');
-  const iconFn = methodBody(axisSrc, 'export function axisIconForWeapon(w: AxisWeaponLike): AxisIconName | null {');
-  const labelCases = [...labelFn.matchAll(/case '([a-zA-Z-]+)':/g)].map((m) => m[1]);
-  const iconCases = [...iconFn.matchAll(/case '([a-zA-Z-]+)':/g)].map((m) => m[1]);
-  assert.equal(labelCases.length, 33);
-  assert.deepEqual(iconCases, labelCases, 'behavior case 목록/순서가 weaponAxisLabel 과 다르다');
-  for (const cond of [
-    "case 'spread': return w.fanHalfAngleRad !== undefined ? '부채꼴' : '방사';",
-    "case 'homing': return w.blastRadius > 0 ? '유도·폭발' : '유도';",
-    "case 'bomb': return w.zoneSec !== undefined ? '폭발·장판' : '폭발';",
-    "case 'radial': return w.hits !== undefined && w.hits > 1 ? '연타·충격파' : '충격파';",
-  ]) assert.ok(labelFn.includes(cond), `weaponAxisLabel 조건이 바뀌었다: ${cond}`);
-  assert.ok(iconFn.includes("case 'spread': return w.fanHalfAngleRad !== undefined ? 'fan' : 'radial';"));
-  assert.ok(iconFn.includes("case 'homing': return w.blastRadius > 0 ? 'homingBlast' : 'homing';"));
-  assert.ok(iconFn.includes("case 'bomb': return w.zoneSec !== undefined ? 'blastZone' : 'blast';"));
-  assert.ok(iconFn.includes("case 'radial': return w.hits !== undefined && w.hits > 1 ? 'shockwaveHits' : 'shockwave';"));
-  // 무기 카드 3곳(레벨업 무기·합체·진화 선택)에서 라벨과 아이콘을 함께 싣는다
-  assert.equal(occurrences(game, 'axis: this.weaponAxisLabel(w),\n        axisIcon: axisIconForWeapon(w) ?? undefined,'), 3,
-    'weaponAxisLabel 호출 3곳에 axisIcon 파생이 함께 붙어 있지 않다');
-  assert.ok(game.includes('interface Choice {') && stripComments(game).includes('axisIcon?: string;'));
+test('태그별 무기 분포 — 비합체 최소 3종(노선 예외 2종+융합 1) · 고른 분포(한쪽 쏠림 없음)', () => {
+  for (const tag of WEAPON_TAG_IDS) {
+    const all = WEAPONS.filter((w) => weaponPrimaryTag(w) === tag);
+    const base = all.filter((w) => w.fusionOnly !== true);
+    if (tag === 'route') {
+      assert.equal(all.length, 3, '노선 태그는 기존 route-link 3종 그대로');
+      assert.equal(base.length, 2);
+    } else {
+      assert.ok(base.length >= 3, `${tag}: 비합체 무기가 ${base.length}종(3종 이상 필요)`);
+      assert.ok(all.length >= 8 && all.length <= 16, `${tag}: 전체 ${all.length}종 분포가 고르지 않다`);
+    }
+  }
+  // 8개 분류 최대/최소 비율이 2배를 넘지 않는다 (노선 예외)
+  const totals = WEAPON_TAG_IDS.filter((t) => t !== 'route').map((t) => WEAPONS.filter((w) => weaponPrimaryTag(w) === t).length);
+  assert.ok(Math.max(...totals) <= Math.min(...totals) * 2, `분포 불균형: ${totals.join('/')}`);
 });
 
-test('아이콘 스타일 — 24 격자 · stroke 1.8 · currentColor · aria-hidden · 이모지 없음', () => {
+test('태그 아이콘 8종 — 태그마다 하나, 8개 모두 서로 다른 그림 · 메타와 1:1', () => {
+  for (const tag of WEAPON_TAG_IDS) {
+    const meta = WEAPON_TAGS[tag];
+    assert.equal(meta.id, tag);
+    assert.equal(meta.icon, tag, `${tag}: 아이콘 키가 태그와 다르다`);
+    assert.equal(meta.colorToken, '--tag-' + tag);
+    assert.ok(meta.label.length > 0 && meta.description.length > 0);
+    assert.ok(meta.synergy.twoSet.includes('2세트') && meta.synergy.threeSet.includes('3세트'), `${tag}: 시너지 초안 문구`);
+    assert.ok(isWeaponTagId(meta.icon), `${tag}: AXIS_ICONS 에 없다`);
+    assert.ok(AXIS_ICONS[tag].length > 0, `${tag}: 아이콘이 비었다`);
+  }
+  assert.deepEqual(Object.keys(AXIS_ICONS).sort(), [...WEAPON_TAG_IDS].sort(), 'AXIS_ICONS 키가 8분류와 다르다');
+  assert.equal(Object.keys(AXIS_ICONS).length, 8);
+  const shapes = new Set(WEAPON_TAG_IDS.map((t) => JSON.stringify(AXIS_ICONS[t])));
+  assert.equal(shapes.size, 8, '두 태그가 같은 아이콘을 쓴다');
+  assert.equal(isWeaponTagId('없는태그'), false);
+  assert.equal(isWeaponTagId(null), false);
+  // 태그 설명·라벨이 서로 겹치지 않는다
+  assert.equal(new Set(WEAPON_TAG_IDS.map((t) => WEAPON_TAGS[t].label)).size, 8, '두 태그가 같은 라벨을 쓴다');
+});
+
+test('아이콘 스타일 — 24 격자 · stroke currentColor · aria-hidden · 채움+선 혼합 · 이모지 없음', () => {
   assert.ok(axisSrc.includes("svg.setAttribute('viewBox', '0 0 24 24');"), 'viewBox 24 격자가 아니다');
   assert.ok(axisSrc.includes("svg.setAttribute('stroke', 'currentColor');"), 'stroke currentColor 가 아니다');
-  assert.ok(axisSrc.includes("svg.setAttribute('stroke-width', '1.8');"), 'stroke-width 1.8 이 아니다');
+  assert.ok(axisSrc.includes("svg.setAttribute('stroke-width', '2');"), '기본 stroke-width 2 가 아니다');
   assert.ok(axisSrc.includes("svg.setAttribute('stroke-linecap', 'round');") && axisSrc.includes("svg.setAttribute('stroke-linejoin', 'round');"));
   assert.ok(axisSrc.includes("svg.setAttribute('aria-hidden', 'true');"), '아이콘이 aria-hidden 이 아니다');
   assert.ok(axisSrc.includes("svg.setAttribute('fill', 'none');"), 'fill none 이 아니다');
-  assert.ok(axisSrc.includes("buildSvg(AXIS_ICONS[name], 'axis-ico axis-ico-' + name)"), 'axis-ico 클래스가 없다');
+  assert.ok(axisSrc.includes("buildSvg(AXIS_ICONS[tag], 'axis-ico axis-ico-' + tag)"), 'axis-ico 클래스가 없다');
   assert.ok(axisSrc.includes("buildSvg(CODEX_BADGE_ICONS[kind], 'codex-badge-ico codex-badge-ico-' + kind)"), 'codex-badge-ico 클래스가 없다');
   assert.ok(axisSrc.includes("svg.setAttribute('class', className);"), '만든 SVG 에 클래스를 붙이지 않는다');
   // 이모지 금지 (SVG 도형만)
   assert.ok(!/[\u{1F000}-\u{1FAFF}]/u.test(axisSrc), 'axisIcons.ts 에 이모지가 있다');
   // 모든 파트는 path/circle/rect 만 쓰고 좌표문자열만 갖는다
   for (const [name, parts] of Object.entries(AXIS_ICONS)) {
+    let hasSolid = false;
     for (const p of parts) {
       assert.ok(['path', 'circle', 'rect'].includes(p.tag), `${name}: 허용되지 않은 태그 ${p.tag}`);
       assert.ok(Object.keys(p.attrs).length > 0, `${name}: 빈 파트`);
+      if (p.attrs.fill === 'currentColor') hasSolid = true;
     }
+    assert.ok(hasSolid, `${name}: 채운(면) 파트가 하나도 없다 — 14~20px 에서 실루엣이 약하다`);
   }
+  // 새 행동 축 37개 선화 목록이 남아 있지 않다
+  assert.ok(!axisSrc.includes('AXIS_LABEL_TO_ICON') && !axisSrc.includes('axisIconForWeapon'), '옛 37개 라벨 아이콘 API 가 남아 있다');
+  assert.ok(tagsSrc.includes('BEHAVIOR_TO_TAG: Readonly<Record<WeaponBehavior, WeaponTagId>>'), 'behavior 전수 타입 매핑이 아니다');
 });
 
 /* ② 선택 카드 .card-axis */
-test('레벨업·진화 선택 카드 축 태그 — 글자 앞 인라인 SVG + 라벨 텍스트 유지', () => {
+test('레벨업·승급·융합 선택 카드 태그 칩 — data-weapon-tag 8분류 + 글자 앞 인라인 SVG + 라벨 텍스트 유지', () => {
   const code = stripComments(popup);
-  assert.ok(code.includes('const ico = createAxisIconByName(card.axisIcon) ?? createAxisIcon(card.axis!);'),
-    '.card-axis 아이콘을 axisIcon/라벨로 만들지 않는다');
-  assert.ok(code.includes('if (ico) axis.appendChild(ico);'), '축 태그에 아이콘을 붙이지 않는다');
+  assert.ok(code.includes("import { createWeaponTagIcon } from './axisIcons';"), '태그 아이콘 import 가 바뀌었다');
+  assert.ok(code.includes('weaponTag?: WeaponTagId;'), 'setCards 타입에 weaponTag 가 없다');
+  assert.ok(code.includes('if (card.weaponTag) axis.dataset.weaponTag = card.weaponTag;'), 'data-weapon-tag 를 싣지 않는다');
+  assert.ok(code.includes('else delete axis.dataset.weaponTag;'), '태그 없는 카드(보조 장비·회복)에서 data-weapon-tag 를 지우지 않는다');
+  assert.ok(code.includes('const ico = createWeaponTagIcon(card.weaponTag);'), '.card-axis 아이콘을 weaponTag 로 만들지 않는다');
+  assert.ok(code.includes('if (ico) axis.appendChild(ico);'), '태그 칩에 아이콘을 붙이지 않는다');
   assert.ok(code.includes('axis.appendChild(document.createTextNode(card.axis!));'),
-    '축 태그 라벨 텍스트 노드가 사라졌다');
-  assert.ok(!code.includes("axis.textContent = hasAxis ? card.axis! : ''"), '옛 textContent 대입이 남아 있다');
-  assert.ok(popup.includes('axisIcon?: string;'), 'setCards 타입에 axisIcon 이 없다');
-  // CSS — 태그 안 12px 아이콘 + 3px 간격
-  const rule = css.slice(css.indexOf('.card-axis {'), css.indexOf('.card-axis {') + 400);
+    '태그 칩 라벨 텍스트 노드가 사라졌다');
+  assert.ok(!code.includes('card.axisIcon') && !code.includes('axisIcon?:'), '옛 axisIcon 필드가 PopupGuard 에 남아 있다');
+  // GameScene — 선택 카드 3곳(승급·레벨업·융합)이 weaponTagChoice 로 태그 라벨·id 를 싣는다
+  assert.equal(occurrences(stripComments(game), '...this.weaponTagChoice(w),'), 3,
+    '승급·레벨업·융합 선택 카드 3곳에 weaponTagChoice 가 붙어 있지 않다');
+  assert.ok(stripComments(game).includes('interface Choice {') && stripComments(game).includes('weaponTag?: WeaponTagId;'));
+  const helper = stripComments(methodBody(game, 'private weaponTagChoice(w: WeaponDef)'));
+  assert.ok(helper.includes('const weaponTag = weaponPrimaryTag(w);'));
+  assert.ok(helper.includes('return { axis: WEAPON_TAGS[weaponTag].label, weaponTag };'));
+  assert.ok(!stripComments(game).includes('weaponAxisLabel'), '옛 weaponAxisLabel 이 남아 있다');
+  // CSS — 태그 칩 8색 토큰 + data-weapon-tag 8개 선택자 + 13px 아이콘
+  const rule = css.slice(css.indexOf('.card-axis {'), css.indexOf('.card-axis {') + 700);
   assert.ok(rule.includes('display: inline-flex;') && rule.includes('gap: 3px;'), '.card-axis 가 아이콘·글자 간격을 갖지 않는다');
-  assert.ok(css.includes('.card-axis .axis-ico {') && css.includes('width: 12px;') && css.includes('height: 12px;'),
-    '.card-axis .axis-ico 12px 규칙이 없다');
+  assert.ok(rule.includes('border: 1px solid var(--tag-line);') && rule.includes('background-color: var(--tag-tint);') && rule.includes('color: var(--tag-ink);'),
+    '.card-axis 가 태그 색 토큰을 쓰지 않는다');
+  for (const tag of WEAPON_TAG_IDS) {
+    assert.ok(css.includes(`.card-axis[data-weapon-tag="${tag}"] { --tag-ink: var(--tag-${tag}-ink); --tag-tint: var(--tag-${tag}-tint); --tag-line: var(--tag-${tag}-line); }`),
+      `.card-axis[data-weapon-tag="${tag}"] 색 규칙이 없다`);
+  }
+  assert.ok(css.includes('.card-axis .axis-ico {') && css.includes('width: 13px;') && css.includes('height: 13px;'),
+    '.card-axis .axis-ico 13px 규칙이 없다');
 });
 
 /* ③ 도감 무기 분류 배지 3종 (PR #166: 배지 → 상세 시트 머리 · 격자 칸은 색 구분만) */
-test('도감 무기 분류 배지 — 상세 시트 승급·결합 배지 앞 인라인 SVG 아이콘 + 배달 노선 표시', () => {
+test('도감 무기 분류 배지 — 상세 시트 승급·융합 배지 앞 인라인 SVG 아이콘 + 배달 노선 표시', () => {
   const sheet = stripComments(methodBody(game, "private fillCodexSheetBadge(badge: HTMLElement, kind: 'base' | 'evo' | 'fusion'): void {"));
   assert.equal(occurrences(sheet, "badge.textContent = '승급';\n      badge.prepend(createCodexBadgeIcon('evo'));"), 1,
     '승급 배지 아이콘이 없다');
-  assert.equal(occurrences(sheet, "badge.textContent = '결합';\n      badge.prepend(createCodexBadgeIcon('fusion'));"), 1,
-    '결합 배지 아이콘이 없다');
+  assert.equal(occurrences(sheet, "badge.textContent = '융합';\n      badge.prepend(createCodexBadgeIcon('fusion'));"), 1,
+    '융합 배지 아이콘이 없다');
   assert.ok(sheet.includes("badge.classList.add('is-evo');") && sheet.includes("badge.classList.add('is-fusion');"));
   // 「배달 노선」 배지는 상세 시트 헬퍼 한 곳(appendCodexSheetRouteBadge)에만 붙고, 발견한 무기에만 붙는다
   const routeFn = stripComments(methodBody(game, 'private appendCodexSheetRouteBadge('));
@@ -203,13 +189,17 @@ test('도감 무기 분류 배지 — 상세 시트 승급·결합 배지 앞 �
   assert.equal(occurrences(stripComments(game), "routeBadge.prepend(createCodexBadgeIcon('route'));"), 1,
     '배달 노선 배지 아이콘은 상세 시트 헬퍼 한 곳에만 붙는다');
   assert.equal(occurrences(routeFn, "routeBadge.className = 'codex-badge codex-sheet-badge is-route';"), 1);
+  assert.equal(occurrences(routeFn, "routeBadge.dataset.weaponTag = 'route';"), 1, '배달 노선 배지에 data-weapon-tag="route" 가 없다');
+  // 도감 미니 팝업 분류 배지 — route 배지에도 data-weapon-tag="route"
+  const quickHead = stripComments(methodBody(game, 'private fillQuickCodexHead('));
+  assert.ok(quickHead.includes("if (kind === 'route') badge.dataset.weaponTag = 'route';"), '도감 미니 팝업 노선 배지에 data-weapon-tag 가 없다');
   // 격자 칸은 과한 배지 없이 색 구분만 — 칸 안에는 분류 배지 문자열이 없다
   const cell = stripComments(methodBody(game, 'private makeCodexStampCell('));
   assert.ok(!cell.includes('codex-badge'), '격자 칸에 분류 배지가 남아 있다');
   assert.ok(cell.includes("route.appendChild(createCodexBadgeIcon('route'));"), '격자 칸의 작은 배달 노선 표시가 없다');
   assert.ok(axisSrc.includes('CODEX_BADGE_ICONS') && CODEX_BADGE_ICONS.evo.length > 0
     && CODEX_BADGE_ICONS.fusion.length > 0 && CODEX_BADGE_ICONS.route.length > 0);
-  assert.equal(CODEX_BADGE_ICONS.route, AXIS_ICONS.routeLink, '배달 노선 배지 아이콘이 축 아이콘과 다르다');
+  assert.equal(CODEX_BADGE_ICONS.route, AXIS_ICONS.route, '배달 노선 배지 아이콘이 route 태그 아이콘과 다르다');
   // CSS — 공통 배지 inline-flex + 13px 아이콘
   const badgeRule = css.slice(css.indexOf('.codex-badge {'), css.indexOf('.codex-badge {') + 400);
   assert.ok(badgeRule.includes('display: inline-flex;') && badgeRule.includes('align-items: center;') && badgeRule.includes('gap: 3px;'),

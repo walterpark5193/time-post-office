@@ -1,14 +1,14 @@
 /**
  * tests/codex-weapons-grid.test.ts — 도감 「무기」 탭 우표첩 아이콘 격자 + 하단 상세 시트 회귀 검사 (PR #166).
  *
- * ① 격자 — 기본 무기 54 + 승급 무기 54(evo:<id>) + 결합 무기 30(fusionOnly) = 138칸.
+ * ① 격자 — 기본 무기 54 + 승급 무기 54(evo:<id>) + 융합 무기 30(fusionOnly) = 138칸.
  *   발견한 칸은 실제 아이콘(createCodexIcon 'xl'), 미발견 칸은 ? 하나만 · 긴 문구 없음.
  *   승급 칸은 은은한 색(.is-evo)으로 구분, 「배달 노선」 무기는 발견 시에만 작게 표시.
- * ② 상세 시트 — 칸(button)을 누르면 #codex-weapon-sheet 가 열려 이름·종류(기본/승급/결합)·
+ * ② 상세 시트 — 칸(button)을 누르면 #codex-weapon-sheet 가 열려 이름·종류(기본/승급/융합)·
  *   role 설명(appendHighlightedText)·조합식(미발견 재료는 ?)을 보여 준다. 미발견 셀은 ??? 만.
  * ③ 필터 칩·조작 안내 문구 없음 — 동현 님 지시(2026-12-25 10:4x KST). 상단 소개 한 줄만 유지.
  * ④ 닫기 — ✕ 버튼 · 배경 클릭 · MENU_BACK_EVENT(ESC·뒤로가기) · 탭 전환/화면 이탈 시 자동 닫힘.
- * ⑤ 용어 — 표시 문구는 「승급 / 결합」, 새 코드 문자열에 「진화 / 합체」 없음.
+ * ⑤ 용어 — 표시 문구는 「승급 / 융합」, 새 코드 문자열에 「진화 / 합체」 없음.
  *
  * 실행 (저장소 루트에서):
  *   npx esbuild tests/codex-weapons-grid.test.ts --bundle --platform=node --format=esm \
@@ -49,7 +49,7 @@ const section = (src: string, from: string, to: string): string => {
 };
 
 /* ───────────────────────── ① 격자 138칸 ───────────────────────── */
-test('격자 구성 데이터 — 기본 54 + 승급 54 + 결합 30 = 138칸, 기본 무기마다 승급 무기 1종', () => {
+test('격자 구성 데이터 — 기본 54 + 승급 54 + 융합 30 = 138칸, 기본 무기마다 승급 무기 1종', () => {
   const fusionOnly = W.filter((w) => w.fusionOnly === true);
   const base = W.filter((w) => w.fusionOnly !== true);
   assert.equal(W.length, 84);
@@ -66,24 +66,24 @@ test('격자 구성 데이터 — 기본 54 + 승급 54 + 결합 30 = 138칸, �
   }
   for (const f of FUS) {
     const fw = W.find((w) => w.id === f.weaponId);
-    assert.ok(fw && fw.fusionOnly === true, `결합 무기 ${f.weaponId} 가 fusionOnly 가 아니다`);
+    assert.ok(fw && fw.fusionOnly === true, `융합 무기 ${f.weaponId} 가 fusionOnly 가 아니다`);
   }
 });
 
-test('buildCodexWeapons — 승급 무기 섹션(기본+승급 108칸)과 결합 무기 섹션(30칸), 칸은 makeCodexStampCell', () => {
+test('buildCodexWeapons — 승급 무기 섹션(기본+승급 108칸)과 융합 무기 섹션(30칸), 칸은 makeCodexStampCell', () => {
   const code = stripComments(methodBody(game, 'private buildCodexWeapons(): HTMLElement {'));
   assert.ok(code.includes("evoHeading.textContent = '승급 무기';"), '승급 섹션 제목이 바뀌었다');
-  assert.ok(code.includes("heading.textContent = '결합 무기';"), '결합 섹션 제목이 바뀌었다');
+  assert.ok(code.includes("heading.textContent = '융합 무기';"), '융합 섹션 제목이 바뀌었다');
   assert.ok(code.includes("grid.className = 'codex-stamp-grid';"), '우표첩 격자 컨테이너가 없다');
-  assert.ok(code.includes("fgrid.className = 'codex-stamp-grid codex-stamp-grid-fusions';"), '결합 무기 격자 컨테이너가 없다');
+  assert.ok(code.includes("fgrid.className = 'codex-stamp-grid codex-stamp-grid-fusions';"), '융합 무기 격자 컨테이너가 없다');
   // 기본 무기 루프: fusionOnly 제외 → 기본 칸 + 승급 칸(evo:<id>) 한 쌍
-  assert.ok(code.includes('if (w.fusionOnly === true) continue;'), '기본 무기 루프가 결합 무기를 거르지 않는다');
+  assert.ok(code.includes('if (w.fusionOnly === true) continue;'), '기본 무기 루프가 융합 무기를 거르지 않는다');
   assert.ok(code.includes("this.makeCodexStampCell('base', w.id, w.id, w.name,"), '기본 무기 칸 생성이 바뀌었다');
   assert.ok(code.includes("this.makeCodexStampCell('evo', w.id, 'evo:' + w.id, evo.name,"), '승급 무기 칸(evo:<id>) 생성이 바뀌었다');
   assert.ok(code.includes("this.isDiscovered('evolutions', 'evo:' + w.id)"), '승급 칸 발견 판정이 evolutions · evo:<id> 가 아니다');
   assert.ok(code.includes("this.makeCodexStampCell('fusion', w.id, 'fuse:' + f.weaponA + '+' + f.weaponB, f.name,"),
-    '결합 무기 칸(fuse:a+b) 생성이 바뀌었다');
-  assert.ok(code.includes('for (const fi of this.fusionIdxList)'), '결합 무기 루프가 fusionIdxList 가 아니다');
+    '융합 무기 칸(fuse:a+b) 생성이 바뀌었다');
+  assert.ok(code.includes('for (const fi of this.fusionIdxList)'), '융합 무기 루프가 fusionIdxList 가 아니다');
   // 격자에는 배지·긴 안내 문구·옛 카드가 없다
   assert.ok(!code.includes('codex-badge'), '격자에 분류 배지가 남아 있다');
   assert.ok(!code.includes('아직 손에 넣지 못한'), '격자에 옛 미발견 문구가 남아 있다');
@@ -126,7 +126,7 @@ test('칸은 button — 발견 칸은 실제 아이콘, 미발견 칸은 ? 하�
   assert.ok(!code.includes('아직 손에 넣지 못한') && !/\?\?\?[^']*입니다/.test(code), '미발견 칸에 긴 문구가 있다');
   assert.ok(code.includes("btn.setAttribute('aria-label', known ? name + ' — ' + kindLabel + (routeLink ? ' · 배달 노선' : '') : '???');"),
     '칸 aria-label 규칙이 바뀌었다');
-  assert.ok(code.includes("const kindLabel = kind === 'evo' ? '승급' : kind === 'fusion' ? '결합' : '기본';"), '종류 라벨이 승급/결합/기본이 아니다');
+  assert.ok(code.includes("const kindLabel = kind === 'evo' ? '승급' : kind === 'fusion' ? '융합' : '기본';"), '종류 라벨이 승급/융합/기본이 아니다');
 });
 
 /* ───────────────────────── ② 상세 시트 ───────────────────────── */
@@ -148,12 +148,12 @@ test('index.html — #codex-weapon-sheet 하단 시트 마크업(role=dialog·�
   assert.ok(btn.includes('<svg viewBox="0 0 24 24"') && btn.includes('aria-hidden="true"'), '닫기 아이콘 SVG 가 없다');
 });
 
-test('상세 시트 — 승급(기본 무기 + 보조 장비 → 승급 무기)·결합(두 재료 → 결과) 조합식과 role 설명', () => {
+test('상세 시트 — 승급(기본 무기 + 보조 장비 → 승급 무기)·융합(두 재료 → 결과) 조합식과 role 설명', () => {
   const open = stripComments(methodBody(game, 'private openCodexWeaponSheet('));
-  // 종류 배지: 승급/결합/기본
+  // 종류 배지: 승급/융합/기본
   const badge = stripComments(methodBody(game, "private fillCodexSheetBadge(badge: HTMLElement, kind: 'base' | 'evo' | 'fusion'): void {"));
-  assert.ok(badge.includes("badge.textContent = '승급';") && badge.includes("badge.textContent = '결합';") && badge.includes("badge.textContent = '기본';"),
-    '종류 배지 문구가 승급/결합/기본이 아니다');
+  assert.ok(badge.includes("badge.textContent = '승급';") && badge.includes("badge.textContent = '융합';") && badge.includes("badge.textContent = '기본';"),
+    '종류 배지 문구가 승급/융합/기본이 아니다');
   // 승급·기본 분기 — 기본 무기 role 설명 + [기본 + 보조 장비 → 승급]
   assert.ok(open.includes('appendHighlightedText(desc, w.role);'), '승급/기본 무기 role 설명에 appendHighlightedText 를 쓰지 않는다');
   assert.ok(open.includes("['evo:' + w.id, evo.name, this.isDiscovered('evolutions', 'evo:' + w.id), true],"),
@@ -161,14 +161,14 @@ test('상세 시트 — 승급(기본 무기 + 보조 장비 → 승급 무기)�
   assert.ok(open.includes('[w.id, w.name, this.isDiscovered(\'weapons\', w.id), false],'), '승급 조합식 기본 무기 재료가 바뀌었다');
   assert.ok(open.includes('this.isDiscovered(\'passives\', passiveId), false],'), '승급 조합식 보조 장비 재료가 미발견 가림을 쓰지 않는다');
   assert.ok(open.includes('titleEl.textContent = isEvoCell ? evo!.name : w.name;'), '승급/기본 무기 이름 표시가 바뀌었다');
-  // 결합 분기 — f.desc 설명 + [재료 A + 재료 B → 결과]
-  assert.ok(open.includes('appendHighlightedText(desc, f.desc);'), '결합 무기 설명에 appendHighlightedText 를 쓰지 않는다');
-  assert.ok(open.includes("['fuse:' + f.weaponA + '+' + f.weaponB, f.name, true, true],"), '결합 조합식 결과가 fuse:a+b 가 아니다');
+  // 융합 분기 — f.desc 설명 + [재료 A + 재료 B → 결과]
+  assert.ok(open.includes('appendHighlightedText(desc, f.desc);'), '융합 무기 설명에 appendHighlightedText 를 쓰지 않는다');
+  assert.ok(open.includes("['fuse:' + f.weaponA + '+' + f.weaponB, f.name, true, true],"), '융합 조합식 결과가 fuse:a+b 가 아니다');
   assert.ok(open.includes("const a = this.fusionPairA[weaponIdx];") && open.includes("const b = this.fusionPairB[weaponIdx];"),
-    '결합 조합식 재료 짝을 읽지 않는다');
+    '융합 조합식 재료 짝을 읽지 않는다');
   assert.ok(open.includes("this.isDiscovered('weapons', wa.id), false],") && open.includes("this.isDiscovered('weapons', wb.id), false],"),
-    '결합 재료의 미발견 가림이 없다');
-  assert.ok(open.includes('titleEl.textContent = f.name;'), '결합 무기 이름 표시가 바뀌었다');
+    '융합 재료의 미발견 가림이 없다');
+  assert.ok(open.includes('titleEl.textContent = f.name;'), '융합 무기 이름 표시가 바뀌었다');
   // 미발견 셀 — ??? 만, 설명·조합식 없음
   const unknown = section(open, 'if (!known) {', "} else if (kind === 'fusion') {");
   assert.ok(unknown.includes("titleEl.textContent = '???'"), '미발견 셀 제목이 ??? 가 아니다');
@@ -206,7 +206,7 @@ test('시트 CSS — 하단 정렬 레이어 · 한지 카드 테두리 · 조�
 
 /* ───────────────────────── ③ 필터·안내 문구 없음 ───────────────────────── */
 test('필터 칩·조작 안내 문구 없음 — 격자와 하단 시트만 · 상단 소개 한 줄만 유지', () => {
-  for (const banned of ['발견만', '칸을 탭하면', '탭하면 이 상세', 'codex-filter', 'codex-chip', '전체 칩', '승급 54', '결합 24 칩']) {
+  for (const banned of ['발견만', '칸을 탭하면', '탭하면 이 상세', 'codex-filter', 'codex-chip', '전체 칩', '승급 54', '융합 24 칩']) {
     assert.ok(!html.includes(banned), `index.html 에 금지 문구 «${banned}» 가 있다`);
     assert.ok(!game.includes(banned), `GameScene.ts 에 금지 문구 «${banned}» 가 있다`);
     assert.ok(!css.includes(banned), `main.css 에 금지 문자열 «${banned}» 가 있다`);
@@ -214,8 +214,8 @@ test('필터 칩·조작 안내 문구 없음 — 격자와 하단 시트만 · 
   // 필터 상태·토글 같은 새 상태가 없다
   const code = stripComments(game);
   assert.ok(!code.includes('codexFilter') && !code.includes('codexWeaponFilter') && !code.includes('onlyFound'), '필터 상태가 남아 있다');
-  // 상단 소개(발견 N/138 — 승급 54종 · 결합 30종)는 기존 형식 그대로
-  assert.ok(game.includes("intro.textContent = '발견 ' + weaponFound + '/' + (g.weapons.length + g.evolutions.length)\n        + ' — 승급 ' + g.evolutions.length + '종 · 결합 ' + g.fusions.length + '종';"),
+  // 상단 소개(발견 N/138 — 승급 54종 · 융합 30종)는 기존 형식 그대로
+  assert.ok(game.includes("intro.textContent = '발견 ' + weaponFound + '/' + (g.weapons.length + g.evolutions.length)\n        + ' — 승급 ' + g.evolutions.length + '종 · 융합 ' + g.fusions.length + '종';"),
     '도감 무기 탭 상단 소개 문구가 바뀌었다');
   assert.ok(html.includes('aria-label="닫기" title="닫기"') && occurrences(html, 'codex-sheet-layer') === 1);
 });
@@ -251,7 +251,7 @@ test('닫기 경로 — ✕ 버튼 · 배경 클릭 · MENU_BACK_EVENT(ESC·뒤�
 });
 
 /* ───────────────────────── ⑤ 용어 ───────────────────────── */
-test('용어 — 새 무기 도감 표시 문구에는 「진화 / 합체」 없이 「승급 / 결합」', () => {
+test('용어 — 새 무기 도감 표시 문구에는 「진화 / 합체」 없이 「승급 / 융합」', () => {
   const bodies = [
     'private buildCodexWeapons(): HTMLElement {',
     'private makeCodexStampCell(',
