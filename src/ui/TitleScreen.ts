@@ -19,6 +19,7 @@ import { AppStorage } from '../save/AppStorage';
 import { STAGE_STORAGE_KEY, STAGE_UNLOCK_STORAGE_KEY, STAGES } from '../game/Stages';
 import { t } from '../i18n';
 import { computeTextFit, type FitTextResult } from '../utils/autofit';
+import { fitPostmarkTitle } from './postmarkTitle';
 
 /** 데스크톱 타이틀 스테이지 설계 좌표 — 목업(concept-b-dispatch.png)과 같은 1280×720 */
 export const TITLE_STAGE_WIDTH = 1280;
@@ -275,6 +276,8 @@ export function renderTitleDispatch(summary: TitleDispatchSummary): void {
   setText('title-best', texts.bestRecordText);
   setText('title-next-unlock', texts.nextUnlockName);
   fitTitleName();
+  // 원형 소인 가운데 글자 — 현재 로케일 게임명으로 칠하고 안쪽 원 안에 맞춘다(긴 제목은 두 줄)
+  fitPostmarkTitle();
 }
 
 /**
@@ -307,14 +310,19 @@ let titleFontHookBound = false;
 export function initTitleScreen(): void {
   syncTitleScale();
   fitTitleName();
+  fitPostmarkTitle();
   // 웹폰트가 로딩 뒤에 끝나면 폴백 글꼴 폭으로 맞춘 제목을 실제 글꼴로 다시 맞춘다
   if (!titleFontHookBound && typeof document !== 'undefined') {
     const fonts = (document as Document & { fonts?: FontFaceSet }).fonts;
     if (fonts) {
       titleFontHookBound = true;
-      if (fonts.ready) void fonts.ready.then(() => fitTitleName());
+      if (fonts.ready) {
+        void fonts.ready.then(() => fitTitleName());
+        void fonts.ready.then(() => fitPostmarkTitle());
+      }
       if (typeof fonts.addEventListener === 'function') {
         fonts.addEventListener('loadingdone', () => fitTitleName());
+        fonts.addEventListener('loadingdone', () => fitPostmarkTitle());
       }
     }
   }
@@ -323,6 +331,7 @@ export function initTitleScreen(): void {
   window.addEventListener('resize', () => {
     syncTitleScale();
     fitTitleName();
+    fitPostmarkTitle();
   });
   const screen = document.querySelector<HTMLElement>('#start-overlay [data-screen="title"]');
   if (screen && typeof ResizeObserver !== 'undefined') {
