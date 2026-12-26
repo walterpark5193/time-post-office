@@ -41,7 +41,18 @@ import {
   titleDispatchTexts,
 } from '../src/ui/TitleScreen';
 import { STAGES, STAGE_UNLOCK_STORAGE_KEY } from '../src/game/Stages';
-import { DICTIONARIES, LOCALES, setLocale, resetLocaleForTests } from '../src/i18n/index';
+import { DICTIONARIES, LOCALES, setLocale, resetLocaleForTests, applyStaticI18n, t } from '../src/i18n/index';
+import {
+  POSTMARK_TITLE_KEY,
+  POSTMARK_TITLE_MAX_W,
+  POSTMARK_TITLE_SINGLE_UNDERLINE_Y,
+  POSTMARK_TITLE_SINGLE_Y,
+  POSTMARK_TITLE_LAYOUTS,
+  computePostmarkLineFit,
+  fitPostmarkTitle,
+  postmarkTitleLayout,
+  postmarkTitleLines,
+} from '../src/ui/postmarkTitle';
 
 const root = process.cwd();
 const read = (rel: string): string => fs.readFileSync(path.join(root, rel), 'utf8');
@@ -579,4 +590,268 @@ test('MenuController — 타이틀에서 Enter 는 「배달 시작」과 같다
   assert.ok(block.includes('btnPlay?.click()'), 'Enter → 배달 시작 버튼 클릭');
   assert.ok(block.includes("target.closest('button, a, input, select, textarea"), '포커스된 버튼·입력란은 기본 동작에 맡긴다');
   assert.ok(block.includes('e.preventDefault()'), '기본 동작 차단');
+});
+
+/* ───────────────────────── ⑫ 원형 소인 가운데 글자 7개 언어 i18n ───────────────────────── */
+
+/** index.html 원형 소인 svg.postmark 조각 */
+function postmarkSvgHtml(): string {
+  const at = titleHtml.indexOf('<svg class="postmark"');
+  assert.ok(at > 0, 'svg.postmark 가 없다');
+  return titleHtml.slice(at, titleHtml.indexOf('</svg>', at) + 6);
+}
+
+test('index.html — 원형 소인 가운데 <text class="postmark-title"> 가 data-i18n="시간 우체국" 에 연결되고 안쪽 원(r=26)을 그대로 쓴다', () => {
+  const svg = postmarkSvgHtml();
+  // 가운데 글자 하나에 data-i18n 키 연결(로케일별 복제 SVG 대신 글자 하나를 갈아 끼운다)
+  const m = svg.match(/<text x="50" y="51\.2" class="postmark-title" data-i18n="시간 우체국"[^>]*>시간 우체국<\/text>/);
+  assert.ok(m, '가운데 <text> 에 class="postmark-title" · data-i18n="시간 우체국" 이 없다');
+  assert.equal(svg.match(/data-i18n="시간 우체국"/g)?.length, 1, '가운데 글자는 하나');
+  assert.ok(svg.includes('r="26"'), '안쪽 원 r=26');
+  assert.ok(svg.includes('<line class="postmark-underline" x1="32" y1="55.4" x2="68" y2="55.4"'), '밑줄에 class postmark-underline · 원래 좌표');
+  // 바깥 원호 영문 텍스트는 그대로 — 모든 언어에서 같은 아크 문구
+  const arcs = [...svg.matchAll(/<textPath[^>]*>([^<]+)<\/textPath>/g)].map((x) => x[1]);
+  assert.deepEqual(arcs, ['TIME POST OFFICE · SEOUL'], '바깥 아크 문구는 영문 유지');
+  // 키는 6개 사전 모두에 있다(공식 게임명)
+  for (const l of DICT_CODES) assert.ok(typeof DICTIONARIES[l][POSTMARK_TITLE_KEY] === 'string', `${l} 사전에 게임명 키`);
+});
+
+test('POSTMARK_TITLE_LAYOUTS — 7개 언어 전부 배치가 있고, ko·ja·zh-CN 은 한 줄 · en·es·ru·pt-BR 은 두 줄로 나뉜다', () => {
+  assert.deepEqual([...Object.keys(POSTMARK_TITLE_LAYOUTS)].sort(), ['en', 'es', 'ja', 'ko', 'pt-BR', 'ru', 'zh-CN']);
+  const OFFICIAL: Record<string, string> = {
+    ko: '시간 우체국', ja: '時間郵便局', 'zh-CN': '时间邮局', en: 'Time Post Office',
+    ru: 'Почта времени', es: 'Oficina Postal del Tiempo', 'pt-BR': 'Correio do Tempo',
+  };
+  const EXPECTED_LINES: Record<string, string[]> = {
+    ko: ['시간 우체국'], ja: ['時間郵便局'], 'zh-CN': ['时间邮局'],
+    en: ['Time Post', 'Office'], ru: ['Почта', 'времени'], es: ['Oficina Postal', 'del Tiempo'], 'pt-BR': ['Correio do', 'Tempo'],
+  };
+  for (const meta of LOCALES) {
+    const loc = meta.code;
+    // 공식 게임명 — ko 는 원문, 나머지는 i18n 사전의 「시간 우체국」 번역
+    const title = loc === 'ko' ? OFFICIAL.ko : DICTIONARIES[loc as Exclude<typeof loc, 'ko'>][POSTMARK_TITLE_KEY];
+    assert.equal(title, OFFICIAL[loc], `${loc} 공식 게임명`);
+    const layout = postmarkTitleLayout(loc);
+    assert.ok(layout.fontPx >= 6.5 && layout.fontPx <= 8.4, `${loc} 글자 크기 ${layout.fontPx}`);
+    assert.ok(layout.letterSpacing >= 0 && layout.letterSpacing <= 0.7, `${loc} 자간`);
+    // 줄 나눔
+    assert.deepEqual(postmarkTitleLines(loc, title), EXPECTED_LINES[loc], `${loc} 줄 나눔`);
+    const two = EXPECTED_LINES[loc].length === 2;
+    assert.equal(!!layout.lineWords, two, `${loc} 두 줄 여부`);
+    // 세로 배치 — 첫 줄 기준선·밑줄이 안쪽 원(중심 50,50 · r=26) 안에 고르게
+    if (two) {
+      assert.ok(layout.y > 44 && layout.y < 48, `${loc} 첫 줄 y ${layout.y}`);
+      assert.ok(layout.underlineY > 55 && layout.underlineY < 58, `${loc} 밑줄 y ${layout.underlineY}`);
+      const gap = layout.lineGap ?? layout.fontPx;
+      const secondY = layout.y + gap;
+      assert.ok(secondY > layout.y + 6 && secondY < layout.underlineY - 1, `${loc} 둘쩰 줄 기준선이 밑줄 위`);
+    } else {
+      assert.equal(layout.y, POSTMARK_TITLE_SINGLE_Y, `${loc} 한 줄 y = 원문 유지`);
+      assert.equal(layout.underlineY, POSTMARK_TITLE_SINGLE_UNDERLINE_Y, `${loc} 한 줄 밑줄 = 원문 유지`);
+    }
+  }
+  // 한 줄 로케일(ko·ja·zh-CN)은 원래 한 줄 위치 그대로 — ko 는 지금 크기 그대로
+  assert.equal(postmarkTitleLayout('ko').fontPx, 8.4);
+  assert.equal(postmarkTitleLayout('ko').letterSpacing, 0.6);
+  assert.ok(postmarkTitleLayout('ja').fontPx < 8.4, 'ja 는 5자가 원을 닿지 않게 조금 줄인다');
+  // 번역이 바뀌어 낱말 수가 안 맞으면 한 줄로 폴백(자동 축소가 받쳐 준다)
+  assert.deepEqual(postmarkTitleLines('en', 'Time Post Office Deluxe'), ['Time Post Office Deluxe']);
+  assert.deepEqual(postmarkTitleLines('es', 'Oficina Postal'), ['Oficina Postal']);
+  // 모르는 코드는 한국어 배치
+  assert.equal(postmarkTitleLayout('fr' as never), POSTMARK_TITLE_LAYOUTS.ko);
+});
+
+test('computePostmarkLineFit — 최대 폭을 넘는 줄만 textLength=42 + spacingAndGlyphs 로 맞춘다', () => {
+  assert.ok(POSTMARK_TITLE_MAX_W < 25.5 * 2 - 8, '최대 폭은 안쪽 원 지름보다 충분히 좁다');
+  assert.deepEqual(computePostmarkLineFit(10), { textLength: null, lengthAdjust: null });
+  assert.deepEqual(computePostmarkLineFit(POSTMARK_TITLE_MAX_W), { textLength: null, lengthAdjust: null });
+  assert.deepEqual(computePostmarkLineFit(POSTMARK_TITLE_MAX_W - 0.5), { textLength: null, lengthAdjust: null });
+  assert.deepEqual(computePostmarkLineFit(POSTMARK_TITLE_MAX_W + 0.5), { textLength: POSTMARK_TITLE_MAX_W, lengthAdjust: 'spacingAndGlyphs' });
+  assert.deepEqual(computePostmarkLineFit(200), { textLength: POSTMARK_TITLE_MAX_W, lengthAdjust: 'spacingAndGlyphs' });
+  // 못 잰 값(숨은 화면 · 0 · NaN)은 건드리지 않는다
+  assert.deepEqual(computePostmarkLineFit(0), { textLength: null, lengthAdjust: null });
+  assert.deepEqual(computePostmarkLineFit(Number.NaN), { textLength: null, lengthAdjust: null });
+});
+
+/** SVG <text> 흉내 — textContent·tspan 자식·getComputedTextLength 를 DOM 처럼 다룬다 */
+type FakeEl = {
+  tag: string; attrs: Record<string, string>; children: FakeEl[]; textContent: string;
+  getAttribute(k: string): string | null; setAttribute(k: string, v: string): void; removeAttribute(k: string): void;
+  appendChild(c: FakeEl): FakeEl; querySelectorAll(sel: string): FakeEl[]; querySelector(sel: string): FakeEl | null;
+  getComputedTextLength(): number; getBBox(): { x: number; y: number; width: number; height: number };
+};
+function fakeSvg() {
+  // 글자 폭 모형 — 라틴/키릴 1자당 3.3(짧은 줄은 그대로, 긴 줄은 42 를 넘는다)
+  const width = (text: string): number => text.length * 3.3;
+  const mk = (tag: string, attrs: Record<string, string> = {}): FakeEl => {
+    const el: FakeEl = {
+      tag, attrs: { ...attrs }, children: [],
+      get textContent(): string {
+        return this.children.length ? this.children.map((c) => c.textContent).join('') : (this.attrs._text ?? '');
+      },
+      set textContent(v: string) { this.children = []; this.attrs._text = String(v); },
+      getAttribute(k: string) { return Object.prototype.hasOwnProperty.call(this.attrs, k) && k !== '_text' ? this.attrs[k] : null; },
+      setAttribute(k: string, v: string) { this.attrs[k] = String(v); },
+      removeAttribute(k: string) { delete this.attrs[k]; },
+      appendChild(c: FakeEl) { this.children.push(c); return c; },
+      querySelectorAll(sel: string) { return this.children.filter((c) => c.tag === sel); },
+      querySelector(sel: string) { return this.children.find((c) => c.tag === sel) ?? null; },
+      getComputedTextLength() { return width(this.textContent); },
+      getBBox() { return { x: 0, y: 0, width: 0, height: 0 }; },
+    };
+    return el;
+  };
+  const svg = mk('svg');
+  const text = mk('text', { 'data-i18n': POSTMARK_TITLE_KEY, x: '50', y: '51.2', 'font-size': '8.4', 'letter-spacing': '.6', _text: '시간 우체국' });
+  const line = mk('line', { y1: '55.4', y2: '55.4' });
+  svg.children.push(text, line);
+  svg.querySelector = (sel: string) => {
+    if (sel === 'text.postmark-title') return text;
+    if (sel === 'line.postmark-underline') return line;
+    if (sel === 'line') return line;
+    return svg.children.find((c) => c.tag === sel) ?? null;
+  };
+  const scope = { querySelector: (sel: string) => (sel === 'svg.postmark' ? svg : null) } as unknown as ParentNode;
+  return { scope, text, line };
+}
+
+test('fitPostmarkTitle — 7개 언어로 칠하면 줄 나눔·크기·밑줄이 바뀌고 어떤 줄도 최대 폭 42 를 넘지 않는다 · ko 로 돌아오면 원상 복구', () => {
+  const g = globalThis as unknown as { document?: unknown; window?: unknown };
+  const prevDoc = g.document;
+  try {
+    // createElementNS / createTextNode 를 흉내 낸 가짜 문서로 fitPostmarkTitle 의 DOM 조작을 실제로 돌린다
+    const width = (text: string): number => text.length * 3.3;
+    const makeNode = (tag: string, text = ''): FakeEl => ({
+      tag, attrs: { _text: text }, children: [],
+      get textContent(): string { return this.children.length ? this.children.map((c) => c.textContent).join('') : (this.attrs._text ?? ''); },
+      set textContent(v: string) { this.children = []; this.attrs._text = String(v); },
+      getAttribute(k: string) { return k !== '_text' && k in this.attrs ? this.attrs[k] : null; },
+      setAttribute(k: string, v: string) { this.attrs[k] = String(v); },
+      removeAttribute(k: string) { delete this.attrs[k]; },
+      appendChild(c: FakeEl) { this.children.push(c); return c; },
+      querySelectorAll(sel: string) { return this.children.filter((c) => c.tag === sel); },
+      querySelector(sel: string) { return this.children.find((c) => c.tag === sel) ?? null; },
+      getComputedTextLength() { return width(this.textContent); },
+      getBBox() { return { x: 0, y: 0, width: 0, height: 0 }; },
+    });
+    g.document = {
+      createElementNS: (_ns: string, tag: string) => makeNode(tag),
+      createTextNode: (s: string) => makeNode('#text', s),
+    };
+
+    const { scope, text, line } = fakeSvg();
+    for (const meta of LOCALES) {
+      const loc = meta.code;
+      resetLocaleForTests(loc);
+      fitPostmarkTitle(scope);
+      const layout = postmarkTitleLayout(loc);
+      const expected = postmarkTitleLines(loc, t(POSTMARK_TITLE_KEY));
+      assert.equal(text.getAttribute('font-size'), String(layout.fontPx), `${loc} font-size`);
+      assert.equal(text.getAttribute('letter-spacing'), String(layout.letterSpacing), `${loc} letter-spacing`);
+      assert.equal(text.textContent, t(POSTMARK_TITLE_KEY), `${loc} textContent = 번역문`);
+      const tspans = text.querySelectorAll('tspan');
+      assert.equal(tspans.length, expected.length === 1 ? 0 : expected.length, `${loc} tspan 수`);
+      if (expected.length === 1) {
+        assert.equal(text.getAttribute('y'), String(POSTMARK_TITLE_SINGLE_Y), `${loc} 한 줄 y`);
+        assert.equal(line.getAttribute('y1'), String(POSTMARK_TITLE_SINGLE_UNDERLINE_Y), `${loc} 한 줄 밑줄`);
+        // 최종 폭 = min(잰 폭, 42) → 어떤 경우에도 42 를 넘지 않는다
+        const w = Math.min(width(t(POSTMARK_TITLE_KEY)), POSTMARK_TITLE_MAX_W);
+        assert.ok(w <= POSTMARK_TITLE_MAX_W, `${loc} 최대 폭`);
+        if (width(t(POSTMARK_TITLE_KEY)) > POSTMARK_TITLE_MAX_W) {
+          assert.equal(text.getAttribute('textLength'), String(POSTMARK_TITLE_MAX_W), `${loc} 한 줄 textLength`);
+        } else {
+          assert.equal(text.getAttribute('textLength'), null, `${loc} 여유 있으면 textLength 없음`);
+        }
+      } else {
+        assert.equal(text.getAttribute('y'), String(layout.y), `${loc} 첫 줄 y`);
+        assert.equal(line.getAttribute('y1'), String(layout.underlineY), `${loc} 밑줄`);
+        assert.equal(line.getAttribute('y2'), String(layout.underlineY), `${loc} 밑줄 y2`);
+        tspans.forEach((sp, i) => {
+          assert.equal(sp.textContent, expected[i], `${loc} ${i}째 줄`);
+          assert.equal(sp.getAttribute('y'), String(layout.y + i * (layout.lineGap ?? layout.fontPx)), `${loc} ${i}째 줄 y`);
+          const natural = width(expected[i]);
+          if (natural > POSTMARK_TITLE_MAX_W) {
+            assert.equal(sp.getAttribute('textLength'), String(POSTMARK_TITLE_MAX_W), `${loc} ${i}째 줄 textLength`);
+            assert.equal(sp.getAttribute('lengthAdjust'), 'spacingAndGlyphs', `${loc} ${i}째 줄 lengthAdjust`);
+          } else {
+            assert.equal(sp.getAttribute('textLength'), null, `${loc} ${i}째 줄 여유 있음`);
+          }
+          const finalW = natural > POSTMARK_TITLE_MAX_W ? POSTMARK_TITLE_MAX_W : natural;
+          assert.ok(finalW <= POSTMARK_TITLE_MAX_W, `${loc} ${i}째 줄 최종 폭 ≤ 42`);
+        });
+      }
+    }
+    // 언어 전환: es(두 줄) → ko(한 줄) — tspan 이 걷히고 원래 크기·위치로 돌아온다
+    resetLocaleForTests('es');
+    fitPostmarkTitle(scope);
+    assert.equal(text.querySelectorAll('tspan').length, 2, 'es 두 줄');
+    assert.equal(text.querySelectorAll('tspan')[0].getAttribute('textLength'), String(POSTMARK_TITLE_MAX_W), 'es 긴 첫 줄 자동 축소');
+    resetLocaleForTests('ko');
+    fitPostmarkTitle(scope);
+    assert.equal(text.querySelectorAll('tspan').length, 0, 'ko 로 돌아오면 한 줄');
+    assert.equal(text.textContent, '시간 우체국', 'ko 원문');
+    assert.equal(text.getAttribute('y'), '51.2', 'ko y 복원');
+    assert.equal(text.getAttribute('font-size'), '8.4', 'ko 크기 복원');
+    assert.equal(text.getAttribute('letter-spacing'), '0.6', 'ko 자간 복원');
+    assert.equal(text.getAttribute('textLength'), null, 'ko textLength 없음');
+    assert.equal(line.getAttribute('y1'), '55.4', 'ko 밑줄 복원');
+    // en → ja → en 도 즉시 반영
+    resetLocaleForTests('en'); fitPostmarkTitle(scope);
+    assert.equal(text.textContent, 'Time Post Office');
+    resetLocaleForTests('ja'); fitPostmarkTitle(scope);
+    assert.equal(text.textContent, '時間郵便局');
+    assert.equal(text.querySelectorAll('tspan').length, 0);
+  } finally {
+    resetLocaleForTests('ko');
+    if (prevDoc === undefined) delete (g as { document?: unknown }).document; else g.document = prevDoc;
+  }
+});
+
+test('applyStaticI18n — SVG <text data-i18n> 도 textContent 로 6개 언어 공식 게임명이 칠해진다', () => {
+  const g = globalThis as unknown as { document?: unknown; window?: unknown };
+  const prevDoc = g.document;
+  g.document = {}; // applyStaticI18n 의 typeof document 가드 통과용 — 실제 뿌리는 root 로 넘긴다
+  const svgText = {
+    attrs: { 'data-i18n': POSTMARK_TITLE_KEY } as Record<string, string>,
+    textContent: '시간 우체국',
+    getAttribute(k: string) { return k in this.attrs ? this.attrs[k] : null; },
+  };
+  const fakeRoot = {
+    querySelectorAll: (sel: string) => (sel === '[data-i18n]' ? [svgText] : []),
+  } as unknown as ParentNode;
+  try {
+    for (const l of DICT_CODES) {
+      resetLocaleForTests(l);
+      applyStaticI18n(fakeRoot);
+      assert.equal(svgText.textContent, DICTIONARIES[l][POSTMARK_TITLE_KEY], `${l} SVG text textContent`);
+    }
+    resetLocaleForTests('ko');
+    applyStaticI18n(fakeRoot);
+    assert.equal(svgText.textContent, '시간 우체국', 'ko 원문 복원');
+  } finally {
+    resetLocaleForTests('ko');
+    if (prevDoc === undefined) delete (g as { document?: unknown }).document; else g.document = prevDoc;
+  }
+});
+
+test('연결 — renderTitleDispatch·initTitleScreen 이 fitPostmarkTitle 을 부르고, 언어 전환·웹폰트 로딩 뒤에도 다시 맞춘다', () => {
+  const src = read('src/ui/TitleScreen.ts');
+  assert.ok(src.includes("import { fitPostmarkTitle } from './postmarkTitle';"), 'fitPostmarkTitle import');
+  const rtd = src.slice(src.indexOf('export function renderTitleDispatch'), src.indexOf('export function computeTitleScale'));
+  assert.ok(rtd.includes('fitTitleName();') && rtd.includes('fitPostmarkTitle();'), 'renderTitleDispatch 에서 제목·소인 둘 다 맞춤');
+  const init = src.slice(src.indexOf('export function initTitleScreen'));
+  assert.ok(init.includes('void fonts.ready.then(() => fitPostmarkTitle());'), '웹폰트 로딩 뒤 소인 글자 다시 맞춤');
+  assert.ok(init.includes("fonts.addEventListener('loadingdone', () => fitPostmarkTitle());"), 'loadingdone 소인 글자 다시 맞춤');
+  assert.ok(init.includes('syncTitleScale();\n    fitTitleName();\n    fitPostmarkTitle();\n  });'), 'resize 때 소인 글자 다시 맞춤');
+  assert.ok(init.includes('syncTitleScale();\n  fitTitleName();\n  fitPostmarkTitle();'), 'initTitleScreen 첫 반영');
+  assert.ok(!/new ResizeObserver\(\(\) => \{ syncTitleScale\(\); fitTitleName\(\); fitPostmarkTitle\(\); \}\)/.test(init) ? init.includes('new ResizeObserver(() => { syncTitleScale(); fitTitleName(); }).observe(screen)') : true, '기존 ResizeObserver 유지');
+  // 언어 전환 → setLocale 이 applyStaticI18n(textContent) 다음 tpo:localechange 를 쏘고,
+  // GameScene.onLocaleChange → refreshTitleDispatch → renderTitleDispatch → fitPostmarkTitle 순서다
+  const i18nSrc = read('src/i18n/index.ts');
+  const setLoc = i18nSrc.slice(i18nSrc.indexOf('export function setLocale'));
+  assert.ok(setLoc.indexOf('applyStaticI18n();') < setLoc.indexOf('LOCALE_CHANGE_EVENT'), 'applyStaticI18n 이 이벤트보다 먼저');
+  const loop = game.slice(game.indexOf('onLocaleChange(() => {'));
+  assert.ok(loop.slice(0, loop.indexOf('});')).includes('this.refreshTitleDispatch();'), 'onLocaleChange → refreshTitleDispatch');
+  const refresh = game.slice(game.indexOf('private refreshTitleDispatch'), game.indexOf('private refreshTitleDispatch') + 900);
+  assert.ok(refresh.includes('renderTitleDispatch(summary);'), 'refreshTitleDispatch → renderTitleDispatch');
 });
