@@ -58,6 +58,7 @@ import {
 } from '../render/StageEnvFx';
 import { JuiceFxPool } from '../render/JuiceFx';
 import { ShuffleBag } from './ShuffleBag';
+import { passiveChoiceSub, weaponChoiceSub } from './levelUpPreview';
 import { assignLevelUpRecipeColors, type RecipeColorResult } from './LevelUpRecipeColor';
 import { WEAPON_TAGS, weaponPrimaryTag, type WeaponTagId } from './weaponTags';
 import {
@@ -6864,7 +6865,7 @@ export class GameScene {
         ...this.weaponTagChoice(w),
         name: this.evolved[i] === 1 && this.evolutionByWeapon[i]
           ? t(this.evolutionByWeapon[i]!.name) : t(w.name),
-        sub: t(w.role) + ' · 피해 ' + w.damage + ' · 재사용 ' + w.cooldownSec + '초',
+        sub: weaponChoiceSub(t(w.role), w, g.growthDamage, g.growthCooldown, lv),
         iconId: this.evolved[i] === 1 && this.evolutionByWeapon[i]
           ? 'evo:' + w.id : w.id
       });
@@ -6878,7 +6879,7 @@ export class GameScene {
       pool.push({
         id: 'p:' + i,
         tag: lv === 0 ? '새 보조 장비' : '보조 ' + lv + ' → ' + (lv + 1) + '레벨',
-        name: t(p.name), sub: t(p.desc),
+        name: t(p.name), sub: passiveChoiceSub(t(p.desc), p.perLevel, lv),
         iconId: p.id
       });
     }
