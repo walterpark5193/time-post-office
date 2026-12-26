@@ -44,10 +44,10 @@ test('배달원 선택 「시작 무기」 줄 — 무기 이름만 남고 뒤�
   // 해금 카드: '시작 무기: ' + 무기 이름 (폴백 startWeaponId 유지), 그 뒤 아무것도 붙이지 않는다
   const flat = squash(code);
   assert.ok(
-    flat.includes("sub.textContent = unlocked ? '시작 무기: ' + (weapon ? weapon.name : ch.startWeaponId) : '???';"),
+    flat.includes("sub.textContent = unlocked ? '시작 무기: ' + (weapon ? t(weapon.name) : ch.startWeaponId) : '???';"),
     '시작 무기 줄이 무기 이름만 남긴 형태가 아니다',
   );
-  assert.ok(code.includes("'시작 무기: ' + (weapon ? weapon.name : ch.startWeaponId)"),
+  assert.ok(code.includes("'시작 무기: ' + (weapon ? t(weapon.name) : ch.startWeaponId)"),
     '시작 무기 접두·무기 이름(폴백 startWeaponId 포함) 조립이 바뀌었다');
   assert.ok(!code.includes('ch.desc'), '배달원 선택 카드에 ch.desc 설명 꼬리가 남아 있다');
   assert.ok(!/시작 무기:[^\n]*—/.test(code), '시작 무기 줄에 「—」 구분 꼬리가 남아 있다');
@@ -66,7 +66,7 @@ test('engine.json 캐릭터 desc 6종은 그대로 남아 있고, 시작 무기 
   }
   // 도감 「배달원」 탭 설명은 ch.desc 그대로
   const codex = stripComments(methodBody(game, 'private buildCodexCharacters(): HTMLElement {'));
-  assert.ok(codex.includes('if (unlocked) appendHighlightedText(desc, ch.desc);'),
+  assert.ok(codex.includes('if (unlocked) appendHighlightedText(desc, t(ch.desc));'),
     '도감 배달원 탭 설명(ch.desc) 렌더가 바뀌었다');
   assert.ok(codex.includes("else desc.textContent = '???';"), '도감 잠김 ??? 가림이 바뀌었다');
 });

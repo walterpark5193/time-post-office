@@ -636,7 +636,7 @@ test('「선택 가능」 배지(#card-lock-badge) 삭제 — PopupGuard 는 dat
 /* ───────────────────────── ⑦ 합체 카드 문구 ───────────────────────── */
 test('합체 카드 sub — 「Lv.8 고정 · 진화 불가」 문구 제거, f.desc 1줄만', () => {
   const pool = stripComments(methodBody(game, 'private levelUpPool(): Choice[] {'));
-  assert.ok(pool.includes('sub: f.desc,'), '합체 카드 sub 이 f.desc 1줄이 아니다');
+  assert.ok(pool.includes('sub: t(f.desc),'), '합체 카드 sub 이 f.desc 1줄이 아니다');
   assert.ok(!pool.includes('고정 · 승급 불가'), '「Lv.8 고정 · 진화 불가」 문구가 남아 있다');
   assert.ok(!game.includes("'\\nLv.' + g.weaponMaxLevel + ' 고정 · 승급 불가'"), '합체 카드 2줄 문구 조립이 남아 있다');
   assert.ok(!pool.includes('추가 승급 불가'), '「추가 진화 불가」 문구가 남아 있다');

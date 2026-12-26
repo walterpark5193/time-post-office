@@ -78,10 +78,10 @@ test('buildCodexWeapons — 승급 무기 섹션(기본+승급 108칸)과 융합
   assert.ok(code.includes("fgrid.className = 'codex-stamp-grid codex-stamp-grid-fusions';"), '융합 무기 격자 컨테이너가 없다');
   // 기본 무기 루프: fusionOnly 제외 → 기본 칸 + 승급 칸(evo:<id>) 한 쌍
   assert.ok(code.includes('if (w.fusionOnly === true) continue;'), '기본 무기 루프가 융합 무기를 거르지 않는다');
-  assert.ok(code.includes("this.makeCodexStampCell('base', w.id, w.id, w.name,"), '기본 무기 칸 생성이 바뀌었다');
-  assert.ok(code.includes("this.makeCodexStampCell('evo', w.id, 'evo:' + w.id, evo.name,"), '승급 무기 칸(evo:<id>) 생성이 바뀌었다');
+  assert.ok(code.includes("this.makeCodexStampCell('base', w.id, w.id, t(w.name),"), '기본 무기 칸 생성이 바뀌었다');
+  assert.ok(code.includes("this.makeCodexStampCell('evo', w.id, 'evo:' + w.id, t(evo.name),"), '승급 무기 칸(evo:<id>) 생성이 바뀌었다');
   assert.ok(code.includes("this.isDiscovered('evolutions', 'evo:' + w.id)"), '승급 칸 발견 판정이 evolutions · evo:<id> 가 아니다');
-  assert.ok(code.includes("this.makeCodexStampCell('fusion', w.id, 'fuse:' + f.weaponA + '+' + f.weaponB, f.name,"),
+  assert.ok(code.includes("this.makeCodexStampCell('fusion', w.id, 'fuse:' + f.weaponA + '+' + f.weaponB, t(f.name),"),
     '융합 무기 칸(fuse:a+b) 생성이 바뀌었다');
   assert.ok(code.includes('for (const fi of this.fusionIdxList)'), '융합 무기 루프가 fusionIdxList 가 아니다');
   // 격자에는 배지·긴 안내 문구·옛 카드가 없다
@@ -155,20 +155,20 @@ test('상세 시트 — 승급(기본 무기 + 보조 장비 → 승급 무기)�
   assert.ok(badge.includes("badge.textContent = '승급';") && badge.includes("badge.textContent = '융합';") && badge.includes("badge.textContent = '기본';"),
     '종류 배지 문구가 승급/융합/기본이 아니다');
   // 승급·기본 분기 — 기본 무기 role 설명 + [기본 + 보조 장비 → 승급]
-  assert.ok(open.includes('appendHighlightedText(desc, w.role);'), '승급/기본 무기 role 설명에 appendHighlightedText 를 쓰지 않는다');
-  assert.ok(open.includes("['evo:' + w.id, evo.name, this.isDiscovered('evolutions', 'evo:' + w.id), true],"),
+  assert.ok(open.includes('appendHighlightedText(desc, t(w.role));'), '승급/기본 무기 role 설명에 appendHighlightedText 를 쓰지 않는다');
+  assert.ok(open.includes("['evo:' + w.id, t(evo.name), this.isDiscovered('evolutions', 'evo:' + w.id), true],"),
     '승급 조합식 결과(evo:<id>)가 미발견 가림을 쓰지 않는다');
-  assert.ok(open.includes('[w.id, w.name, this.isDiscovered(\'weapons\', w.id), false],'), '승급 조합식 기본 무기 재료가 바뀌었다');
+  assert.ok(open.includes('[w.id, t(w.name), this.isDiscovered(\'weapons\', w.id), false],'), '승급 조합식 기본 무기 재료가 바뀌었다');
   assert.ok(open.includes('this.isDiscovered(\'passives\', passiveId), false],'), '승급 조합식 보조 장비 재료가 미발견 가림을 쓰지 않는다');
-  assert.ok(open.includes('titleEl.textContent = isEvoCell ? evo!.name : w.name;'), '승급/기본 무기 이름 표시가 바뀌었다');
+  assert.ok(open.includes('titleEl.textContent = isEvoCell ? t(evo!.name) : t(w.name);'), '승급/기본 무기 이름 표시가 바뀌었다');
   // 융합 분기 — f.desc 설명 + [재료 A + 재료 B → 결과]
-  assert.ok(open.includes('appendHighlightedText(desc, f.desc);'), '융합 무기 설명에 appendHighlightedText 를 쓰지 않는다');
-  assert.ok(open.includes("['fuse:' + f.weaponA + '+' + f.weaponB, f.name, true, true],"), '융합 조합식 결과가 fuse:a+b 가 아니다');
+  assert.ok(open.includes('appendHighlightedText(desc, t(f.desc));'), '융합 무기 설명에 appendHighlightedText 를 쓰지 않는다');
+  assert.ok(open.includes("['fuse:' + f.weaponA + '+' + f.weaponB, t(f.name), true, true],"), '융합 조합식 결과가 fuse:a+b 가 아니다');
   assert.ok(open.includes("const a = this.fusionPairA[weaponIdx];") && open.includes("const b = this.fusionPairB[weaponIdx];"),
     '융합 조합식 재료 짝을 읽지 않는다');
   assert.ok(open.includes("this.isDiscovered('weapons', wa.id), false],") && open.includes("this.isDiscovered('weapons', wb.id), false],"),
     '융합 재료의 미발견 가림이 없다');
-  assert.ok(open.includes('titleEl.textContent = f.name;'), '융합 무기 이름 표시가 바뀌었다');
+  assert.ok(open.includes('titleEl.textContent = t(f.name);'), '융합 무기 이름 표시가 바뀌었다');
   // 미발견 셀 — ??? 만, 설명·조합식 없음
   const unknown = section(open, 'if (!known) {', "} else if (kind === 'fusion') {");
   assert.ok(unknown.includes("titleEl.textContent = '???'"), '미발견 셀 제목이 ??? 가 아니다');

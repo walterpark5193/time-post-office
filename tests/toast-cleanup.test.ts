@@ -140,8 +140,8 @@ test('팝업 가드·디버그 토스트·BenchScene 은 그대로다', () => {
 });
 
 test('보스 돌진 예고 토스트 2종만 유일한 경고라 예외로 남긴다', () => {
-  assert.ok(game.includes("showToast(def.name + ' 돌진을 준비합니다!')"), '돌진 예고 토스트가 없다');
-  assert.ok(game.includes("showToast(def.name + ' 다시 돌진을 준비합니다!')"), '2연속 돌진 예고 토스트가 없다');
+  assert.ok(game.includes("showToast(t(def.name) + ' 돌진을 준비합니다!')"), '돌진 예고 토스트가 없다');
+  assert.ok(game.includes("showToast(t(def.name) + ' 다시 돌진을 준비합니다!')"), '2연속 돌진 예고 토스트가 없다');
 });
 
 /* ───────────────── 토스트 정리 · 모달 버튼 침범 방지 ───────────────── */
@@ -223,7 +223,7 @@ test('스페셜리스트 고유 규칙은 보장·선택 0회면 숨기고 1회 
   assert.ok(fn.includes("r.kind === 'specialist'\n      && this.ruleMinjunGuaranteeCount === 0 && this.ruleMinjunPickedCount === 0"),
     '스페셜리스트 0회 숨김 조건이 없다');
   assert.ok(fn.includes('return null;'), '0회일 때 행을 숨기지 않는다');
-  assert.ok(fn.includes("tag.textContent = r.name;"), '간결한 규칙 이름 표기가 없다');
+  assert.ok(fn.includes("tag.textContent = t(r.name);"), '간결한 규칙 이름 표기가 없다');
   assert.ok(fn.includes("' · 보장 ' + this.ruleMinjunGuaranteeCount +"), '보장 횟수 간결 표기가 없다');
   assert.ok(fn.includes("'회 · 선택 ' + this.ruleMinjunPickedCount + '회'"), '선택 횟수 간결 표기가 없다');
   assert.ok(fn.includes("' — 대시 ' + this.ruleHangyeolDashes"), '다른 배달원 규칙 요약은 그대로 남아야 한다');
