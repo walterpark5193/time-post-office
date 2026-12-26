@@ -14,6 +14,7 @@ import {
 import { CONFIG } from '../config/loadConfig';
 import { orderedContracts, type MasteryDef } from '../game/Mastery';
 import { STAGES } from '../game/Stages';
+import { t } from '../i18n';
 
 export type JournalTab = 'records' | 'achievements' | 'mastery';
 
@@ -69,7 +70,7 @@ export function renderJournal(body: HTMLElement, tab: JournalTab, data: SaveData
 /** 배달원 id → 표시 이름 (engine.json characters) */
 function characterName(characterId: string): string {
   const ch = CONFIG.game.characters.find((c) => c.id === characterId);
-  return ch ? ch.name : characterId;
+  return ch ? t(ch.name) : characterId;
 }
 
 /**

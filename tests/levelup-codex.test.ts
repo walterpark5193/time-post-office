@@ -47,7 +47,7 @@ const occurrences = (s: string, needle: string): number => s.split(needle).lengt
 /* ① 카드 문구 간소화 */
 test('레벨업 무기 카드 sub — 역할 · 피해 · 재사용 1줄, 진화/합체 힌트·(1레벨 기준) 없음', () => {
   const code = stripComments(methodBody(game, 'private levelUpPool(): Choice[] {'));
-  assert.ok(code.includes("sub: w.role + ' · 피해 ' + w.damage + ' · 재사용 ' + w.cooldownSec + '초',"),
+  assert.ok(code.includes("sub: t(w.role) + ' · 피해 ' + w.damage + ' · 재사용 ' + w.cooldownSec + '초',"),
     '무기 카드 sub 문구가 1줄 간소화 문구가 아니다');
   assert.ok(!code.includes('evolutionHintForWeapon'), '무기 카드에 진화 힌트 호출이 남아 있다');
   assert.ok(!code.includes('fusionHintForWeapon'), '무기 카드에 합체 힌트 호출이 남아 있다');
@@ -71,7 +71,7 @@ test('레벨업 무기 카드 sub — 역할 · 피해 · 재사용 1줄, 진화
 
 test('레벨업 합체 카드 sub — f.desc 1줄 (Lv.8 고정 · 진화 불가 · 재료 나열·사라집니다 없음)', () => {
   const code = stripComments(methodBody(game, 'private levelUpPool(): Choice[] {'));
-  assert.ok(code.includes('sub: f.desc,'), '합체 카드 sub 이 f.desc 1줄이 아니다');
+  assert.ok(code.includes('sub: t(f.desc),'), '합체 카드 sub 이 f.desc 1줄이 아니다');
   assert.ok(!code.includes('Lv.') && !code.includes('승급 불가') && !code.includes('고정 ·'),
     '합체 카드에 「Lv.8 고정 · 진화 불가」 문구가 남아 있다');
   assert.ok(!code.includes('추가 승급 불가'), '「추가 진화 불가」 문구가 남아 있다');
@@ -90,7 +90,7 @@ test('보조 장비 카드 evoMats 제거 — Choice·PopupGuard·CSS 에 「진
   assert.ok(!code.includes('evoMats'), 'levelUpPool 이 evoMats 를 싣고 있다');
   assert.ok(!code.includes('승급 재료'), '카드에 진화 재료 문구가 남아 있다');
   // 보조 장비 카드 sub 은 p.desc 그대로
-  assert.ok(code.includes("name: p.name, sub: p.desc,"), '보조 장비 카드 sub 이 p.desc 가 아니다');
+  assert.ok(code.includes("name: t(p.name), sub: t(p.desc),"), '보조 장비 카드 sub 이 p.desc 가 아니다');
   // Choice 인터페이스에서 제거
   const choiceIface = game.slice(game.indexOf('interface Choice {'), game.indexOf('}', game.indexOf('interface Choice {')) + 1);
   assert.ok(!choiceIface.includes('evoMats'), 'Choice 인터페이스에 evoMats 가 남아 있다');
@@ -106,7 +106,7 @@ test('보조 장비 카드 evoMats 제거 — Choice·PopupGuard·CSS 에 「진
 
 test('진화 선택 카드(openEvolutionChoice) — 「stampText」 · 패시브명과 함께 진화 1줄 유지', () => {
   const fn = stripComments(methodBody(game, 'private openEvolutionChoice(candidates: number[]): void {'));
-  assert.ok(fn.includes("sub: '「' + evo.stampText + '」 · ' + (passive ? passive.name : '') + '과 함께 승급',"),
+  assert.ok(fn.includes("sub: '「' + t(evo.stampText) + '」 · ' + (passive ? t(passive.name) : '') + '과 함께 승급',"),
     '진화 선택 카드 문구가 바뀌었다');
   assert.ok(!fn.includes('evolutionHintForWeapon') && !fn.includes('fusionHintForWeapon'));
   // 팝업을 새로 열기 전 도감 팝업이 열려 있었다면 닫는다
@@ -167,7 +167,7 @@ test('도감 버튼 바인딩 — 카드 선택과 겹치지 않게 stopPropagat
   const sync = stripComments(methodBody(game, 'private syncCodexButtons(): void {'));
   assert.ok(sync.includes("const usable = !!card && (card.id.startsWith('w:') || card.id.startsWith('p:') || card.id.startsWith('fuse:'));"),
     '도감 버튼 표시 대상(무기·보조 장비·합체)이 바뀌었다');
-  assert.ok(sync.includes("if (usable) btn.setAttribute('aria-label', card.name + ' 도감 보기');"), 'aria-label 이 "이름 도감 보기" 가 아니다');
+  assert.ok(sync.includes("if (usable) btn.setAttribute('aria-label', t(card.name) + ' 도감 보기');"), 'aria-label 이 "이름 도감 보기" 가 아니다');
   assert.ok(sync.includes("btn.classList.toggle('hidden', !usable);"));
   // updateLevelUpControls 가 모드 토글·도감 버튼을 동기화한다 (열기·리롤·제외 때마다 갱신)
   const ctrl = stripComments(methodBody(game, 'private updateLevelUpControls(): void {'));

@@ -50,7 +50,7 @@ test('결과 「이번 판 빌드」 — 보조 장비 칩은 스킬 아이콘 �
   assert.ok(code.includes("lv.className = 'build-chip-lv';"), 'Lv 배지 span(.build-chip-lv)이 없다');
   assert.ok(code.includes("lv.textContent = 'Lv.' + this.passiveLevel[i];"), 'Lv 표기가 바뀌었다');
   // 전체 문구(이름 + Lv.N)는 aria-label·title 로 유지
-  assert.ok(code.includes("const label = g.passives[i].name + ' Lv.' + this.passiveLevel[i];"),
+  assert.ok(code.includes("const label = t(g.passives[i].name) + ' Lv.' + this.passiveLevel[i];"),
     '칩 전체 문구(이름 + Lv.N)가 사라졌다');
   assert.ok(code.includes("chip.setAttribute('aria-label', label);"), '칩 aria-label 이 없다');
   assert.ok(code.includes('chip.title = label;'), '칩 title 이 없다');
@@ -73,7 +73,7 @@ test('보조 장비 12종 모두 스킬 아이콘 아틀라스 프레임이 있�
 
 test('공유 목록은 칩 DOM 이 아니라 상태에서 만들되 보조 장비 이름+Lv 를 그대로 포함한다', () => {
   const share = methodBody(game, 'private buildResultShareButton(): HTMLButtonElement {');
-  assert.ok(share.includes("weapons.push(g.passives[i].name + ' Lv.' + this.passiveLevel[i]);"),
+  assert.ok(share.includes("weapons.push(t(g.passives[i].name) + ' Lv.' + this.passiveLevel[i]);"),
     '공유 목록의 보조 장비 이름+Lv 줄이 사라졌다');
   assert.ok(share.includes("const lines = ['시간 우체국 ' + charName + ' · 레벨 ' + this.level + ' · 처치 ' + this.kills, ...weapons];"),
     '공유 텍스트 첫 줄·목록 조립이 바뀌었다');
@@ -106,17 +106,18 @@ test('배달원 고유 특성 — 스탯 아이콘 + 라벨 칩 + 강조 수치,
   const code = stripComments(fn);
   assert.ok(code.includes("trait.className = 'char-trait' + (unlocked ? ' is-rich' : ' obscured');"),
     '특성 줄 클래스(해금 is-rich / 잠김 obscured)가 바뀌었다');
-  assert.ok(code.includes("trait.setAttribute('aria-label', ch.passiveLabel);"),
+  assert.ok(code.includes("trait.setAttribute('aria-label', t(ch.passiveLabel));"),
     '특성 줄 aria-label 전체 문구가 없다');
   assert.ok(code.includes('const traitIcon = traitIconId ? createMetaIcon(traitIconId) : null;'),
     '스탯 아이콘을 createMetaIcon 으로 만들지 않는다');
   assert.ok(code.includes("traitIcon.classList.add('char-trait-ico');") && code.includes("traitIcon.setAttribute('aria-hidden', 'true');"),
     '특성 아이콘 장식 숨김 처리가 없다');
-  // passiveLabel 을 「고유 특성:」 접두와 값으로 분리
-  assert.ok(code.includes('const colon = ch.passiveLabel.indexOf(\':\');'), 'passiveLabel 접두 분리가 없다');
-  assert.ok(code.includes("const traitLabel = colon > 0 ? ch.passiveLabel.slice(0, colon).trim() : '고유 특성';"),
+  // passiveLabel 을 (현재 로케일 번역 기준으로) 「고유 특성:」 접두와 값으로 분리 — 전각 콜론(:／：) 모두 처리
+  assert.ok(code.includes('const passiveLabelText = t(ch.passiveLabel);'), 'passiveLabel 번역 조회가 없다');
+  assert.ok(code.includes('const colon = passiveLabelText.search(/[:：]/);'), 'passiveLabel 접두 분리가 없다');
+  assert.ok(code.includes("const traitLabel = colon > 0 ? passiveLabelText.slice(0, colon).trim() : '고유 특성';"),
     '라벨 칩 문구 추출이 바뀌었다');
-  assert.ok(code.includes('const traitValue = colon > 0 ? ch.passiveLabel.slice(colon + 1).trim() : ch.passiveLabel;'),
+  assert.ok(code.includes('const traitValue = colon > 0 ? passiveLabelText.slice(colon + 1).trim() : passiveLabelText;'),
     '본문 값 추출이 바뀌었다');
   assert.ok(code.includes("labelEl.className = 'char-trait-label';"), '라벨 칩 span 이 없다');
   assert.ok(code.includes("valueEl.className = 'char-trait-value';"), '값 span 이 없다');

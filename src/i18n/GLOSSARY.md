@@ -44,6 +44,39 @@
 | 대시 | Dash | 冲刺 | ダッシュ | Рывок | Esquiva | Esquiva |
 | 승급·융합 조합표 | Promotion & Fusion Chart | 晋升·融合配方表 | 昇格・融合レシピ表 | Таблица повышений и слияний | Tabla de ascensos y fusiones | Tabela de promoções e fusões |
 
+## 전투 수치 · 데이터 용어 (engine.json 1차 배치 확정)
+
+| 한국어 (키) | en | zh-CN | ja | ru | es | pt-BR |
+| --- | --- | --- | --- | --- | --- | --- |
+| 피해 | Damage | 伤害 | ダメージ | Урон | Daño | Dano |
+| 공격력 | Attack | 攻击力 | 攻撃力 | Атака | Ataque | Ataque |
+| 최대 체력 · 체력 | Max HP · HP | 最大体力 · 体力 | 最大体力 · 体力 | Макс. HP · HP | Vida máxima · Vida | Vida máxima · Vida |
+| 체력 재생 | HP Regen | 体力回复 | 体力回復 | Регенерация HP | Regeneración de vida | Regeneração de vida |
+| 이동 속도 | Move Speed | 移动速度 | 移動速度 | Скорость | Velocidad | Velocidade |
+| 공격 쿨타임 · 쿨타임 | Attack Cooldown · Cooldown | 攻击冷却 · 冷却 | 攻撃クールタイム · クールタイム | Перезарядка атаки · Перезарядка | Enfriamiento de ataque · Enfriamiento | Recarga de ataque · Recarga |
+| 치명타 확률 | Crit Chance | 暴击率 | クリティカル率 | Шанс крита | Probabilidad de crítico | Chance de crítico |
+| 치명타 피해 | Crit Damage | 暴击伤害 | クリティカルダメージ | Крит. урон | Daño crítico | Dano crítico |
+| 방어력 | Defense | 防御力 | 防御力 | Защита | Defensa | Defesa |
+| 자석 범위 | Magnet Range | 磁铁范围 | 磁石範囲 | Радиус магнита | Rango magnético | Alcance magnético |
+| 경험치 획득량 · 경험치 | EXP Gain · EXP | 经验获取量 · 经验 | 経験値獲得量 · 経験値 | Получение опыта · Опыт | Ganancia de EXP · EXP | Ganho de EXP · EXP |
+| 적 밀어내기 거리 · 넉백 | Knockback Distance · Knockback | 击退距离 · 击退 | 吹き飛ばし距離 · 吹き飛ばし | Дистанция отталкивания · Отталкивание | Distancia de empuje · Empuje | Distância de empurrão · Empurrão |
+| 적 투사체 · 적 탄환 | Enemy Projectiles · Enemy Bullets | 敌方投射物 · 敌方子弹 | 敵の投射物 · 敵の弾 | Вражеские снаряды · Вражеские пули | Proyectiles enemigos · Balas enemigas | Projéteis inimigos · Balas inimigas |
+| 둔화 | Slow | 减速 | 鈍化 | Замедление | Ralentización | Lentidão |
+| 필드 아이템 | Field Item | 场上道具 | フィールドアイテム | Предмет на поле | Objeto de campo | Item de campo |
+| 특급 피버 | Express Fever | 特快狂热 | 特急フィーバー | Экспресс-ярость | Fiebre exprés | Febre expressa |
+| …/단계 | …/level | …/级 | …/レベル | …/уровень | …/nivel | …/nível |
+
+## 배달원 이름 (음역 통일 — 2026-12-26 i18n 1차 배치)
+
+| 한국어 (키) | en | zh-CN | ja | ru | es | pt-BR |
+| --- | --- | --- | --- | --- | --- | --- |
+| 민준 | Minjun | 敏俊 | ミンジュン | Минджун | Minjun | Minjun |
+| 한결 | Hangyeol | 韩洁 | ハンギョル | Хангёль | Hangyeol | Hangyeol |
+| 제시 | Jesse | 杰西 | ジェシー | Джесси | Jesse | Jesse |
+| 엘리자베스 | Elizabeth | 伊丽莎白 | エリザベス | Элизабет | Elizabeth | Elizabeth |
+| 레코 | Reco | 雷科 | レコ | Реко | Reco | Reco |
+| 노바 | Nova | 诺娃 | ノバ | Нова | Nova | Nova |
+
 ## 표기 규칙
 
 - **키는 한국어 원문 그대로** — `t('설정')`. 자리표시자는 `{name}` (예: `t('레벨 {level}', { level: 3 })`).
@@ -51,5 +84,5 @@
 - 정적 HTML 문구는 `data-i18n="한국어 원문"` · `data-i18n-aria-label` · `data-i18n-title` · `data-i18n-placeholder`.
 - 숫자·단위: `{m}분 {s}초` 처럼 단위까지 번역문으로 옮긴다(en `{m}m {s}s`, ja `{m}分{s}秒`).
 - 축약 표기는 짧게: `Lv.` 대신 각 언어 관례(`Ур.`, `Nivel`, `Nível`, `等级`, `レベル`).
-- 고유명사 — 제작사 `Summer Gleam`은 모든 언어에서 그대로. 배달원 이름(민준·한결·제시·엘리자베스·레코·노바)은 다음 번역 배치에서 음역/번역 방침을 정한다.
+- 고유명사 — 제작사 `Summer Gleam`은 모든 언어에서 그대로. 배달원 이름(민준·한결·제시·엘리자베스·레코·노바)은 음역으로 통일한다(위 「배달원 이름」 표).
 - 새 용어를 추가하면 이 표와 6개 사전에 함께 넣는다. `node scripts/i18n-extract.mjs --check` 가 키 누락을 잡는다.

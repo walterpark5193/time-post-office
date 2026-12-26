@@ -230,7 +230,7 @@ test('배달원 선택 카드 고유 규칙 — [rule 아이콘] + 「고유 규
   assert.ok(code.includes("rule.textContent = '???'"), '잠긴 배달원 ??? 가림이 사라졌다');
   // 특성 줄은 그대로(변경 없음)
   assert.ok(code.includes("trait.className = 'char-trait' + (unlocked ? ' is-rich' : ' obscured');"));
-  assert.ok(code.includes("trait.setAttribute('aria-label', ch.passiveLabel);"));
+  assert.ok(code.includes("trait.setAttribute('aria-label', t(ch.passiveLabel));"));
   // CSS — 청록 밴드 · 라벨 칩 · 값 13px · 아이콘 19px
   const band = css.slice(css.indexOf('.char-rule.is-rich {'), css.indexOf('.char-rule.is-rich {') + 700);
   assert.ok(band.includes('display: flex;') && band.includes('flex-wrap: wrap;'), '규칙 밴드가 flex-wrap 이 아니다');
@@ -252,7 +252,7 @@ test('도감 「배달원」 탭 — 고유 특성·고유 규칙도 선택 카�
   assert.ok(codex.includes('const traitIcon = traitIconId ? createMetaIcon(traitIconId) : null;'),
     '도감 특성 스탯 아이콘을 createMetaIcon 으로 만들지 않는다');
   assert.ok(codex.includes("traitIcon.classList.add('codex-trait-ico');") && codex.includes("traitIcon.setAttribute('aria-hidden', 'true');"));
-  assert.ok(codex.includes("trait.setAttribute('aria-label', ch.passiveLabel);"), '도감 특성 aria-label 이 없다');
+  assert.ok(codex.includes("trait.setAttribute('aria-label', t(ch.passiveLabel));"), '도감 특성 aria-label 이 없다');
   assert.ok(codex.includes("traitLabelEl.className = 'codex-trait-label';") && codex.includes("traitValueEl.className = 'codex-trait-value';"));
   assert.ok(codex.includes('appendHighlightedText(traitValueEl, traitValue);'), '도감 특성 값 강조가 없다');
   assert.ok(codex.includes("rule.className = 'codex-rule' + (unlocked ? ' is-rich' : ' obscured');"),
