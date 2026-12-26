@@ -59,6 +59,7 @@ import {
 import { JuiceFxPool } from '../render/JuiceFx';
 import { ShuffleBag } from './ShuffleBag';
 import { assignLevelUpRecipeColors, type RecipeColorResult } from './LevelUpRecipeColor';
+import { WEAPON_TAGS, weaponPrimaryTag, type WeaponTagId } from './weaponTags';
 import {
   allShownPinned, hasPinnedCard, isPinnableCardId, LEVELUP_PIN_PER_RUN, rerollPinnedChoices, togglePinnedSlotWithCharge,
 } from './LevelUpPin';
@@ -66,7 +67,7 @@ import { InputManager } from '../input/InputManager';
 import { PopupCardModal } from '../ui/PopupGuard';
 import { applySkillIcon, getSkillIconFrame, getFusionSecondaryFrame, fusionIconParts, isEvoIconFallback, SKILL_ICONS_URL } from '../ui/SkillIcons';
 import { createMetaIcon } from '../ui/MetaIcons';
-import { axisIconForWeapon, createCodexBadgeIcon } from '../ui/axisIcons';
+import { createCodexBadgeIcon } from '../ui/axisIcons';
 import { emitMenuSelection, MENU_BACK_EVENT, MENU_SCREEN_EVENT } from '../ui/menuSelection';
 import type { MenuControllerHandle } from '../ui/MenuController';
 import { closeScreen, isTossScreenAvailable, resolveBackAction, subscribeBackEvent, unsubscribeBackEvent, type BackAction, type BackRoutingState } from '../platform/screen';
@@ -163,7 +164,7 @@ interface EvoMat {
 }
 
 interface Choice {
-  id: string; tag: string; axis?: string; axisIcon?: string; name: string; sub: string; iconId?: string;
+  id: string; tag: string; axis?: string; weaponTag?: WeaponTagId; name: string; sub: string; iconId?: string;
   /** 레벨업 카드 조합식 색 묶음 번호(0..2) — 같은 승급·융합 조합식에 엮인 카드가 2장 이상 뜰 때만. 없으면 -1 */
   recipeGroup?: number;
 }
@@ -2379,43 +2380,13 @@ export class GameScene {
     return w.behavior === 'route-link';
   }
 
-  /** 무기 30종 구분용 행동 축 태그 (레벨업·진화 선택 카드 표기 전용) */
-  private weaponAxisLabel(w: WeaponDef): string {
-    switch (w.behavior) {
-      case 'orbit': return '궤도';
-      case 'boomerang': return '왕복';
-      case 'mine': return '설치';
-      case 'summon': return '소환';
-      case 'chain': return '연쇄';
-      case 'trail': return '장판';
-      case 'spread': return w.fanHalfAngleRad !== undefined ? '부채꼴' : '방사';
-      case 'homing': return w.blastRadius > 0 ? '유도·폭발' : '유도';
-      case 'bomb': return w.zoneSec !== undefined ? '폭발·장판' : '폭발';
-      case 'cart': return '횡단';
-      case 'radial': return w.hits !== undefined && w.hits > 1 ? '연타·충격파' : '충격파';
-      case 'slowPulse': return '둔화';
-      case 'beam': return '저격';
-      case 'knockback': return '넉백';
-      case 'intercept': return '요격';
-      case 'artillery': return '낙하·폭발';
-      case 'route-link': return '배달 노선';
-      case 'bounce': return '반사';
-      case 'vortex': return '끌어당김';
-      case 'aura': return '오라';
-      case 'turret': return '포탑';
-      case 'slash': return '베기';
-      case 'arc': return '포물선';
-      case 'spiral': return '나선';
-      case 'ricochet': return '도탄';
-      case 'tether': return '연결';
-      case 'sweep': return '회전빔';
-      case 'flame': return '화염';
-      case 'cluster': return '분열';
-      case 'mark': return '표식';
-      case 'wipe': return '광역';
-      case 'pendulum': return '진자';
-      case 'decoy': return '유인';
-    }
+  /**
+   * 선택 카드(레벨업·승급·융합)의 태그 칩 값 — 겉 태그 8분류 라벨과 data-weapon-tag 값.
+   * 내부 behavior 33종은 그대로 두고 src/game/weaponTags.ts 의 behaviorToTag 로만 묶는다.
+   */
+  private weaponTagChoice(w: WeaponDef): { axis: string; weaponTag: WeaponTagId } {
+    const weaponTag = weaponPrimaryTag(w);
+    return { axis: WEAPON_TAGS[weaponTag].label, weaponTag };
   }
 
   private selectedCharacterIdx(): number {
@@ -3240,6 +3211,7 @@ export class GameScene {
     const routeBadge = document.createElement('span');
     routeBadge.id = 'codex-sheet-route';
     routeBadge.className = 'codex-badge codex-sheet-badge is-route';
+    routeBadge.dataset.weaponTag = 'route';
     routeBadge.textContent = '배달 노선';
     routeBadge.prepend(createCodexBadgeIcon('route'));
     badge.insertAdjacentElement('afterend', routeBadge);
@@ -6520,8 +6492,7 @@ export class GameScene {
       const passive = this.cfg.game.passives.find((pp) => pp.id === evo.passiveId);
       return {
         id: 'evo:' + i, tag: '승급 가능',
-        axis: this.weaponAxisLabel(w),
-        axisIcon: axisIconForWeapon(w) ?? undefined,
+        ...this.weaponTagChoice(w),
         name: w.name + ' → ' + evo.name,
         sub: '「' + evo.stampText + '」 · ' + (passive ? passive.name : '') + '과 함께 승급',
         iconId: 'evo:' + w.id
@@ -6727,6 +6698,7 @@ export class GameScene {
     for (const kind of kinds) {
       const badge = document.createElement('span');
       badge.className = 'codex-badge ' + (kind === 'evo' ? 'is-evo' : kind === 'fusion' ? 'is-fusion' : 'is-route');
+      if (kind === 'route') badge.dataset.weaponTag = 'route';
       badge.textContent = kind === 'evo' ? '승급' : kind === 'fusion' ? '융합' : '배달 노선';
       badge.prepend(createCodexBadgeIcon(kind));
       badgesEl.appendChild(badge);
@@ -6887,8 +6859,7 @@ export class GameScene {
       pool.push({
         id: 'w:' + i,
         tag: lv === 0 ? '새 무기' : '무기 ' + lv + ' → ' + (lv + 1) + '레벨',
-        axis: this.weaponAxisLabel(w),
-        axisIcon: axisIconForWeapon(w) ?? undefined,
+        ...this.weaponTagChoice(w),
         name: this.evolved[i] === 1 && this.evolutionByWeapon[i]
           ? this.evolutionByWeapon[i]!.name : w.name,
         sub: w.role + ' · 피해 ' + w.damage + ' · 재사용 ' + w.cooldownSec + '초',
@@ -6917,8 +6888,7 @@ export class GameScene {
       pool.push({
         id: 'fuse:' + fi,
         tag: '융합',
-        axis: this.weaponAxisLabel(w),
-        axisIcon: axisIconForWeapon(w) ?? undefined,
+        ...this.weaponTagChoice(w),
         name: f.name,
         sub: f.desc,
         iconId: 'fuse:' + f.weaponA + '+' + f.weaponB

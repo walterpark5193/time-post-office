@@ -76,6 +76,14 @@ public/fonts/tpo-subset.woff2
 전문과 현재 구성(무기 84종 · 융합 30종)은 [`docs/weapon-fusion-rule.md`](docs/weapon-fusion-rule.md),
 규칙 강제 테스트는 `tests/weapon-fusion-coverage.test.ts`(`npm run test:weapon-fusion-coverage`)다.
 
+## 무기 태그 8분류 · 세트 시너지 설계
+
+무기 카드의 태그 칩(`.card-axis`)은 **폭발 · 투사 · 추적 · 근접 · 궤도 · 제어 · 소환 · 배달 노선** 8개 큰 분류로 묶는다
+(내부 `behavior` 33종과 전투 수치는 그대로). 8개 분류 정의 표·behavior 전수 매핑·색 토큰·아이콘·향후 2세트 / 3세트
+시너지 초안(미구현)은 [`docs/weapon-tag-synergy-plan.md`](docs/weapon-tag-synergy-plan.md),
+데이터·아이콘은 `src/game/weaponTags.ts` · `src/ui/axisIcons.ts`, 테스트는 `tests/weapon-tags.test.ts`
+(`npm run test:weapon-tags`)다.
+
 ## 벤치 측정
 
 1. PC에서 `npm run dev` → 같은 Wi-Fi의 휴대폰에서 `http://<PC IP>:5173/time-post-office/?bench=1`

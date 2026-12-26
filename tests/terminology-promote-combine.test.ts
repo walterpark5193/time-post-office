@@ -1,5 +1,5 @@
 /**
- * tests/terminology-promote-combine.test.ts — 「진화/합체」 → 「승급/융합」 용어 전수 교체 회귀 검사.
+ * tests/terminology-promote-combine.test.ts — 「진화/합체」 → 「승급/융합」 · 옛 표기 → 「융합」 용어 전수 교체 회귀 검사.
  *
  * ① 사용자에게 보이는 문구(index.html HTML 텍스트 · src/*.ts 문자열 리터럴 · engine.json 표시 값)에
  *    옛 용어 「진화」·「합체」 0건. (코드 주석은 검사 대상에서 뺀다)
@@ -7,6 +7,8 @@
  * ③ 받침 보정 — 「승급이/승급을/승급은/승급과/승급으로 …」, 「융합이/융합을/…」 (잘못된 조사 융합 0건).
  * ④ 내부 식별자·데이터 키·CSS 클래스·세이브/업적 id 는 그대로 유지.
  * ⑤ 옛 「짝」 표기(진화 짝·합체 짝·짝 필요)가 다시 들어오지 않는다.
+ * ⑥ 2026-12-26: 사용자 노출 한국어 문구의 옛 「결합」 표기 0건(「융합」으로 교체) —
+ *   index.html·src/*.ts 문자열·engine.json·docs·GLOSSARY. 6개 언어 번역값은 그대로, 키만 「승급·융합 조합표」.
  *
  * 실행 (저장소 루트에서):
  *   npx esbuild tests/terminology-promote-combine.test.ts --bundle --platform=node --format=esm \
@@ -119,7 +121,7 @@ test('새 용어 — 레벨업 조합표 아이콘·팝업 제목·배지·조�
   assert.ok(html.includes('aria-label="승급·융합 조합표"'), '#btn-levelup-recipes aria-label 이 승급·융합 조합표가 아니다');
   assert.ok(html.includes('title="승급·융합 조합표"'), '#btn-levelup-recipes title 이 승급·융합 조합표가 아니다');
   assert.ok(html.includes('>승급·융합 조합표</h2>'), '조합표 팝업 제목이 승급·융합 조합표가 아니다');
-  assert.equal(occurrences(html, '>융합 가능</span>'), 0, '레벨업 카드 「융합 가능」 배지가 남아 있다');
+  assert.equal(occurrences(html, '>융합 가능</span>'), 0, '레벨업 카드 「융합 가능」 배지는 없앤 상태여야 한다');
   assert.ok(html.includes('타격·보스·승급 시 화면 진동'), '설정 화면 흔들림 설명 문구가 바뀌었다');
 
   for (const s of [
@@ -172,7 +174,7 @@ test('새 용어 — 도감 무기 탭·분류 배지·업적·배달 일지·�
 });
 
 /* ③ 받침 보정 */
-test('조사 보정 — 받침 있는 「승급/융합」에 맞는 조사만 쓰고 잘못된 융합은 없다', () => {
+test('조사 보정 — 받침 있는 「승급/융합」에 맞는 조사만 쓰고 잘못된 조사는 없다', () => {
   assert.ok(loadConfigSrc.includes("'다른 융합과 합쳐 한 무기당 융합 참여 최대 '"), 'loadConfig 진단 문구의 조사 보정(융합과)이 빠졌다');
   const tsFiles = walk(path.join(root, 'src')).filter((p) => p.endsWith('.ts'));
   const wrong = ['승급가', '융합가', '승급를', '융합를', '승급는', '융합는', '승급와', '융합와', '승급로', '융합로'];
@@ -194,9 +196,9 @@ test('내부 식별자 보존 — evo:/fuse:·CSS 클래스·필드명·id 는 �
   ]) {
     assert.ok(game.includes(token), `GameScene.ts 내부 식별자 «${token}» 가 사라졌다`);
   }
-  // 도감 무기 카드의 옛 융합 가능 배달원 문구는 PR #166 우표첩 격자·상세 시트로 대체되며 사라졌다
-  assert.ok(!game.includes("'현재 배달원(' + curChar.name + ') 융합 가능'"), '옛 융합 가능 배달원 문구가 남아 있다');
-  assert.ok(!game.includes("')은 융합 불가'"), '옛 융합 불가 배달원 문구가 남아 있다');
+  // 도감 무기 카드의 배달원별 가능·불가 문구는 PR #166 우표첩 격자·상세 시트로 대체되며 사라졌다
+  assert.ok(!game.includes("'현재 배달원(' + curChar.name + ') 융합 가능'"), '옛 배달원별 가능 문구가 남아 있다');
+  assert.ok(!game.includes("')은 융합 불가'"), '옛 배달원별 불가 문구가 남아 있다');
   // 그 밖의 내부 식별자·클래스는 그대로 — 구 도감 카드 클래스(codex-evo-*)만 새 격자(codex-stamp)로 교체됐다
   for (const cls of ['is-fusion', 'is-evo', 'evo-row', 'codex-stamp', 'lr-tag']) {
     assert.ok(css.includes(cls) || game.includes(cls), `CSS 클래스 «${cls}» 가 사라졌다`);
@@ -216,4 +218,36 @@ test('옛 「짝」 표기 — 화면 문구·문자열 리터럴에 남아 있�
     assert.ok(!game.includes(phrase), `GameScene.ts 에 옛 문구 «${phrase}» 가 남아 있다`);
   }
   assert.ok(game.includes("'재료 필요'"), '일시정지 조합표 「재료 필요」가 사라졌다');
+});
+
+/* ⑥ 「결합」 → 「융합」 전수 교체 (2026-12-26 동현 님 지시 — 한국어 노출 문구만) */
+test('옛 표기 「결합」 — 사용자 노출 문구·문서에 0건, 6개 언어 번역값은 그대로', () => {
+  const OLD = '결합';
+  assert.equal(occurrences(html.replace(/<!--[\s\S]*?-->/g, ''), OLD), 0, 'index.html 에 옛 표기가 남아 있다');
+  const tsFiles = walk(path.join(root, 'src')).filter((p) => p.endsWith('.ts'));
+  const offenders: string[] = [];
+  for (const file of tsFiles) {
+    if (stripTsComments(fs.readFileSync(file, 'utf8')).includes(OLD)) offenders.push(path.relative(root, file));
+  }
+  assert.deepEqual(offenders, [], `src/*.ts 문자열 리터럴에 옛 표기가 남아 있다: ${offenders.join(', ')}`);
+  for (const s of jsonStrings(engine)) {
+    assert.ok(!s.includes(OLD), `engine.json 표시 값에 옛 표기가 남아 있다: ${s}`);
+  }
+  // 6개 언어 사전 — 키만 「승급·융합 조합표」, 번역값은 그대로
+  const locales: Record<string, string> = {
+    en: 'Promotion & Fusion Chart', 'zh-CN': '晋升·融合配方表', ja: '昇格・融合レシピ表',
+    ru: 'Таблица повышений и слияний', es: 'Tabla de ascensos y fusiones', 'pt-BR': 'Tabela de promoções e fusões',
+  };
+  for (const [loc, val] of Object.entries(locales)) {
+    const dict = JSON.parse(read(`src/i18n/locales/${loc}.json`));
+    assert.equal(dict['승급·융합 조합표'], val, `${loc} 번역값이 바뀌었다`);
+    assert.ok(!('승급·결합 조합표' in dict), `${loc} 옛 키가 남아 있다`);
+  }
+  // 문서·용어집
+  for (const doc of ['README.md', 'docs/weapon-fusion-rule.md', 'docs/weapon-tag-synergy-plan.md', 'src/i18n/GLOSSARY.md']) {
+    assert.ok(!read(doc).includes(OLD), `${doc} 에 옛 표기가 남아 있다`);
+  }
+  assert.ok(read('src/i18n/GLOSSARY.md').includes('| 융합 | Fusion | 融合 | 融合 | Слияние | Fusión | Fusão |'), 'GLOSSARY 융합 행');
+  // 내부 식별자는 그대로 — CSS 클래스·fuse:·fusionOnly
+  assert.ok(css.includes('.is-fusion') && game.includes("tag: '융합'"), '융합 표시와 내부 식별자가 아직 있다');
 });

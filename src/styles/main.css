@@ -46,6 +46,34 @@
   /* PR #96: PR #94가 참조만 하고 정의하지 않았던 토큰 — 팔레트의 황동(--brass)으로 정의한다.
      (일일 카드 배경 rgba(154,122,58,.1)도 같은 황동 계열이라 --brass 값과 일치시킨다) */
   --amber: var(--brass);
+  /* ── 무기 태그 8분류 시너지 색 토큰 (2026-12-26) ──
+     src/game/weaponTags.ts WEAPON_TAGS[].colors 와 같은 값이어야 한다(tests/weapon-tags.test.ts 가 대조).
+     레벨업·승급·융합 카드 .card-axis 칩의 테두리·틴트·글씨·아이콘에 쓴다.
+     글씨/배경 대비는 종이(#f4ecdc) 위에서 전부 4.5:1 이상(테스트가 계산). */
+  --tag-blast-ink: #9c2a18;
+  --tag-blast-tint: rgba(176, 47, 30, 0.10);
+  --tag-blast-line: rgba(176, 47, 30, 0.55);
+  --tag-projectile-ink: #4f3a25;
+  --tag-projectile-tint: rgba(110, 82, 50, 0.13);
+  --tag-projectile-line: rgba(110, 82, 50, 0.55);
+  --tag-homing-ink: #1c5960;
+  --tag-homing-tint: rgba(44, 90, 96, 0.11);
+  --tag-homing-line: rgba(44, 90, 96, 0.55);
+  --tag-melee-ink: #6a3a14;
+  --tag-melee-tint: rgba(150, 92, 26, 0.12);
+  --tag-melee-line: rgba(150, 92, 26, 0.55);
+  --tag-orbit-ink: #29446e;
+  --tag-orbit-tint: rgba(41, 68, 110, 0.11);
+  --tag-orbit-line: rgba(41, 68, 110, 0.55);
+  --tag-control-ink: #5c2e70;
+  --tag-control-tint: rgba(92, 46, 112, 0.11);
+  --tag-control-line: rgba(92, 46, 112, 0.55);
+  --tag-summon-ink: #33592a;
+  --tag-summon-tint: rgba(51, 89, 42, 0.12);
+  --tag-summon-line: rgba(51, 89, 42, 0.55);
+  --tag-route-ink: #6b501e;
+  --tag-route-tint: rgba(154, 122, 58, 0.14);
+  --tag-route-line: rgba(154, 122, 58, 0.75);
   /* 바깥 밤 */
   --night: #14100d;
   --night-2: #1b1512;
@@ -1754,26 +1782,39 @@ body:not([data-app-mode="game"]) .title-screen .vmenu { display: none; }
 .card-tag.val-green,
 .card-tag.val-violet,
 .card-tag.val-rose { color: var(--ink-3); }
-/* 무기 30종 구분용 행동 축 태그(궤도·왕복·설치·소환·연쇄·방사·장판·부채꼴·유도·폭발·횡단 등) */
+/* 무기 태그 8분류 칩 (폭발 · 투사 · 추적 · 근접 · 궤도 · 제어 · 소환 · 배달 노선 — 2026-12-26)
+   색은 data-weapon-tag 가 고르고, 기본값은 아래 --tag-* 폴백이다. 카드 조합식 색 테두리
+   (.is-recipe-linked)보다 뒤에 있을 수 있도록 칩은 작고 차분하게(틴트 0.10~0.14 · 10px 글씨) 둔다. */
 .card-axis {
+  --tag-ink: var(--ink-2);
+  --tag-tint: transparent;
+  --tag-line: var(--rule-strong);
   display: inline-flex;
   align-items: center;
   gap: 3px;
   padding: 1px 6px;
-  border: 1px solid var(--teal);
+  border: 1px solid var(--tag-line);
   border-radius: 1px;
-  background-color: rgba(44, 90, 96, 0.1);
-  color: var(--teal);
+  background-color: var(--tag-tint);
+  color: var(--tag-ink);
   font-size: 10px;
   font-weight: 800;
   letter-spacing: 0.04em;
   line-height: 1.3;
   white-space: nowrap;
 }
-/* 행동 축 태그 앞 인라인 SVG 아이콘 — 글자(10px) 옆 12px 선화 (PR #157) */
+.card-axis[data-weapon-tag="blast"] { --tag-ink: var(--tag-blast-ink); --tag-tint: var(--tag-blast-tint); --tag-line: var(--tag-blast-line); }
+.card-axis[data-weapon-tag="projectile"] { --tag-ink: var(--tag-projectile-ink); --tag-tint: var(--tag-projectile-tint); --tag-line: var(--tag-projectile-line); }
+.card-axis[data-weapon-tag="homing"] { --tag-ink: var(--tag-homing-ink); --tag-tint: var(--tag-homing-tint); --tag-line: var(--tag-homing-line); }
+.card-axis[data-weapon-tag="melee"] { --tag-ink: var(--tag-melee-ink); --tag-tint: var(--tag-melee-tint); --tag-line: var(--tag-melee-line); }
+.card-axis[data-weapon-tag="orbit"] { --tag-ink: var(--tag-orbit-ink); --tag-tint: var(--tag-orbit-tint); --tag-line: var(--tag-orbit-line); }
+.card-axis[data-weapon-tag="control"] { --tag-ink: var(--tag-control-ink); --tag-tint: var(--tag-control-tint); --tag-line: var(--tag-control-line); }
+.card-axis[data-weapon-tag="summon"] { --tag-ink: var(--tag-summon-ink); --tag-tint: var(--tag-summon-tint); --tag-line: var(--tag-summon-line); }
+.card-axis[data-weapon-tag="route"] { --tag-ink: var(--tag-route-ink); --tag-tint: var(--tag-route-tint); --tag-line: var(--tag-route-line); }
+/* 태그 칩 앞 인라인 SVG 아이콘 — 글자(10px) 옆 13px 채움/굵은선 아이콘 (2026-12-26) */
 .card-axis .axis-ico {
-  width: 12px;
-  height: 12px;
+  width: 13px;
+  height: 13px;
   flex: 0 0 auto;
   display: block;
 }
