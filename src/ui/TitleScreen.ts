@@ -224,6 +224,13 @@ export function computeTitleNameFit(natural: number, avail: number): FitTextResu
  * 계속 줄어드는 되먹임이 생긴다(긴 번역 제목이 하한까지 내려감). 그래서 제목만 DOM 실측(nowrap
  * scrollWidth)으로 한 번에 맞춘다: 기준 54px로 되돌려 글자 폭을 재고,
  * 「행 내용 폭 − 인장(및 그 바깥 여백)」을 쓸 수 있는 폭으로 계산해 글자 크기·장평을 적용한다.
+ *
+ * 주의 ① 전환(transition): 모션 줄이기(prefers-reduced-motion)에서는 전역 규칙
+ *   `* { transition-duration: 0.01ms !important }` 때문에 transition-property 기본값(all)을 따라
+ *   font-size 변경이 전환으로 잡힌다. 그러면 54px 로 되돌린 직후 같은 프레임에 읽은 scrollWidth 가
+ *   바뀌기 전 크기로 나와 계산이 어긋난다 → 실측하는 동안만 전환을 끈다.
+ * 주의 ② 웹폰트: 첫 호출이 폰트 로딩 전이면 폴백 글꼴 폭으로 계산돼 버린다 → initTitleScreen 이
+ *   document.fonts.ready / loadingdone 에서 다시 맞춘다.
  */
 export function fitTitleName(nameEl?: HTMLElement | null): void {
   if (typeof document === 'undefined') return;
@@ -231,7 +238,9 @@ export function fitTitleName(nameEl?: HTMLElement | null): void {
   if (!el) return;
   const row = el.parentElement;
   if (!row) return;
-  // 기준 크기로 되돌려 실측한다(이전 언어·이전 폭의 인라인 크기 무시)
+  // 기준 크기로 되돌려 실측한다(이전 언어·이전 폭의 인라인 크기 무시). 실측 중에는 전환을 끈다.
+  const prevTransition = el.style.transition;
+  el.style.transition = 'none';
   el.style.fontSize = TITLE_NAME_BASE_PX + 'px';
   el.style.transform = '';
   const rowCs = window.getComputedStyle(row);
@@ -244,11 +253,17 @@ export function fitTitleName(nameEl?: HTMLElement | null): void {
   }
   const avail = Math.max(0, rowInner - sealOuter);
   const natural = el.scrollWidth; // nowrap — 기준 크기에서의 실제 글자 폭
-  if (!(avail > 0) || !(natural > 0)) return;
+  if (!(avail > 0) || !(natural > 0)) {
+    el.style.transition = prevTransition;
+    return;
+  }
   const fit = computeTitleNameFit(natural, avail);
   el.style.fontSize = fit.fontPx + 'px';
   el.style.transform = fit.scaleX < 0.999 ? `scaleX(${fit.scaleX})` : '';
   el.classList.toggle('is-fit-truncated', fit.overflow);
+  // 바뀐 크기를 전환 없이 먼저 반영(리플로)한 뒤 전환 설정을 되돌린다 — 되돌리면서 전환이 시작되지 않게
+  void el.offsetWidth;
+  el.style.transition = prevTransition;
 }
 
 /** 「오늘의 우체국」 카드 값 + 제목 자동 맞춤을 DOM 에 칠한다 */
@@ -286,11 +301,23 @@ export function syncTitleScale(): number {
 }
 
 let titleResizeBound = false;
+let titleFontHookBound = false;
 
 /** 타이틀 배율·제목 맞춤 리스너 등록 + 첫 반영 (GameScene 이 부팅 때 한 번 부른다) */
 export function initTitleScreen(): void {
   syncTitleScale();
   fitTitleName();
+  // 웹폰트가 로딩 뒤에 끝나면 폴백 글꼴 폭으로 맞춘 제목을 실제 글꼴로 다시 맞춘다
+  if (!titleFontHookBound && typeof document !== 'undefined') {
+    const fonts = (document as Document & { fonts?: FontFaceSet }).fonts;
+    if (fonts) {
+      titleFontHookBound = true;
+      if (fonts.ready) void fonts.ready.then(() => fitTitleName());
+      if (typeof fonts.addEventListener === 'function') {
+        fonts.addEventListener('loadingdone', () => fitTitleName());
+      }
+    }
+  }
   if (titleResizeBound || typeof window === 'undefined') return;
   titleResizeBound = true;
   window.addEventListener('resize', () => {
@@ -299,6 +326,7 @@ export function initTitleScreen(): void {
   });
   const screen = document.querySelector<HTMLElement>('#start-overlay [data-screen="title"]');
   if (screen && typeof ResizeObserver !== 'undefined') {
-    new ResizeObserver(() => { syncTitleScale(); }).observe(screen);
+    // 화면 폭이 바뀌면(스크롤바 등장·소멸 포함) 제목이 차지할 수 있는 폭도 바뀐다 → 다시 맞춘다
+    new ResizeObserver(() => { syncTitleScale(); fitTitleName(); }).observe(screen);
   }
 }

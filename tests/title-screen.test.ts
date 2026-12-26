@@ -65,6 +65,13 @@ function titleSection(): string {
 }
 const titleHtml = titleSection();
 
+/** index.html 의 「배달 시작」 버튼 조각 */
+function playButtonHtml(): string {
+  const at = titleHtml.indexOf('id="btn-menu-play"');
+  assert.ok(at > 0, 'btn-menu-play 가 없다');
+  return titleHtml.slice(at, titleHtml.indexOf('</button>', at));
+}
+
 /* ───────────────────────── ① 표기 ───────────────────────── */
 test('formatBestSurvival — 0·비정상 → — · 522 → 08:42 · 1시간 이상 → H:MM:SS', () => {
   assert.equal(TITLE_VALUE_EMPTY, '—');
@@ -261,6 +268,54 @@ test('computeTitleNameFit — 한국어는 54px 그대로 · 긴 번역은 단�
   assert.ok(huge.scaleX >= 0.72 - 0.001);
 });
 
+test('computeTitleNameFit — 7개 언어 제목이 인장과 겹치지 않는다(1280×720 369px · 390×844 303px 실측 폭)', () => {
+  // 실제 글꼴(TpoPretendard) 기준 54px 실측 폭 — Playwright 실측(work/pt-br-title-fix-verify/shots/)
+  const NATURAL54: Record<string, number> = {
+    ko: 244.19, en: 425.52, 'zh-CN': 215.14, ja: 268.92, ru: 367.23, es: 652.02, 'pt-BR': 455.69,
+  };
+  // 인장 시각 왼쪽 여유: margin-left 13px − 회전(-2.5°) 바운딩 확장 약 0.84px
+  const SEAL_VISUAL_MARGIN = 13 - 0.84;
+  for (const avail of [369, 303]) {
+    for (const [loc, natural] of Object.entries(NATURAL54)) {
+      const fit = computeTitleNameFit(natural, avail);
+      const rendered = natural * (fit.fontPx / TITLE_NAME_BASE_PX) * fit.scaleX;
+      const gap = SEAL_VISUAL_MARGIN + (avail - rendered);
+      assert.ok(rendered <= avail + 0.5, `${loc} avail ${avail}: 맞춘 폭 ${rendered} > ${avail}`);
+      assert.ok(gap >= 4, `${loc} avail ${avail}: 제목-인장 간격 ${gap}px < 4px`);
+      assert.equal(fit.overflow, false, `${loc} avail ${avail}: 말줄임 없이 들어간다`);
+    }
+  }
+  // 한국어·중국어·일본어는 54px 그대로(정상 언어 모양 유지) · 데스크톱 러시아어도 54px
+  for (const loc of ['ko', 'zh-CN', 'ja', 'ru']) {
+    const fit = computeTitleNameFit(NATURAL54[loc], 369);
+    assert.equal(fit.fontPx, TITLE_NAME_BASE_PX, `${loc} 54px 유지`);
+    assert.equal(fit.scaleX, 1);
+  }
+  // 포르투갈어 「Correio do Tempo」 — 54px 실측 456 → 데스크톱 42.2px (겹침 없이 한 단계씩 축소)
+  const pt = computeTitleNameFit(456, 369);
+  assert.equal(pt.fontPx, 42.2);
+  assert.equal(pt.scaleX, 1);
+  assert.equal(pt.overflow, false);
+  assert.ok(456 * (pt.fontPx / 54) <= 369.5);
+  // 인장 여백·회전이 줄어들면 안전 여유가 바뀐다 — CSS 값 고정 확인
+  assert.ok(/\.title-seal \{[\s\S]*?margin-left: 13px;[\s\S]*?transform: rotate\(-2\.5deg\);/.test(css), '인장 왼쪽 13px·-2.5° 회전');
+});
+
+test('fitTitleName — 전환·웹폰트·화면 폭 변화에 흔들리지 않게 실측 중 전환을 끄고, 폰트 로딩 뒤 다시 맞춘다', () => {
+  const src = read('src/ui/TitleScreen.ts');
+  const fn = src.slice(src.indexOf('export function fitTitleName('));
+  const body = fn.slice(0, fn.indexOf('\n}\n'));
+  assert.ok(body.includes("el.style.transition = 'none'"), '실측 중 전환을 끈다(font-size 전환의 stale scrollWidth 방지)');
+  assert.ok(body.includes('el.style.transition = prevTransition'), '전환 설정을 되돌린다');
+  assert.ok(body.indexOf("el.style.transition = 'none'") < body.indexOf('el.scrollWidth'), '실측 전에 전환을 끈다');
+  assert.ok(body.indexOf('void el.offsetWidth') < body.lastIndexOf('el.style.transition = prevTransition'), '되돌리기 전에 바뀐 크기를 반영한다');
+  assert.ok(body.includes('el.style.transition = prevTransition;\n    return;'), '실측 불가로 빠져나갈 때도 전환을 되돌린다');
+  const init = src.slice(src.indexOf('export function initTitleScreen('));
+  assert.ok(/fonts\.ready\.then\(\(\) => fitTitleName\(\)\)/.test(init), '웹폰트 로딩 뒤 다시 맞춘다(폴백 글꼴 폭 보정)');
+  assert.ok(init.includes("addEventListener('loadingdone'"), '웹폰트 loadingdone 에 다시 맞춘다');
+  assert.ok(/new ResizeObserver\(\(\) => \{ syncTitleScale\(\); fitTitleName\(\); \}\)\.observe\(screen\)/.test(init), '화면 폭·스크롤바 변화 뒤 다시 맞춘다');
+});
+
 test('computeTitleScale — 1280×720 → 1 · 1920×1080 → 1.5 · 844×390 → 0.5417 · 0 크기 → 1', () => {
   assert.equal(TITLE_STAGE_WIDTH, 1280);
   assert.equal(TITLE_STAGE_HEIGHT, 720);
@@ -316,21 +371,56 @@ test('index.html — 기존 타이틀 기능(배달 시작·이어서 배달·�
 });
 
 /* ───────────────────────── ⑩ CSS ───────────────────────── */
-test('index.html — 보조 메뉴 4개(강화·도감·기록·설정)는 왼쪽 금박 라인 아이콘 + 텍스트', () => {
-  for (const id of ['btn-menu-upgrades', 'btn-menu-codex', 'btn-menu-journal', 'btn-menu-settings']) {
+test('index.html — 보조 메뉴 4개(강화·도감·기록·설정)는 안 B 듀오톤 금박 채움 아이콘 + 텍스트', () => {
+  const expected: Record<string, string> = {
+    'btn-menu-upgrades': 'tpob-gold-up',
+    'btn-menu-codex': 'tpob-gold-codex',
+    'btn-menu-journal': 'tpob-gold-journal',
+    'btn-menu-settings': 'tpob-gold-settings',
+  };
+  for (const [id, uid] of Object.entries(expected)) {
     const at = titleHtml.indexOf(`id="${id}"`);
     assert.ok(at > 0, `#${id} 가 없다`);
     const btn = titleHtml.slice(at, titleHtml.indexOf('</button>', at));
     assert.ok(btn.includes('class="v-ico"'), `#${id} 아이콘 없음`);
-    assert.ok(/<svg class="v-ico"[^>]*viewBox="0 0 24 24"[^>]*stroke="currentColor"[^>]*stroke-width="1.7"/.test(btn), `#${id} 아이콘 형식`);
+    const svg = btn.slice(btn.indexOf('<svg'), btn.indexOf('</svg>') + 6);
+    assert.ok(/^<svg class="v-ico" viewBox="0 0 24 24"/.test(svg), `#${id} 아이콘 형식(viewBox 24)`);
+    assert.ok(!svg.includes('stroke="currentColor"'), `#${id} 옛 라인 아이콘(currentColor)이 남아 있다`);
+    assert.ok(svg.includes(`<linearGradient id="${uid}"`), `#${id} 그라데이션 id ${uid}`);
+    assert.ok(svg.includes('stop-color="#f6dca4"') && svg.includes('stop-color="#e6bd72"') && svg.includes('stop-color="#c38f40"'), `#${id} 금박 3단 그라데이션`);
+    assert.ok(svg.includes(`fill="url(#${uid})"`), `#${id} 그라데이션 채우기 참조`);
+    assert.ok(svg.includes('stroke="#fff3d2"') || svg.includes('fill="#fff3d2"'), `#${id} 크림 하이라이트`);
     assert.ok(btn.indexOf('class="v-ico"') < btn.indexOf('class="v-label"'), `#${id} 아이콘은 텍스트 왼쪽`);
     // data-i18n 은 텍스트 칸에만 — 버튼에 두면 언어를 바꿀 때 textContent 덮어쓰기로 아이콘이 지워진다
     assert.ok(!/<button[^>]*data-i18n=/.test(btn), `#${id} 버튼에 data-i18n 이 있으면 아이콘이 지워진다`);
     assert.ok(/<span class="v-label" data-i18n="[^"]+" data-autofit>/.test(btn), `#${id} 라벨(data-i18n·data-autofit)`);
   }
+  // 보조 메뉴 4개 + 「배달 시작」까지 gradient id 가 모두 달라야 그라데이션이 섞이지 않는다
+  const gradIds = [...titleHtml.matchAll(/<linearGradient id="([^"]+)"/g)].map((m) => m[1]);
+  assert.deepEqual([...gradIds].sort(), ['tpob-gold-codex', 'tpob-gold-journal', 'tpob-gold-play', 'tpob-gold-settings', 'tpob-gold-up']);
+  assert.equal(new Set(gradIds).size, gradIds.length, 'gradient id 중복');
   assert.ok(/\.v-item \{[^}]*display: inline-flex;[^}]*align-items: center;/.test(css), '.v-item 아이콘·텍스트 수직 중앙 정렬');
-  assert.ok(/\.v-item \.v-ico \{[^}]*width: 16px;[^}]*height: 16px;[^}]*color: #e6c17c;/.test(css), '보조 메뉴 아이콘 16px 금박');
+  assert.ok(/\.v-item \.v-ico \{[^}]*width: 18px;[^}]*height: 18px;[^}]*opacity: \.96;/.test(css), '보조 메뉴 아이콘 모바일 18px · opacity .96');
+  assert.ok(css.includes('.v-item .v-ico { width: 20px; height: 20px; }'), '보조 메뉴 아이콘 데스크톱 20px');
+  assert.ok(css.includes('.v-item:hover .v-ico { opacity: 1; }'), '호버 시 opacity 1');
   assert.ok(/\.v-item \.v-label \{[^}]*min-width: 0;[^}]*text-overflow: ellipsis;/.test(css), '긴 번역 라벨 말줄임');
+});
+
+test('index.html — 「배달 시작」 버튼은 안 B 와 한 세트인 듀오톤 금박 편지·출발 화살표 아이콘(20~22px)', () => {
+  const play = playButtonHtml();
+  const svg = play.slice(play.indexOf('<svg'), play.indexOf('</svg>') + 6);
+  assert.ok(/^<svg class="stampico" viewBox="0 0 24 24"/.test(svg), '배달 시작 아이콘 형식(viewBox 24 · class stampico)');
+  assert.ok(!play.includes('viewBox="0 0 16 16"'), '옛 점선 우표 아이콘이 남아 있다');
+  assert.ok(!svg.includes('stroke="currentColor"'), '옛 currentColor 라인 아이콘이 남아 있다');
+  assert.ok(svg.includes('<linearGradient id="tpob-gold-play"'), '고유 그라데이션 id tpob-gold-play');
+  assert.ok(svg.includes('stop-color="#f6dca4"') && svg.includes('stop-color="#e6bd72"') && svg.includes('stop-color="#c38f40"'), '금박 3단 그라데이션');
+  assert.ok(svg.includes('fill="url(#tpob-gold-play)"') && svg.includes('stroke="url(#tpob-gold-play)"'), '봉투·화살표 모두 금박 그라데이션');
+  assert.ok(svg.includes('stroke="#fff3d2"'), '크림 하이라이트');
+  assert.ok(/<rect [^>]*x="2\.5"[^>]*y="8\.4"[^>]*rx="1\.8"/.test(svg), '봉투 몸통');
+  assert.ok(svg.includes('M15.4 9.4 21.2 2.9') && svg.includes('M21.2 2.9h-3.5') && svg.includes('v3.5'), '출발 화살표(↗)');
+  assert.ok(play.indexOf('class="stampico"') < play.indexOf('class="menu-play-label"'), '아이콘은 라벨 왼쪽');
+  assert.ok(/\.v-play \.stampico \{[^}]*width: 20px;[^}]*height: 20px;/.test(css), '배달 시작 아이콘 모바일 20px');
+  assert.ok(css.includes('.v-play .stampico { width: 22px; height: 22px; }'), '배달 시작 아이콘 데스크톱 22px');
 });
 
 test('CSS — 풀블리드 키비주얼 · 타원형 스크림 · 유리 카드 · 소인 · 1280×720 스테이지 · 252/666 배치', () => {
