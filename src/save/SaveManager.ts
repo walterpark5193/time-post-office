@@ -10,8 +10,8 @@ import { AppStorage } from './AppStorage';
 import { getIapSku, type IapSkuDefinition } from '../platform/iapCatalog';
 import { IAP_GRANT_TIMEOUT_MS, type IapCompletedOrRefundedOrder } from '../platform/iap';
 import {
-  activeEntitlements, cloneOrderLedger, hasAnyOrderHistory, loadOrderLedger, recordGrantedOrder,
-  recordRefundedOrder, restoreOrderLedger, saveOrderLedger, type OrderLedger,
+  activeEntitlements, cloneOrderLedger, hasAnyOrderHistory, isOrderGranted, loadOrderLedger, normalizeOrderId,
+  recordGrantedOrder, recordRefundedOrder, restoreOrderLedger, saveOrderLedger, type OrderLedger,
 } from './OrderLedger';
 
 /* =========================================================================
@@ -585,11 +585,12 @@ export class SaveManager {
    */
   async grantPurchase(sku: string, orderId: string): Promise<boolean> {
     const def = getIapSku(sku);
-    const id = typeof orderId === 'string' ? orderId.trim() : '';
+    const id = normalizeOrderId(orderId);
+    // 기록할 수 없는 orderId(문자셋·길이·예약 키)는 지급을 거부한다 — 원장에 남지 않아 재지급이 반복되는 일을 막는다(부작용 없음)
     if (!def || !id) return false;
     const ledger = this.getOrderLedger();
     if (ledger.refundedOrders.includes(id)) return false; // 환불된 주문 — 다시 지급하지 않는다
-    if (ledger.processed.includes(id)) return true; // 이미 지급 확정(멱등)
+    if (isOrderGranted(ledger, id)) return true; // 이미 지급 확정(멱등 · 200건 상한과 분리된 기록 포함)
     const snapshot = this.snapshotPurchaseState();
     this.applySkuGrant(def);
     recordGrantedOrder(ledger, id, def.sku, def.stamps);
@@ -616,7 +617,8 @@ export class SaveManager {
    *  · flush 성공 후에만 확정 — 실패하면 되돌리고 false(다음 대조에서 재시도).
    */
   async revokePurchase(orderId: string, sku: string): Promise<boolean> {
-    const id = typeof orderId === 'string' ? orderId.trim() : '';
+    const id = normalizeOrderId(orderId);
+    // 기록할 수 없는 orderId 는 회수하지 않고 false — 원장에 남지 않아 환불이 무음 실패하는 일을 막는다(부작용 없음)
     if (!id) return false;
     const ledger = this.getOrderLedger();
     if (ledger.refundedOrders.includes(id)) return true; // 이미 회수 — 중복 차감하지 않는다
@@ -626,7 +628,7 @@ export class SaveManager {
     let deduct = 0;
     if (Object.prototype.hasOwnProperty.call(ledger.grantedByOrder, id)) {
       deduct = ledger.grantedByOrder[id];
-    } else if (ledger.processed.includes(id) && def) {
+    } else if (isOrderGranted(ledger, id) && def) {
       deduct = def.stamps;
     }
     if (deduct > 0) {
@@ -668,9 +670,10 @@ export class SaveManager {
   async reconcileOrders(orders: readonly IapCompletedOrRefundedOrder[]): Promise<ReconcileSummary> {
     const summary: ReconcileSummary = { granted: [], revoked: [], failed: [], skipped: 0 };
     for (const order of Array.isArray(orders) ? orders : []) {
-      const orderId = typeof order?.orderId === 'string' ? order.orderId.trim() : '';
+      const orderId = normalizeOrderId(order?.orderId);
       const sku = typeof order?.sku === 'string' ? order.sku.trim() : '';
       const status = typeof order?.status === 'string' ? order.status.toUpperCase() : '';
+      // 기록할 수 없는 orderId 는 대조에서 건너뛴다(지급·회수 부작용 없음 — skipped 로 집계)
       if (!orderId || !sku) { summary.skipped++; continue; }
       const ledger = this.getOrderLedger();
       if (status === 'REFUNDED') {
@@ -681,7 +684,8 @@ export class SaveManager {
       }
       if (status !== 'COMPLETED') { summary.skipped++; continue; }
       // 환불된 주문은 다시 지급하지 않는다 · 이미 지급 확정된 주문은 다시 지급하지 않는다(우표 무한 복제 방지)
-      if (ledger.refundedOrders.includes(orderId) || ledger.processed.includes(orderId)) { summary.skipped++; continue; }
+      // isOrderGranted — processed 200건 상한 밖으로 밀린 오래된 주문도 재지급하지 않는다(PR #177 Major ②)
+      if (ledger.refundedOrders.includes(orderId) || isOrderGranted(ledger, orderId)) { summary.skipped++; continue; }
       if (!getIapSku(sku)) { summary.skipped++; continue; } // 모르는 sku(2차 후보 등 — 1차 5 SKU 만 지급)
       const ok = await this.grantPurchase(sku, orderId);
       if (ok) summary.granted.push(orderId); else summary.failed.push(orderId);

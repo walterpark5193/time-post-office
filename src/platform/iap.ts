@@ -254,6 +254,8 @@ export interface IapFetchResult<T> {
   supported: boolean;
   data: T;
   error: IapErrorInfo | null;
+  /** getCompletedOrRefundedOrders 전용 — 페이지 상한(IAP_MAX_ORDER_PAGES)에 닿아 뒤 주문이 잘렸는지 */
+  truncated?: boolean;
 }
 
 function normalizeProduct(raw: unknown): IapProductItem | null {
@@ -415,16 +417,19 @@ function sanitizeCompletedOrRefundedOrders(raw: unknown): IapCompletedOrRefunded
  * 완료·환불 주문 전체 조회(페이지네이션 포함) — 기기 변경·재설치 복원과 구매 우표 원장 대조의 근거.
  *  · 같은 orderId 가 여러 번 오면 환불(REFUNDED)을 우선한다.
  *  · getCompletedOrRefundedOrders 미지원 버전이면 빈 목록(에러 아님).
+ *  · 페이지 상한(IAP_MAX_ORDER_PAGES = 20페이지 · 최대 1,000건)에 닿아 뒤 주문이 잘리면
+ *    `truncated: true` 로 돌려주고 console.warn 으로 경고한다(조용한 절단 금지 — PR #177 사후 판정 Minor ①).
  */
 export async function fetchCompletedOrRefundedOrders(): Promise<IapFetchResult<IapCompletedOrRefundedOrder[]>> {
-  if (!isIapSupported()) return { supported: false, data: [], error: null };
+  if (!isIapSupported()) return { supported: false, data: [], error: null, truncated: false };
   const sdk = getIapSdk()!;
   const fetchPage = sdk.getCompletedOrRefundedOrders;
   if (typeof fetchPage !== 'function' || !fnSupported(fetchPage)) {
-    return { supported: true, data: [], error: null };
+    return { supported: true, data: [], error: null, truncated: false };
   }
   const byId = new Map<string, IapCompletedOrRefundedOrder>();
   let key: string | null = null;
+  let truncated = false;
   try {
     for (let page = 0; page < IAP_MAX_ORDER_PAGES; page++) {
       const res: IapCompletedOrRefundedResult | undefined = await fetchPage(key ? { key } : undefined);
@@ -435,10 +440,17 @@ export async function fetchCompletedOrRefundedOrders(): Promise<IapFetchResult<I
       }
       if (!res.hasNext || !res.nextKey) break;
       key = res.nextKey;
+      // 마지막 허용 페이지에서도 다음 페이지가 남아 있으면 잘린 것이다
+      if (page === IAP_MAX_ORDER_PAGES - 1) truncated = true;
     }
-    return { supported: true, data: [...byId.values()], error: null };
+    if (truncated) {
+      console.warn(
+        `[iap] getCompletedOrRefundedOrders 페이지 상한(${IAP_MAX_ORDER_PAGES}페이지) 도달 — 주문 ${byId.size}건까지만 읽고 이후 페이지는 대조에서 제외했습니다(truncated)`,
+      );
+    }
+    return { supported: true, data: [...byId.values()], error: null, truncated };
   } catch (err) {
-    return { supported: true, data: [...byId.values()], error: extractIapError(err) };
+    return { supported: true, data: [...byId.values()], error: extractIapError(err), truncated };
   }
 }
 
