@@ -160,11 +160,11 @@ test('새 용어 — 도감 무기 탭·분류 배지·업적·배달 일지·�
   // 배달 일지 누적 기록 지표
   assert.ok(deliveryJournal.includes("addStat(stats, '무기 승급',"), '배달 일지 「무기 승급」 지표가 바뀌었다');
 
-  // engine.json — 결합 무기 role 24종 「결합 · …」
-  assert.equal(engine.game.fusions.length, 24);
+  // engine.json — 결합 무기 role 30종 「결합 · …」
+  assert.equal(engine.game.fusions.length, 30);
   const fusionWeaponIds = new Set(engine.game.fusions.map((f) => f.weaponId));
   const fusionWeapons = engine.game.weapons.filter((w) => fusionWeaponIds.has(w.id));
-  assert.equal(fusionWeapons.length, 24);
+  assert.equal(fusionWeapons.length, 30);
   for (const w of fusionWeapons) {
     assert.ok((w.role ?? '').startsWith('결합 · '), `${w.id} role 이 「결합 · …」 이 아니다: ${w.role}`);
   }
@@ -173,7 +173,7 @@ test('새 용어 — 도감 무기 탭·분류 배지·업적·배달 일지·�
 
 /* ③ 받침 보정 */
 test('조사 보정 — 받침 있는 「승급/결합」에 맞는 조사만 쓰고 잘못된 결합은 없다', () => {
-  assert.ok(loadConfigSrc.includes("'다른 결합과 겹치지 않는 무기 id'"), 'loadConfig 진단 문구의 조사 보정(결합과)이 빠졌다');
+  assert.ok(loadConfigSrc.includes("'다른 결합과 합쳐 한 무기당 결합 참여 최대 '"), 'loadConfig 진단 문구의 조사 보정(결합과)이 빠졌다');
   const tsFiles = walk(path.join(root, 'src')).filter((p) => p.endsWith('.ts'));
   const wrong = ['승급가', '결합가', '승급를', '결합를', '승급는', '결합는', '승급와', '결합와', '승급로', '결합로'];
   for (const file of tsFiles) {
@@ -204,7 +204,7 @@ test('내부 식별자 보존 — evo:/fuse:·CSS 클래스·필드명·id 는 �
   // 도감/카드 클래스는 스타일시트에 남아 있어야 한다
   assert.ok(css.includes('.is-fusion') && css.includes('.is-evo'), '도감 분류 배지 CSS(.is-fusion/.is-evo)가 사라졌다');
   // 세이브·엔진 필드는 그대로
-  assert.ok(engine.game.evolutions.length === 54 && engine.game.fusions.length === 24, 'engine.json evolutions/fusions 개수가 바뀌었다');
+  assert.ok(engine.game.evolutions.length === 54 && engine.game.fusions.length === 30, 'engine.json evolutions/fusions 개수가 바뀌었다');
   assert.ok(engineRaw.includes('"fusionOnly": true'), 'engine.json fusionOnly 필드가 사라졌다');
   assert.ok(engineRaw.includes('"stampText"'), 'engine.json stampText 필드가 사라졌다');
 });

@@ -69,6 +69,13 @@ public/fonts/tpo-subset.woff2
 .github/workflows/deploy.yml
 ```
 
+## 무기 결합 규칙
+
+새 기본 무기를 낼 때는 결합 1개를 반드시 함께 낸다 — 시작 무기는 그 캐릭터가 뽑을 수 있는 일반 무기와 짝짓고,
+결과물은 `fusionOnly`(Lv.8 고정 · 추가 승급 불가), 한 무기의 결합 참여는 최대 2개, 아이콘은 `fuse:A+B` 합성이다.
+전문과 현재 구성(무기 84종 · 결합 30종)은 [`docs/weapon-fusion-rule.md`](docs/weapon-fusion-rule.md),
+규칙 강제 테스트는 `tests/weapon-fusion-coverage.test.ts`(`npm run test:weapon-fusion-coverage`)다.
+
 ## 벤치 측정
 
 1. PC에서 `npm run dev` → 같은 Wi-Fi의 휴대폰에서 `http://<PC IP>:5173/time-post-office/?bench=1`

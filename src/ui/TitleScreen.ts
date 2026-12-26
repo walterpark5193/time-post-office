@@ -5,7 +5,7 @@
  *  · 카드 「오늘의 우체국」 네 줄은 전부 기존 저장 데이터에서 읽는다(지어낸 값 없음).
  *      현재 근무지 : AppStorage `time_post_office_stage_v1`(마지막으로 고른 근무지) —
  *                    열린 근무지일 때만 쓰고, 아니면 첫 근무지(시간 우체국 본관). 해금 규칙은 GameScene 과 같다.
- *      수집 도감   : SaveData.discovered.weapons 중 engine.json 무기 목록(g.weapons 78종)에 실제로 있는 id 수 / 78.
+ *      수집 도감   : SaveData.discovered.weapons 중 engine.json 무기 목록(g.weapons 84종)에 실제로 있는 id 수 / 84.
  *      최고 기록   : SaveData.bestSurvivalSec (판 종료 때 갱신되는 전체 최고 생존 시간) → MM:SS, 없으면 '—'.
  *      다음 해금   : STAGES 순서에서 아직 열리지 않은 첫 근무지(AppStorage `time_post_office_stage_unlock_v1` 기준).
  *                    모두 열렸으면 '모든 근무지 열림'.
