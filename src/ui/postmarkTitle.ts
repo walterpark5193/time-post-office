@@ -104,12 +104,17 @@ const SVG_NS = 'http://www.w3.org/2000/svg';
 
 /** 진행 중인 재측정 예약 토큰 — 새 예약이 오면 이전 예약은 스스로 멈춘다 */
 let postmarkSettleToken = 0;
+/** 잰 글자 폭이 이만큼 연속으로 같아야 자리 잡은 것으로 본다 — 언어 전환 직후 1~2프레임은 폴백 글꼴 폭이 나온다 */
+const POSTMARK_SETTLE_STABLE_FRAMES = 20;
+/** 재측정 상한 — ~3초(60fps 기준). 그 뒤에는 더 기다리지 않는다 */
+const POSTMARK_SETTLE_MAX_FRAMES = 180;
 
 /**
  * 글자 폭이 자리 잡을 때까지 몇 프레임 다시 잰다.
- *  · 언어를 바꾸면 글꼴 스택과 글자가 한꺼번에 바뀐다 — 브라우저 실측: 바꾼 직후 첫 실측은
- *    새 글꼴이 자리 잡기 전 폴백 글꼴 폭을 돌려준다(en 'Time Post' 첫 실측 42 초과 → 0.5초 뒤 37.48).
- *    그대로 두면 필요 없는 textLength 가 붙으니, 잰 값이 두 프레임 연속 같을 때까지 다시 맞춘다(최대 60프레임).
+ *  · 언어를 바꾸면 글꼴 스택과 글자가 한꺼번에 바뀐다 — 라이브 실측: 바꾼 직후 1~2프레임은
+ *    폴백 글꼴 폭이 나온다(es 'Oficina Postal' 62.94 → 80~120ms 뒤 45.66, 'del Tiempo' 49.77 → 36.52).
+ *    그 값을 그대로 믿으면 필요 없는 textLength 가 붙어 글자가 늘어난다 → 잰 값이 20프레임(~0.33초)
+ *    연속으로 같을 때까지 다시 맞춘다(최대 180프레임).
  *  · rAF 가 없는 환경(Node 테스트)에서는 즉시 끝난다.
  */
 function queuePostmarkSettle(root?: ParentNode): void {
@@ -124,7 +129,7 @@ function queuePostmarkSettle(root?: ParentNode): void {
     const sig = applyPostmarkTitle(root);
     if (sig === prev) stable++;
     else { stable = 0; prev = sig; }
-    if (stable < 2 && frames < 60) requestAnimationFrame(step);
+    if (stable < POSTMARK_SETTLE_STABLE_FRAMES && frames < POSTMARK_SETTLE_MAX_FRAMES) requestAnimationFrame(step);
   };
   requestAnimationFrame(step);
 }
@@ -141,7 +146,11 @@ export function fitPostmarkTitle(root?: ParentNode): void {
   queuePostmarkSettle(root);
 }
 
-/** 실제 적용 — 줄마다 잰 글자 폭을 "|" 로 이은 서명을 돌려준다(재측정 안정 판정용) */
+/**
+ * 실제 적용 — 줄마다 잰 자연 폭을 "|" 로 이은 서명을 돌려준다(재측정 안정 판정용).
+ *  · 줄 구성(로케일·번역문·배치)이 바뀐 프레임에만 자식을 다시 만들고, 그 밖에는 글자 요소를 그대로 두고
+ *    textLength 만 임시로 지워 자연 폭을 잰 뒤 다시 맞춘다.
+ */
 function applyPostmarkTitle(root?: ParentNode): string {
   if (typeof document === 'undefined') return '';
   const scope: ParentNode = root ?? document;
@@ -168,24 +177,32 @@ function applyPostmarkTitle(root?: ParentNode): string {
     underline.setAttribute('y2', String(underlineY));
   }
 
-  if (!twoLine) {
-    // 한 줄 — textContent 자체를 번역문으로(applyStaticI18n 이 칠한 값과 같다). 이전 textLength 도 지운다
+  const structure = [locale, title, layout.fontPx, layout.letterSpacing, firstY, lines.join('\n')].join('|');
+  // 줄 구성이 바뀌었거나, applyStaticI18n 이 textContent 를 다시 칠해 tspan 이 걷혔으면 자식을 다시 만든다
+  const tspanCount = text.querySelectorAll('tspan').length;
+  const structureOk = text.getAttribute('data-pm-structure') === structure
+    && (twoLine ? tspanCount === lines.length : tspanCount === 0);
+  if (!structureOk) {
+    text.setAttribute('data-pm-structure', structure);
     text.removeAttribute('textLength');
     text.removeAttribute('lengthAdjust');
-    text.textContent = lines[0] ?? title;
-  } else {
-    // 줄을 새로 만든다 — 이전 프레임의 textLength 가 섞이지 않아 자연 폭을 그대로 잰다
-    text.removeAttribute('textLength');
-    text.removeAttribute('lengthAdjust');
-    text.textContent = '';
-    lines.forEach((line, i) => {
-      if (i > 0) text.appendChild(document.createTextNode(' '));
-      const span = document.createElementNS(SVG_NS, 'tspan');
-      span.setAttribute('x', String(POSTMARK_TITLE_X));
-      span.setAttribute('y', String(firstY + i * (layout.lineGap ?? layout.fontPx)));
-      span.textContent = line;
-      text.appendChild(span);
-    });
+    if (!twoLine) {
+      // 한 줄 — textContent 자체를 번역문으로(applyStaticI18n 이 칠한 값과 같다)
+      text.textContent = lines[0] ?? title;
+    } else {
+      text.textContent = '';
+      lines.forEach((line, i) => {
+        if (i > 0) text.appendChild(document.createTextNode(' '));
+        const span = document.createElementNS(SVG_NS, 'tspan');
+        span.setAttribute('x', String(POSTMARK_TITLE_X));
+        span.setAttribute('y', String(firstY + i * (layout.lineGap ?? layout.fontPx)));
+        span.textContent = line;
+        text.appendChild(span);
+      });
+    }
+  } else if (!twoLine && text.textContent !== title) {
+    // applyStaticI18n 이 같은 문구를 다시 칠했을 수 있다 — 한 줄은 textContent 로 유지
+    text.textContent = title;
   }
 
   const targets: SVGTextContentElement[] = twoLine
@@ -193,15 +210,15 @@ function applyPostmarkTitle(root?: ParentNode): string {
     : [text];
   const signature: string[] = [];
   for (const el of targets) {
+    // textLength 가 붙어 있으면 getComputedTextLength 가 그 길이를 돌려주므로 먼저 지우고 자연 폭을 잰다
+    el.removeAttribute('textLength');
+    el.removeAttribute('lengthAdjust');
     const measured = typeof el.getComputedTextLength === 'function' ? el.getComputedTextLength() : 0;
     signature.push(measured.toFixed(2));
     const fit = computePostmarkLineFit(measured);
     if (fit.textLength !== null && fit.lengthAdjust) {
       el.setAttribute('textLength', String(fit.textLength));
       el.setAttribute('lengthAdjust', fit.lengthAdjust);
-    } else {
-      el.removeAttribute('textLength');
-      el.removeAttribute('lengthAdjust');
     }
   }
   return signature.join('|');
