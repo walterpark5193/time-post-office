@@ -612,7 +612,8 @@ body[data-app-mode="game"] #start-overlay[data-menu-screen="character"] [data-sc
 body[data-app-mode="game"] #start-overlay[data-menu-screen="stage"] [data-screen="stage"],
 body[data-app-mode="game"] #start-overlay[data-menu-screen="upgrades"] [data-screen="upgrades"],
 body[data-app-mode="game"] #start-overlay[data-menu-screen="codex"] [data-screen="codex"],
-body[data-app-mode="game"] #start-overlay[data-menu-screen="journal"] [data-screen="journal"] {
+body[data-app-mode="game"] #start-overlay[data-menu-screen="journal"] [data-screen="journal"],
+body[data-app-mode="game"] #start-overlay[data-menu-screen="shop"] [data-screen="shop"] {
   display: block;
 }
 
@@ -7406,4 +7407,193 @@ html[data-locale="pt-BR"] {
 .settings-select:focus-visible {
   outline: 2px solid var(--amber);
   outline-offset: 2px;
+}
+
+/* ── 기념 우표 상점 (PR F · 인앱결제) — 창구 요금표: 두 섹션(영구 패스 · 기념 우표)과 상품 카드 ── */
+body[data-app-mode="game"] #start-overlay[data-menu-screen="shop"] .menu-box {
+  max-width: min(960px, calc(100vw - 20px));
+  height: calc(100vh - 20px);
+  height: calc(100dvh - 20px);
+  max-height: calc(100vh - 20px);
+  max-height: calc(100dvh - 20px);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  padding: 12px 20px 14px;
+  text-align: left;
+}
+body[data-app-mode="game"] #start-overlay[data-menu-screen="shop"] [data-screen="shop"] {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+  text-align: left;
+}
+.shop-top {
+  display: flex;
+  justify-content: flex-end;
+  flex: 0 0 auto;
+  margin-bottom: 8px;
+}
+.shop-stamps-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border: 1px solid var(--rule-strong);
+  border-radius: 999px;
+  background: var(--paper-lo);
+  color: var(--ink);
+  font-size: var(--fs-label);
+  font-weight: 700;
+}
+.shop-stamps-pill b {
+  font-size: var(--fs-body);
+  color: var(--red-dark);
+  font-variant-numeric: tabular-nums;
+}
+.shop-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+  -webkit-overflow-scrolling: touch;
+  padding: 10px 12px 12px;
+  border-radius: 1px;
+  background-color: var(--paper-lo);
+  background-image: var(--grain);
+  border: 1px solid var(--rule);
+  text-align: left;
+  scrollbar-width: thin;
+  scrollbar-color: var(--rule-strong) transparent;
+}
+.shop-section { margin-bottom: 14px; }
+.shop-section:last-child { margin-bottom: 0; }
+.shop-section-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+  margin-bottom: 8px;
+  padding-bottom: 5px;
+  border-bottom: 1px solid var(--rule-strong);
+}
+.shop-section-title {
+  margin: 0;
+  font-size: var(--fs-body);
+  font-weight: 800;
+  color: var(--ink);
+}
+.shop-section-desc {
+  margin: 0;
+  font-size: var(--fs-label);
+  color: var(--ink-2);
+}
+.shop-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+  gap: 8px;
+}
+.shop-card {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 11px;
+  background: var(--paper);
+  border: 1px solid var(--rule);
+  text-align: left;
+}
+.shop-card-icon {
+  width: 48px;
+  height: 48px;
+  object-fit: cover;
+  border: 1px solid var(--rule);
+  background: var(--paper-lo);
+}
+.shop-card-main {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.shop-card-name {
+  font-size: var(--fs-body);
+  font-weight: 800;
+  color: var(--ink);
+  line-height: 1.3;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+.shop-card-desc {
+  margin: 0;
+  font-size: var(--fs-label);
+  color: var(--ink-2);
+  line-height: 1.45;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+.shop-card-badges { display: flex; flex-wrap: wrap; gap: 4px; }
+.shop-card-badge {
+  display: inline-block;
+  padding: 2px 7px;
+  border: 1px solid var(--red-dark);
+  border-radius: 999px;
+  color: var(--red-dark);
+  font-size: 11px;
+  font-weight: 700;
+}
+.shop-card-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.shop-card-price {
+  font-size: var(--fs-body);
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+  white-space: nowrap;
+}
+.shop-buy-btn {
+  min-height: 40px;
+  padding: 6px 12px;
+  font-size: var(--fs-label);
+  white-space: nowrap;
+}
+.shop-buy-btn:disabled { opacity: .6; cursor: default; }
+.shop-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 24px 8px;
+  text-align: center;
+}
+.shop-empty-msg {
+  margin: 0;
+  font-size: var(--fs-body);
+  color: var(--ink-2);
+}
+.shop-status {
+  margin: 8px 0 0;
+  font-size: var(--fs-label);
+  font-weight: 700;
+  color: var(--ink);
+  text-align: left;
+}
+.shop-refund-note {
+  margin: 8px 0 0;
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--ink-2);
+  text-align: left;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+.shop-footer { flex: 0 0 auto; }
+@media (max-width: 640px) {
+  .shop-grid { grid-template-columns: 1fr; }
 }

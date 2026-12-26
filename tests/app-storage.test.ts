@@ -9,7 +9,8 @@
  *   · 백엔드 실패: flush false · 캐시/큐 유지 · 복구 후 true · 1회 재시도
  *   · flush(timeoutMs)/preloadAll(timeoutMs) 시간 초과
  *   · StorageBackend 교체(setBackend) — 추후 토스 Storage SDK 연결 지점
- *   · APP_STORAGE_KEYS 23개 ↔ 실제 소스의 저장 키 일치(누락 방지)
+ *   · APP_STORAGE_KEYS 24개 ↔ 실제 소스의 저장 키 일치(누락 방지)
+ *   · localStorage 흡수 후 원본 삭제(PR #135 사후 판정 Major 2) — 흡수분 백엔드 기록 성공 뒤 원본 제거 · 재부팅 부활 0 · 실패 시 원본 유지
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -273,9 +274,9 @@ test('기본 백엔드는 localStorageBackend — resetForTests 뒤 getBackend()
   assert.equal(getItem(SAVE_KEY), null);
 });
 
-test('APP_STORAGE_KEYS — 23개(본게임 20 + 벤치 3) · 중복 0 · 실제 소스의 time_post_office_* 저장 키 누락 0', () => {
-  assert.equal(APP_STORAGE_KEYS.length, 23);
-  assert.equal(new Set(APP_STORAGE_KEYS).size, 23);
+test('APP_STORAGE_KEYS — 24개(본게임 21 + 벤치 3) · 중복 0 · 실제 소스의 time_post_office_* 저장 키 누락 0', () => {
+  assert.equal(APP_STORAGE_KEYS.length, 24);
+  assert.equal(new Set(APP_STORAGE_KEYS).size, 24);
   const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
   const engine = JSON.parse(fs.readFileSync(path.join(root, 'src/config/engine.json'), 'utf8'));
   for (const k of ['storageKey', 'backupKey', 'corruptTestStashKey', 'benchStorageKey', 'benchBackupKey', 'benchCorruptTestStashKey']) {
@@ -299,4 +300,95 @@ test('APP_STORAGE_KEYS — 23개(본게임 20 + 벤치 3) · 중복 0 · 실제 
   assert.equal(typeof AppStorage.preloadAll, 'function');
   assert.equal(typeof AppStorage.flush, 'function');
   assert.equal(typeof AppStorage.setItem, 'function');
+});
+
+/* ───────────── localStorage 흡수 후 원본 삭제 (PR #135 사후 판정 Major 2) ───────────── */
+
+type FakeLocalStorage = {
+  store: Map<string, string>;
+  getItem(key: string): string | null;
+  setItem(key: string, value: string): void;
+  removeItem(key: string): void;
+};
+
+function makeFakeLocalStorage(initial: Record<string, string> = {}): FakeLocalStorage {
+  const store = new Map<string, string>(Object.entries(initial));
+  return {
+    store,
+    getItem: (key: string) => (store.has(key) ? (store.get(key) as string) : null),
+    setItem: (key: string, value: string) => { store.set(key, value); },
+    removeItem: (key: string) => { store.delete(key); },
+  };
+}
+
+/** 가짜 window.localStorage 설치 — 끝나면 원래 window 로 되돌린다 */
+async function withFakeLocalStorage(ls: FakeLocalStorage, fn: () => Promise<void>): Promise<void> {
+  const g = globalThis as { window?: unknown };
+  const prev = g.window;
+  g.window = { localStorage: ls };
+  resetForTests();
+  try {
+    await fn();
+  } finally {
+    resetForTests();
+    if (prev === undefined) delete g.window;
+    else g.window = prev;
+  }
+}
+
+test('localStorage 흡수(Major 2) — 흡수분이 백엔드에 기록(flush 성공)되면 localStorage 원본 키를 지운다', async () => {
+  const CP_KEY = 'time_post_office_run_checkpoint_v1';
+  const ls = makeFakeLocalStorage({ [CP_KEY]: '{"v":2}', [SAVE_KEY]: '{"version":9,"commemorativeStamps":12}' });
+  await withFakeLocalStorage(ls, async () => {
+    const backend = makeFakeBackend({}, { delayMs: 5 }); // 비동기 백엔드(Toss Storage 모사)
+    setBackend(backend);
+    await preloadAll();
+    assert.equal(await flush(), true);
+    // 캐시·백엔드에는 흡수된 값이 있고, localStorage 원본은 지워졌다
+    assert.equal(getItem(CP_KEY), '{"v":2}');
+    assert.equal(backend.store.get(CP_KEY), '{"v":2}');
+    assert.equal(backend.store.get(SAVE_KEY), '{"version":9,"commemorativeStamps":12}');
+    assert.equal(ls.getItem(CP_KEY), null, '흡수한 체크포인트 원본이 localStorage 에 남아 있다');
+    assert.equal(ls.getItem(SAVE_KEY), null, '흡수한 세이브 원본이 localStorage 에 남아 있다');
+  });
+});
+
+test('localStorage 흡수(Major 2) — 흡수 → 삭제 → 재부팅: 삭제한 체크포인트가 되살아나지 않는다', async () => {
+  const CP_KEY = 'time_post_office_run_checkpoint_v1';
+  const ls = makeFakeLocalStorage({ [CP_KEY]: '{"v":2,"elapsed":321}', [SAVE_KEY]: '{"version":9,"commemorativeStamps":40}' });
+  await withFakeLocalStorage(ls, async () => {
+    // 1차 부팅 — 토스 Storage 모사(비어 있음)로 흡수
+    const first = makeFakeBackend({}, { delayMs: 2 });
+    setBackend(first);
+    await preloadAll();
+    assert.equal(await flush(), true);
+    // 런 종료로 체크포인트 삭제(백엔드에서도 삭제)
+    removeItem(CP_KEY);
+    assert.equal(await flush(), true);
+    assert.equal(first.store.has(CP_KEY), false);
+    // 재부팅 — 캐시 초기화 + 같은 저장소 내용으로 새 백엔드
+    const rebooted = makeFakeBackend(Object.fromEntries(first.store));
+    resetForTests();
+    setBackend(rebooted);
+    await preloadAll();
+    await flush();
+    assert.equal(hasItem(CP_KEY), false, '삭제했던 체크포인트가 흡수로 되살아났다');
+    assert.equal(getItem(SAVE_KEY), '{"version":9,"commemorativeStamps":40}');
+  });
+});
+
+test('localStorage 흡수(Major 2) — 백엔드 기록이 실패하면 localStorage 원본을 남겨 두고, 복구된 flush 에서 지운다', async () => {
+  const ls = makeFakeLocalStorage({ [MODE_KEY]: 'express' });
+  await withFakeLocalStorage(ls, async () => {
+    let failing = true;
+    const backend = makeFakeBackend({}, { shouldFailSet: () => failing });
+    setBackend(backend);
+    await preloadAll();
+    assert.equal(await flush(60), false);
+    assert.equal(ls.getItem(MODE_KEY), 'express', '기록 실패 시 원본을 지우면 유실된다');
+    failing = false;
+    assert.equal(await flush(), true);
+    assert.equal(backend.store.get(MODE_KEY), 'express');
+    assert.equal(ls.getItem(MODE_KEY), null, '기록 성공 뒤에는 원본을 지운다');
+  });
 });

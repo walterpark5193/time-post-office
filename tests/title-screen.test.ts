@@ -388,7 +388,7 @@ test('index.html — 타이틀 마크업: 실데이터 카드 id · 라벨 data-
 });
 
 test('index.html — 기존 타이틀 기능(배달 시작·이어서 배달·강화·도감·기록·설정·재화·Enter 힌트) 전부 연결', () => {
-  for (const id of ['btn-menu-play', 'btn-menu-resume', 'btn-menu-upgrades', 'btn-menu-codex', 'btn-menu-journal', 'btn-menu-settings']) {
+  for (const id of ['btn-menu-play', 'btn-menu-resume', 'btn-menu-upgrades', 'btn-menu-codex', 'btn-menu-journal', 'btn-menu-settings', 'btn-menu-shop']) {
     assert.ok(titleHtml.includes(`id="${id}"`), `#${id} 가 타이틀 화면에 없다`);
   }
   assert.ok(html.includes('id="meta-stamps"'), '우상단 재화 표 #meta-stamps 가 없다');
@@ -407,11 +407,12 @@ test('index.html — 기존 타이틀 기능(배달 시작·이어서 배달·�
 });
 
 /* ───────────────────────── ⑩ CSS ───────────────────────── */
-test('index.html — 보조 메뉴 4개(강화·도감·기록·설정)는 안 B 듀오톤 금박 채움 아이콘 + 텍스트', () => {
+test('index.html — 보조 메뉴 5개(강화·도감·기록·상점·설정)는 안 B 듀오톤 금박 채움 아이콘 + 텍스트', () => {
   const expected: Record<string, string> = {
     'btn-menu-upgrades': 'tpob-gold-up',
     'btn-menu-codex': 'tpob-gold-codex',
     'btn-menu-journal': 'tpob-gold-journal',
+    'btn-menu-shop': 'tpob-gold-shop',
     'btn-menu-settings': 'tpob-gold-settings',
   };
   for (const [id, uid] of Object.entries(expected)) {
@@ -431,10 +432,10 @@ test('index.html — 보조 메뉴 4개(강화·도감·기록·설정)는 안 B
     assert.ok(!/<button[^>]*data-i18n=/.test(btn), `#${id} 버튼에 data-i18n 이 있으면 아이콘이 지워진다`);
     assert.ok(/<span class="v-label" data-i18n="[^"]+" data-autofit>/.test(btn), `#${id} 라벨(data-i18n·data-autofit)`);
   }
-  // 보조 메뉴 4개 + 「배달 시작」까지 gradient id 가 모두 달라야 그라데이션이 섞이지 않는다
+  // 보조 메뉴 5개 + 「배달 시작」까지 gradient id 가 모두 달라야 그라데이션이 섞이지 않는다
   // (제목 옆 금박 메달리온 7개 언어는 tpobx-gold-<언어>-{g,r} 로 접두어를 따로 써서 섞이지 않는다)
   const gradIds = [...titleHtml.matchAll(/<linearGradient id="([^"]+)"/g)].map((m) => m[1]);
-  assert.deepEqual(gradIds.filter((id) => id.startsWith('tpob-gold-')).sort(), ['tpob-gold-codex', 'tpob-gold-journal', 'tpob-gold-play', 'tpob-gold-settings', 'tpob-gold-up']);
+  assert.deepEqual(gradIds.filter((id) => id.startsWith('tpob-gold-')).sort(), ['tpob-gold-codex', 'tpob-gold-journal', 'tpob-gold-play', 'tpob-gold-settings', 'tpob-gold-shop', 'tpob-gold-up']);
   assert.equal(gradIds.filter((id) => id.startsWith('tpobx-gold-')).length, 14, '메달리온 7개 언어 × 그라데이션 2개');
   assert.equal(new Set(gradIds).size, gradIds.length, 'gradient id 중복');
   assert.ok(/\.v-item \{[^}]*display: inline-flex;[^}]*align-items: center;/.test(css), '.v-item 아이콘·텍스트 수직 중앙 정렬');

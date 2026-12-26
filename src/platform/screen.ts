@@ -150,7 +150,7 @@ export async function closeScreen(options: { confirm?: boolean } = { confirm: tr
 
 /* ───────────────────────── 뒤로가기 라우팅 상태 머신 (순수 함수) ───────────────────────── */
 
-export type MenuScreenId = 'title' | 'character' | 'stage' | 'upgrades' | 'codex' | 'journal';
+export type MenuScreenId = 'title' | 'character' | 'stage' | 'upgrades' | 'codex' | 'journal' | 'shop';
 
 /** backEvent 시점 화면 상태 스냅샷 — GameScene 이 채운다 */
 export interface BackRoutingState {

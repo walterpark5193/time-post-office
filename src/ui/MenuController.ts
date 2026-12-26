@@ -22,7 +22,7 @@ import {
   type MenuSelectionDetail,
 } from './menuSelection';
 
-export type MenuScreen = 'title' | 'character' | 'stage' | 'upgrades' | 'codex' | 'journal';
+export type MenuScreen = 'title' | 'character' | 'stage' | 'upgrades' | 'codex' | 'journal' | 'shop';
 
 export interface MenuControllerHandle {
   setScreen: (screen: MenuScreen) => void;
@@ -47,6 +47,7 @@ const SCREEN_TITLES: Readonly<Record<MenuScreen, string>> = {
   upgrades: '영구 강화',
   codex: '우체국 도감',
   journal: '기록 · 업적',
+  shop: '기념 우표 상점',
 };
 
 /** 화면 제목 옆 작은 영문 부제 — 우체국 인쇄물의 이중 괘선 헤더에 찍히는 라벨. */
@@ -57,6 +58,7 @@ const SCREEN_TITLES_EN: Readonly<Record<MenuScreen, string>> = {
   upgrades: 'UPGRADES',
   codex: 'ARCHIVE',
   journal: 'JOURNAL',
+  shop: 'SHOP',
 };
 
 export function initMainMenu(
@@ -75,6 +77,8 @@ export function initMainMenu(
   const btnCodexDone = document.getElementById('btn-codex-done');
   const btnJournal = document.getElementById('btn-menu-journal');
   const btnJournalDone = document.getElementById('btn-journal-done');
+  const btnShop = document.getElementById('btn-menu-shop');
+  const btnShopDone = document.getElementById('btn-shop-done');
   const btnSettings = document.getElementById('btn-menu-settings');
   const btnPauseSettings = document.getElementById('btn-pause-settings');
   const btnCloseSettings = document.getElementById('btn-close-settings');
@@ -159,7 +163,7 @@ export function initMainMenu(
     if (currentScreen === 'stage') {
       setScreen('character');
     } else if (currentScreen === 'character' || currentScreen === 'upgrades'
-      || currentScreen === 'codex' || currentScreen === 'journal') {
+      || currentScreen === 'codex' || currentScreen === 'journal' || currentScreen === 'shop') {
       setScreen('title');
     }
   }
@@ -180,6 +184,8 @@ export function initMainMenu(
   btnCodexDone?.addEventListener('click', () => setScreen('title'));
   btnJournal?.addEventListener('click', () => setScreen('journal'));
   btnJournalDone?.addEventListener('click', () => setScreen('title'));
+  btnShop?.addEventListener('click', () => setScreen('shop'));
+  btnShopDone?.addEventListener('click', () => setScreen('title'));
   backBtn?.addEventListener('click', goBack);
 
   btnSettings?.addEventListener('click', openSettings);
