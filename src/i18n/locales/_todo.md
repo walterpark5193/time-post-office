@@ -4,7 +4,7 @@
 
 - 사전 언어 6개 (en, zh-CN, ja, ru, es, pt-BR) · 번역된 키 **249개**
 - 사용 중인 키 213개 (index.html 정적 176 + t() 동적 42)
-- 남은 미번역 한국어 문자열 **1570개**(고유) / 파일 27개
+- 남은 미번역 한국어 문자열 **1569개**(고유) / 파일 27개
 
 ## 다음 번역 배치 방법
 
@@ -18,7 +18,7 @@
 | 파일 | 개수 |
 | --- | ---: |
 | src/config/engine.json | 525 |
-| src/game/GameScene.ts | 446 |
+| src/game/GameScene.ts | 445 |
 | src/config/loadConfig.ts | 136 |
 | src/bench/BenchScene.ts | 82 |
 | src/game/Letters.ts | 59 |
@@ -201,7 +201,7 @@
 … 외 375개 (_todo.json 참고)
 ```
 
-### src/game/GameScene.ts (446)
+### src/game/GameScene.ts (445)
 
 ```text
 % (최대 +
@@ -354,7 +354,7 @@ s (쿨 -
 도탄
 돌진을 준비합니다!
 둔화
-… 외 296개 (_todo.json 참고)
+… 외 295개 (_todo.json 참고)
 ```
 
 ### src/config/loadConfig.ts (136)

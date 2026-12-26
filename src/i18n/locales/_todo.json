@@ -51,10 +51,10 @@
     "결제가 처리 중입니다. 잠시 후 다시 확인해 주세요."
   ],
   "remaining": {
-    "unique": 1570,
+    "unique": 1569,
     "byFile": {
       "src/config/engine.json": 525,
-      "src/game/GameScene.ts": 446,
+      "src/game/GameScene.ts": 445,
       "src/config/loadConfig.ts": 136,
       "src/bench/BenchScene.ts": 82,
       "src/game/Letters.ts": 59,
@@ -885,7 +885,6 @@
         "승급 성공!",
         "승급 없음",
         "승급 완료",
-        "승급 임박",
         "승급 조건을 채우지 못해 기념 우표로 대신 지급했습니다.",
         "승급 조합",
         "승급 조합표",
