@@ -69,7 +69,7 @@ function axisLabelOf(w: W): string | undefined {
     case 'artillery': return '낙하·폭발';
     case 'route-link': return '배달 노선';
     case 'bounce': return '반사';
-    case 'vortex': return '흡인';
+    case 'vortex': return '끌어당김';
     case 'aura': return '오라';
     case 'turret': return '포탑';
     case 'slash': return '베기';

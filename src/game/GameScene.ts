@@ -208,6 +208,43 @@ const SKILL_AURA_INK = 1;
 const SKILL_AURA_AFTERIMAGE = 2;
 /** 빌드 HUD 접기 한도 — 접힌 상태에서 보여 줄 칩 수. 넘으면 「빌드 N ▼」 토글이 붙는다 */
 const BUILD_HUD_VISIBLE_LIMIT = 12;
+/** 승급 힌트 배지 상태 — ready(승급 가능!) · soon(승급 임박) · need(재료 필요) */
+type EvoBadgeState = 'ready' | 'soon' | 'need';
+/**
+ * 승급 힌트 배지 기호 — 슬롯(36px) 안 모서리에 얹는 초소형 인장용.
+ * 글자 알약(「승급 가능!」 등)은 슬롯 폭을 넘어 옆 슬롯을 덮어서 기호만 남겼다.
+ * 뜻은 item.title · aria-label 이 전한다. ready·soon = 위 화살표 ↑, need = 자물쇠.
+ */
+function createEvoBadgeGlyph(state: EvoBadgeState): SVGSVGElement {
+  const NS = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(NS, 'svg');
+  svg.setAttribute('viewBox', '0 0 12 12');
+  svg.setAttribute('aria-hidden', 'true');
+  svg.setAttribute('fill', 'none');
+  svg.setAttribute('stroke', 'currentColor');
+  svg.setAttribute('stroke-width', '2');
+  svg.setAttribute('stroke-linecap', 'round');
+  svg.setAttribute('stroke-linejoin', 'round');
+  const addPath = (d: string): void => {
+    const p = document.createElementNS(NS, 'path');
+    p.setAttribute('d', d);
+    svg.appendChild(p);
+  };
+  if (state === 'need') {
+    const body = document.createElementNS(NS, 'rect');
+    body.setAttribute('x', '2.5');
+    body.setAttribute('y', '5.5');
+    body.setAttribute('width', '7');
+    body.setAttribute('height', '5');
+    body.setAttribute('rx', '1');
+    svg.appendChild(body);
+    addPath('M4.2 5.5V4.2a1.8 1.8 0 0 1 3.6 0v1.3');
+  } else {
+    addPath('M6 10V2.4');
+    addPath('M2.8 5.4 6 2.1l3.2 3.3');
+  }
+  return svg;
+}
 /** 보스 방향 표시기: 화면 밖 판정 여유(논리 px) · 거리 환산(논리 48px = 1m) */
 const BOSS_INDICATOR_VIEW_MARGIN = 72;
 const BOSS_INDICATOR_PX_PER_M = 48;
@@ -2376,7 +2413,7 @@ export class GameScene {
       case 'artillery': return '낙하·폭발';
       case 'route-link': return '배달 노선';
       case 'bounce': return '반사';
-      case 'vortex': return '흡인';
+      case 'vortex': return '끌어당김';
       case 'aura': return '오라';
       case 'turret': return '포탑';
       case 'slash': return '베기';
@@ -15857,12 +15894,12 @@ export class GameScene {
         item.dataset.weaponId = weaponId;
         item.setAttribute('role', 'button');
         item.tabIndex = 0;
-        item.setAttribute('aria-label', label + ' ' + level + '레벨' + (evolved ? ' (승급)' : '') + ' — 조합표 보기');
-        item.title = label + ' ' + level + '/' + max + '레벨 — 탭하면 승급·결합 조합표';
+        item.setAttribute('aria-label', label + ' ' + level + '레벨' + (evolved ? ' (승급)' : '') + (evoHint ? ' · ' + evoHint : '') + ' — 조합표 보기');
+        item.title = label + ' ' + level + '/' + max + '레벨' + (evoHint ? ' · ' + evoHint : '') + ' — 탭하면 승급·결합 조합표';
       } else {
         item.setAttribute('role', 'img');
-        item.setAttribute('aria-label', label + ' ' + level + '레벨' + (evolved ? ' (승급)' : ''));
-        item.title = label + ' ' + level + '/' + max + '레벨';
+        item.setAttribute('aria-label', label + ' ' + level + '레벨' + (evolved ? ' (승급)' : '') + (evoHint ? ' · ' + evoHint : ''));
+        item.title = label + ' ' + level + '/' + max + '레벨' + (evoHint ? ' · ' + evoHint : '');
       }
       const iconWrap = document.createElement('span');
       iconWrap.className = 'build-icon';
@@ -15875,14 +15912,16 @@ export class GameScene {
       lv.className = 'build-lv';
       lv.textContent = evolved ? '★' : String(level);
       item.appendChild(lv);
-      // P0 진화 힌트: 진화 임박 무기에 「진화」 배지
+      // 승급 힌트: 슬롯 안 모서리의 초소형 기호 배지 — 뜻은 title·aria-label 이 전한다
       if (evoHint) {
-        item.classList.add('is-evo-near');
+        const state: EvoBadgeState = evoHint === '승급 가능!' ? 'ready' : evoHint === '승급 임박' ? 'soon' : 'need';
+        item.classList.add(state === 'need' ? 'is-evo-need' : 'is-evo-near');
         const badge = document.createElement('span');
-        badge.className = 'build-evo-badge';
-        badge.textContent = evoHint;
+        badge.className = 'build-evo-badge is-' + state;
+        badge.dataset.evoState = state;
+        badge.setAttribute('aria-hidden', 'true');
+        badge.appendChild(createEvoBadgeGlyph(state));
         item.appendChild(badge);
-        item.title = (item.title || label) + ' · ' + evoHint;
       }
       frag.appendChild(item);
     };

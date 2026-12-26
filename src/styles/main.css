@@ -6599,9 +6599,16 @@ body[data-app-mode="game"] #start-overlay[data-menu-screen="stage"] .menu-footer
   background-color: var(--paper);
 }
 
-/* P0 진화 힌트 배지 + 결과 빌드 요약 */
+/* 승급 힌트 배지 + 결과 빌드 요약
+ * 예전 글자 알약(「승급 가능!」·「승급 임박」·「재료 필요」)은 36px 슬롯을 넘어 옆 슬롯을 덮었다.
+ * 지금은 슬롯 안 모서리(14px 원)에 기호만 얹는다 — ↑(승급 가능·임박) · 자물쇠(재료 필요).
+ * 뜻은 aria-label·title 이 전한다. */
 .build-item.is-evo-near { border-color: var(--brass); box-shadow: 0 0 0 1px rgba(154,122,58,.55), 0 0 10px rgba(154,122,58,.35); }
-.build-evo-badge { position:absolute; left:50%; bottom:-7px; transform:translateX(-50%); white-space:nowrap; font-size:10px; font-weight:800; line-height:1; padding:2px 5px; border-radius:999px; color:var(--cream); background:var(--red-dark); border:1px solid var(--brass); pointer-events:none; }
+.build-item.is-evo-need { border-color: rgba(247,240,225,.55); }
+.build-evo-badge { position:absolute; top:1px; right:1px; display:flex; align-items:center; justify-content:center; width:14px; height:14px; border-radius:50%; color:var(--cream); background-color:var(--red-dark); border:1px solid var(--brass); line-height:0; pointer-events:none; }
+.build-evo-badge svg { display:block; width:9px; height:9px; }
+.build-evo-badge.is-soon { background-color: rgba(24,20,16,.94); color:#f3d99b; }
+.build-evo-badge.is-need { background-color: rgba(24,20,16,.86); border-color: rgba(247,240,225,.55); color: rgba(247,240,225,.82); }
 .build-item { position:relative; }
 .build-summary-chips { display:flex; flex-wrap:wrap; gap:6px; padding:6px 2px 2px; }
 .build-summary-chip { font-size:12px; font-weight:700; padding:4px 8px; border-radius:2px; border:1px solid rgba(120,90,50,.45); background:rgba(247,240,225,.75); color:var(--ink-2); }
@@ -6629,7 +6636,6 @@ button { min-height: 44px; }
 .skill-btn, .dash-btn { min-width: 56px; min-height: 56px; }
 button:focus-visible, [tabindex]:focus-visible { outline: 3px solid var(--amber, var(--brass)); outline-offset: 2px; }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition-duration: 0.01ms !important; } }
-.build-evo-badge { font-size: 10.5px; }
 
 /* UX 전수 점검 (2026-12-24): 모바일 세로·터치·토스트 보정 */
 #toast-box { bottom: calc(16px + env(safe-area-inset-bottom, 0px)); max-width: min(92vw, 520px); }
