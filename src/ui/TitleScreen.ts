@@ -1,6 +1,6 @@
 /**
  * [MODULE: src/ui/TitleScreen.ts]
- * PC 타이틀 화면 「컨셉 B · 오늘의 우체국」 — 실제 저장 데이터 바인딩 · 1280×720 스테이지 배율 · 날짜 소인.
+ * PC 타이틀 화면 「컨셉 B · 오늘의 우체국」 — 실제 저장 데이터 바인딩 · 1280×720 스테이지 배율 · 원형 소인.
  *
  *  · 카드 「오늘의 우체국」 네 줄은 전부 기존 저장 데이터에서 읽는다(지어낸 값 없음).
  *      현재 근무지 : AppStorage `time_post_office_stage_v1`(마지막으로 고른 근무지) —
@@ -63,13 +63,6 @@ export function formatBestSurvival(sec: number): string {
   const ss = s % 60;
   const pad = (n: number): string => String(n).padStart(2, '0');
   return h > 0 ? h + ':' + pad(m) + ':' + pad(ss) : pad(m) + ':' + pad(ss);
-}
-
-/** 소인 도장 날짜 표기 — '12 · 26' (월 · 일, 두 자리) */
-export function formatPostmarkDate(d: Date): string {
-  const mm = String(d.getMonth() + 1).padStart(2, '0');
-  const dd = String(d.getDate()).padStart(2, '0');
-  return mm + ' · ' + dd;
 }
 
 /**
@@ -258,15 +251,14 @@ export function fitTitleName(nameEl?: HTMLElement | null): void {
   el.classList.toggle('is-fit-truncated', fit.overflow);
 }
 
-/** 「오늘의 우체국」 카드 값 + 제목 자동 맞춤 + 소인 날짜를 DOM 에 칠한다 */
-export function renderTitleDispatch(summary: TitleDispatchSummary, now: Date = new Date()): void {
+/** 「오늘의 우체국」 카드 값 + 제목 자동 맞춤을 DOM 에 칠한다 */
+export function renderTitleDispatch(summary: TitleDispatchSummary): void {
   const texts = titleDispatchTexts(summary);
   setText('title-station', texts.stationName);
   setText('title-codex-found', texts.codexFound);
   setText('title-codex-total', texts.codexTotal);
   setText('title-best', texts.bestRecordText);
   setText('title-next-unlock', texts.nextUnlockName);
-  setText('title-postmark-date', formatPostmarkDate(now));
   fitTitleName();
 }
 

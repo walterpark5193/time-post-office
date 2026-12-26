@@ -1,7 +1,7 @@
 /**
  * tests/title-screen.test.ts — PC 타이틀 화면 「컨셉 B · 오늘의 우체국」 회귀 검사 (PR #170).
  *
- *  ① 최고 기록 표기 — 0/비정상 → '—', 522 → '08:42', 1시간 이상 → 'H:MM:SS' · 소인 날짜 'MM · DD'
+ *  ① 최고 기록 표기 — 0/비정상 → '—', 522 → '08:42', 1시간 이상 → 'H:MM:SS' · 소인 도장에는 날짜가 없다
  *  ② 해금 목록 정제 — `time_post_office_stage_unlock_v1` JSON 배열(STAGES id 만 · 중복 제거 · 본관 항상 포함)
  *  ③ 현재 근무지 — 저장된 근무지(`time_post_office_stage_v1`)가 열린 근무지일 때만, 아니면 본관
  *  ④ 다음 해금 — STAGES 순서의 첫 잠긴 근무지, 모두 열렸으면 null
@@ -34,7 +34,6 @@ import {
   countDiscoveredWeapons,
   findNextUnlockStageId,
   formatBestSurvival,
-  formatPostmarkDate,
   localizedStageName,
   parseUnlockedStageIds,
   readUnlockedStageIds,
@@ -81,10 +80,27 @@ test('formatBestSurvival — 0·비정상 → — · 522 → 08:42 · 1시간 �
   assert.equal(formatBestSurvival(522.9), '08:42'); // 소수점 버림
 });
 
-test('formatPostmarkDate — 소인 도장 날짜 MM · DD (두 자리)', () => {
-  assert.equal(formatPostmarkDate(new Date(2026, 11, 26)), '12 · 26');
-  assert.equal(formatPostmarkDate(new Date(2026, 0, 5)), '01 · 05');
-  assert.equal(formatPostmarkDate(new Date(2027, 8, 9)), '09 · 09');
+test('소인 도장 — 날짜(월 · 일) 표기가 없고 가운데 「시간 우체국」과 밑줄만 있다', () => {
+  const src = read('src/ui/TitleScreen.ts');
+  assert.ok(!/formatPostmarkDate/
+    .test(src) && !src.includes('title-postmark-date'), 'TitleScreen 에 소인 날짜 코드가 남아 있다');
+  const at = titleHtml.indexOf('class="postmark"');
+  assert.ok(at > 0, '소인 도장이 없다');
+  const svg = titleHtml.slice(at, titleHtml.indexOf('</svg>', at));
+  assert.ok(svg.includes('시간 우체국'), '소인 가운데「시간 우체국」 글자가 없다');
+  assert.ok(svg.includes('<line '), '소인 가운데 밑줄이 없다');
+  assert.ok(!svg.includes('title-postmark-date'), '소인 날짜 id 가 남아 있다');
+  // 예전 날짜 표기('12 · 26', '12. 16.' 등)가 소인 글자 어디에도 없다 — 글자 노드에 숫자가 없다
+  const texts = [...svg.matchAll(/<text[^>]*>([\s\S]*?)<\/text>/g)].map((m) => m[1].replace(/<[^>]+>/g, ''));
+  assert.ok(texts.some((t) => t.includes('시간 우체국')), '시간 우체국 글자 노드');
+  assert.ok(texts.some((t) => t.includes('TIME POST OFFICE')), '바깥 띠 글자');
+  for (const t of texts) assert.ok(!/\d/.test(t), `소인 글자에 숫자(날짜)가 남아 있다: ${t}`);
+  // 가운데 글자·밑줄이 안쪽 원(중심 50,50 · 반지름 26) 안에서 위아래로 고르게 놓인다
+  const textY = parseFloat((svg.match(/<text x="50" y="([\d.]+)"/) ?? [])[1] ?? 'NaN');
+  const lineY = parseFloat((svg.match(/<line [^>]*y1="([\d.]+)"/) ?? [])[1] ?? 'NaN');
+  assert.ok(textY > 49 && textY < 53, `가운데 글자 y=${textY}`);
+  assert.ok(lineY > textY && lineY < 58, `밑줄 y=${lineY}`);
+  assert.ok(Math.abs((textY - 6.5 + lineY) / 2 - 50) <= 1.2, '글자+밑줄 묶음이 안쪽 원 세로 가운데에 온다');
 });
 
 /* ───────────────────────── ② 해금 목록 정제 ───────────────────────── */
@@ -262,9 +278,10 @@ test('computeTitleScale — 1280×720 → 1 · 1920×1080 → 1.5 · 844×390 �
 test('index.html — 타이틀 마크업: 실데이터 카드 id · 라벨 data-i18n · 「예시 데이터」 없음', () => {
   assert.ok(titleHtml.includes('class="menu-screen title-screen"'), 'title-screen 섹션이 없다');
   for (const id of ['title-station', 'title-codex-found', 'title-codex-total', 'title-best', 'title-next-unlock',
-    'title-postmark-date', 'title-version', 'title-name']) {
+    'title-version', 'title-name']) {
     assert.ok(titleHtml.includes(`id="${id}"`), `#${id} 가 타이틀 화면에 없다`);
   }
+  assert.ok(!titleHtml.includes('title-postmark-date'), '소인 날짜 칸이 남아 있다');
   for (const key of ['오늘의 우체국', '현재 근무지', '수집 도감', '최고 기록', '다음 해금', '배달 시작', 'Enter 시작']) {
     assert.ok(titleHtml.includes(`data-i18n="${key}"`), `data-i18n="${key}" 누락`);
   }
@@ -299,6 +316,23 @@ test('index.html — 기존 타이틀 기능(배달 시작·이어서 배달·�
 });
 
 /* ───────────────────────── ⑩ CSS ───────────────────────── */
+test('index.html — 보조 메뉴 4개(강화·도감·기록·설정)는 왼쪽 금박 라인 아이콘 + 텍스트', () => {
+  for (const id of ['btn-menu-upgrades', 'btn-menu-codex', 'btn-menu-journal', 'btn-menu-settings']) {
+    const at = titleHtml.indexOf(`id="${id}"`);
+    assert.ok(at > 0, `#${id} 가 없다`);
+    const btn = titleHtml.slice(at, titleHtml.indexOf('</button>', at));
+    assert.ok(btn.includes('class="v-ico"'), `#${id} 아이콘 없음`);
+    assert.ok(/<svg class="v-ico"[^>]*viewBox="0 0 24 24"[^>]*stroke="currentColor"[^>]*stroke-width="1.7"/.test(btn), `#${id} 아이콘 형식`);
+    assert.ok(btn.indexOf('class="v-ico"') < btn.indexOf('class="v-label"'), `#${id} 아이콘은 텍스트 왼쪽`);
+    // data-i18n 은 텍스트 칸에만 — 버튼에 두면 언어를 바꿀 때 textContent 덮어쓰기로 아이콘이 지워진다
+    assert.ok(!/<button[^>]*data-i18n=/.test(btn), `#${id} 버튼에 data-i18n 이 있으면 아이콘이 지워진다`);
+    assert.ok(/<span class="v-label" data-i18n="[^"]+" data-autofit>/.test(btn), `#${id} 라벨(data-i18n·data-autofit)`);
+  }
+  assert.ok(/\.v-item \{[^}]*display: inline-flex;[^}]*align-items: center;/.test(css), '.v-item 아이콘·텍스트 수직 중앙 정렬');
+  assert.ok(/\.v-item \.v-ico \{[^}]*width: 16px;[^}]*height: 16px;[^}]*color: #e6c17c;/.test(css), '보조 메뉴 아이콘 16px 금박');
+  assert.ok(/\.v-item \.v-label \{[^}]*min-width: 0;[^}]*text-overflow: ellipsis;/.test(css), '긴 번역 라벨 말줄임');
+});
+
 test('CSS — 풀블리드 키비주얼 · 타원형 스크림 · 유리 카드 · 소인 · 1280×720 스테이지 · 252/666 배치', () => {
   // 풀블리드 16:9 + cover
   assert.ok(/\.title-hero-img \{[^}]*object-fit: cover/.test(css), '키비주얼 cover 크롭');

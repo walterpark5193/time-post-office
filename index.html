@@ -322,10 +322,23 @@
                 <svg viewBox="0 0 24 24" width="16" height="16" focusable="false"><path d="M8.4 5.2l10.4 6.8-10.4 6.8z" /></svg>
               </span>
             </button>
-            <button id="btn-menu-upgrades" type="button" class="v-item" aria-label="영구 강화" title="영구 강화" data-i18n-aria-label="영구 강화" data-i18n-title="영구 강화" data-i18n="강화" data-autofit>강화</button>
-            <button id="btn-menu-codex" type="button" class="v-item" aria-label="우체국 도감" title="우체국 도감" data-i18n-aria-label="우체국 도감" data-i18n-title="우체국 도감" data-i18n="도감" data-autofit>도감</button>
-            <button id="btn-menu-journal" type="button" class="v-item" aria-label="기록 · 업적" title="기록 · 업적" data-i18n-aria-label="기록 · 업적" data-i18n-title="기록 · 업적" data-i18n="기록" data-autofit>기록</button>
-            <button id="btn-menu-settings" type="button" class="v-item" aria-label="설정" title="설정" data-i18n-aria-label="설정" data-i18n-title="설정" data-i18n="설정" data-autofit>설정</button>
+            <!-- 보조 메뉴 — 왼쪽 금박 라인 아이콘 + 텍스트 (아이콘은 옛 아이콘 버튼 바의 SVG 를 그대로 쓴다) -->
+            <button id="btn-menu-upgrades" type="button" class="v-item" aria-label="영구 강화" title="영구 강화" data-i18n-aria-label="영구 강화" data-i18n-title="영구 강화">
+              <svg class="v-ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9.1" /><path d="M12 16.4V8.3M8.5 11.5 12 8l3.5 3.5" /></svg>
+              <span class="v-label" data-i18n="강화" data-autofit>강화</span>
+            </button>
+            <button id="btn-menu-codex" type="button" class="v-item" aria-label="우체국 도감" title="우체국 도감" data-i18n-aria-label="우체국 도감" data-i18n-title="우체국 도감">
+              <svg class="v-ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 6C10.23 4.82 8.04 4.29 5.16 4.4c-.99 0-1.76.77-1.76 1.76v10.78c0 .99.77 1.76 1.76 1.76 2.64-.11 4.95.44 7.04 1.65" /><path d="M12 6C13.77 4.82 15.96 4.29 18.84 4.4c.99 0 1.76.77 1.76 1.76v10.78c0 .99-.77 1.76-1.76 1.76-2.64-.11-4.95.44-7.04 1.65" /><path d="M12 6v14.3" /><path d="M5.7 9.9h2.7M5.7 13h2.7" /><circle cx="16.95" cy="11.3" r="1.75" /></svg>
+              <span class="v-label" data-i18n="도감" data-autofit>도감</span>
+            </button>
+            <button id="btn-menu-journal" type="button" class="v-item" aria-label="기록 · 업적" title="기록 · 업적" data-i18n-aria-label="기록 · 업적" data-i18n-title="기록 · 업적">
+              <svg class="v-ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="9.2" r="5.6" /><path d="M8.8 13.9 7.2 20.3 12 18l4.8 2.3-1.6-6.4" /><path d="M12 6.4l.95 1.95 2.15.31-1.56 1.52.37 2.15L12 11.26l-1.91 1.07.37-2.15-1.56-1.52 2.15-.31z" /></svg>
+              <span class="v-label" data-i18n="기록" data-autofit>기록</span>
+            </button>
+            <button id="btn-menu-settings" type="button" class="v-item" aria-label="설정" title="설정" data-i18n-aria-label="설정" data-i18n-title="설정">
+              <svg class="v-ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M18.82 10.04 21.45 10.33 21.45 13.67 18.82 13.96 18.21 15.44 19.86 17.51 17.51 19.86 15.44 18.21 13.96 18.82 13.67 21.45 10.33 21.45 10.04 18.82 8.56 18.21 6.49 19.86 4.14 17.51 5.79 15.44 5.18 13.96 2.55 13.67 2.55 10.33 5.18 10.04 5.79 8.56 4.14 6.49 6.49 4.14 8.56 5.79 10.04 5.18 10.33 2.55 13.67 2.55 13.96 5.18 15.44 5.79 17.51 4.14 19.86 6.49 18.21 8.56Z" /><circle cx="12" cy="12" r="3" /></svg>
+              <span class="v-label" data-i18n="설정" data-autofit>설정</span>
+            </button>
           </nav>
         </main>
 
@@ -355,7 +368,7 @@
           <div class="d-foot">
             <span class="d-sign" aria-hidden="true">TIME POST OFFICE</span>
           </div>
-          <!-- 원형 소인 도장 — 오늘 날짜(월 · 일)를 JS 가 채운다 -->
+          <!-- 원형 소인 도장 — 안쪽 원 가운데 「시간 우체국」과 밑줄(날짜 없음) -->
           <svg class="postmark" viewBox="0 0 100 100" aria-hidden="true" focusable="false">
             <defs>
               <path id="title-postmark-arc" d="M50,50 m-34.5,0 a34.5,34.5 0 1,1 69,0 a34.5,34.5 0 1,1 -69,0" />
@@ -366,9 +379,8 @@
             <text font-size="9" font-weight="700" letter-spacing="1.5" fill="currentColor">
               <textPath href="#title-postmark-arc" startOffset="50%" text-anchor="middle">TIME POST OFFICE · SEOUL</textPath>
             </text>
-            <text x="50" y="48.5" text-anchor="middle" font-size="8.4" font-weight="700" letter-spacing=".6" fill="currentColor">시간 우체국</text>
-            <line x1="30" y1="52.5" x2="70" y2="52.5" stroke="currentColor" stroke-width=".8" opacity=".8" />
-            <text id="title-postmark-date" x="50" y="61.5" text-anchor="middle" font-size="7.4" font-weight="600" letter-spacing="1" fill="currentColor">—</text>
+            <text x="50" y="51.2" text-anchor="middle" font-size="8.4" font-weight="700" letter-spacing=".6" fill="currentColor">시간 우체국</text>
+            <line x1="32" y1="55.4" x2="68" y2="55.4" stroke="currentColor" stroke-width=".8" opacity=".8" />
           </svg>
         </aside>
 
