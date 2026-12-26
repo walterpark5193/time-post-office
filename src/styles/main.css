@@ -964,6 +964,8 @@ body[data-app-mode="game"] #start-overlay[data-menu-screen="title"] .title-scree
   width: 100%;
   margin-top: 14px;
 }
+/* 포르투갈어 보조 메뉴 라벨(Registros · Configurações)은 한 줄 4칸에서 잘린다 — 세로 배치에서는 2×2 로 접는다(데스크톱은 세로 flex 라 영향 없음) */
+html[data-locale="pt-BR"] .vmenu { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .v-play {
   grid-column: 1 / -1;
   justify-self: start;
@@ -998,7 +1000,11 @@ body[data-app-mode="game"] #start-overlay[data-menu-screen="title"] .title-scree
   margin: 0;
 }
 .v-item {
-  display: block;
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
   width: 100%;
   min-width: 0;
   min-height: 44px;
@@ -1017,6 +1023,26 @@ body[data-app-mode="game"] #start-overlay[data-menu-screen="title"] .title-scree
   text-shadow: 0 1px 8px rgba(0,0,0,.7);
   white-space: nowrap;
 }
+/* 보조 메뉴 왼쪽 금박 라인 아이콘 — 「배달 시작」 우표 아이콘과 같은 색·굵기 */
+.v-item .v-ico {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  color: #e6c17c;
+  opacity: .78;
+  filter: drop-shadow(0 1px 4px rgba(0,0,0,.55));
+  transition: opacity .15s ease;
+}
+.v-item .v-label {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  /* 자동 축소(fitText)로 글자 크기가 줄면 자간도 같이 줄도록 자기 글자 기준(em)으로 둔다 —
+     부모(.v-item)의 .12em 을 상속하면 계산된 px 값이 고정돼 긴 번역이 좁은 칸을 넘긴다 */
+  letter-spacing: .12em;
+}
+.v-item:hover .v-ico { opacity: 1; }
 .v-item:hover { color: #fbf3e2; background: rgba(226,196,138,.08); }
 .v-item:active { color: #fff; }
 .v-play:focus-visible,
@@ -1324,6 +1350,9 @@ html[data-locale="ja"] .dispatch { --d-dt-w: 84px; }
     margin-top: 14px;
   }
   .v-item {
+    flex-direction: row;
+    justify-content: flex-start;
+    gap: 8px;
     width: auto;
     max-width: 100%;
     min-height: 0;
