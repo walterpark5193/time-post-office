@@ -282,103 +282,99 @@
       <div id="meta-stamps" class="mono menu-stamp-pill" role="img" aria-label="기념 우표 0개 · 클리어 0회"></div>
     </header>
 
-    <!-- 화면 1: 메인 타이틀 -->
-    <section data-screen="title" class="menu-screen">
-      <div class="menu-hero title-hero">
-        <picture class="hero-art" aria-hidden="true">
+    <!-- 화면 1: 메인 타이틀 — 컨셉 B 「오늘의 우체국」 (16:9 풀블리드 키비주얼 · 실데이터 카드) -->
+    <section data-screen="title" class="menu-screen title-screen">
+      <div class="title-bg" aria-hidden="true">
+        <picture class="title-hero">
           <source media="(max-width: 640px)" srcset="./src/assets/title-hero-mobile.webp" />
-          <img class="hero-art-img" src="./src/assets/title-hero-wide.webp" alt=""
+          <img class="title-hero-img" src="./src/assets/title-hero-wide.webp" alt=""
             width="1600" height="686" decoding="async" fetchpriority="high" />
         </picture>
-        <!-- 소인(도장): 일러스트 모서리에 비스듬히 찍힌 원형 우편 소인 -->
-        <div class="hero-seal" aria-hidden="true">
-          <svg viewBox="0 0 100 100" width="86" height="86" fill="none" stroke="currentColor">
-            <circle cx="50" cy="50" r="37" stroke-width="2.2" />
-            <circle cx="50" cy="50" r="31" stroke-width="0.9" stroke-dasharray="2 3.2" opacity=".85" />
-            <line x1="23" y1="41" x2="77" y2="41" stroke-width="0.9" opacity=".8" />
-            <line x1="23" y1="60" x2="77" y2="60" stroke-width="0.9" opacity=".8" />
-            <text x="50" y="37" text-anchor="middle" font-size="9.6" letter-spacing="0.6"
-              fill="currentColor" stroke="none" font-weight="800" font-family="'TpoPretendard',sans-serif">시간우체국</text>
-            <text x="50" y="54" text-anchor="middle" font-size="8.4" letter-spacing="2.2"
-              fill="currentColor" stroke="none" font-family="'TpoPretendard',sans-serif">SEOUL</text>
-            <text x="50" y="71" text-anchor="middle" font-size="7.2" letter-spacing="1.4"
-              fill="currentColor" stroke="none" font-family="'TpoPretendard',sans-serif">12. 16.</text>
-          </svg>
-        </div>
-        <div class="hero-copy">
-          <div class="hero-kicker" aria-hidden="true">Time Post Office</div>
-          <div id="mode-pill" class="pill hero-pill" data-i18n="시간 우체국" data-autofit>시간 우체국</div>
-          <div class="hero-title-row">
-            <h1 class="modal-title menu-main-title" data-i18n="시간 우체국" data-autofit>시간 우체국</h1>
-            <span class="hero-seal-red" aria-hidden="true"><span>우</span><span>체</span><span>국</span></span>
-          </div>
-          <p id="start-desc" class="modal-desc hero-desc" data-i18n="전하지 못한 마음을 배달합니다.">
-            전하지 못한 마음을 배달합니다.
-          </p>
-        </div>
+        <div class="title-scrim"></div>
+        <div class="title-vignette"></div>
       </div>
 
-      <div class="menu-btn-stack menu-only">
-        <!-- 저장된 「이어서 배달」 기록이 있을 때만 보인다 (GameScene.refreshResumeButton) -->
-        <button id="btn-menu-resume" type="button" class="btn menu-resume-btn hidden">
-          <span class="menu-resume-tag" aria-hidden="true" data-i18n="미완료">미완료</span>
-          <span class="menu-resume-body">
-            <span class="menu-resume-label" data-i18n="이어서 배달">이어서 배달</span>
-            <span id="menu-resume-detail" class="menu-resume-detail">—</span>
-          </span>
-          <span class="menu-resume-go" aria-hidden="true">
-            <svg viewBox="0 0 24 24" width="16" height="16"><path d="M8.4 5.2l10.4 6.8-10.4 6.8z" /></svg>
-          </span>
-        </button>
-        <button id="btn-menu-play" type="button" class="btn btn-primary menu-play-btn">
-          <span class="menu-play-ico" aria-hidden="true">
-            <svg viewBox="0 0 24 24" width="17" height="17"><path d="M8.4 5.2l10.4 6.8-10.4 6.8z" fill="currentColor" /></svg>
-          </span>
-          <span class="menu-play-label" data-i18n="게임 시작" data-autofit>게임 시작</span>
-        </button>
-        <!-- 보조 메뉴 — 한 줄 4칸 아이콘 버튼 바 (아이콘 아래 짧은 한 단어 라벨, 전체 이름은 aria-label·title) -->
-        <nav class="menu-icon-bar" aria-label="우체국 메뉴" data-i18n-aria-label="우체국 메뉴">
-          <button id="btn-menu-upgrades" type="button" class="btn menu-icon-btn" aria-label="영구 강화" title="영구 강화" data-i18n-aria-label="영구 강화" data-i18n-title="영구 강화">
-            <span class="menu-icon-glyph" aria-hidden="true">
-              <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" focusable="false">
-                <circle cx="12" cy="12" r="9.1" />
-                <path class="menu-ico-accent" d="M12 16.4V8.3M8.5 11.5 12 8l3.5 3.5" />
-              </svg>
-            </span>
-            <span class="menu-icon-label" data-i18n="강화" data-autofit>강화</span>
-          </button>
-          <button id="btn-menu-codex" type="button" class="btn menu-icon-btn" aria-label="우체국 도감" title="우체국 도감" data-i18n-aria-label="우체국 도감" data-i18n-title="우체국 도감">
-            <span class="menu-icon-glyph" aria-hidden="true">
-              <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" focusable="false">
-                <path d="M12 6C10.23 4.82 8.04 4.29 5.16 4.4c-.99 0-1.76.77-1.76 1.76v10.78c0 .99.77 1.76 1.76 1.76 2.64-.11 4.95.44 7.04 1.65" />
-                <path d="M12 6C13.77 4.82 15.96 4.29 18.84 4.4c.99 0 1.76.77 1.76 1.76v10.78c0 .99-.77 1.76-1.76 1.76-2.64-.11-4.95.44-7.04 1.65" />
-                <path d="M12 6v14.3" />
-                <path d="M5.7 9.9h2.7M5.7 13h2.7" />
-                <circle class="menu-ico-accent" cx="16.95" cy="11.3" r="1.75" />
-              </svg>
-            </span>
-            <span class="menu-icon-label" data-i18n="도감" data-autofit>도감</span>
-          </button>
-          <button id="btn-menu-journal" type="button" class="btn menu-icon-btn" aria-label="기록 · 업적" title="기록 · 업적" data-i18n-aria-label="기록 · 업적" data-i18n-title="기록 · 업적">
-            <span class="menu-icon-glyph" aria-hidden="true">
-              <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" focusable="false">
-                <circle cx="12" cy="9.2" r="5.6" />
-                <path d="M8.8 13.9 7.2 20.3 12 18l4.8 2.3-1.6-6.4" />
-                <path class="menu-ico-accent-fill" d="M12 6.4l.95 1.95 2.15.31-1.56 1.52.37 2.15L12 11.26l-1.91 1.07.37-2.15-1.56-1.52 2.15-.31z" />
-              </svg>
-            </span>
-            <span class="menu-icon-label" data-i18n="기록" data-autofit>기록</span>
-          </button>
-          <button id="btn-menu-settings" type="button" class="btn menu-icon-btn" aria-label="설정" title="설정" data-i18n-aria-label="설정" data-i18n-title="설정">
-            <span class="menu-icon-glyph" aria-hidden="true">
-              <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" focusable="false">
-                <path d="M18.82 10.04 21.45 10.33 21.45 13.67 18.82 13.96 18.21 15.44 19.86 17.51 17.51 19.86 15.44 18.21 13.96 18.82 13.67 21.45 10.33 21.45 10.04 18.82 8.56 18.21 6.49 19.86 4.14 17.51 5.79 15.44 5.18 13.96 2.55 13.67 2.55 10.33 5.18 10.04 5.79 8.56 4.14 6.49 6.49 4.14 8.56 5.79 10.04 5.18 10.33 2.55 13.67 2.55 13.96 5.18 15.44 5.79 17.51 4.14 19.86 6.49 18.21 8.56Z" />
-                <circle class="menu-ico-accent" cx="12" cy="12" r="3" />
-              </svg>
-            </span>
-            <span class="menu-icon-label" data-i18n="설정" data-autofit>설정</span>
-          </button>
-        </nav>
+      <div class="title-stage">
+        <main class="titleblock">
+          <div class="title-eyebrow" aria-hidden="true">Time Post Office</div>
+          <!-- ?bench=1 전용 모드 표시 (본게임에서는 숨김 · BenchScene 이 문구를 바꾼다) -->
+          <div id="mode-pill" class="pill title-pill" data-i18n="시간 우체국" data-autofit>시간 우체국</div>
+          <div class="title-row">
+            <h1 id="title-name" class="modal-title menu-main-title title-name" data-i18n="시간 우체국">시간 우체국</h1>
+            <span class="title-seal" aria-hidden="true"><span>우</span><span>체</span><span>국</span></span>
+          </div>
+          <p id="start-desc" class="title-slogan" data-i18n="전하지 못한 마음을 배달합니다." data-autofit>전하지 못한 마음을 배달합니다.</p>
+          <div class="title-rule" aria-hidden="true"></div>
+
+          <nav class="vmenu" aria-label="우체국 메뉴" data-i18n-aria-label="우체국 메뉴">
+            <button id="btn-menu-play" type="button" class="v-play">
+              <svg class="stampico" viewBox="0 0 16 16" fill="none" aria-hidden="true" focusable="false"><rect x="1.2" y="1.2" width="13.6" height="13.6" rx=".8" stroke="currentColor" stroke-width="1.3" stroke-dasharray="1.7 1.5"/><circle cx="8" cy="5.6" r="1.5" fill="currentColor"/><path d="M3.9 12.4 6.6 9l1.8 2 1.4-1.5 2.3 2.9" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/></svg>
+              <span class="menu-play-label" data-i18n="배달 시작" data-autofit>배달 시작</span>
+            </button>
+            <!-- 저장된 「이어서 배달」 기록이 있을 때만 보인다 (GameScene.refreshResumeButton) -->
+            <button id="btn-menu-resume" type="button" class="menu-resume-btn title-resume hidden">
+              <span class="menu-resume-tag" aria-hidden="true" data-i18n="미완료">미완료</span>
+              <span class="menu-resume-body">
+                <span class="menu-resume-label" data-i18n="이어서 배달">이어서 배달</span>
+                <span id="menu-resume-detail" class="menu-resume-detail">—</span>
+              </span>
+              <span class="menu-resume-go" aria-hidden="true">
+                <svg viewBox="0 0 24 24" width="16" height="16" focusable="false"><path d="M8.4 5.2l10.4 6.8-10.4 6.8z" /></svg>
+              </span>
+            </button>
+            <button id="btn-menu-upgrades" type="button" class="v-item" aria-label="영구 강화" title="영구 강화" data-i18n-aria-label="영구 강화" data-i18n-title="영구 강화" data-i18n="강화" data-autofit>강화</button>
+            <button id="btn-menu-codex" type="button" class="v-item" aria-label="우체국 도감" title="우체국 도감" data-i18n-aria-label="우체국 도감" data-i18n-title="우체국 도감" data-i18n="도감" data-autofit>도감</button>
+            <button id="btn-menu-journal" type="button" class="v-item" aria-label="기록 · 업적" title="기록 · 업적" data-i18n-aria-label="기록 · 업적" data-i18n-title="기록 · 업적" data-i18n="기록" data-autofit>기록</button>
+            <button id="btn-menu-settings" type="button" class="v-item" aria-label="설정" title="설정" data-i18n-aria-label="설정" data-i18n-title="설정" data-i18n="설정" data-autofit>설정</button>
+          </nav>
+        </main>
+
+        <!-- 오늘의 우체국 — 실제 저장 데이터(현재 근무지·수집 도감·최고 기록·다음 해금)로 채운다 -->
+        <aside class="dispatch" aria-label="오늘의 우체국" data-i18n-aria-label="오늘의 우체국">
+          <div class="d-head">
+            <span class="d-kicker" data-i18n="오늘의 우체국" data-autofit>오늘의 우체국</span>
+          </div>
+          <dl class="d-rows">
+            <div class="d-row">
+              <dt data-i18n="현재 근무지" data-autofit>현재 근무지</dt>
+              <dd id="title-station" data-autofit>—</dd>
+            </div>
+            <div class="d-row">
+              <dt data-i18n="수집 도감" data-autofit>수집 도감</dt>
+              <dd class="num"><b id="title-codex-found">0</b><i>/</i><span id="title-codex-total">78</span></dd>
+            </div>
+            <div class="d-row">
+              <dt data-i18n="최고 기록" data-autofit>최고 기록</dt>
+              <dd class="num" id="title-best">—</dd>
+            </div>
+            <div class="d-row">
+              <dt data-i18n="다음 해금" data-autofit>다음 해금</dt>
+              <dd id="title-next-unlock" data-autofit>—</dd>
+            </div>
+          </dl>
+          <div class="d-foot">
+            <span class="d-sign" aria-hidden="true">TIME POST OFFICE</span>
+          </div>
+          <!-- 원형 소인 도장 — 오늘 날짜(월 · 일)를 JS 가 채운다 -->
+          <svg class="postmark" viewBox="0 0 100 100" aria-hidden="true" focusable="false">
+            <defs>
+              <path id="title-postmark-arc" d="M50,50 m-34.5,0 a34.5,34.5 0 1,1 69,0 a34.5,34.5 0 1,1 -69,0" />
+            </defs>
+            <circle cx="50" cy="50" r="46.5" fill="none" stroke="currentColor" stroke-width="1.9" />
+            <circle cx="50" cy="50" r="41.5" fill="none" stroke="currentColor" stroke-width=".8" opacity=".8" />
+            <circle cx="50" cy="50" r="26" fill="none" stroke="currentColor" stroke-width="1" opacity=".9" />
+            <text font-size="9" font-weight="700" letter-spacing="1.5" fill="currentColor">
+              <textPath href="#title-postmark-arc" startOffset="50%" text-anchor="middle">TIME POST OFFICE · SEOUL</textPath>
+            </text>
+            <text x="50" y="48.5" text-anchor="middle" font-size="8.4" font-weight="700" letter-spacing=".6" fill="currentColor">시간 우체국</text>
+            <line x1="30" y1="52.5" x2="70" y2="52.5" stroke="currentColor" stroke-width=".8" opacity=".8" />
+            <text id="title-postmark-date" x="50" y="61.5" text-anchor="middle" font-size="7.4" font-weight="600" letter-spacing="1" fill="currentColor">—</text>
+          </svg>
+        </aside>
+
+        <footer class="title-hint">
+          <span id="title-version">v0.3.0</span><span class="dot" aria-hidden="true">·</span><span class="hint-enter" data-i18n="Enter 시작">Enter 시작</span>
+        </footer>
       </div>
     </section>
 

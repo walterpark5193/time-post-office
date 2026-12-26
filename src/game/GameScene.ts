@@ -73,6 +73,7 @@ import { shareCardImage } from '../ui/ShareCard';
 import { onLocaleChange, t } from '../i18n';
 import { WORLD_NODE_POS, ROUTE_EDGE_PAD, difficultyStars, routePathD, routeSegmentState, stageShortName, ROUTE_EDGE_ANGLE_OFFSET, ROUTE_SEGMENT_BEND, type RouteNodeBox } from '../ui/stageMapArt';
 import { createCharPortrait, createIconSep, createMapIcon, createStageStamp, dailyModifierIcon, renderStampsPill, stageCropImg, type MapIconName } from '../ui/mapIcons';
+import { buildTitleDispatchSummary, initTitleScreen, renderTitleDispatch, syncTitleScale } from '../ui/TitleScreen';
 import mapWorldUrl from '../assets/map-world.webp?url';
 import mapBannerHqUrl from '../assets/map-banner-hq.webp?url';
 import mapBannerHanyangUrl from '../assets/map-banner-hanyang.webp?url';
@@ -2257,7 +2258,10 @@ export class GameScene {
     // 근무지 선택 화면에 들어올 때는 일일 카드를 오늘(날짜·해금 상태) 기준으로 다시 그린다
     window.addEventListener(MENU_SCREEN_EVENT, (e: Event) => {
       const detail = (e as CustomEvent<{ screen?: string }>).detail;
-      if (detail?.screen === 'title') this.refreshResumeButton();
+      if (detail?.screen === 'title') {
+        this.refreshResumeButton();
+        this.refreshTitleDispatch();
+      }
       if (detail?.screen === 'stage') {
         // 맵 선택은 전체 지도부터 — 판을 마친 뒤 해금·클리어 소인이 바뀌었을 수 있어 다시 그린다
         this.stageMapView = 'world';
@@ -2271,6 +2275,8 @@ export class GameScene {
       }
     });
     this.refreshResumeButton();
+    this.refreshTitleDispatch();
+    initTitleScreen();
     // i18n — 설정에서 언어를 바꾸면 정적 문구(data-i18n)는 applyStaticI18n 이 다시 칠하고,
     // 동적으로 그린 것(설정 토글·시작 버튼·HUD·캐릭터·지도 선택·도감·기록)을 새 언어로 다시 칠한다.
     onLocaleChange(() => {
@@ -2284,6 +2290,7 @@ export class GameScene {
       this.syncStampsPill();
       this.renderCodex();
       this.renderJournalScreen();
+      this.refreshTitleDispatch();
     });
     // 디버그 버튼/패널은 ?debug=1일 때만 생성한다 (일반 플레이에는 DOM 자체가 없음)
     if (import.meta.env.DEV && new URLSearchParams(window.location.search).get('debug') === '1') { // 프로덕션 디버그 악용 차단
@@ -2392,7 +2399,27 @@ export class GameScene {
   /** 상단 기념 우표 표 — [우표 아이콘] 수 [소인 아이콘] 수 (문구는 aria-label/title 로 전한다) */
   private syncStampsPill(): void {
     const pill = document.getElementById('meta-stamps');
-    if (pill) renderStampsPill(pill, this.save.data.commemorativeStamps, this.save.data.totalClears);
+    if (pill) {
+      renderStampsPill(pill, this.save.data.commemorativeStamps, this.save.data.totalClears,
+        t('기념 우표 {n}개 · 클리어 {m}회', { n: this.save.data.commemorativeStamps, m: this.save.data.totalClears }));
+    }
+  }
+
+  /**
+   * 타이틀 「오늘의 우체국」 카드 — 실제 저장 값(현재 근무지·수집 도감·최고 기록·다음 해금)으로 칠한다.
+   * 부팅 · 타이틀에 돌아올 때 · 언어 전환 때마다 부른다. (값 계산은 src/ui/TitleScreen.ts)
+   */
+  private refreshTitleDispatch(): void {
+    const summary = buildTitleDispatchSummary({
+      unlockedStageIds: [...this.unlockedStageIds],
+      savedStageId: AppStorage.getItem(STAGE_STORAGE_KEY),
+      bestSurvivalSec: this.save.data.bestSurvivalSec,
+      discoveredWeapons: this.save.data.discovered.weapons,
+      weaponIds: this.cfg.game.weapons.map((w) => w.id),
+    });
+    renderTitleDispatch(summary);
+    syncTitleScale();
+    this.syncStampsPill();
   }
 
   private renderCharacterSelect(): void {

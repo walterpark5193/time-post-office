@@ -1,0 +1,378 @@
+/**
+ * tests/title-screen.test.ts — PC 타이틀 화면 「컨셉 B · 오늘의 우체국」 회귀 검사 (PR #170).
+ *
+ *  ① 최고 기록 표기 — 0/비정상 → '—', 522 → '08:42', 1시간 이상 → 'H:MM:SS' · 소인 날짜 'MM · DD'
+ *  ② 해금 목록 정제 — `time_post_office_stage_unlock_v1` JSON 배열(STAGES id 만 · 중복 제거 · 본관 항상 포함)
+ *  ③ 현재 근무지 — 저장된 근무지(`time_post_office_stage_v1`)가 열린 근무지일 때만, 아니면 본관
+ *  ④ 다음 해금 — STAGES 순서의 첫 잠긴 근무지, 모두 열렸으면 null
+ *  ⑤ 수집 도감 — SaveData.discovered.weapons ∩ engine.json 무기 78종(중복·무효 id 제외)
+ *  ⑥ 카드 요약 — 신규 유저(0/78 · — · 조선 한양 거리) / 진행 / 전체 해금(모든 근무지 열림)
+ *  ⑦ i18n — 근무지 이름 5종 × 7개 언어 번역 · 언어 전환 시 카드 문구가 그 언어로 바뀐다
+ *  ⑧ 제목 자동 맞춤(computeTitleNameFit) · 스테이지 배율(computeTitleScale)
+ *  ⑨ index.html 마크업 — 실데이터 바인딩 id · 라벨 data-i18n · 「예시 데이터」 없음 · 기존 버튼 id 유지
+ *  ⑩ CSS — 풀블리드 키비주얼 · 타원형 스크림 · 유리 카드 · 소인 · 1280×720 스테이지 · 언어별 카드 폭
+ *  ⑪ 연결 — GameScene.refreshTitleDispatch(부팅·타이틀 복귀·언어 전환) · MenuController Enter 시작
+ *
+ * 실행 (저장소 루트에서):
+ *   npx esbuild tests/title-screen.test.ts --bundle --platform=node --format=esm \
+ *     --outfile=/tmp/title-screen.mjs && node --test /tmp/title-screen.mjs
+ */
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import {
+  TITLE_ALL_UNLOCKED_KEY,
+  TITLE_NAME_BASE_PX,
+  TITLE_STAGE_HEIGHT,
+  TITLE_STAGE_WIDTH,
+  TITLE_VALUE_EMPTY,
+  STAGE_NAME_KEYS,
+  buildTitleDispatchSummary,
+  computeTitleNameFit,
+  computeTitleScale,
+  countDiscoveredWeapons,
+  findNextUnlockStageId,
+  formatBestSurvival,
+  formatPostmarkDate,
+  localizedStageName,
+  parseUnlockedStageIds,
+  readUnlockedStageIds,
+  resolveCurrentStageId,
+  titleDispatchTexts,
+} from '../src/ui/TitleScreen';
+import { STAGES, STAGE_UNLOCK_STORAGE_KEY } from '../src/game/Stages';
+import { DICTIONARIES, LOCALES, setLocale, resetLocaleForTests } from '../src/i18n/index';
+
+const root = process.cwd();
+const read = (rel: string): string => fs.readFileSync(path.join(root, rel), 'utf8');
+const html = read('index.html');
+const css = read('src/styles/main.css');
+const game = read('src/game/GameScene.ts');
+const menuCtrl = read('src/ui/MenuController.ts');
+const pkg = JSON.parse(read('package.json'));
+const engine = JSON.parse(read('src/config/engine.json'));
+const WEAPONS = engine.game.weapons as Array<{ id: string; name: string }>;
+const WEAPON_IDS = WEAPONS.map((w) => w.id);
+const DICT_CODES = ['en', 'zh-CN', 'ja', 'ru', 'es', 'pt-BR'] as const;
+const HANGUL = /[\uAC00-\uD7A3]/;
+
+/** index.html 의 </section> 까지 title 화면 조각을 꺼낸다 */
+function titleSection(): string {
+  const start = html.indexOf('data-screen="title"');
+  assert.ok(start > 0, 'index.html 에 data-screen="title" 이 없다');
+  const end = html.indexOf('</section>', start);
+  return html.slice(start, end);
+}
+const titleHtml = titleSection();
+
+/* ───────────────────────── ① 표기 ───────────────────────── */
+test('formatBestSurvival — 0·비정상 → — · 522 → 08:42 · 1시간 이상 → H:MM:SS', () => {
+  assert.equal(TITLE_VALUE_EMPTY, '—');
+  assert.equal(formatBestSurvival(0), '—');
+  assert.equal(formatBestSurvival(-3), '—');
+  assert.equal(formatBestSurvival(Number.NaN), '—');
+  assert.equal(formatBestSurvival(42), '00:42');
+  assert.equal(formatBestSurvival(522), '08:42');
+  assert.equal(formatBestSurvival(900), '15:00');
+  assert.equal(formatBestSurvival(3599), '59:59');
+  assert.equal(formatBestSurvival(3600), '1:00:00');
+  assert.equal(formatBestSurvival(3723), '1:02:03');
+  assert.equal(formatBestSurvival(522.9), '08:42'); // 소수점 버림
+});
+
+test('formatPostmarkDate — 소인 도장 날짜 MM · DD (두 자리)', () => {
+  assert.equal(formatPostmarkDate(new Date(2026, 11, 26)), '12 · 26');
+  assert.equal(formatPostmarkDate(new Date(2026, 0, 5)), '01 · 05');
+  assert.equal(formatPostmarkDate(new Date(2027, 8, 9)), '09 · 09');
+});
+
+/* ───────────────────────── ② 해금 목록 정제 ───────────────────────── */
+test('parseUnlockedStageIds — STAGES id 만 · 중복 제거 · 본관은 항상 포함 · 손상 값은 본관만', () => {
+  assert.deepEqual(parseUnlockedStageIds(null), ['hq']);
+  assert.deepEqual(parseUnlockedStageIds(''), ['hq']);
+  assert.deepEqual(parseUnlockedStageIds('{broken'), ['hq']);
+  assert.deepEqual(parseUnlockedStageIds('{"hq":true}'), ['hq']);
+  assert.deepEqual(parseUnlockedStageIds('42'), ['hq']);
+  // 알 수 없는 id·숫자·null 은 버리고, 순서는 저장 배열 순서(본관이 앞에 없으면 맨 앞에 붙는다)
+  assert.deepEqual(parseUnlockedStageIds('["hanyang","bogus",3,null,"hq","hanyang"]'), ['hq', 'hanyang']);
+  assert.deepEqual(parseUnlockedStageIds('["hq","hanyang","west","harbor","orbit"]'),
+    ['hq', 'hanyang', 'west', 'harbor', 'orbit']);
+});
+
+test('readUnlockedStageIds — AppStorage getter 로 읽고, 읽기 실패해도 본관은 열려 있다', () => {
+  const store: Record<string, string> = { [STAGE_UNLOCK_STORAGE_KEY]: '["hq","hanyang"]' };
+  assert.deepEqual(readUnlockedStageIds((k) => store[k] ?? null), ['hq', 'hanyang']);
+  assert.deepEqual(readUnlockedStageIds(() => null), ['hq']);
+  assert.deepEqual(readUnlockedStageIds(() => { throw new Error('storage blocked'); }), ['hq']);
+  assert.deepEqual(readUnlockedStageIds(() => '{oops'), ['hq']);
+});
+
+/* ───────────────────────── ③④ 현재 근무지 · 다음 해금 ───────────────────────── */
+test('resolveCurrentStageId — 저장된 근무지가 열린 근무지일 때만, 아니면 본관', () => {
+  const unlocked = ['hq', 'hanyang'];
+  assert.equal(resolveCurrentStageId(unlocked, 'hanyang'), 'hanyang');
+  assert.equal(resolveCurrentStageId(unlocked, 'hq'), 'hq');
+  assert.equal(resolveCurrentStageId(unlocked, 'west'), 'hq'); // 잠긴 근무지
+  assert.equal(resolveCurrentStageId(unlocked, 'nope'), 'hq'); // 모르는 id
+  assert.equal(resolveCurrentStageId(unlocked, null), 'hq');
+  assert.equal(resolveCurrentStageId(['hq'], 'hanyang'), 'hq');
+});
+
+test('findNextUnlockStageId — STAGES 순서의 첫 잠긴 근무지 · 모두 열렸으면 null', () => {
+  assert.equal(findNextUnlockStageId(['hq']), 'hanyang');
+  assert.equal(findNextUnlockStageId(['hq', 'hanyang']), 'west');
+  assert.equal(findNextUnlockStageId(['hq', 'hanyang', 'west', 'harbor']), 'orbit');
+  assert.equal(findNextUnlockStageId(STAGES.map((s) => s.id)), null);
+  // 순서가 뒤바뀐 목록이어도 STAGES 순서를 따른다
+  assert.equal(findNextUnlockStageId(['hq', 'west']), 'hanyang');
+});
+
+/* ───────────────────────── ⑤⑥ 카드 요약 ───────────────────────── */
+test('countDiscoveredWeapons — 실제 무기 78종 id 만 · 중복·무효 id 제외', () => {
+  assert.equal(WEAPON_IDS.length, 78, 'engine.json 무기 78종 전제');
+  assert.equal(countDiscoveredWeapons([], WEAPON_IDS), 0);
+  assert.equal(countDiscoveredWeapons([WEAPON_IDS[0], WEAPON_IDS[0], WEAPON_IDS[1]], WEAPON_IDS), 2);
+  // evo:<id> · fuse:<...> · 모르는 id 는 무기 도감 수에 들어가지 않는다
+  assert.equal(countDiscoveredWeapons(['evo:' + WEAPON_IDS[0], 'fuse:a+b', 'bogus', WEAPON_IDS[2]], WEAPON_IDS), 1);
+  assert.equal(countDiscoveredWeapons(WEAPON_IDS, WEAPON_IDS), 78);
+});
+
+test('buildTitleDispatchSummary — 신규 유저(0/78 · — · 조선 한양 거리) · 진행 · 전체 해금', () => {
+  // 신규 — 저장·해금·기록 모두 없음
+  const fresh = buildTitleDispatchSummary({
+    unlockedStageIds: [], savedStageId: null, bestSurvivalSec: 0, discoveredWeapons: [], weaponIds: WEAPON_IDS,
+  });
+  assert.deepEqual(fresh, {
+    stationStageId: 'hq', codexFound: 0, codexTotal: 78, bestRecordText: '—', nextUnlockStageId: 'hanyang',
+  });
+  // 진행 중 — 한양 해금·선택, 무기 12종 발견, 최고 08:42
+  const progress = buildTitleDispatchSummary({
+    unlockedStageIds: ['hq', 'hanyang'], savedStageId: 'hanyang', bestSurvivalSec: 522,
+    discoveredWeapons: WEAPON_IDS.slice(0, 12), weaponIds: WEAPON_IDS,
+  });
+  assert.deepEqual(progress, {
+    stationStageId: 'hanyang', codexFound: 12, codexTotal: 78, bestRecordText: '08:42', nextUnlockStageId: 'west',
+  });
+  // 전체 해금 — 궤도 선택, 78/78, 1:02:03, 다음 해금 없음
+  const all = buildTitleDispatchSummary({
+    unlockedStageIds: STAGES.map((s) => s.id), savedStageId: 'orbit', bestSurvivalSec: 3723,
+    discoveredWeapons: WEAPON_IDS, weaponIds: WEAPON_IDS,
+  });
+  assert.equal(all.stationStageId, 'orbit');
+  assert.equal(all.codexFound, 78);
+  assert.equal(all.bestRecordText, '1:02:03');
+  assert.equal(all.nextUnlockStageId, null);
+  // 본관이 빠진 해금 목록(손상)이어도 본관은 열려 있다
+  const odd = buildTitleDispatchSummary({
+    unlockedStageIds: ['hanyang'], savedStageId: 'hq', bestSurvivalSec: 0, discoveredWeapons: [], weaponIds: WEAPON_IDS,
+  });
+  assert.equal(odd.stationStageId, 'hq');
+  assert.equal(odd.nextUnlockStageId, 'west');
+});
+
+/* ───────────────────────── ⑦ i18n ───────────────────────── */
+test('근무지 이름 5종 — STAGES 와 1:1, 6개 사전 모두에 번역이 있다(한글 없음)', () => {
+  assert.deepEqual(Object.keys(STAGE_NAME_KEYS), STAGES.map((s) => s.id));
+  for (const s of STAGES) {
+    assert.equal(STAGE_NAME_KEYS[s.id], s.name, `${s.id} 이름이 STAGES 와 다르다`);
+    for (const l of DICT_CODES) {
+      const v = DICTIONARIES[l][s.name];
+      assert.ok(typeof v === 'string' && v.trim().length > 0, `${l} 사전에 «${s.name}» 번역 없음`);
+      assert.ok(!HANGUL.test(v), `${l} «${s.name}» 번역에 한글: ${v}`);
+    }
+  }
+});
+
+test('titleDispatchTexts — 언어 전환: 한국어 → English → Русский → 전체 해금 문구', () => {
+  try {
+    resetLocaleForTests();
+    const summary = buildTitleDispatchSummary({
+      unlockedStageIds: ['hq', 'hanyang'], savedStageId: 'hanyang', bestSurvivalSec: 522,
+      discoveredWeapons: WEAPON_IDS.slice(0, 12), weaponIds: WEAPON_IDS,
+    });
+    resetLocaleForTests();
+    assert.deepEqual(titleDispatchTexts(summary), {
+      stationName: '조선 한양 거리', codexFound: '12', codexTotal: '78', bestRecordText: '08:42', nextUnlockName: '서부 황야',
+    });
+    setLocale('en', { persist: false });
+    assert.deepEqual(titleDispatchTexts(summary), {
+      stationName: 'Hanyang, Joseon', codexFound: '12', codexTotal: '78', bestRecordText: '08:42', nextUnlockName: 'Western Wilds',
+    });
+    setLocale('ru', { persist: false });
+    assert.equal(titleDispatchTexts(summary).stationName, 'Ханьян, Чосон');
+    assert.equal(titleDispatchTexts(summary).nextUnlockName, 'Западные пустоши');
+    assert.equal(localizedStageName('hq'), 'Главное отделение');
+    // 모두 열렸을 때
+    const all = buildTitleDispatchSummary({
+      unlockedStageIds: STAGES.map((s) => s.id), savedStageId: 'orbit', bestSurvivalSec: 0,
+      discoveredWeapons: [], weaponIds: WEAPON_IDS,
+    });
+    assert.equal(titleDispatchTexts(all).nextUnlockName, 'Все отделения открыты');
+    setLocale('en', { persist: false });
+    assert.equal(titleDispatchTexts(all).nextUnlockName, 'All stations open');
+    assert.equal(titleDispatchTexts(all).bestRecordText, '—');
+    // '모든 근무지 열림' 키도 6개 사전에 있다
+    assert.equal(TITLE_ALL_UNLOCKED_KEY, '모든 근무지 열림');
+    for (const l of DICT_CODES) assert.ok(DICTIONARIES[l][TITLE_ALL_UNLOCKED_KEY]);
+    // 7개 로케일 모두 빈 번역 없음
+    for (const loc of LOCALES) {
+      setLocale(loc.code, { persist: false });
+      const tx = titleDispatchTexts(all);
+      assert.ok(tx.stationName.length > 0 && tx.nextUnlockName.length > 0, `${loc.code} 빈 문구`);
+    }
+  } finally {
+    resetLocaleForTests();
+  }
+});
+
+/* ───────────────────────── ⑧ 자동 맞춤 · 스테이지 배율 ───────────────────────── */
+test('computeTitleNameFit — 한국어는 54px 그대로 · 긴 번역은 단일 계산으로 한 번에 줄어든다', () => {
+  // 한국어 "시간 우체국": 실측 245 · 쓸 수 있는 폭 369 → 그대로 54px
+  const ko = computeTitleNameFit(245, 369);
+  assert.equal(ko.fontPx, TITLE_NAME_BASE_PX);
+  assert.equal(ko.scaleX, 1);
+  assert.equal(ko.overflow, false);
+  // 스페인어 "Oficina Postal del Tiempo": 실측 652 · 369 → 글자 축소 + 장평(한 번 계산)
+  const es = computeTitleNameFit(652, 369);
+  assert.ok(es.fontPx < TITLE_NAME_BASE_PX && es.fontPx >= TITLE_NAME_BASE_PX * 0.6 - 0.01, `fontPx=${es.fontPx}`);
+  assert.ok(es.scaleX < 1 && es.scaleX >= 0.72, `scaleX=${es.scaleX}`);
+  assert.equal(es.overflow, false);
+  assert.ok(652 * (es.fontPx / TITLE_NAME_BASE_PX) * es.scaleX <= 369.5, '맞춘 폭이 쓸 수 있는 폭을 넘는다');
+  // 극단적으로 긴 제목은 하한 + 최소 장평에서도 넘쳐 말줄임(overflow)
+  const huge = computeTitleNameFit(3000, 369);
+  assert.equal(huge.overflow, true);
+  assert.ok(huge.scaleX >= 0.72 - 0.001);
+});
+
+test('computeTitleScale — 1280×720 → 1 · 1920×1080 → 1.5 · 844×390 → 0.5417 · 0 크기 → 1', () => {
+  assert.equal(TITLE_STAGE_WIDTH, 1280);
+  assert.equal(TITLE_STAGE_HEIGHT, 720);
+  assert.equal(computeTitleScale(1280, 720), 1);
+  assert.equal(computeTitleScale(1920, 1080), 1.5);
+  assert.equal(computeTitleScale(844, 390), 0.5417);
+  assert.equal(computeTitleScale(1280, 800), 1); // 가로 제한
+  assert.equal(computeTitleScale(1600, 720), 1); // 가로 여유
+  assert.equal(computeTitleScale(390, 844), 0.3047);
+  assert.equal(computeTitleScale(0, 0), 1);
+  assert.equal(computeTitleScale(Number.NaN, 720), 1);
+});
+
+/* ───────────────────────── ⑨ index.html ───────────────────────── */
+test('index.html — 타이틀 마크업: 실데이터 카드 id · 라벨 data-i18n · 「예시 데이터」 없음', () => {
+  assert.ok(titleHtml.includes('class="menu-screen title-screen"'), 'title-screen 섹션이 없다');
+  for (const id of ['title-station', 'title-codex-found', 'title-codex-total', 'title-best', 'title-next-unlock',
+    'title-postmark-date', 'title-version', 'title-name']) {
+    assert.ok(titleHtml.includes(`id="${id}"`), `#${id} 가 타이틀 화면에 없다`);
+  }
+  for (const key of ['오늘의 우체국', '현재 근무지', '수집 도감', '최고 기록', '다음 해금', '배달 시작', 'Enter 시작']) {
+    assert.ok(titleHtml.includes(`data-i18n="${key}"`), `data-i18n="${key}" 누락`);
+  }
+  assert.ok(!titleHtml.includes('예시 데이터') && !html.includes('예시 데이터'), '목업의 「예시 데이터」 표기가 남아 있다');
+  assert.ok(titleHtml.includes('title-hero-wide.webp') && titleHtml.includes('title-hero-mobile.webp'), '키비주얼 자산 연결');
+  assert.ok(titleHtml.includes('class="dispatch"'), '「오늘의 우체국」 카드가 없다');
+  assert.ok(titleHtml.includes('class="postmark"'), '소인 도장이 없다');
+  assert.ok(titleHtml.includes('class="title-seal"'), '빨간 인장이 없다');
+  assert.ok(!titleHtml.includes('menu-hero') && !titleHtml.includes('hero-art'), '옛 우표 카드 히어로 마크업이 남아 있다');
+  // 값 칸(현재 근무지·최고 기록·다음 해금)은 실제 값이 길어질 때 자동 축소된다
+  assert.ok(/id="title-station"[^>]*data-autofit/.test(titleHtml), '#title-station data-autofit');
+  assert.ok(/id="title-next-unlock"[^>]*data-autofit/.test(titleHtml), '#title-next-unlock data-autofit');
+});
+
+test('index.html — 기존 타이틀 기능(배달 시작·이어서 배달·강화·도감·기록·설정·재화·Enter 힌트) 전부 연결', () => {
+  for (const id of ['btn-menu-play', 'btn-menu-resume', 'btn-menu-upgrades', 'btn-menu-codex', 'btn-menu-journal', 'btn-menu-settings']) {
+    assert.ok(titleHtml.includes(`id="${id}"`), `#${id} 가 타이틀 화면에 없다`);
+  }
+  assert.ok(html.includes('id="meta-stamps"'), '우상단 재화 표 #meta-stamps 가 없다');
+  assert.ok(titleHtml.includes('id="mode-pill"'), '벤치 표시 #mode-pill 이 없다(BenchScene 이 쓴다)');
+  assert.ok(/id="btn-menu-play"[^>]*class="v-play"/.test(titleHtml) || titleHtml.includes('class="v-play"'), '배달 시작 버튼 스타일');
+  assert.ok(titleHtml.includes('class="menu-play-label" data-i18n="배달 시작"'), '배달 시작 라벨 i18n');
+  assert.ok(titleHtml.includes('class="hint-enter" data-i18n="Enter 시작"'), 'Enter 시작 힌트');
+  // 버전은 설정의 버전 표기·package.json 과 같다
+  const ver = 'v' + pkg.version;
+  assert.ok(titleHtml.includes(`<span id="title-version">${ver}</span>`), `타이틀 버전 표기 ${ver} 불일치`);
+  assert.ok(html.includes(`<dd id="game-info-version">${ver}</dd>`), `게임 정보 버전 표기 ${ver} 불일치`);
+  // 강화·도감·기록·설정은 상자 없는 텍스트 메뉴(버튼)지만 aria-label/title 로 전체 이름을 유지
+  for (const key of ['영구 강화', '우체국 도감', '기록 · 업적']) {
+    assert.ok(titleHtml.includes(`data-i18n-aria-label="${key}"`), `메뉴 aria-label 누락: ${key}`);
+  }
+});
+
+/* ───────────────────────── ⑩ CSS ───────────────────────── */
+test('CSS — 풀블리드 키비주얼 · 타원형 스크림 · 유리 카드 · 소인 · 1280×720 스테이지 · 252/666 배치', () => {
+  // 풀블리드 16:9 + cover
+  assert.ok(/\.title-hero-img \{[^}]*object-fit: cover/.test(css), '키비주얼 cover 크롭');
+  assert.ok(/\.title-screen \{[\s\S]*?position: absolute;[\s\S]*?inset: 0;/.test(css), '타이틀이 오버레이를 꽉 채운다');
+  // 데스크톱: 타원형 암부 스크림 + 우상단 코너 암부 비네트
+  assert.ok(css.includes('radial-gradient(ellipse 390px 300px at 448px 224px'), '로고·메뉴 뒤 타원형 스크림');
+  assert.ok(css.includes('radial-gradient(340px 130px at 100% 0%'), '우상단 코너 암부');
+  assert.ok(css.includes('linear-gradient(90deg, rgba(3,6,12,.30) 0%'), '좌측 옅은 스크림');
+  // 1280×720 스테이지 + 배율
+  assert.ok(css.includes('transform: translate(-50%, -50%) scale(var(--title-scale, 1));'), '스테이지 배율');
+  assert.ok(css.includes('width: 1280px;') && css.includes('height: 720px;'), '1280×720 스테이지');
+  assert.ok(/@media \(min-width: 760px\) and \(orientation: landscape\) and \(min-height: 480px\)/.test(css), '데스크톱 배치 미디어 쿼리');
+  // 목업 좌표
+  assert.ok(/\.titleblock \{[\s\S]*?left: 252px;[\s\S]*?top: 56px;[\s\S]*?width: 420px;/.test(css), 'titleblock 252/56/420');
+  assert.ok(/\.dispatch \{[\s\S]*?left: 666px;[\s\S]*?top: 46px;[\s\S]*?width: 282px;/.test(css), 'dispatch 666/46/282');
+  assert.ok(css.includes('font-size: 54px;'), '제목 54px');
+  assert.ok(css.includes('backdrop-filter: blur(9px) saturate(118%);'), '유리 카드 backdrop-filter');
+  assert.ok(css.includes('rgba(216,185,121,.24)'), '금박 카드 테두리');
+  assert.ok(css.includes('background: #b02f1e;'), '인주 빨강 인장');
+  assert.ok(/\.dispatch \.postmark \{[^}]*rotate\(-12deg\)/.test(css), '소인 도장 회전');
+  // 세로 배치(모바일) · 언어별 카드 폭 · 고정 라벨 칸
+  assert.ok(/\.title-scrim \{[\s\S]*?linear-gradient\(180deg,/.test(css), '세로 배치 상단 밴드 그라디언트');
+  assert.ok(css.includes('html[data-locale="ru"] .dispatch { width: 340px; }'), '러시아어 카드 폭');
+  assert.ok(css.includes('html[data-locale="pt-BR"] .dispatch { width: 356px; }'), '포르투갈어 카드 폭');
+  assert.ok(css.includes('--d-dt-w'), '라벨 칸 고정 폭 변수');
+  // 옛 모바일 팝업풍 타이틀 스타일은 들어냈다
+  assert.ok(!css.includes('.menu-hero'), '옛 .menu-hero 스타일이 남아 있다');
+  assert.ok(!css.includes('.hero-art'), '옛 .hero-art 스타일이 남아 있다');
+  assert.ok(!css.includes('.menu-play-btn'), '옛 .menu-play-btn 스타일이 남아 있다');
+});
+
+/* ───────────────────────── ⑪ 연결 ───────────────────────── */
+test('GameScene — refreshTitleDispatch 가 부팅·타이틀 복귀·언어 전환 때 실제 저장 값으로 카드를 칠한다', () => {
+  assert.ok(game.includes("import { buildTitleDispatchSummary, initTitleScreen, renderTitleDispatch, syncTitleScale } from '../ui/TitleScreen';"),
+    'TitleScreen import');
+  const fn = game.slice(game.indexOf('private refreshTitleDispatch(): void {'));
+  const body = fn.slice(0, fn.indexOf('\n  }\n'));
+  for (const piece of [
+    'unlockedStageIds: [...this.unlockedStageIds]',
+    'savedStageId: AppStorage.getItem(STAGE_STORAGE_KEY)',
+    'bestSurvivalSec: this.save.data.bestSurvivalSec',
+    'discoveredWeapons: this.save.data.discovered.weapons',
+    'weaponIds: this.cfg.game.weapons.map((w) => w.id)',
+    'renderTitleDispatch(summary);',
+    'syncTitleScale();',
+    'this.syncStampsPill();',
+  ]) {
+    assert.ok(body.includes(piece), `refreshTitleDispatch 누락: ${piece}`);
+  }
+  // 타이틀 화면으로 돌아올 때
+  assert.ok(game.includes("if (detail?.screen === 'title') {\n        this.refreshResumeButton();\n        this.refreshTitleDispatch();\n      }"),
+    'MENU_SCREEN_EVENT title 복귀 때 refreshTitleDispatch 호출');
+  // 부팅 때 + 배율 리스너
+  assert.ok(game.includes('this.refreshResumeButton();\n    this.refreshTitleDispatch();\n    initTitleScreen();'),
+    'bindUi 부팅 때 refreshTitleDispatch + initTitleScreen');
+  // 언어 전환 때
+  const loc = game.slice(game.indexOf('onLocaleChange(() => {'));
+  assert.ok(loc.slice(0, loc.indexOf('});')).includes('this.refreshTitleDispatch();'), 'onLocaleChange 에서 타이틀 카드 갱신');
+  // 우상단 재화 표(#meta-stamps)의 aria-label 도 언어를 따라간다 — t('기념 우표 {n}개 · 클리어 {m}회')
+  assert.ok(game.includes("t('기념 우표 {n}개 · 클리어 {m}회', { n: this.save.data.commemorativeStamps, m: this.save.data.totalClears })"),
+    '재화 표 aria-label i18n');
+  for (const l of DICT_CODES) {
+    const v = DICTIONARIES[l]['기념 우표 {n}개 · 클리어 {m}회'];
+    assert.ok(typeof v === 'string' && v.includes('{n}') && v.includes('{m}') && !HANGUL.test(v), `${l} 재화 표 라벨 번역`);
+  }
+});
+
+test('MenuController — 타이틀에서 Enter 는 「배달 시작」과 같다(모달·입력 포커스에서는 듣지 않는다)', () => {
+  const at = menuCtrl.indexOf("e.key !== 'Enter'");
+  assert.ok(at > 0, 'Enter keydown 핸들러가 없다');
+  const block = menuCtrl.slice(at - 200, at + 900);
+  assert.ok(block.includes("currentScreen !== 'title'"), '타이틀에서만 동작해야 한다');
+  assert.ok(block.includes("overlay:not(.hidden):not(#start-overlay)"), '다른 모달이 열려 있으면 듣지 않는다');
+  assert.ok(block.includes('btnPlay?.click()'), 'Enter → 배달 시작 버튼 클릭');
+  assert.ok(block.includes("target.closest('button, a, input, select, textarea"), '포커스된 버튼·입력란은 기본 동작에 맡긴다');
+  assert.ok(block.includes('e.preventDefault()'), '기본 동작 차단');
+});
