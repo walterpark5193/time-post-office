@@ -4,7 +4,7 @@
 
 - 사전 언어 6개 (en, zh-CN, ja, ru, es, pt-BR) · 번역된 키 **249개**
 - 사용 중인 키 213개 (index.html 정적 176 + t() 동적 42)
-- 남은 미번역 한국어 문자열 **1560개**(고유) / 파일 27개
+- 남은 미번역 한국어 문자열 **1561개**(고유) / 파일 28개
 
 ## 다음 번역 배치 방법
 
@@ -42,6 +42,7 @@
 | src/render/ProjectileIcons.ts | 2 |
 | src/ui/PopupGuard.ts | 2 |
 | src/game/ShopController.ts | 1 |
+| src/platform/iap.ts | 1 |
 | src/render/FieldSprites.ts | 1 |
 | src/save/AppStorage.ts | 1 |
 
@@ -1069,6 +1070,12 @@ v1→v2 샘플
 
 ```text
 [iap] 복구 흐름 오류
+```
+
+### src/platform/iap.ts (1)
+
+```text
+[iap] getCompletedOrRefundedOrders 페이지 상한({x}페이지) 도달 — 주문 {x}건까지만 읽고 이후 페이지는 대조에서 제외했습니다(truncated)
 ```
 
 ### src/render/FieldSprites.ts (1)

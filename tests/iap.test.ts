@@ -26,14 +26,14 @@ import {
 } from '../src/platform/iapCatalog.ts';
 import {
   IAP_ENV_KEYS, IAP_ERROR_ITEM_ALREADY_OWNED, IAP_ERROR_KOREAN_ACCOUNT_ONLY, IAP_ERROR_PAYMENT_PENDING,
-  IAP_ERROR_UNSUPPORTED_APP_VERSION, IAP_ERROR_USER_CANCELED,
+  IAP_ERROR_UNSUPPORTED_APP_VERSION, IAP_ERROR_USER_CANCELED, IAP_MAX_ORDER_PAGES,
   completeProductGrant, createOrderPurchase, extractIapError, fetchCompletedOrRefundedOrders, fetchPendingOrders,
   fetchProductItems, isIapLive, isIapPurchasing, isIapSupported, resetIapForTests, resolveIapLive,
   setIapLiveForTests, setTossIapBridge, type IapCreateOrderParams, type IapProductItem, type TossIapSdk,
 } from '../src/platform/iap.ts';
 import {
-  ORDERS_STORAGE_KEY, activeEntitlements, createDefaultOrderLedger, hasAnyOrderHistory, loadOrderLedger,
-  recordGrantedOrder, recordRefundedOrder, sanitizeOrderLedger,
+  ORDERS_STORAGE_KEY, ORDERS_MAX_PROCESSED, activeEntitlements, createDefaultOrderLedger, hasAnyOrderHistory,
+  isOrderGranted, loadOrderLedger, normalizeOrderId, recordGrantedOrder, recordRefundedOrder, sanitizeOrderLedger,
 } from '../src/save/OrderLedger.ts';
 import {
   ShopController, buildShopProductViews, shopErrorMessageKey, type ShopSavePort,
@@ -364,14 +364,51 @@ test('iap 미결 주문·완료 통지·완료/환불 조회 — 페이지네이
   assert.equal(mock.orderListCalls[0], undefined);
   assert.deepEqual(mock.orderListCalls[1], { key: 'k2' });
   assert.deepEqual(mock.orderListCalls[2], { key: 'k3' });
+  assert.equal(history.truncated, false, '상한 전에 끝나면 절단 아님');
   resetIapForTests();
+});
+
+test('회귀(PR #177 Minor ①) — 완료·환불 조회 20페이지 상한 도달 시 truncated=true · 경고 · 상한 안에서 끝나면 false', async () => {
+  resetIapForTests();
+  const mock = makeMockIap();
+  enableIap(mock);
+  const origWarn = console.warn;
+  const warns: string[] = [];
+  console.warn = (...args: unknown[]) => { warns.push(args.map(String).join(' ')); };
+  try {
+    // 20페이지 모두 hasNext → 21번째 페이지가 남아 있으므로 잘림
+    mock.orderListCalls = [];
+    mock.pages = Array.from({ length: IAP_MAX_ORDER_PAGES }, (_, i) => ({
+      hasNext: true, nextKey: 'k' + (i + 1),
+      orders: [{ orderId: 'T-' + i, sku: 'stamp_300', status: 'COMPLETED' }],
+    }));
+    const cut = await fetchCompletedOrRefundedOrders();
+    assert.equal(cut.truncated, true, '페이지 상한 도달은 truncated 로 보고돼야 한다');
+    assert.equal(cut.error, null);
+    assert.equal(cut.data.length, IAP_MAX_ORDER_PAGES);
+    assert.equal(mock.orderListCalls.length, IAP_MAX_ORDER_PAGES);
+    assert.ok(warns.some((w) => w.includes('truncated') && w.includes('상한')), '절단 경고가 없다');
+
+    // 상한 안에서 hasNext=false 로 끝나면 truncated=false · 경고 없음
+    warns.length = 0;
+    mock.orderListCalls = [];
+    mock.pages = [{ hasNext: false, nextKey: null, orders: [{ orderId: 'T-0', sku: 'stamp_300', status: 'COMPLETED' }] }];
+    const full = await fetchCompletedOrRefundedOrders();
+    assert.equal(full.truncated, false);
+    assert.equal(full.data.length, 1);
+    assert.equal(warns.length, 0, '절단이 아니면 경고하지 않는다');
+  } finally {
+    console.warn = origWarn;
+    resetIapForTests();
+  }
 });
 
 /* ───────────────────────── ④ 주문 원장 정제 ───────────────────────── */
 
 test('OrderLedger 정제 — 아는 모양만 남기고 중복·비정상 값 제거 · 기본 원장 구조', () => {
   assert.deepEqual(createDefaultOrderLedger(), {
-    processed: [], grantedByOrder: {}, skuByOrder: {}, refundedOrders: [], lastReconciledAtIso: '',
+    processed: [], grantedOrders: [], permanentOrders: [],
+    grantedByOrder: {}, skuByOrder: {}, refundedOrders: [], lastReconciledAtIso: '',
   });
   assert.equal(ORDERS_STORAGE_KEY, 'time_post_office_orders_v1');
   const clean = sanitizeOrderLedger({
@@ -390,14 +427,17 @@ test('OrderLedger 정제 — 아는 모양만 남기고 중복·비정상 값 �
   assert.deepEqual(loadOrderLedger(), createDefaultOrderLedger());
 });
 
-test('OrderLedger 기록 — processed 200건 상한 · grantedByOrder·skuByOrder 유지 · 유효 권한 재계산', () => {
+test('OrderLedger 기록 — processed 200건 상한 · grantedOrders·grantedByOrder·skuByOrder 는 상한과 분리 보존 · 유효 권한 재계산', () => {
   const ledger = createDefaultOrderLedger();
   for (let i = 0; i < 205; i++) recordGrantedOrder(ledger, 'O-' + i, 'stamp_300', 300);
-  assert.equal(ledger.processed.length, 200);
+  assert.equal(ledger.processed.length, ORDERS_MAX_PROCESSED);
   assert.equal(ledger.processed[0], 'O-5');
-  assert.equal(ledger.grantedByOrder['O-4'], undefined, '상한을 넘긴 오래된 주문 기록은 정리된다');
+  assert.equal(ledger.grantedOrders.length, 205, '재지급 판정 기록(grantedOrders)은 processed 200건 상한과 분리되어 보존된다');
+  assert.ok(ledger.grantedOrders.includes('O-0') && ledger.grantedOrders.includes('O-4'));
+  assert.equal(ledger.grantedByOrder['O-4'], 300, '상한 밖 주문도 환불 차감을 위해 지급 수량 기록이 남는다');
   assert.equal(ledger.grantedByOrder['O-204'], 300);
   assert.equal(ledger.skuByOrder['O-204'], 'stamp_300');
+  assert.equal(isOrderGranted(ledger, 'O-4'), true, '상한 밖으로 밀린 주문도 기지급으로 판정된다');
   assert.equal(hasAnyOrderHistory(ledger), true);
   assert.equal(hasAnyOrderHistory(createDefaultOrderLedger()), false);
 
@@ -413,6 +453,54 @@ test('OrderLedger 기록 — processed 200건 상한 · grantedByOrder·skuByOrd
   recordRefundedOrder(l2, 'P-1', 'ad_free_pass');
   assert.equal(activeEntitlements(l2).adFree, false);
   assert.equal(l2.refundedOrders.length, 2);
+});
+
+/* ───────────────────────── ④-1 회귀(PR #177 사후 판정 Major ①② Minor ①) ───────────────────────── */
+
+test('회귀(PR #177 Major ②) — 원장 단위: 상한을 넘긴 영구 주문·기지급 기록 보존 · 구 원장(필드 없음) 복원', () => {
+  // ad_free_pass·starter_pack 주문 뒤 우표 주문 205건 — 영구 권한·기지급 기록이 사라지지 않는다
+  const ledger = createDefaultOrderLedger();
+  recordGrantedOrder(ledger, 'AD-1', 'ad_free_pass', 0);
+  recordGrantedOrder(ledger, 'SP-1', 'starter_pack', 1500);
+  for (let i = 0; i < 205; i++) recordGrantedOrder(ledger, 'C-' + i, 'stamp_300', 300);
+  assert.equal(ledger.processed.includes('AD-1'), false, 'processed(최근 200건)에서는 밀려난다');
+  assert.ok(ledger.permanentOrders.includes('AD-1') && ledger.permanentOrders.includes('SP-1'), '비소모품 주문은 상한 정리에서 제외');
+  assert.equal(activeEntitlements(ledger).adFree, true, '상한 뒤에도 광고 제거 권한 유지');
+  assert.equal(activeEntitlements(ledger).starterPack, true);
+  assert.equal(isOrderGranted(ledger, 'AD-1'), true);
+  assert.equal(isOrderGranted(ledger, 'C-0'), true, '상한 밖 소모품 주문도 기지급으로 판정');
+  assert.equal(ledger.grantedByOrder['C-0'], 300, '상한 밖 소모품 주문도 환불 차감 기록 유지');
+  // 환불 1건을 기록해도 광고 제거 권한은 남는다
+  recordRefundedOrder(ledger, 'C-0', 'stamp_300');
+  assert.equal(activeEntitlements(ledger).adFree, true, '환불 1건 뒤에도 광고 제거 유지');
+  assert.equal(activeEntitlements(ledger).starterPack, true);
+  // 영구 주문만 환불하면 그때 권한이 회수된다
+  recordRefundedOrder(ledger, 'SP-1', 'starter_pack');
+  assert.equal(activeEntitlements(ledger).starterPack, false);
+  assert.equal(activeEntitlements(ledger).adFree, true, '광고 제거 패스 주문(AD-1)은 남아 있다');
+
+  // 구 원장(PR #177 스키마 — grantedOrders·permanentOrders 필드 없음)에서 복원
+  const old = sanitizeOrderLedger({
+    processed: ['AD-OLD', 'C-1'],
+    grantedByOrder: { 'AD-OLD': 0, 'C-1': 300 },
+    skuByOrder: { 'AD-OLD': 'ad_free_pass', 'C-1': 'stamp_300' },
+    refundedOrders: ['R-1'],
+    lastReconciledAtIso: '',
+  });
+  assert.deepEqual(old.grantedOrders, ['AD-OLD', 'C-1'], '구 원장은 processed ∪ grantedByOrder 키에서 grantedOrders 를 복원');
+  assert.deepEqual(old.permanentOrders, ['AD-OLD'], '비소모품 주문은 permanentOrders 로 복원');
+  assert.equal(activeEntitlements(old).adFree, true);
+  assert.equal(isOrderGranted(old, 'C-1'), true);
+});
+
+test('회귀(PR #177 Major ①) — orderId 정규화: 넓힌 문자셋(/·+·=·@ 허용) · 길이 128 상한 · 공백·제어문자·예약 키 거부', () => {
+  assert.equal(normalizeOrderId('ord/1+abc='), 'ord/1+abc=');
+  assert.equal(normalizeOrderId('  user@example:order-1_2.3  '), 'user@example:order-1_2.3');
+  assert.equal(normalizeOrderId('A'.repeat(128)).length, 128);
+  assert.equal(normalizeOrderId('A'.repeat(129)), '', '길이 상한 128자 초과 거부');
+  for (const bad of ['', '   ', 'has space', 'line\nbreak', 'tab\tchar', '한글주문', '__proto__', 'constructor', 'prototype', null, undefined, 42]) {
+    assert.equal(normalizeOrderId(bad), '', `거부돼야 한다: ${String(bad)}`);
+  }
 });
 
 /* ───────────────────────── ⑤ 지급 — flush 성공 후에만 확정 ───────────────────────── */
@@ -550,6 +638,120 @@ test('revokePurchase — flush 실패 시 환불 회수가 롤백된다(차감·
   assert.equal(save.data.commemorativeStamps, 300);
   failing = false;
   assert.equal(await save.revokePurchase('ORD-AD', 'ad_free_pass'), true);
+  assert.equal(save.data.purchases!.adFree, false);
+});
+
+/* ───────────────────────── ⑥-1 회귀(PR #177 사후 판정 Major ①②) ───────────────────────── */
+
+test('회귀(PR #177 Major ①) — 문자셋이 넓어진 orderId(/·+·=)는 원장에 기록 · 재지급 0 · 환불 회수도 기록 · 기록 불가 ID 는 부작용 없이 거부', async () => {
+  freshStorage();
+  const save = newSave();
+  const weirdId = 'ord/1+abc=';
+  assert.equal(await save.grantPurchase('stamp_300', weirdId), true);
+  assert.equal(save.data.commemorativeStamps, 300);
+  const ledger = save.getOrderLedger();
+  assert.ok(ledger.processed.includes(weirdId));
+  assert.ok(ledger.grantedOrders.includes(weirdId));
+  assert.equal(ledger.grantedByOrder[weirdId], 300);
+  assert.equal(ledger.skuByOrder[weirdId], 'stamp_300');
+  assert.equal(isOrderGranted(ledger, weirdId), true);
+  const stored = JSON.parse(AppStorage.getItem(ORDERS_STORAGE_KEY)!);
+  assert.ok(stored.grantedOrders.includes(weirdId));
+  // 같은 주문을 다시 지급해도 우표가 늘지 않는다(재현: 2회 지급 300→600장)
+  assert.equal(await save.grantPurchase('stamp_300', weirdId), true);
+  assert.equal(save.data.commemorativeStamps, 300);
+  // 대조에서도 이미 지급으로 잡혀 재지급 0
+  const rec = await save.reconcileOrders([{ orderId: weirdId, sku: 'stamp_300', status: 'COMPLETED' }]);
+  assert.deepEqual(rec.granted, []);
+  assert.equal(save.data.commemorativeStamps, 300);
+  // 환불 회수도 같은 orderId 로 기록된다(무음 실패 0)
+  assert.equal(await save.revokePurchase(weirdId, 'stamp_300'), true);
+  assert.ok(save.getOrderLedger().refundedOrders.includes(weirdId));
+  assert.equal(save.data.commemorativeStamps, 0);
+  assert.equal(await save.revokePurchase(weirdId, 'stamp_300'), true);
+  assert.equal(save.data.commemorativeStamps, 0, '같은 환불을 다시 처리해도 또 차감하지 않는다');
+  assert.equal(await save.grantPurchase('stamp_300', weirdId), false, '환불된 주문은 다시 지급하지 않는다');
+  assert.equal(save.data.commemorativeStamps, 0);
+
+  // 기록할 수 없는 orderId — 지급·회수 모두 false, 부작용 0
+  freshStorage();
+  const s2 = newSave();
+  s2.data.commemorativeStamps = 42;
+  s2.save();
+  const badIds = ['x'.repeat(129), 'has space', 'line\nbreak', '__proto__', 'constructor', 'prototype'];
+  for (const bad of badIds) {
+    assert.equal(await s2.grantPurchase('stamp_300', bad), false, `지급 거부돼야 한다: ${JSON.stringify(bad)}`);
+  }
+  assert.equal(s2.data.commemorativeStamps, 42, '기록 불가 orderId 로 우표가 지급됐다');
+  assert.deepEqual(s2.data.purchases, { adFree: false, starterPack: false, stampBoost: false });
+  assert.equal(hasAnyOrderHistory(s2.getOrderLedger()), false);
+  assert.equal(s2.getOrderLedger().processed.length, 0);
+  assert.equal(AppStorage.getItem(ORDERS_STORAGE_KEY), null, '기록 불가 주문이 원장에 쓰였다');
+  for (const bad of badIds) {
+    assert.equal(await s2.revokePurchase(bad, 'stamp_300'), false, `회수 거부돼야 한다: ${JSON.stringify(bad)}`);
+  }
+  assert.equal(s2.data.commemorativeStamps, 42);
+  assert.equal(s2.getOrderLedger().refundedOrders.length, 0);
+  // 대조에서도 기록 불가 주문은 건너뛴다(부작용 없음)
+  const skipped = await s2.reconcileOrders([
+    { orderId: 'has space', sku: 'stamp_300', status: 'COMPLETED' },
+    { orderId: 'x'.repeat(129), sku: 'stamp_300', status: 'REFUNDED' },
+  ]);
+  assert.deepEqual(skipped.granted, []);
+  assert.deepEqual(skipped.revoked, []);
+  assert.deepEqual(skipped.failed, []);
+  assert.equal(skipped.skipped, 2);
+  assert.equal(s2.data.commemorativeStamps, 42);
+  // 128자 경계는 허용
+  assert.equal(await s2.grantPurchase('stamp_300', 'A'.repeat(128)), true);
+  assert.equal(s2.data.commemorativeStamps, 342);
+});
+
+test('회귀(PR #177 Major ②) — 비소모품 주문 뒤 우표 주문 205건: 광고 제거·기지급 기록 유지 · 환불 1건 뒤에도 유지 · reconcile 재지급 0', async () => {
+  freshStorage();
+  const save = newSave();
+  assert.equal(await save.grantPurchase('ad_free_pass', 'AD-1'), true);
+  for (let i = 0; i < 205; i++) {
+    assert.equal(await save.grantPurchase('stamp_300', 'S-' + i), true);
+  }
+  const ledger = save.getOrderLedger();
+  // 200건 상한은 최근 목록(processed)에만 작용한다
+  assert.equal(ledger.processed.length, ORDERS_MAX_PROCESSED);
+  assert.equal(ledger.processed.includes('AD-1'), false);
+  assert.equal(ledger.grantedOrders.length, 206);
+  assert.ok(ledger.permanentOrders.includes('AD-1'));
+  // 영구 권한·기지급 기록이 살아 있다
+  assert.equal(activeEntitlements(ledger).adFree, true);
+  assert.equal(isOrderGranted(ledger, 'AD-1'), true);
+  assert.equal(isOrderGranted(ledger, 'S-0'), true);
+  assert.equal(save.hasAdFree(), true);
+  assert.equal(save.data.commemorativeStamps, 205 * 300);
+
+  // 이 상태에서 환불 1건 — 권한 재계산이 광고 제거를 지우지 않는다 · 해당 주문 우표 300 차감
+  assert.equal(await save.revokePurchase('S-0', 'stamp_300'), true);
+  assert.equal(save.data.commemorativeStamps, 204 * 300);
+  assert.deepEqual(save.data.purchases, { adFree: true, starterPack: false, stampBoost: false });
+  assert.equal(activeEntitlements(save.getOrderLedger()).adFree, true, '환불 1건 뒤 광고 제거가 지워졌다');
+
+  // reconcile — 상한 밖으로 밀린 COMPLETED 주문도 전부 기지급으로 건너뛴다(재지급 0 · 우표 복제 0)
+  const completed = [
+    { orderId: 'AD-1', sku: 'ad_free_pass', status: 'COMPLETED' },
+    ...Array.from({ length: 205 }, (_, i) => ({ orderId: 'S-' + i, sku: 'stamp_300', status: 'COMPLETED' })),
+  ];
+  const rec = await save.reconcileOrders(completed);
+  assert.deepEqual(rec.granted, [], '상한 밖 COMPLETED 주문이 재지급됐다(우표 복제)');
+  assert.deepEqual(rec.revoked, []);
+  assert.equal(rec.skipped, 206);
+  assert.equal(save.data.commemorativeStamps, 204 * 300);
+  assert.deepEqual(save.data.purchases, { adFree: true, starterPack: false, stampBoost: false });
+
+  // 광고 제거 패스 자체를 환불하면 그때만 권한이 회수된다(영구 주문도 여전히 조회·회수 가능)
+  assert.equal(await save.revokePurchase('AD-1', 'ad_free_pass'), true);
+  assert.equal(save.data.purchases!.adFree, false);
+  assert.equal(save.data.commemorativeStamps, 204 * 300, '광고 제거 패스는 우표를 지급하지 않는다');
+  // 환불된 영구 주문은 다시 지급되지 않는다
+  const after = await save.reconcileOrders([{ orderId: 'AD-1', sku: 'ad_free_pass', status: 'COMPLETED' }]);
+  assert.deepEqual(after.granted, []);
   assert.equal(save.data.purchases!.adFree, false);
 });
 
@@ -803,6 +1005,33 @@ test('ShopController.runRecovery — 지급이 실패(flush 실패)하면 comple
   assert.deepEqual(mock.completedGrants, []);
   assert.equal(save.data.commemorativeStamps, 0);
   resetIapForTests();
+});
+
+test('회귀(PR #177 Minor ①) — ShopController.runRecovery 가 페이지 상한 절단 여부를 report.historyTruncated 에 남긴다', async () => {
+  resetIapForTests();
+  freshStorage();
+  const mock = makeMockIap({
+    pages: Array.from({ length: IAP_MAX_ORDER_PAGES }, (_, i) => ({
+      hasNext: true, nextKey: 'k' + (i + 1),
+      orders: [{ orderId: 'H-' + i, sku: 'stamp_300', status: 'COMPLETED' }],
+    })),
+  });
+  enableIap(mock);
+  const origWarn = console.warn;
+  const warns: string[] = [];
+  console.warn = (...args: unknown[]) => { warns.push(args.map(String).join(' ')); };
+  try {
+    const save = newSave();
+    const shop = new ShopController(save);
+    const report = await shop.runRecovery();
+    assert.equal(report!.historyTruncated, true, '상한 절단이 보고에 남지 않았다');
+    assert.equal(report!.reconciledOrders, IAP_MAX_ORDER_PAGES);
+    assert.ok(warns.some((w) => w.includes('truncated')), '절단 경고가 없다');
+    assert.equal(save.data.commemorativeStamps, IAP_MAX_ORDER_PAGES * 300);
+  } finally {
+    console.warn = origWarn;
+    resetIapForTests();
+  }
 });
 
 /* ───────────────────────── ⑩ 광고 제거 패스 ↔ AdController ───────────────────────── */

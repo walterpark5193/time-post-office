@@ -71,6 +71,8 @@ export interface ShopRecoveryReport {
   reconcile: ReconcileSummary | null;
   /** 대조에 쓴 완료·환불 주문 수 */
   reconciledOrders: number;
+  /** 완료·환불 주문 조회가 페이지 상한(20페이지 · 1,000건)에 닿아 일부 주문이 대조에서 빠졌는지(PR #177 Minor ①) */
+  historyTruncated: boolean;
 }
 
 /** 오류 코드 → 화면 안내 i18n 키(한국어 원문). null 이면 조용히 넘긴다(사용자 취소) */
@@ -300,7 +302,9 @@ export class ShopController {
     if (!isIapSupported()) return null;
     if (this.recoveryStarted) return this.recoveryReport;
     this.recoveryStarted = true;
-    const report: ShopRecoveryReport = { pendingGranted: [], pendingFailed: [], reconcile: null, reconciledOrders: 0 };
+    const report: ShopRecoveryReport = {
+      pendingGranted: [], pendingFailed: [], reconcile: null, reconciledOrders: 0, historyTruncated: false,
+    };
     try {
       const pending = await fetchPendingOrders();
       for (const order of pending.data) {
@@ -314,6 +318,7 @@ export class ShopController {
         else report.pendingFailed.push(order.orderId); // 지급은 됐지만 완료 통지 실패 — 다음 시작에 다시 시도
       }
       const history = await fetchCompletedOrRefundedOrders();
+      report.historyTruncated = history.truncated === true; // 페이지 상한에 닿아 잘렸으면 보고에 남긴다
       if (history.data.length > 0) {
         report.reconcile = await this.save.reconcileOrders(history.data);
         report.reconciledOrders = history.data.length;
