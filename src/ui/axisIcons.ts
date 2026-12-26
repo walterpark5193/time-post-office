@@ -8,7 +8,7 @@
  * - `AXIS_LABEL_TO_ICON` 은 `GameScene.weaponAxisLabel()` 이 돌려주는 라벨 37개와 1:1 이다.
  *   라벨 37개는 behavior 33종 + 조건부 라벨 4종(부채꼴/방사 · 유도/유도·폭발 · 폭발/폭발·장판 ·
  *   충격파/연타·충격파)에서 파생된다 — "하드코딩 목록"이 아니라 아래 `axisIconForWeapon()` 의
- *   behavior + 조건 규칙과 같은 기준이며, tests/axis-trait-icons.test.ts 가 engine.json 무기 78종
+ *   behavior + 조건 규칙과 같은 기준이며, tests/axis-trait-icons.test.ts 가 engine.json 무기 84종
  *   전부에서 두 결과가 일치하는지 확인한다.
  * - 라벨별로 아이콘이 하나씩 있고 모두 다른 그림이다(복합 라벨은 파생 그림으로 구분).
  */

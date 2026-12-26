@@ -97,13 +97,13 @@ test('validateEngineConfig — 현재 engine.json 통과, CONFIG와 동일 데�
   assert.deepEqual(CONFIG, raw);
 });
 
-test('인벤토리 개수 — 무기78(시작6·일반48·합체24) 진화54 합체24 패시브12 캐릭터6 적26 보스8 메타42', () => {
-  assert.equal(weapons.length, 78);
+test('인벤토리 개수 — 무기84(시작6·일반48·합체30) 진화54 합체30 패시브12 캐릭터6 적26 보스8 메타42', () => {
+  assert.equal(weapons.length, 84);
   assert.equal(startWeapons.length, 6);
   assert.equal(normalWeapons.length, 48);
-  assert.equal(fusionWeapons.length, 24);
+  assert.equal(fusionWeapons.length, 30);
   assert.equal(evolutions.length, 54);
-  assert.equal(fusions.length, 24);
+  assert.equal(fusions.length, 30);
   assert.equal(passives.length, 12);
   assert.equal(characters.length, 6);
   assert.equal(enemies.length, 26);
@@ -308,17 +308,25 @@ test('패시브·진화 — 비합체 무기 54종 전부 진화 1종, 패시브
   }
 });
 
-test('합체 — 일반 무기 48종을 재료로 정확히 분할, 출력 behavior=재료A, 배율 범위', () => {
+test('합체 30종 — 일반 무기 54종 전부가 재료로 참여, 한 무기 최대 2개, 출력 behavior=재료A, 배율 범위', () => {
   assertUnique(fusions.map((f) => f.weaponId), '합체 weaponId');
   assertUnique(fusions.map((f) => f.name), '합체 이름');
   const materials = fusions.flatMap((f) => [f.weaponA, f.weaponB]);
-  assertUnique(materials, '합체 재료 무기');
-  assertSetEqual(materials, normalWeapons.map((w) => w.id), '합체 재료 = 일반 무기 전부');
+  const participants = countBy(materials, (id) => id);
+  assertSetEqual(participants.keys(), weapons.filter((w) => w.fusionOnly !== true).map((w) => w.id),
+    '합체 재료 = 비합체 무기(시작6+일반48) 전부');
+  for (const [id, n] of participants) {
+    assert.ok(n >= 1 && n <= 2, `합체 재료 ${id}: 참여 ${n}개 (1~2개)`);
+  }
+  const pairs = fusions.map((f) => [f.weaponA, f.weaponB].sort().join('+'));
+  assertUnique(pairs, '합체 무기 쌍');
   for (const f of fusions) {
     const out = weaponById.get(f.weaponId)!;
     const a = weaponById.get(f.weaponA)!;
     const b = weaponById.get(f.weaponB)!;
     assert.ok(out && a && b, `합체 ${f.name}: 무기 참조`);
+    assert.equal(out.fusionOnly, true, `합체 ${f.name}: 출력은 fusionOnly`);
+    assert.ok(a.fusionOnly !== true && b.fusionOnly !== true, `합체 ${f.name}: 재료는 일반 무기`);
     assert.notEqual(f.weaponA, f.weaponB, `합체 ${f.name}: 재료 서로 다름`);
     assert.equal(out.behavior, a.behavior, `합체 ${f.name}: 출력 behavior = 재료A`);
     assertNonEmptyString(f.stampText, `합체 ${f.name}.stampText`);
@@ -419,18 +427,23 @@ test('선호 무기 풀(캐릭터별) — 26종·중복 없음·일반 무기만
   }
 });
 
-test('선호 무기 풀(교차) — 일반 무기별 등장 3~4명(36종×3+12종×4), 합체별 동시 선호 2명 이상', () => {
+test('선호 무기 풀(교차) — 일반 무기별 등장 3~4명(36종×3+12종×4), 공통 합체는 동시 선호 2명 이상 · 시작 무기 합체는 그 캐릭터 1명', () => {
   const coverage = countBy(characters.flatMap((c) => c.preferredWeaponIds), (id) => id);
   assertSetEqual(coverage.keys(), normalWeapons.map((w) => w.id), '선호 풀 등장 무기 = 일반 무기 전부');
   const distribution = countBy([...coverage.values()], (n) => String(n));
   assert.equal(distribution.get('3'), 36, '3명 풀에 등장하는 무기 수');
   assert.equal(distribution.get('4'), 12, '4명 풀에 등장하는 무기 수');
   assert.equal(distribution.size, 2, '등장 횟수는 3 또는 4뿐');
+  const startIds = new Set(startWeapons.map((w) => w.id));
   for (const f of fusions) {
-    const n = characters.filter(
-      (c) => c.preferredWeaponIds.includes(f.weaponA) && c.preferredWeaponIds.includes(f.weaponB),
-    ).length;
-    assert.ok(n >= 2, `합체 ${f.name}: 재료 둘 다 선호하는 캐릭터 ${n}명 (최소 2)`);
+    const involvesStart = startIds.has(f.weaponA) || startIds.has(f.weaponB);
+    const n = characters.filter((c) => {
+      const hasA = c.preferredWeaponIds.includes(f.weaponA) || c.startWeaponId === f.weaponA;
+      const hasB = c.preferredWeaponIds.includes(f.weaponB) || c.startWeaponId === f.weaponB;
+      return hasA && hasB;
+    }).length;
+    const min = involvesStart ? 1 : 2;
+    assert.ok(n >= min, `합체 ${f.name}: 재료를 실제로 손에 넣을 수 있는 캐릭터 ${n}명 (최소 ${min})`);
   }
 });
 

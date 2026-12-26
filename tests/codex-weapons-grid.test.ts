@@ -1,7 +1,7 @@
 /**
  * tests/codex-weapons-grid.test.ts — 도감 「무기」 탭 우표첩 아이콘 격자 + 하단 상세 시트 회귀 검사 (PR #166).
  *
- * ① 격자 — 기본 무기 54 + 승급 무기 54(evo:<id>) + 결합 무기 24(fusionOnly) = 132칸.
+ * ① 격자 — 기본 무기 54 + 승급 무기 54(evo:<id>) + 결합 무기 30(fusionOnly) = 138칸.
  *   발견한 칸은 실제 아이콘(createCodexIcon 'xl'), 미발견 칸은 ? 하나만 · 긴 문구 없음.
  *   승급 칸은 은은한 색(.is-evo)으로 구분, 「배달 노선」 무기는 발견 시에만 작게 표시.
  * ② 상세 시트 — 칸(button)을 누르면 #codex-weapon-sheet 가 열려 이름·종류(기본/승급/결합)·
@@ -48,16 +48,16 @@ const section = (src: string, from: string, to: string): string => {
   return src.slice(i, j);
 };
 
-/* ───────────────────────── ① 격자 132칸 ───────────────────────── */
-test('격자 구성 데이터 — 기본 54 + 승급 54 + 결합 24 = 132칸, 기본 무기마다 승급 무기 1종', () => {
+/* ───────────────────────── ① 격자 138칸 ───────────────────────── */
+test('격자 구성 데이터 — 기본 54 + 승급 54 + 결합 30 = 138칸, 기본 무기마다 승급 무기 1종', () => {
   const fusionOnly = W.filter((w) => w.fusionOnly === true);
   const base = W.filter((w) => w.fusionOnly !== true);
-  assert.equal(W.length, 78);
-  assert.equal(fusionOnly.length, 24);
+  assert.equal(W.length, 84);
+  assert.equal(fusionOnly.length, 30);
   assert.equal(base.length, 54);
   assert.equal(EVO.length, 54);
-  assert.equal(FUS.length, 24);
-  assert.equal(base.length + EVO.length + fusionOnly.length, 132, '격자 칸 합계가 132가 아니다');
+  assert.equal(FUS.length, 30);
+  assert.equal(base.length + EVO.length + fusionOnly.length, 138, '격자 칸 합계가 138이 아니다');
   const evoBy = new Map(EVO.map((e) => [e.weaponId, e]));
   for (const w of base) {
     const e = evoBy.get(w.id);
@@ -70,7 +70,7 @@ test('격자 구성 데이터 — 기본 54 + 승급 54 + 결합 24 = 132칸, �
   }
 });
 
-test('buildCodexWeapons — 승급 무기 섹션(기본+승급 108칸)과 결합 무기 섹션(24칸), 칸은 makeCodexStampCell', () => {
+test('buildCodexWeapons — 승급 무기 섹션(기본+승급 108칸)과 결합 무기 섹션(30칸), 칸은 makeCodexStampCell', () => {
   const code = stripComments(methodBody(game, 'private buildCodexWeapons(): HTMLElement {'));
   assert.ok(code.includes("evoHeading.textContent = '승급 무기';"), '승급 섹션 제목이 바뀌었다');
   assert.ok(code.includes("heading.textContent = '결합 무기';"), '결합 섹션 제목이 바뀌었다');
@@ -214,7 +214,7 @@ test('필터 칩·조작 안내 문구 없음 — 격자와 하단 시트만 · 
   // 필터 상태·토글 같은 새 상태가 없다
   const code = stripComments(game);
   assert.ok(!code.includes('codexFilter') && !code.includes('codexWeaponFilter') && !code.includes('onlyFound'), '필터 상태가 남아 있다');
-  // 상단 소개(발견 N/132 — 승급 54종 · 결합 24종)는 기존 형식 그대로
+  // 상단 소개(발견 N/138 — 승급 54종 · 결합 30종)는 기존 형식 그대로
   assert.ok(game.includes("intro.textContent = '발견 ' + weaponFound + '/' + (g.weapons.length + g.evolutions.length)\n        + ' — 승급 ' + g.evolutions.length + '종 · 결합 ' + g.fusions.length + '종';"),
     '도감 무기 탭 상단 소개 문구가 바뀌었다');
   assert.ok(html.includes('aria-label="닫기" title="닫기"') && occurrences(html, 'codex-sheet-layer') === 1);

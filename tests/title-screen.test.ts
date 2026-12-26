@@ -6,7 +6,7 @@
  *  ③ 현재 근무지 — 저장된 근무지(`time_post_office_stage_v1`)가 열린 근무지일 때만, 아니면 본관
  *  ④ 다음 해금 — STAGES 순서의 첫 잠긴 근무지, 모두 열렸으면 null
  *  ⑤ 수집 도감 — SaveData.discovered.weapons ∩ engine.json 무기 78종(중복·무효 id 제외)
- *  ⑥ 카드 요약 — 신규 유저(0/78 · — · 조선 한양 거리) / 진행 / 전체 해금(모든 근무지 열림)
+ *  ⑥ 카드 요약 — 신규 유저(0/84 · — · 조선 한양 거리) / 진행 / 전체 해금(모든 근무지 열림)
  *  ⑦ i18n — 근무지 이름 5종 × 7개 언어 번역 · 언어 전환 시 카드 문구가 그 언어로 바뀐다
  *  ⑧ 제목 자동 맞춤(computeTitleNameFit) · 스테이지 배율(computeTitleScale)
  *  ⑨ index.html 마크업 — 실데이터 바인딩 id · 라벨 data-i18n · 「예시 데이터」 없음 · 기존 버튼 id 유지
@@ -163,22 +163,22 @@ test('findNextUnlockStageId — STAGES 순서의 첫 잠긴 근무지 · 모두 
 });
 
 /* ───────────────────────── ⑤⑥ 카드 요약 ───────────────────────── */
-test('countDiscoveredWeapons — 실제 무기 78종 id 만 · 중복·무효 id 제외', () => {
-  assert.equal(WEAPON_IDS.length, 78, 'engine.json 무기 78종 전제');
+test('countDiscoveredWeapons — 실제 무기 84종 id 만 · 중복·무효 id 제외', () => {
+  assert.equal(WEAPON_IDS.length, 84, 'engine.json 무기 84종 전제');
   assert.equal(countDiscoveredWeapons([], WEAPON_IDS), 0);
   assert.equal(countDiscoveredWeapons([WEAPON_IDS[0], WEAPON_IDS[0], WEAPON_IDS[1]], WEAPON_IDS), 2);
   // evo:<id> · fuse:<...> · 모르는 id 는 무기 도감 수에 들어가지 않는다
   assert.equal(countDiscoveredWeapons(['evo:' + WEAPON_IDS[0], 'fuse:a+b', 'bogus', WEAPON_IDS[2]], WEAPON_IDS), 1);
-  assert.equal(countDiscoveredWeapons(WEAPON_IDS, WEAPON_IDS), 78);
+  assert.equal(countDiscoveredWeapons(WEAPON_IDS, WEAPON_IDS), 84);
 });
 
-test('buildTitleDispatchSummary — 신규 유저(0/78 · — · 조선 한양 거리) · 진행 · 전체 해금', () => {
+test('buildTitleDispatchSummary — 신규 유저(0/84 · — · 조선 한양 거리) · 진행 · 전체 해금', () => {
   // 신규 — 저장·해금·기록 모두 없음
   const fresh = buildTitleDispatchSummary({
     unlockedStageIds: [], savedStageId: null, bestSurvivalSec: 0, discoveredWeapons: [], weaponIds: WEAPON_IDS,
   });
   assert.deepEqual(fresh, {
-    stationStageId: 'hq', codexFound: 0, codexTotal: 78, bestRecordText: '—', nextUnlockStageId: 'hanyang',
+    stationStageId: 'hq', codexFound: 0, codexTotal: 84, bestRecordText: '—', nextUnlockStageId: 'hanyang',
   });
   // 진행 중 — 한양 해금·선택, 무기 12종 발견, 최고 08:42
   const progress = buildTitleDispatchSummary({
@@ -186,15 +186,15 @@ test('buildTitleDispatchSummary — 신규 유저(0/78 · — · 조선 한양 �
     discoveredWeapons: WEAPON_IDS.slice(0, 12), weaponIds: WEAPON_IDS,
   });
   assert.deepEqual(progress, {
-    stationStageId: 'hanyang', codexFound: 12, codexTotal: 78, bestRecordText: '08:42', nextUnlockStageId: 'west',
+    stationStageId: 'hanyang', codexFound: 12, codexTotal: 84, bestRecordText: '08:42', nextUnlockStageId: 'west',
   });
-  // 전체 해금 — 궤도 선택, 78/78, 1:02:03, 다음 해금 없음
+  // 전체 해금 — 궤도 선택, 84/84, 1:02:03, 다음 해금 없음
   const all = buildTitleDispatchSummary({
     unlockedStageIds: STAGES.map((s) => s.id), savedStageId: 'orbit', bestSurvivalSec: 3723,
     discoveredWeapons: WEAPON_IDS, weaponIds: WEAPON_IDS,
   });
   assert.equal(all.stationStageId, 'orbit');
-  assert.equal(all.codexFound, 78);
+  assert.equal(all.codexFound, 84);
   assert.equal(all.bestRecordText, '1:02:03');
   assert.equal(all.nextUnlockStageId, null);
   // 본관이 빠진 해금 목록(손상)이어도 본관은 열려 있다
@@ -227,11 +227,11 @@ test('titleDispatchTexts — 언어 전환: 한국어 → English → Русск
     });
     resetLocaleForTests();
     assert.deepEqual(titleDispatchTexts(summary), {
-      stationName: '조선 한양 거리', codexFound: '12', codexTotal: '78', bestRecordText: '08:42', nextUnlockName: '서부 황야',
+      stationName: '조선 한양 거리', codexFound: '12', codexTotal: '84', bestRecordText: '08:42', nextUnlockName: '서부 황야',
     });
     setLocale('en', { persist: false });
     assert.deepEqual(titleDispatchTexts(summary), {
-      stationName: 'Hanyang, Joseon', codexFound: '12', codexTotal: '78', bestRecordText: '08:42', nextUnlockName: 'Western Wilds',
+      stationName: 'Hanyang, Joseon', codexFound: '12', codexTotal: '84', bestRecordText: '08:42', nextUnlockName: 'Western Wilds',
     });
     setLocale('ru', { persist: false });
     assert.equal(titleDispatchTexts(summary).stationName, 'Ханьян, Чосон');

@@ -91,8 +91,8 @@ const WEAPONS: W[] = engine.game.weapons;
 const LABELS = [...new Set(WEAPONS.map((w) => axisLabelOf(w)).filter((x): x is string => !!x))].sort();
 
 /* ① 아이콘 세트 */
-test('무기 78종 → 행동 축 라벨 37개 전부에 아이콘 매핑이 있다 (빠짐 0)', () => {
-  assert.equal(WEAPONS.length, 78);
+test('무기 84종 → 행동 축 라벨 37개 전부에 아이콘 매핑이 있다 (빠짐 0)', () => {
+  assert.equal(WEAPONS.length, 84);
   assert.equal(LABELS.length, 37);
   assert.equal(Object.keys(AXIS_LABEL_TO_ICON).length, 37);
   for (const label of LABELS) {

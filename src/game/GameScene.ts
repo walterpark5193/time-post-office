@@ -3062,7 +3062,7 @@ export class GameScene {
   /**
    * 도감 무기 탭 — 우표첩 아이콘 격자 (PR #166).
    * 「승급 무기」 섹션: 기본 무기 54종 + 각 기본 무기의 승급 무기 54종(evo:<id>) = 108칸.
-   * 「결합 무기」 섹션: 결합 무기 24종(fusionOnly) = 24칸 → 모두 132칸.
+   * 「결합 무기」 섹션: 결합 무기 30종(fusionOnly) = 30칸 → 모두 138칸.
    * 발견한 칸은 실제 아이콘만, 미발견 칸은 ? 만 — 칸을 누르면 하단 상세 시트가 열린다.
    */
   private buildCodexWeapons(): HTMLElement {
@@ -6652,6 +6652,21 @@ export class GameScene {
    * 합체 카드 자격: 합체 무기 미보유 + 두 재료 무기 모두 Lv.8 + 둘 다 미진화.
    * 한쪽이라도 이미 진화했으면 합체 카드는 뜨지 않는다.
    */
+  /**
+   * 이번 판 배달원이 실제로 만들 수 있는 결합인가 — 타 캐릭터 전용 시작 무기(startOnly)가
+   * 재료인 결합은 그 판에서 절대 만들 수 없으므로 미보유 조합식 목록에서 숨긴다.
+   */
+  private fusionReachableForCurrentChar(aIdx: number, bIdx: number): boolean {
+    const g = this.cfg.game;
+    const ch = g.characters[this.selectedCharacterIdx()];
+    const startId = ch ? ch.startWeaponId : '';
+    for (const idx of [aIdx, bIdx]) {
+      const w = g.weapons[idx];
+      if (w && w.startOnly === true && w.id !== startId) return false;
+    }
+    return true;
+  }
+
   private fusionChoiceEligible(fusionIdx: number): boolean {
     const g = this.cfg.game;
     if (this.fusionByWeapon[fusionIdx] === null) return false;
@@ -7328,6 +7343,7 @@ export class GameScene {
       const hasA = this.weaponLevel[a] > 0 && this.evolved[a] === 0;
       const hasB = this.weaponLevel[b] > 0 && this.evolved[b] === 0;
       if (hasA || hasB) continue; // 한쪽이라도 보유 중이면 위 2)에서 처리
+      if (!this.fusionReachableForCurrentChar(a, b)) continue; // 타 캐릭터 전용 시작 무기 결합은 제외
       const isMatch = offeredIds.has('w:' + a) || offeredIds.has('w:' + b);
       const ownedA = this.weaponLevel[a] > 0 || this.evolved[a] === 1;
       const ownedB = this.weaponLevel[b] > 0 || this.evolved[b] === 1;
@@ -16486,6 +16502,7 @@ export class GameScene {
       const bName = (this.weaponLevel[b] > 0 || this.evolved[b] === 1) ? g.weapons[b].name : '?';
       const fName = done ? f.name : '?';
       if (!done && !hasA && !hasB) {
+        if (!this.fusionReachableForCurrentChar(a, b)) continue; // 타 캐릭터 전용 시작 무기 결합은 제외
         // 둘 다 미보유인 합체 조합식 — 구분 라벨 아래에 표시
         const row = document.createElement('div');
         row.className = 'lr-row is-locked';
