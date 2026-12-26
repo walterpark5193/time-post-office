@@ -212,5 +212,18 @@
   "생존 {m}분 {s}초": "Survived {m}m {s}s",
   "이번 판 빌드": "This run's build",
   "답장 도착: {title}": "Reply arrived: {title}",
-  "이동만 하면 자동 공격! 5분 특급 배달": "Just move — attacks are automatic! 5-minute Express Delivery"
+  "이동만 하면 자동 공격! 5분 특급 배달": "Just move — attacks are automatic! 5-minute Express Delivery",
+  "배달 시작": "Start Delivery",
+  "오늘의 우체국": "Today's Post Office",
+  "현재 근무지": "Current station",
+  "수집 도감": "Codex",
+  "다음 해금": "Next unlock",
+  "모든 근무지 열림": "All stations open",
+  "Enter 시작": "Enter to start",
+  "시간 우체국 본관": "Time Post Office HQ",
+  "조선 한양 거리": "Hanyang, Joseon",
+  "서부 황야": "Western Wilds",
+  "대항해 항구": "Age of Sail Harbor",
+  "미래 궤도 우체국": "Orbital Post Office",
+  "기념 우표 {n}개 · 클리어 {m}회": "Commemorative Stamps {n} · Clears {m}"
 }

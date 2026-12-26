@@ -226,6 +226,21 @@ export function initMainMenu(
     true,
   );
 
+  // Enter 시작 단축키 — 타이틀 하단의 「Enter 시작」 힌트대로, 타이틀 화면에서 Enter 는 「배달 시작」과 같다.
+  // 버튼·입력란에 포커스가 있으면 브라우저 기본 동작(그 버튼 누르기)에 맡기고, 다른 모달이 떠 있으면 듣지 않는다.
+  window.addEventListener('keydown', (e: KeyboardEvent) => {
+    if (e.key !== 'Enter' || e.defaultPrevented || e.isComposing) return;
+    if (currentScreen !== 'title') return;
+    if (!startOverlay || startOverlay.classList.contains('hidden')) return;
+    if (isSettingsOpen()) return;
+    if (document.querySelector('.overlay:not(.hidden):not(#start-overlay)')) return;
+    const target = e.target as HTMLElement | null;
+    if (target && typeof target.closest === 'function'
+      && target.closest('button, a, input, select, textarea, [contenteditable="true"]')) return;
+    e.preventDefault();
+    btnPlay?.click();
+  });
+
   setScreen('title');
 
   // 언어가 바뀌면 현재 화면 제목을 새 언어로 다시 칠한다(정적 문구는 applyStaticI18n 이 맡는다)

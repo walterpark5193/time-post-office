@@ -207,13 +207,16 @@ export function dailyModifierIcon(id: string): MapIconName {
   }
 }
 
-/** 상단 기념 우표 표 — [우표 아이콘] 수 [소인 아이콘] 수 (화면 글자 없음, 뜻은 aria-label) */
-export function renderStampsPill(el: HTMLElement, stamps: number, clears: number): void {
-  const label = '기념 우표 ' + stamps + '개 · 클리어 ' + clears + '회';
+/**
+ * 상단 기념 우표 표 — [우표 아이콘] 수 [소인 아이콘] 수 (화면 글자 없음, 뜻은 aria-label).
+ * label 을 주면 그 문구를 aria-label/title 로 쓴다(i18n — GameScene.syncStampsPill 이 t() 로 넘긴다).
+ */
+export function renderStampsPill(el: HTMLElement, stamps: number, clears: number, label?: string): void {
+  const text = label ?? ('기념 우표 ' + stamps + '개 · 클리어 ' + clears + '회');
   el.textContent = '';
   el.setAttribute('role', 'img');
-  el.setAttribute('aria-label', label);
-  el.title = label;
+  el.setAttribute('aria-label', text);
+  el.title = text;
   const num = (n: number): HTMLElement => {
     const b = document.createElement('b');
     b.className = 'pill-num mono';

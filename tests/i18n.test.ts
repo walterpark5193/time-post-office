@@ -218,7 +218,8 @@ test('설정 모달 언어 선택 — #language-select · 7개 옵션(LOCALES �
 
 test('index.html — data-i18n 정적 문구 · data-autofit 대상 · <title data-i18n> · 언어별 aria/title', () => {
   assert.ok(html.includes('<title data-i18n="시간 우체국">'), '문서 제목에 data-i18n 이 없다');
-  assert.ok(html.includes('data-i18n="게임 시작"'), '메인 시작 버튼 data-i18n');
+  // PR #170 타이틀 리디자인(컨셉 B) — 메인 시작 버튼 라벨이 「게임 시작」에서 「배달 시작」으로 바뀌었다
+  assert.ok(html.includes('data-i18n="배달 시작"'), '메인 시작 버튼 data-i18n');
   assert.ok(html.includes('data-i18n="설정"'), '설정 라벨 data-i18n');
   assert.ok(html.includes('data-i18n="배달 실패"'), '결과 화면 제목 data-i18n');
   assert.ok(html.includes('data-i18n="레벨"') && html.includes('data-i18n="처치"') && html.includes('data-i18n="우표"'));

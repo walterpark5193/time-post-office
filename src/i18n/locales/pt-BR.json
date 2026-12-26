@@ -212,5 +212,18 @@
   "생존 {m}분 {s}초": "Sobrevivência {m} min {s} s",
   "이번 판 빌드": "Build desta corrida",
   "답장 도착: {title}": "Resposta chegou: {title}",
-  "이동만 하면 자동 공격! 5분 특급 배달": "Só mova — o ataque é automático! Entrega Expressa de 5 minutos"
+  "이동만 하면 자동 공격! 5분 특급 배달": "Só mova — o ataque é automático! Entrega Expressa de 5 minutos",
+  "배달 시작": "Iniciar entrega",
+  "오늘의 우체국": "Correio de hoje",
+  "현재 근무지": "Unidade atual",
+  "수집 도감": "Códice",
+  "다음 해금": "Próximo desbloqueio",
+  "모든 근무지 열림": "Todas as unidades abertas",
+  "Enter 시작": "Enter para começar",
+  "시간 우체국 본관": "Sede central",
+  "조선 한양 거리": "Hanyang, Joseon",
+  "서부 황야": "Sertão do Oeste",
+  "대항해 항구": "Porto das velas",
+  "미래 궤도 우체국": "Correio orbital",
+  "기념 우표 {n}개 · 클리어 {m}회": "Selos comemorativos: {n} · Concluídos: {m}"
 }
