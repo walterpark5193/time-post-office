@@ -299,7 +299,7 @@ export const AXIS_LABEL_TO_ICON: Readonly<Record<string, AxisIconName>> = {
   '낙하·폭발': 'artillery',
   '배달 노선': 'routeLink',
   '반사': 'bounce',
-  '흡인': 'vortex',
+  '끌어당김': 'vortex',
   '오라': 'aura',
   '포탑': 'turret',
   '베기': 'slash',
