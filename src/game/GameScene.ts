@@ -208,14 +208,12 @@ const SKILL_AURA_INK = 1;
 const SKILL_AURA_AFTERIMAGE = 2;
 /** 빌드 HUD 접기 한도 — 접힌 상태에서 보여 줄 칩 수. 넘으면 「빌드 N ▼」 토글이 붙는다 */
 const BUILD_HUD_VISIBLE_LIMIT = 12;
-/** 승급 힌트 배지 상태 — ready(승급 가능!) · soon(승급 임박) · need(재료 필요) */
-type EvoBadgeState = 'ready' | 'soon' | 'need';
 /**
- * 승급 힌트 배지 기호 — 슬롯(36px) 안 모서리에 얹는 초소형 인장용.
- * 글자 알약(「승급 가능!」 등)은 슬롯 폭을 넘어 옆 슬롯을 덮어서 기호만 남겼다.
- * 뜻은 item.title · aria-label 이 전한다. ready·soon = 위 화살표 ↑, need = 자물쇠.
+ * 승급 가능 배지 기호 — 슬롯(36px) 안 모서리에 얹는 초소형 인장용 위 화살표(↑).
+ * 「승급 가능!」일 때만 붙는다(승급 임박·재료 필요는 배지를 표시하지 않는다).
+ * 글자 알약은 슬롯 폭을 넘어 옆 슬롯을 덮어서 기호만 남겼고, 뜻은 item.title · aria-label 이 전한다.
  */
-function createEvoBadgeGlyph(state: EvoBadgeState): SVGSVGElement {
+function createEvoBadgeGlyph(): SVGSVGElement {
   const NS = 'http://www.w3.org/2000/svg';
   const svg = document.createElementNS(NS, 'svg');
   svg.setAttribute('viewBox', '0 0 12 12');
@@ -230,19 +228,8 @@ function createEvoBadgeGlyph(state: EvoBadgeState): SVGSVGElement {
     p.setAttribute('d', d);
     svg.appendChild(p);
   };
-  if (state === 'need') {
-    const body = document.createElementNS(NS, 'rect');
-    body.setAttribute('x', '2.5');
-    body.setAttribute('y', '5.5');
-    body.setAttribute('width', '7');
-    body.setAttribute('height', '5');
-    body.setAttribute('rx', '1');
-    svg.appendChild(body);
-    addPath('M4.2 5.5V4.2a1.8 1.8 0 0 1 3.6 0v1.3');
-  } else {
-    addPath('M6 10V2.4');
-    addPath('M2.8 5.4 6 2.1l3.2 3.3');
-  }
+  addPath('M6 10V2.4');
+  addPath('M2.8 5.4 6 2.1l3.2 3.3');
   return svg;
 }
 /** 보스 방향 표시기: 화면 밖 판정 여유(논리 px) · 거리 환산(논리 48px = 1m) */
@@ -15881,13 +15868,15 @@ export class GameScene {
     const visible = collapsible && !open ? BUILD_HUD_VISIBLE_LIMIT : total;
     const frag = document.createDocumentFragment();
     let shown = 0;
-    const addItem = (iconId: string, label: string, level: number, max: number, evolved: boolean, passive: boolean, weaponId?: string, evoHint = ''): void => {
+    const addItem = (iconId: string, label: string, level: number, max: number, evolved: boolean, passive: boolean, weaponId?: string, canEvolve = false): void => {
       if (shown >= visible) return;
       shown++;
       const item = document.createElement('div');
       item.className = 'build-item' + (evolved ? ' is-evolved' : '') + (passive ? ' is-passive' : '');
       // 합체 무기: 합체 아이콘 1개(첫 무기 + 금테·소인 + 둘째 무기 겹침)만 표시
       if (iconId.startsWith('fuse:')) item.classList.add('is-fused');
+      // 승급 가능!일 때만 title·aria-label 에도 같은 문구를 붙인다 (승급 임박·재료 필요는 표시 없음)
+      const evoHint = canEvolve ? '승급 가능!' : '';
       if (weaponId) {
         // 보유 무기 슬롯은 탭 가능 — 누르면 일시정지하면서 이 무기의 조합표 드로어를 펼친다
         item.classList.add('is-tappable');
@@ -15912,15 +15901,13 @@ export class GameScene {
       lv.className = 'build-lv';
       lv.textContent = evolved ? '★' : String(level);
       item.appendChild(lv);
-      // 승급 힌트: 슬롯 안 모서리의 초소형 기호 배지 — 뜻은 title·aria-label 이 전한다
-      if (evoHint) {
-        const state: EvoBadgeState = evoHint === '승급 가능!' ? 'ready' : evoHint === '승급 임박' ? 'soon' : 'need';
-        item.classList.add(state === 'need' ? 'is-evo-need' : 'is-evo-near');
+      // 승급 가능 배지: 슬롯 안 모서리의 초소형 인장 — 뜻은 title·aria-label 이 전한다
+      if (canEvolve) {
+        item.classList.add('is-evo-ready');
         const badge = document.createElement('span');
-        badge.className = 'build-evo-badge is-' + state;
-        badge.dataset.evoState = state;
+        badge.className = 'build-evo-badge';
         badge.setAttribute('aria-hidden', 'true');
-        badge.appendChild(createEvoBadgeGlyph(state));
+        badge.appendChild(createEvoBadgeGlyph());
         item.appendChild(badge);
       }
       frag.appendChild(item);
@@ -15932,17 +15919,15 @@ export class GameScene {
       const evo = this.evolutionByWeapon[i];
       const evolved = this.evolved[i] === 1 && !!evo;
       const fused = this.isFusionWeaponIdx(i);
-      // 진화 힌트 판정: 미진화 + 진화 레시피 존재 + (Lv.최대-1 이상이거나 패시브 보유)
-      let evoHint = '';
+      // 승급 가능 판정: 미진화 + 진화 레시피 존재 + Lv.최대 + 보조 장비 보유 — 이때만 배지를 띄운다
+      let canEvolve = false;
       const evoDef = this.evolutionByWeapon[i];
       if (evoDef && !evolved && !fused) {
         const pIdx = this.evoPassiveIdx[i];
         const passiveReady = pIdx >= 0 && this.passiveLevel[pIdx] >= 1;
-        if (lv >= g.weaponMaxLevel && passiveReady) evoHint = '승급 가능!';
-        else if (lv >= g.weaponMaxLevel - 1 && passiveReady) evoHint = '승급 임박';
-        else if (lv >= g.weaponMaxLevel && !passiveReady) evoHint = '재료 필요';
+        canEvolve = lv >= g.weaponMaxLevel && passiveReady;
       }
-      addItem(this.weaponDisplayIconId(i), this.weaponDisplayName(i), lv, g.weaponMaxLevel, evolved || fused, false, g.weapons[i].id, evoHint);
+      addItem(this.weaponDisplayIconId(i), this.weaponDisplayName(i), lv, g.weaponMaxLevel, evolved || fused, false, g.weapons[i].id, canEvolve);
     }
     for (let i = 0; i < g.passives.length; i++) {
       const lv = this.passiveLevel[i];
