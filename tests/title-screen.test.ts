@@ -268,37 +268,62 @@ test('computeTitleNameFit — 한국어는 54px 그대로 · 긴 번역은 단�
   assert.ok(huge.scaleX >= 0.72 - 0.001);
 });
 
-test('computeTitleNameFit — 7개 언어 제목이 인장과 겹치지 않는다(1280×720 369px · 390×844 303px 실측 폭)', () => {
+test('computeTitleNameFit — 7개 언어 제목이 메달리온과 겹치지 않는다(1280×720 357px · 390×844 291px 실측 폭)', () => {
   // 실제 글꼴(TpoPretendard) 기준 54px 실측 폭 — Playwright 실측(work/pt-br-title-fix-verify/shots/)
   const NATURAL54: Record<string, number> = {
     ko: 244.19, en: 425.52, 'zh-CN': 215.14, ja: 268.92, ru: 367.23, es: 652.02, 'pt-BR': 455.69,
   };
-  // 인장 시각 왼쪽 여유: margin-left 13px − 회전(-2.5°) 바운딩 확장 약 0.84px
-  const SEAL_VISUAL_MARGIN = 13 - 0.84;
-  for (const avail of [369, 303]) {
+  // 금박 메달리온(안 C) 상자 36px + margin-left 13px = 바깥 49px → 행 내용 폭 406(데스크톱) / 340(모바일) − 49
+  //  · 데스크톱: .titleblock 420 − .title-row padding-right 14 = 406 → 357
+  //  · 모바일 390: .title-row 354 − padding-right 14 = 340 → 291
+  // 메달리온 시각 왼쪽 여유: margin-left 13px − 회전(-2.5°) 바운딩 확장 36×.0427/2 ≈ 0.77px
+  const SEAL_VISUAL_MARGIN = 13 - 0.77;
+  for (const avail of [357, 291]) {
     for (const [loc, natural] of Object.entries(NATURAL54)) {
       const fit = computeTitleNameFit(natural, avail);
       const rendered = natural * (fit.fontPx / TITLE_NAME_BASE_PX) * fit.scaleX;
       const gap = SEAL_VISUAL_MARGIN + (avail - rendered);
       assert.ok(rendered <= avail + 0.5, `${loc} avail ${avail}: 맞춘 폭 ${rendered} > ${avail}`);
-      assert.ok(gap >= 4, `${loc} avail ${avail}: 제목-인장 간격 ${gap}px < 4px`);
+      assert.ok(gap >= 4, `${loc} avail ${avail}: 제목-메달리온 간격 ${gap}px < 4px`);
       assert.equal(fit.overflow, false, `${loc} avail ${avail}: 말줄임 없이 들어간다`);
     }
   }
-  // 한국어·중국어·일본어는 54px 그대로(정상 언어 모양 유지) · 데스크톱 러시아어도 54px
-  for (const loc of ['ko', 'zh-CN', 'ja', 'ru']) {
-    const fit = computeTitleNameFit(NATURAL54[loc], 369);
-    assert.equal(fit.fontPx, TITLE_NAME_BASE_PX, `${loc} 54px 유지`);
-    assert.equal(fit.scaleX, 1);
+  // 한국어·중국어·일본어는 54px 그대로(정상 언어 모양 유지)
+  for (const loc of ['ko', 'zh-CN', 'ja']) {
+    for (const avail of [357, 291]) {
+      const fit = computeTitleNameFit(NATURAL54[loc], avail);
+      assert.equal(fit.fontPx, TITLE_NAME_BASE_PX, `${loc} avail ${avail}: 54px 유지`);
+      assert.equal(fit.scaleX, 1);
+    }
   }
-  // 포르투갈어 「Correio do Tempo」 — 54px 실측 456 → 데스크톱 42.2px (겹침 없이 한 단계씩 축소)
-  const pt = computeTitleNameFit(456, 369);
+  // 데스크톱 7개 언어 결과 — Playwright 실측(work/title-postbox-c-verify/shots/local-ui.json)과 같다
+  const DESKTOP: Record<string, [number, number]> = {
+    ko: [54, 1], ja: [54, 1], 'zh-CN': [54, 1], en: [44.9, 1], ru: [50.8, 1], es: [32.4, 0.913], 'pt-BR': [42.2, 1],
+  };
+  for (const [loc, [fontPx, scaleX]] of Object.entries(DESKTOP)) {
+    const fit = computeTitleNameFit(NATURAL54[loc], 357);
+    assert.equal(fit.fontPx, fontPx, `${loc} 데스크톱 글자 크기`);
+    assert.equal(fit.scaleX, scaleX, `${loc} 데스크톱 장평`);
+    assert.equal(fit.overflow, false);
+  }
+  // 모바일 390×844 — 긴 제목도 한두 단계 안에서 들어간다 · 장평은 하한(0.72) 위
+  const MOBILE: Record<string, [number, number]> = {
+    ko: [54, 1], ja: [54, 1], 'zh-CN': [54, 1], en: [35, 1], ru: [42.2, 1], es: [32.4, 0.744], 'pt-BR': [32.9, 1],
+  };
+  for (const [loc, [fontPx, scaleX]] of Object.entries(MOBILE)) {
+    const fit = computeTitleNameFit(NATURAL54[loc], 291);
+    assert.equal(fit.fontPx, fontPx, `${loc} 모바일 글자 크기`);
+    assert.equal(fit.scaleX, scaleX, `${loc} 모바일 장평`);
+    assert.equal(fit.overflow, false);
+  }
+  // 포르투갈어 「Correio do Tempo」 — 54px 실측 456 → 데스크톱 42.2px (겹침 없이 한 단계 축소)
+  const pt = computeTitleNameFit(456, 357);
   assert.equal(pt.fontPx, 42.2);
   assert.equal(pt.scaleX, 1);
   assert.equal(pt.overflow, false);
-  assert.ok(456 * (pt.fontPx / 54) <= 369.5);
-  // 인장 여백·회전이 줄어들면 안전 여유가 바뀐다 — CSS 값 고정 확인
-  assert.ok(/\.title-seal \{[\s\S]*?margin-left: 13px;[\s\S]*?transform: rotate\(-2\.5deg\);/.test(css), '인장 왼쪽 13px·-2.5° 회전');
+  assert.ok(456 * (pt.fontPx / 54) <= 357.5);
+  // 메달리온 여백·회전이 줄어들면 안전 여유가 바뀐다 — CSS 값 고정 확인
+  assert.ok(/\.title-seal \{[\s\S]*?margin-left: 13px;[\s\S]*?transform: rotate\(-2\.5deg\);/.test(css), '메달리온 왼쪽 13px·-2.5° 회전');
 });
 
 test('fitTitleName — 전환·웹폰트·화면 폭 변화에 흔들리지 않게 실측 중 전환을 끄고, 폰트 로딩 뒤 다시 맞춘다', () => {
@@ -396,8 +421,10 @@ test('index.html — 보조 메뉴 4개(강화·도감·기록·설정)는 안 B
     assert.ok(/<span class="v-label" data-i18n="[^"]+" data-autofit>/.test(btn), `#${id} 라벨(data-i18n·data-autofit)`);
   }
   // 보조 메뉴 4개 + 「배달 시작」까지 gradient id 가 모두 달라야 그라데이션이 섞이지 않는다
+  // (제목 옆 금박 메달리온 7개 언어는 tpobx-gold-<언어>-{g,r} 로 접두어를 따로 써서 섞이지 않는다)
   const gradIds = [...titleHtml.matchAll(/<linearGradient id="([^"]+)"/g)].map((m) => m[1]);
-  assert.deepEqual([...gradIds].sort(), ['tpob-gold-codex', 'tpob-gold-journal', 'tpob-gold-play', 'tpob-gold-settings', 'tpob-gold-up']);
+  assert.deepEqual(gradIds.filter((id) => id.startsWith('tpob-gold-')).sort(), ['tpob-gold-codex', 'tpob-gold-journal', 'tpob-gold-play', 'tpob-gold-settings', 'tpob-gold-up']);
+  assert.equal(gradIds.filter((id) => id.startsWith('tpobx-gold-')).length, 14, '메달리온 7개 언어 × 그라데이션 2개');
   assert.equal(new Set(gradIds).size, gradIds.length, 'gradient id 중복');
   assert.ok(/\.v-item \{[^}]*display: inline-flex;[^}]*align-items: center;/.test(css), '.v-item 아이콘·텍스트 수직 중앙 정렬');
   assert.ok(/\.v-item \.v-ico \{[^}]*width: 18px;[^}]*height: 18px;[^}]*opacity: \.96;/.test(css), '보조 메뉴 아이콘 모바일 18px · opacity .96');
@@ -423,6 +450,59 @@ test('index.html — 「배달 시작」 버튼은 안 B 와 한 세트인 듀�
   assert.ok(css.includes('.v-play .stampico { width: 22px; height: 22px; }'), '배달 시작 아이콘 데스크톱 22px');
 });
 
+test('index.html — 제목 옆 인장은 나라별 우체통 금박 메달리온(안 C) 7개 언어 SVG — 로케일별로 하나만 보인다', () => {
+  const at = titleHtml.indexOf('<span class="title-seal" aria-hidden="true">');
+  assert.ok(at > 0, '.title-seal(aria-hidden) span 이 없다');
+  const seal = titleHtml.slice(at, titleHtml.indexOf('</div>', at));
+  assert.ok(!seal.includes('<span>우</span>'), '옛 빨간 인장 글자(우/체/국)가 남아 있다');
+  const SEAL_LOCALES = ['ko', 'ja', 'en', 'zh-CN', 'ru', 'es', 'pt-BR'];
+  const svgs = [...seal.matchAll(/<svg [^>]*class="tp-seal-svg seal-([^"]+)"[^>]*>/g)].map((m) => m[1]);
+  assert.deepEqual(svgs, SEAL_LOCALES, '로케일별 메달리온 SVG 7종(순서 고정)');
+  assert.equal(seal.match(/<svg /g)?.length, 7, '메달리온 SVG 는 정확히 7개');
+  assert.ok(!seal.includes('concept-c-en-us'), '미국 대안(en-us)은 넣지 않는다');
+  const svgBlocks = [...seal.matchAll(/<svg [^>]*class="tp-seal-svg seal-([^"]+)"[^>]*>[\s\S]*?<\/svg>/g)];
+  assert.equal(svgBlocks.length, 7, '메달리온 SVG 는 정확히 7개');
+  for (let i = 0; i < SEAL_LOCALES.length; i++) {
+    const loc = SEAL_LOCALES[i];
+    const svg = svgBlocks[i][0];
+    assert.equal(svgBlocks[i][1], loc, `${i}번째 메달리온은 ${loc}`);
+    const key = loc === 'zh-CN' ? 'zhCN' : loc === 'pt-BR' ? 'ptBR' : loc;
+    assert.ok(svg.includes(`data-seal-locale="${loc}"`), `${loc} data-seal-locale`);
+    assert.ok(svg.includes('viewBox="0.4 0.4 23.2 23.2"'), `${loc} viewBox 트리밍(링 바깥선 0.475..23.525 에 0.075 여유)`);
+    assert.ok(svg.includes('<mask id="tpobx-gold-' + key + '-m"'), `${loc} 컷아웃 마스크 id`);
+    assert.ok(svg.includes('id="tpobx-gold-' + key + '-g"') && svg.includes('id="tpobx-gold-' + key + '-r"'), `${loc} 금박 그라데이션 id 2개`);
+    assert.ok(svg.includes('fill="url(#tpobx-gold-' + key + '-g)"') && svg.includes('mask="url(#tpobx-gold-' + key + '-m)"'), `${loc} 그라데이션·마스크 참조`);
+    assert.ok(svg.includes('stroke="url(#tpobx-gold-' + key + '-r)"'), `${loc} 링 그라데이션 참조`);
+    assert.ok(svg.includes('stop-color="#f6dca4"') && svg.includes('stop-color="#e6bd72"') && svg.includes('stop-color="#c38f40"'), `${loc} 금박 3단 그라데이션`);
+    assert.ok(svg.includes('fill="#0a1019"') && svg.includes('fill-opacity=".52"'), `${loc} 어두운 판(#0a1019 52%)`);
+    assert.ok(svg.includes('stroke="#fff3d2"'), `${loc} 크림 하이라이트(#fff3d2)`);
+    assert.ok(!svg.includes('tpob-gold-'), `${loc} 보조 메뉴 그라데이션(tpob-gold-*)과 id 충돌 없음`);
+  }
+  // 그라데이션·마스크 id 는 문서 전체에서 유일해야 한다(숨은 6개가 남아도 섞이지 않게)
+  const allGrad = [...html.matchAll(/<linearGradient id="([^"]+)"/g)].map((m) => m[1]);
+  const allMask = [...html.matchAll(/<mask id="([^"]+)"/g)].map((m) => m[1]);
+  assert.equal(new Set(allGrad).size, allGrad.length, 'linearGradient id 중복');
+  assert.equal(new Set(allMask).size, allMask.length, 'mask id 중복');
+  assert.equal(allGrad.filter((id) => id.startsWith('tpobx-gold-')).length, 14);
+  assert.equal(allMask.filter((id) => id.startsWith('tpobx-gold-')).length, 7);
+});
+
+test('CSS — .title-seal 은 금박 메달리온 36×36(붉은 인장 배경 제거) · 로케일별 SVG 전환 · 7개 언어 규칙', () => {
+  const block = css.slice(css.indexOf('.title-seal {'), css.indexOf('}', css.indexOf('.title-seal {')) + 1);
+  assert.ok(block.includes('width: 36px;') && block.includes('height: 36px;'), '메달리온 상자 36×36(= 링 지름)');
+  assert.ok(block.includes('margin-left: 13px;') && block.includes('margin-top: 6.5px;'), 'margin-left 13 · margin-top 6.5(중심을 예전 인장 높이 24.5px 에 맞춤)');
+  assert.ok(block.includes('transform: rotate(-2.5deg);'), '-2.5° 회전');
+  assert.ok(!block.includes('background:') && !block.includes('box-shadow:'), '붉은 인장 배경·그림자 제거');
+  assert.ok(css.includes('.title-seal .tp-seal-svg { display: none; width: 100%; height: 100%; }'), '기본은 숨김 · 상자에 꽉 채움');
+  assert.ok(css.includes('.title-seal .seal-ko { display: block; }'), 'data-locale 이 없을 때(부팅 초기)는 한국어');
+  assert.ok(css.includes('html[data-locale] .title-seal .tp-seal-svg { display: none; }'), 'data-locale 이 있으면 전부 숨기고');
+  for (const loc of ['ko', 'ja', 'en', 'zh-CN', 'ru', 'es', 'pt-BR']) {
+    assert.ok(css.includes(`html[data-locale="${loc}"] .title-seal .seal-${loc}`), `html[data-locale="${loc}"] → .seal-${loc} 표시 규칙`);
+  }
+  // hidden(display:none) SVG 도 flex 자식으로 레이아웃에 끼지 않는다 — .title-seal 은 block
+  assert.ok(block.includes('display: block;'), '.title-seal 은 block');
+});
+
 test('CSS — 풀블리드 키비주얼 · 타원형 스크림 · 유리 카드 · 소인 · 1280×720 스테이지 · 252/666 배치', () => {
   // 풀블리드 16:9 + cover
   assert.ok(/\.title-hero-img \{[^}]*object-fit: cover/.test(css), '키비주얼 cover 크롭');
@@ -441,7 +521,7 @@ test('CSS — 풀블리드 키비주얼 · 타원형 스크림 · 유리 카드 
   assert.ok(css.includes('font-size: 54px;'), '제목 54px');
   assert.ok(css.includes('backdrop-filter: blur(9px) saturate(118%);'), '유리 카드 backdrop-filter');
   assert.ok(css.includes('rgba(216,185,121,.24)'), '금박 카드 테두리');
-  assert.ok(css.includes('background: #b02f1e;'), '인주 빨강 인장');
+  assert.ok(!css.includes('background: #b02f1e;'), '옛 인주 빨강 인장 배경은 메달리온으로 교체됐다');
   assert.ok(/\.dispatch \.postmark \{[^}]*rotate\(-12deg\)/.test(css), '소인 도장 회전');
   // 세로 배치(모바일) · 언어별 카드 폭 · 고정 라벨 칸
   assert.ok(/\.title-scrim \{[\s\S]*?linear-gradient\(180deg,/.test(css), '세로 배치 상단 밴드 그라디언트');

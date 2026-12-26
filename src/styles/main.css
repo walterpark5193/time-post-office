@@ -914,27 +914,29 @@ body[data-app-mode="game"] #start-overlay[data-menu-screen="title"] .title-scree
   transform-origin: 0 50%;
 }
 .title-screen .title-name.is-fit-truncated { overflow: hidden; text-overflow: ellipsis; }
+/* 제목 옆 나라별 우체통 금박 메달리온(안 C) — 7개 언어 SVG 중 현재 로케일 것만 보인다.
+ * 상자 36×36 = 링 지름 그대로(viewBox 를 링 바깥선에 맞춰 잘라 투명 여백 없음). margin-left 13px 가
+ * 곧 시각 간격이 되고, 회전(-2.5°)만큼 약 0.7px 좁아져 실측 12.2~12.4px. margin-top 은 메달리온 중심을
+ * 예전 인장 중심(행 위에서 24.5px)과 같은 높이에 둔다(= 24.5 − 36/2). */
 .title-seal {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
+  display: block;
   flex: none;
-  width: 24px;
-  height: 39px;
+  width: 36px;
+  height: 36px;
   margin-left: 13px;
-  margin-top: 5px;
-  border-radius: 2.5px;
-  background: #b02f1e;
-  color: #f9efe0;
-  font-weight: 700;
-  font-size: 10px;
-  line-height: 1.16;
-  letter-spacing: 0;
+  margin-top: 6.5px;
   transform: rotate(-2.5deg);
-  box-shadow: inset 0 0 0 1px rgba(255,226,200,.22), 0 2px 10px rgba(0,0,0,.45);
 }
-.title-seal span { display: block; }
+.title-seal .tp-seal-svg { display: none; width: 100%; height: 100%; }
+.title-seal .seal-ko { display: block; }
+html[data-locale] .title-seal .tp-seal-svg { display: none; }
+html[data-locale="ko"] .title-seal .seal-ko,
+html[data-locale="ja"] .title-seal .seal-ja,
+html[data-locale="en"] .title-seal .seal-en,
+html[data-locale="zh-CN"] .title-seal .seal-zh-CN,
+html[data-locale="ru"] .title-seal .seal-ru,
+html[data-locale="es"] .title-seal .seal-es,
+html[data-locale="pt-BR"] .title-seal .seal-pt-BR { display: block; }
 .title-screen .title-slogan {
   margin: 12px 0 0;
   max-width: 100%;
