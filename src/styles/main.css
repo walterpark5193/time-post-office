@@ -5874,8 +5874,8 @@ body[data-app-mode="game"] #start-overlay[data-menu-screen="journal"] [data-scre
 .unlock-confirm-actions #btn-unlock-cancel { min-height: 44px; font-size: 13px; }
 
 /* ── 배달원별 선호 무기 풀(하드 필터 26종) — 선호 표시는 ①②③ 모두 화면에서 제거(2026-12-21), 인게임 로직만 유지 ── */
-/* ④ 레벨업 카드 — 같은 조합식(승급·결합)에 엮인 카드끼리 같은 색 테두리 (PR #164)
-   「결합 가능」 배지 제거 후, 색 번호는 LevelUpRecipeColor.ts 묶음 번호(0 인주 · 1 청록 · 2 황동)와 짝. */
+/* ④ 레벨업 카드 — 같은 조합식(승급·융합)에 엮인 카드끼리 같은 색 테두리 (PR #164)
+   「융합 가능」 배지 제거 후, 색 번호는 LevelUpRecipeColor.ts 묶음 번호(0 인주 · 1 청록 · 2 황동)와 짝. */
 .card-btn.is-recipe-linked {
   --recipe-accent: var(--red);
   --recipe-tint: rgba(176, 47, 30, 0.07);

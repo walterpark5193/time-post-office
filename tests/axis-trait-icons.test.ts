@@ -189,12 +189,12 @@ test('레벨업·진화 선택 카드 축 태그 — 글자 앞 인라인 SVG + 
 });
 
 /* ③ 도감 무기 분류 배지 3종 (PR #166: 배지 → 상세 시트 머리 · 격자 칸은 색 구분만) */
-test('도감 무기 분류 배지 — 상세 시트 승급·결합 배지 앞 인라인 SVG 아이콘 + 배달 노선 표시', () => {
+test('도감 무기 분류 배지 — 상세 시트 승급·융합 배지 앞 인라인 SVG 아이콘 + 배달 노선 표시', () => {
   const sheet = stripComments(methodBody(game, "private fillCodexSheetBadge(badge: HTMLElement, kind: 'base' | 'evo' | 'fusion'): void {"));
   assert.equal(occurrences(sheet, "badge.textContent = '승급';\n      badge.prepend(createCodexBadgeIcon('evo'));"), 1,
     '승급 배지 아이콘이 없다');
-  assert.equal(occurrences(sheet, "badge.textContent = '결합';\n      badge.prepend(createCodexBadgeIcon('fusion'));"), 1,
-    '결합 배지 아이콘이 없다');
+  assert.equal(occurrences(sheet, "badge.textContent = '융합';\n      badge.prepend(createCodexBadgeIcon('fusion'));"), 1,
+    '융합 배지 아이콘이 없다');
   assert.ok(sheet.includes("badge.classList.add('is-evo');") && sheet.includes("badge.classList.add('is-fusion');"));
   // 「배달 노선」 배지는 상세 시트 헬퍼 한 곳(appendCodexSheetRouteBadge)에만 붙고, 발견한 무기에만 붙는다
   const routeFn = stripComments(methodBody(game, 'private appendCodexSheetRouteBadge('));

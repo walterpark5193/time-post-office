@@ -50,7 +50,7 @@ test('제거된 알림형·연출형·튜토리얼 토스트 문구가 GameScene
     '보유 장비 최대 — 남은 레벨업',
     '소포 상자 개봉! 승급 조건 미달',
     "showToast('승급! '",
-    "showToast('결합! '",
+    "showToast('융합! '",
     '레벨업 건너뛰기 —',
     '」 제외 — 이번 판 후보에서',
     'showToast(summary)',

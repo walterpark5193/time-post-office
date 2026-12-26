@@ -2,15 +2,15 @@
  * tests/levelup-recipe-color.test.ts — 레벨업 카드 조합식 색 표시 · 조합표 팝업 배지 제거 · 도감 문구 정리 (2026-12-24, PR #164).
  *
  * ① 조합식 색 묶음(assignLevelUpRecipeColors):
- *   - 승급(무기 w:i + 보조 장비 p:pIdx, evolutionByWeapon/evoPassiveIdx) · 결합(무기 w:a + w:b, fusionByWeapon/fusionPairA/B,
+ *   - 승급(무기 w:i + 보조 장비 p:pIdx, evolutionByWeapon/evoPassiveIdx) · 융합(무기 w:a + w:b, fusionByWeapon/fusionPairA/B,
  *     필요하면 fuse: 결과 카드) 모두 같은 색 번호.
- *   - 진화(승급)한 재료·이미 결합 완료된 쌍은 묶지 않는다.
+ *   - 진화(승급)한 재료·이미 융합 완료된 쌍은 묶지 않는다.
  *   - 2장 이상 엮인 카드만 카드 색이 붙고(외톨이 -1), 조합표 팝업 행은 그 조합식에 엮인 카드 묶음의 색을 쓴다.
  *   - 카드 3장에 두 조합식이 겹치면 이어진 카드 모두 한 색, 4장 이상(두 쌍 분리)이면 0·1 로 나뉜다.
- * ② 레벨업 카드 — 「결합 가능」 배지(.card-fuse-ready) 삭제 · 같은 조합식 색 테두리(.is-recipe-linked + data-recipe-group)만.
+ * ② 레벨업 카드 — 「융합 가능」 배지(.card-fuse-ready) 삭제 · 같은 조합식 색 테두리(.is-recipe-linked + data-recipe-group)만.
  * ③ 조합표 팝업 — .lr-tag 배지 전부 제거 · .is-match 분홍 배경 제거 · 같은 색 행(.is-recipe-linked) ·
- *   점(#levelup-recipe-dot)은 isMatch + 결합 종류로 계산 · 일시정지 드로어 .lr-tag/.lr-row 는 보존.
- * ④ 도감 무기 탭 — 소제목 「승급 무기」·「결합 무기」만 · 미발견 ? 박스 옆 ??? 글자 중복 제거 · aria-label 정보 유지.
+ *   점(#levelup-recipe-dot)은 isMatch + 융합 종류로 계산 · 일시정지 드로어 .lr-tag/.lr-row 는 보존.
+ * ④ 도감 무기 탭 — 소제목 「승급 무기」·「융합 무기」만 · 미발견 ? 박스 옆 ??? 글자 중복 제거 · aria-label 정보 유지.
  *
  * 실행 (저장소 루트에서):
  *   npx esbuild tests/levelup-recipe-color.test.ts --bundle --platform=node --format=esm \
@@ -81,9 +81,9 @@ function makeCtx(over: Partial<{ evolved: number[]; weaponLevel: number[] }> = {
   };
 }
 
-const STAMP = idx('stamp_bomb');       // 우표 폭탄 — 승급 보조 fountain_pen / 결합 재료(반송 고무공)
-const RETURN_BALL = idx('return_ball'); // 반송 고무공 — 결합 재료(우표 폭탄)
-const BOUNCE = idx('bounce_stamp_bomb'); // 두 무기의 결합 결과
+const STAMP = idx('stamp_bomb');       // 우표 폭탄 — 승급 보조 fountain_pen / 융합 재료(반송 고무공)
+const RETURN_BALL = idx('return_ball'); // 반송 고무공 — 융합 재료(우표 폭탄)
+const BOUNCE = idx('bounce_stamp_bomb'); // 두 무기의 융합 결과
 const FOUNTAIN = pidx('fountain_pen');  // 만년필
 const BEACON = idx('postcode_beacon');  // 우편번호 신호등 — 승급 보조 fountain_pen
 const UNRELATED = idx('chrono_orb');    // 시간 구체 — 우표 폭탄과 무관
@@ -100,18 +100,18 @@ test('승급 짝 — 우표 폭탄 카드 + 만년필 카드가 함께 뜨면 �
   assert.equal(r.recipeGroups['evo:' + UNRELATED], undefined, '뜨지 않은 카드의 조합식에 색이 붙었다');
 });
 
-test('결합 짝 — 우표 폭탄 카드 + 반송 고무공 카드가 함께 뜨면 같은 색 (결합 조합식 행도 같은 색)', () => {
+test('융합 짝 — 우표 폭탄 카드 + 반송 고무공 카드가 함께 뜨면 같은 색 (융합 조합식 행도 같은 색)', () => {
   const ctx = makeCtx();
   const r = assignLevelUpRecipeColors(['w:' + STAMP, 'w:' + RETURN_BALL, 'p:' + FOUNTAIN], ctx);
-  assert.equal(r.cardGroups[0], r.cardGroups[1], '결합 짝 두 카드가 같은 색이 아니다');
+  assert.equal(r.cardGroups[0], r.cardGroups[1], '융합 짝 두 카드가 같은 색이 아니다');
   const fusionKey = 'fusion:' + BOUNCE;
-  assert.equal(r.recipeGroups[fusionKey], r.cardGroups[0], '결합 조합식 행 색이 카드와 다르다');
+  assert.equal(r.recipeGroups[fusionKey], r.cardGroups[0], '융합 조합식 행 색이 카드와 다르다');
   // 만년필 카드는 우표 폭탄의 승급 조합식(evo:stamp_bomb)에도 엮여 한 묶음으로 이어진다
-  assert.equal(r.cardGroups[2], r.cardGroups[0], '승급·결합에 함께 엮인 세 카드가 한 색이 아니다');
+  assert.equal(r.cardGroups[2], r.cardGroups[0], '승급·융합에 함께 엮인 세 카드가 한 색이 아니다');
   assert.equal(r.recipeGroups['evo:' + STAMP], r.cardGroups[0], '이어진 승급 조합식 행이 다른 색이다');
 });
 
-test('승급·결합 두 조합식이 한 판에 겹쳐도 이어진 카드 전부 같은 색 · 무관한 승급 조합식 행은 중립', () => {
+test('승급·융합 두 조합식이 한 판에 겹쳐도 이어진 카드 전부 같은 색 · 무관한 승급 조합식 행은 중립', () => {
   const weaponLevel = new Array(W.length).fill(0);
   weaponLevel[STAMP] = 1; weaponLevel[BEACON] = 1; weaponLevel[UNRELATED] = 1;
   const ctx = makeCtx({ weaponLevel });
@@ -126,26 +126,26 @@ test('승급·결합 두 조합식이 한 판에 겹쳐도 이어진 카드 전�
   assert.ok(r.recipeGroups['evo:' + UNRELATED] === undefined, '무관한 무기의 승급 조합식 행에 색이 붙었다');
 });
 
-test('결합 불가 짝은 묶지 않는다 — 진화(승급)한 재료 · 이미 결합 완료된 쌍', () => {
-  // 우표 폭탄이 이미 승급 완료(evolved=1) → 반송 고무공과 결합 불가
+test('융합 불가 짝은 묶지 않는다 — 진화(승급)한 재료 · 이미 융합 완료된 쌍', () => {
+  // 우표 폭탄이 이미 승급 완료(evolved=1) → 반송 고무공과 융합 불가
   const evolved = new Array(W.length).fill(0); evolved[STAMP] = 1;
   const r1 = assignLevelUpRecipeColors(['w:' + STAMP, 'w:' + RETURN_BALL, 'p:' + FOUNTAIN], makeCtx({ evolved }));
-  assert.deepEqual(r1.cardGroups, [-1, -1, -1], '승급 완료한 재료를 결합 짝으로 묶었다');
-  assert.equal(r1.recipeGroups['fusion:' + BOUNCE], undefined, '결합 불가 조합식에 색이 붙었다');
+  assert.deepEqual(r1.cardGroups, [-1, -1, -1], '승급 완료한 재료를 융합 짝으로 묶었다');
+  assert.equal(r1.recipeGroups['fusion:' + BOUNCE], undefined, '융합 불가 조합식에 색이 붙었다');
   assert.equal(r1.recipeGroups['evo:' + STAMP], undefined, '이미 승급한 무기의 승급 조합식에 색이 붙었다');
 
   // 우표 폭탄이 승급 완료 상태에서 같은 만년필 카드와 함께 — 승급 짝 아님
   const r2 = assignLevelUpRecipeColors(['w:' + STAMP, 'p:' + FOUNTAIN], makeCtx({ evolved }));
   assert.deepEqual(r2.cardGroups, [-1, -1], '승급 완료한 무기 카드를 승급 짝으로 묶었다');
 
-  // 이미 결합 완료(결과 무기 보유) → 재료 두 카드 묶지 않음
+  // 이미 융합 완료(결과 무기 보유) → 재료 두 카드 묶지 않음
   const weaponLevel = new Array(W.length).fill(0); weaponLevel[BOUNCE] = 1;
   const r3 = assignLevelUpRecipeColors(['w:' + STAMP, 'w:' + RETURN_BALL], makeCtx({ weaponLevel }));
-  assert.deepEqual(r3.cardGroups, [-1, -1], '이미 결합 완료된 쌍을 묶었다');
-  assert.equal(r3.recipeGroups['fusion:' + BOUNCE], undefined, '이미 결합 완료된 조합식에 색이 붙었다');
+  assert.deepEqual(r3.cardGroups, [-1, -1], '이미 융합 완료된 쌍을 묶었다');
+  assert.equal(r3.recipeGroups['fusion:' + BOUNCE], undefined, '이미 융합 완료된 조합식에 색이 붙었다');
 });
 
-test('fuse: 결과 카드도 결합 조합식으로 엮는다 · 카드가 뜨지 않은 조합식은 색 없음', () => {
+test('fuse: 결과 카드도 융합 조합식으로 엮는다 · 카드가 뜨지 않은 조합식은 색 없음', () => {
   const ctx = makeCtx();
   const r = assignLevelUpRecipeColors(['fuse:' + BOUNCE, 'w:' + STAMP, 'w:' + UNRELATED], ctx);
   assert.equal(r.cardGroups[0], r.cardGroups[1], 'fuse: 카드와 재료 카드가 같은 색이 아니다');
@@ -155,7 +155,7 @@ test('fuse: 결과 카드도 결합 조합식으로 엮는다 · 카드가 뜨�
 
   const none = assignLevelUpRecipeColors(['w:' + UNRELATED, 'p:' + FOUNTAIN], makeCtx());
   assert.deepEqual(none.cardGroups, [-1, -1], '무관한 두 카드가 묶였다');
-  assert.equal(none.recipeGroups['fusion:' + BOUNCE], undefined, '안 뜬 카드의 결합 조합식에 색이 붙었다');
+  assert.equal(none.recipeGroups['fusion:' + BOUNCE], undefined, '안 뜬 카드의 융합 조합식에 색이 붙었다');
   // 무보유 무기의 승급 행은 보조 장비 카드만으로는 색이 붙지 않는다 (보유 무기 행만)
   assert.equal(none.recipeGroups['evo:' + STAMP], undefined, '미보유 무기 승급 행에 패시브 카드 색이 붙었다');
 });
@@ -168,7 +168,7 @@ test('두 조합식이 분리된 4장이면 색 0·1 로 나뉜다 · evo:/heal 
     ['w:' + ORB, 'w:' + CART, 'w:' + CENSER, 'p:' + SEALING],
     ctx,
   );
-  // 시간 구체·우편 마차 = 결합 묶음(0), 잉크 향로·밀봉 왁스 = 승급 묶음(1)
+  // 시간 구체·우편 마차 = 융합 묶음(0), 잉크 향로·밀봉 왁스 = 승급 묶음(1)
   assert.equal(r.cardGroups[0], 0);
   assert.equal(r.cardGroups[1], 0);
   assert.equal(r.cardGroups[2], 1);
@@ -182,15 +182,15 @@ test('두 조합식이 분리된 4장이면 색 0·1 로 나뉜다 · evo:/heal 
 });
 
 /* ───────────────────────── ② 레벨업 카드 — 배지 삭제 + 색 테두리 ───────────────────────── */
-test('레벨업 카드 「결합 가능」 배지 제거 — index.html 3곳 · CSS · PopupGuard · GameScene 에 .card-fuse-ready 없음', () => {
+test('레벨업 카드 「융합 가능」 배지 제거 — index.html 3곳 · CSS · PopupGuard · GameScene 에 .card-fuse-ready 없음', () => {
   for (const [name, src] of [['index.html', html], ['main.css', css], ['GameScene.ts', game], ['PopupGuard.ts', popup]] as const) {
     assert.ok(!src.includes('card-fuse-ready'), `${name} 에 .card-fuse-ready 가 남아 있다`);
     assert.ok(!src.includes('has-fuse-ready'), `${name} 에 .has-fuse-ready 가 남아 있다`);
   }
-  assert.ok(!html.includes('>결합 가능<'), 'index.html 카드에 「결합 가능」 글자가 남아 있다');
+  assert.ok(!html.includes('>융합 가능<'), 'index.html 카드에 「융합 가능」 글자가 남아 있다');
   assert.ok(!game.includes('fuseReady'), 'GameScene 에 fuseReady 가 남아 있다');
   assert.ok(!popup.includes('fuseReady'), 'PopupGuard 에 fuseReady 가 남아 있다');
-  // 카테고리 태그(폭발·결합·배달 노선 등 아이콘 태그) 줄은 그대로 — 카드마다 .card-tag + .card-axis
+  // 카테고리 태그(폭발·융합·배달 노선 등 아이콘 태그) 줄은 그대로 — 카드마다 .card-tag + .card-axis
   const list = html.slice(html.indexOf('<div id="card-list"'), html.indexOf('<div id="card-mode-row"'));
   assert.equal((list.match(/class="card-tag-row"/g) || []).length, 3, '카드 태그 줄이 3개가 아니다');
   assert.equal((list.match(/class="card-tag val-/g) || []).length, 3, '카테고리 태그가 사라졌다');
@@ -232,7 +232,7 @@ test('조합표 팝업 .lr-tag 배지 전부 제거 · .is-match 분홍 배경 �
   const body = stripComments(methodBody(game, 'private renderLevelUpRecipes(): void {'));
   assert.ok(!body.includes('lr-tag'), 'renderLevelUpRecipes 에 배지(.lr-tag)가 남아 있다');
   assert.ok(!body.includes('is-match'), 'renderLevelUpRecipes 에 .is-match 가 남아 있다');
-  for (const lit of ["'승급 재료 등장!'", "'승급 재료'", "'보조 보유'", "'결합 재료 등장!'", "'결합 재료'", "'양쪽 보유'", "'결합 가능!'", "'결합 완료'", "'미보유'"]) {
+  for (const lit of ["'승급 재료 등장!'", "'승급 재료'", "'보조 보유'", "'융합 재료 등장!'", "'융합 재료'", "'양쪽 보유'", "'융합 가능!'", "'융합 완료'", "'미보유'"]) {
     assert.ok(!body.includes(lit), `조합표 팝업 리터럴에 배지 ${lit} 가 남아 있다`);
   }
   assert.ok(!css.includes('.lr-row.is-match'), '전역 .lr-row.is-match 분홍 배경 규칙이 남아 있다');
@@ -254,7 +254,7 @@ test('조합표 팝업 같은 색 행 — applyRecipeColor 로 행에 is-recipe-
   assert.ok(body.includes("row.classList.add('is-recipe-linked');"), '행 is-recipe-linked 추가가 없다');
   assert.ok(body.includes('row.dataset.recipeGroup = String(group);'), '행 data-recipe-group 설정이 없다');
   assert.equal((body.match(/applyRecipeColor\(row, 'evo:' \+ i\);/g) || []).length, 2, '보유·미보유 승급 행 두 곳에 색 적용이 없다');
-  assert.equal((body.match(/applyRecipeColor\(row, 'fusion:' \+ fi\);/g) || []).length, 2, '보유·미보유 결합 행 두 곳에 색 적용이 없다');
+  assert.equal((body.match(/applyRecipeColor\(row, 'fusion:' \+ fi\);/g) || []).length, 2, '보유·미보유 융합 행 두 곳에 색 적용이 없다');
   assert.ok(!body.includes('row.append(parts, badge'), '행에 배지가 붙는다');
   // 행은 배지 없이 부품만 붙인다
   assert.equal((body.match(/row\.append\(parts\);/g) || []).length, 4, '행 부품만 붙이는 곳이 4곳이 아니다');
@@ -271,11 +271,11 @@ test('조합표 팝업 같은 색 행 — applyRecipeColor 로 행에 is-recipe-
   assert.ok(!/\.lr-row\.is-recipe-linked\s*\{[^}]*background-color:\s*rgba/.test(css), '조합표 행에 배경 하이라이트가 남아 있다');
 });
 
-test('조합표 점 — 배지 문구 대신 isMatch + 결합 종류로 fusionMatch 계산 · 접힌 미보유 details 유지', () => {
+test('조합표 점 — 배지 문구 대신 isMatch + 융합 종류로 fusionMatch 계산 · 접힌 미보유 details 유지', () => {
   const body = stripComments(methodBody(game, 'private renderLevelUpRecipes(): void {'));
-  assert.ok(body.includes('if (isMatch) fusionMatch = true;'), '결합 행 isMatch 로 점을 계산하지 않는다');
+  assert.ok(body.includes('if (isMatch) fusionMatch = true;'), '융합 행 isMatch 로 점을 계산하지 않는다');
   assert.ok(!body.includes('badge.textContent'), '배지 문구로 점을 계산한다');
-  assert.equal((body.match(/if \(isMatch\) fusionMatch = true;/g) || []).length, 2, '보유·미보유 결합 행 두 곳 모두에서 점을 계산해야 한다');
+  assert.equal((body.match(/if \(isMatch\) fusionMatch = true;/g) || []).length, 2, '보유·미보유 융합 행 두 곳 모두에서 점을 계산해야 한다');
   assert.ok(body.includes("dot.classList.toggle('hidden', !fusionMatch);"), '점 표시 토글이 없다');
   assert.ok(body.includes("details.className = 'lr-locked-details';"), '미보유 무기 조합식 접기가 사라졌다');
   assert.ok(body.includes("label.textContent = '미보유 무기 조합식 ' + lockedRows.length + '건';"), '접힌 summary 문구가 바뀌었다');
@@ -283,15 +283,15 @@ test('조합표 점 — 배지 문구 대신 isMatch + 결합 종류로 fusionMa
 });
 
 /* ───────────────────────── ④ 도감(무기 탭) 문구·표시 정리 ───────────────────────── */
-test('도감 무기 탭 소제목 — 「승급 무기」·「결합 무기」만 · intro 종수 요약 유지', () => {
+test('도감 무기 탭 소제목 — 「승급 무기」·「융합 무기」만 · intro 종수 요약 유지', () => {
   const codex = stripComments(methodBody(game, 'private buildCodexWeapons(): HTMLElement {'));
   assert.ok(codex.includes("evoHeading.textContent = '승급 무기';"), '승급 소제목이 「승급 무기」가 아니다');
-  assert.ok(codex.includes("heading.textContent = '결합 무기';"), '결합 소제목이 「결합 무기」가 아니다');
+  assert.ok(codex.includes("heading.textContent = '융합 무기';"), '융합 소제목이 「융합 무기」가 아니다');
   assert.ok(!codex.includes("'승급 무기 — 무기 Lv.'"), '승급 소제목에 Lv.8·조건 설명이 남아 있다');
-  assert.ok(!codex.includes("'결합 무기 — 두 무기 Lv.'"), '결합 소제목에 Lv.8·조건 설명이 남아 있다');
-  assert.ok(!codex.includes('패시브 불필요 · Lv.'), '결합 조건 설명이 남아 있다');
+  assert.ok(!codex.includes("'융합 무기 — 두 무기 Lv.'"), '융합 소제목에 Lv.8·조건 설명이 남아 있다');
+  assert.ok(!codex.includes('패시브 불필요 · Lv.'), '융합 조건 설명이 남아 있다');
   assert.ok(!codex.includes('+ 소포 상자'), '승급 조건 설명이 남아 있다');
-  assert.ok(game.includes("intro.textContent = '발견 ' + weaponFound + '/' + (g.weapons.length + g.evolutions.length)\n        + ' — 승급 ' + g.evolutions.length + '종 · 결합 ' + g.fusions.length + '종';"),
+  assert.ok(game.includes("intro.textContent = '발견 ' + weaponFound + '/' + (g.weapons.length + g.evolutions.length)\n        + ' — 승급 ' + g.evolutions.length + '종 · 융합 ' + g.fusions.length + '종';"),
     '도감 intro 종수 요약이 바뀌었다');
 });
 
@@ -323,7 +323,7 @@ test('도감 미발견 — 격자 칸·상세 시트 조합식 모두 ? 박스·
     '미발견이면 이름 span 을 그리지 않아야 한다');
   // 옛 긴 미발견 문구는 무기 도감 소스에 더 이상 없다(보조 장비 탭 문구는 범위 밖 유지)
   assert.ok(!stripComments(game).includes('아직 손에 넣지 못한 무기입니다.'), 'GameScene.ts 에 옛 미발견 문구 「아직 손에 넣지 못한 무기입니다.」가 남아 있다');
-  assert.ok(!stripComments(game).includes('아직 손에 넣지 못한 결합 무기입니다.'), 'GameScene.ts 에 옛 미발견 문구 「아직 손에 넣지 못한 결합 무기입니다.」가 남아 있다');
+  assert.ok(!stripComments(game).includes('아직 손에 넣지 못한 융합 무기입니다.'), 'GameScene.ts 에 옛 미발견 문구 「아직 손에 넣지 못한 융합 무기입니다.」가 남아 있다');
   // 테스트 스크립트 등록
   assert.ok(pkg.scripts && typeof pkg.scripts['test:levelup-recipe-color'] === 'string', 'test:levelup-recipe-color 스크립트가 없다');
   assert.ok(pkg.scripts.test.includes('npm run test:levelup-recipe-color'), 'npm test 에 새 스위트가 연결되지 않았다');

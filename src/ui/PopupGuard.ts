@@ -173,7 +173,7 @@ export class PopupCardModal {
       const axis = btn.querySelector<HTMLElement>('.card-axis');
       const name = btn.querySelector('.card-name');
       const sub = btn.querySelector<HTMLElement>('.card-sub');
-      // 조합식 색 묶음 — 같은 승급·결합 조합식에 엮인 카드가 2장 이상 뜨면 같은 색 번호(0..2) 테두리
+      // 조합식 색 묶음 — 같은 승급·융합 조합식에 엮인 카드가 2장 이상 뜨면 같은 색 번호(0..2) 테두리
       const recipeGroup = typeof card.recipeGroup === 'number' ? card.recipeGroup : -1;
       btn.classList.toggle('is-recipe-linked', recipeGroup >= 0);
       if (recipeGroup >= 0) btn.dataset.recipeGroup = String(recipeGroup);

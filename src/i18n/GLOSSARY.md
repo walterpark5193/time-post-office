@@ -13,7 +13,7 @@
 | 우표 | Stamps | 邮票 | 切手 | Марки | Sellos | Selos |
 | 기념 우표 | Commemorative Stamps | 纪念邮票 | 記念切手 | Памятные марки | Sellos Conmemorativos | Selos Comemorativos |
 | 승급 | Promotion | 晋升 | 昇格 | Повышение | Ascenso | Promoção |
-| 결합 | Fusion | 融合 | 融合 | Слияние | Fusión | Fusão |
+| 융합 | Fusion | 融合 | 融合 | Слияние | Fusión | Fusão |
 | 궁극기 | Ultimate | 终极技能 | アルティメット | Ультимейт | Definitiva | Suprema |
 | 도감 | Codex | 图鉴 | 図鑑 | Кодекс | Códice | Códice |
 | 특급 배달 | Express Delivery | 特快配送 | 特急便 | Экспресс-доставка | Entrega Exprés | Entrega Expressa |
@@ -42,7 +42,7 @@
 | 폭발 · 연쇄 · 방어 | Blast · Chain · Guard | 爆破 · 连锁 · 防御 | 爆発 · 連鎖 · 防御 | Взрыв · Цепь · Защита | Explosión · Cadena · Defensa | Explosão · Corrente · Defesa |
 | 피버 | Fever | 狂热 | フィーバー | Ярость | Fiebre | Febre |
 | 대시 | Dash | 冲刺 | ダッシュ | Рывок | Esquiva | Esquiva |
-| 승급·결합 조합표 | Promotion & Fusion Chart | 晋升·融合配方表 | 昇格・融合レシピ表 | Таблица повышений и слияний | Tabla de ascensos y fusiones | Tabela de promoções e fusões |
+| 승급·융합 조합표 | Promotion & Fusion Chart | 晋升·融合配方表 | 昇格・融合レシピ表 | Таблица повышений и слияний | Tabla de ascensos y fusiones | Tabela de promoções e fusões |
 
 ## 표기 규칙
 

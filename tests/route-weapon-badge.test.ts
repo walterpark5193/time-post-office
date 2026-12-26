@@ -91,9 +91,9 @@ test('도감 상세 시트 — 발견한 route-link 무기에만 「배달 노�
   // 미발견 셀은 제목 ??? 외에는 아무것도 그리지 않는다(스포일러·문장 없음)
   assert.ok(open.includes("if (!known) {\n      titleEl.textContent = '???';"), '미발견 셀 시트 제목이 ??? 가 아니다');
   assert.ok(open.includes('bodyEl.classList.add(\'is-unknown\');'), '미발견 셀 본문 표시가 없다');
-  // 발견 분기(결합 / 승급·기본) 두 곳에서만 route 배지를 붙인다
+  // 발견 분기(융합 / 승급·기본) 두 곳에서만 route 배지를 붙인다
   assert.equal(occurrences(open, 'if (this.isRouteLinkWeapon(w)) this.appendCodexSheetRouteBadge(badgeEl);'), 2,
-    '발견한 결합·승급/기본 두 분기에서만 배달 노선 배지를 붙여야 한다');
+    '발견한 융합·승급/기본 두 분기에서만 배달 노선 배지를 붙여야 한다');
   const routeFn = stripComments(methodBody(game, 'private appendCodexSheetRouteBadge('));
   assert.equal(occurrences(routeFn, "routeBadge.className = 'codex-badge codex-sheet-badge is-route';"), 1);
   assert.equal(occurrences(routeFn, "routeBadge.textContent = '배달 노선';"), 1);

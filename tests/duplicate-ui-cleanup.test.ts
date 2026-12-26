@@ -88,18 +88,18 @@ test('배달 일지 「누적 기록」 — 보유 기념 우표 줄 제거, 나
   assert.ok(journal.includes('list.append(buildTotalCard(view));'), 'buildTotalCard 호출이 바뀌었다');
 });
 
-/* ⑤ 도감 무기 탭 — 섹션 제목은 「승급 무기」·「결합 무기」만 (Lv.8 조건 설명 없음) */
-test('도감 무기 탭 — 섹션 제목은 「승급 무기」·「결합 무기」만, intro 종수 요약은 유지한다', () => {
-  assert.ok(game.includes("intro.textContent = '발견 ' + weaponFound + '/' + (g.weapons.length + g.evolutions.length)\n        + ' — 승급 ' + g.evolutions.length + '종 · 결합 ' + g.fusions.length + '종';"),
+/* ⑤ 도감 무기 탭 — 섹션 제목은 「승급 무기」·「융합 무기」만 (Lv.8 조건 설명 없음) */
+test('도감 무기 탭 — 섹션 제목은 「승급 무기」·「융합 무기」만, intro 종수 요약은 유지한다', () => {
+  assert.ok(game.includes("intro.textContent = '발견 ' + weaponFound + '/' + (g.weapons.length + g.evolutions.length)\n        + ' — 승급 ' + g.evolutions.length + '종 · 융합 ' + g.fusions.length + '종';"),
     '도감 intro 의 종수 요약이 바뀌었다');
   assert.ok(game.includes("evoHeading.textContent = '승급 무기';"),
     '승급 섹션 제목이 「승급 무기」가 아니다');
-  assert.ok(game.includes("heading.textContent = '결합 무기';"),
-    '결합 섹션 제목이 「결합 무기」가 아니다');
+  assert.ok(game.includes("heading.textContent = '융합 무기';"),
+    '융합 섹션 제목이 「융합 무기」가 아니다');
   assert.ok(!game.includes("'승급 무기 — 무기 Lv.'"), '승급 섹션 제목에 Lv.8 조건 설명이 남아 있다');
-  assert.ok(!game.includes("'결합 무기 — 두 무기 Lv.'"), '결합 섹션 제목에 Lv.8 조건 설명이 남아 있다');
+  assert.ok(!game.includes("'융합 무기 — 두 무기 Lv.'"), '융합 섹션 제목에 Lv.8 조건 설명이 남아 있다');
   assert.ok(!game.includes("'승급 ' + g.evolutions.length + '종 — 무기 Lv.'"), '진화 섹션 제목에 종수가 남아 있다');
-  assert.ok(!game.includes("'결합 ' + this.fusionIdxList.length + '종 — 두 무기 Lv.'"), '합체 섹션 제목에 종수가 남아 있다');
+  assert.ok(!game.includes("'융합 ' + this.fusionIdxList.length + '종 — 두 무기 Lv.'"), '합체 섹션 제목에 종수가 남아 있다');
 });
 
 /* ① 결과 화면 「이번 판 빌드」·공유 아이콘 이동 */
