@@ -6,7 +6,8 @@
  *      리워드는 `userEarnedReward` 를 실제로 받은 경우에만 지급(중도 닫기·실패는 미지급 → endRun).
  *  · 보상형 ② 결과 2배 (판당 1회) — 결과 화면 기울기 `baseAward ≥ 1` 일 때만.
  *      보상 = baseAward 와 같은 양 한 번 더. 2배 대상 = 클리어/사망 기본 + 야간 할증 + 명예 우표
- *      + 특급 0.45 배율이며 **일일 첫 클리어 +50 · 업적 보상은 제외**한다.
+ *      + 특급 배달 보상 배율(engine.json `game.quickMode.rewardMultiplier` — 현재 0.6 = 60%)이며
+ *      **일일 첫 클리어 +50 · 업적 보상은 제외**한다.
  *  · 전면 광고 — 결과 화면의 [다시 배달하기]/[배달원 선택으로] 로 다음 판/메뉴로 넘어갈 때만:
  *      광고 제거 패스 미보유 · runsFinished ≥ 2(첫 판 종료 시 금지) · runsFinished − lastInterstitialRun ≥ 2
  *      (2판에 1회 이하) · 같은 결과 화면에서 보상형 안 봄 · 일일 특급 종료 직후 제외.
@@ -143,7 +144,7 @@ export interface BaseAwardInput {
   nightMul: number;
   /** 「명예 우표」 스킬 트리 보너스 합(단계 × 0.1) */
   honorBonus: number;
-  /** 특급 배달 보상 배율(0.45) — 정규 배달이면 null */
+  /** 특급 배달 보상 배율 — engine.json `game.quickMode.rewardMultiplier`(현재 0.6). 정규 배달이면 null */
   quickRewardMultiplier: number | null;
 }
 

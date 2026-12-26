@@ -188,7 +188,7 @@ test('index.html — 설정 「게임 정보」 섹션: 제작·문의·버전·
   assert.ok(section.includes(`>v${pkg.version}<`), '버전 표기가 package.json 버전과 다르다');
   assert.ok(section.includes('Pretendard — Copyright 2021 The Pretendard Project Authors, SIL Open Font License 1.1'));
   assert.ok(section.includes('Web Audio API 절차 합성(외부 음원 없음)'));
-  assert.ok(section.includes('이 게임의 일러스트 일부는 생성형 AI 도구로 제작되었습니다.'));
+  assert.ok(section.includes('이 게임의 일러스트 일부는 생성형 AI로 제작되었습니다.'));
   // 공개 저장소 — 개인정보·사업자번호·전화번호·집주소 금지
   assert.ok(!/사업자(등록)?번호|주민(등록)?번호|집주소|010-\d{4}-\d{4}|\d{3}-\d{2}-\d{5}/.test(section));
   // 설정 모달 맨 아래(마지막 .settings-section)에 위치
@@ -201,7 +201,7 @@ test('index.html — 첫 실행 1회 #ai-notice-modal: role dialog·aria-modal·
   assert.ok(from > 0);
   const tm = html.slice(from - 80, html.indexOf('btn-ai-notice-ok', from) + 200);
   assert.ok(tm.includes('role="dialog"') && tm.includes('aria-modal="true"'));
-  assert.ok(tm.includes('시간 우체국의 일러스트 일부는 생성형 AI로 제작되었습니다.'));
+  assert.ok(tm.includes('이 게임의 일러스트 일부는 생성형 AI로 제작되었습니다.'));
   assert.ok(tm.includes('id="btn-ai-notice-ok"') && tm.includes('>확인<'));
 });
 

@@ -349,7 +349,7 @@ test('fitTitleName — 전환·웹폰트·화면 폭 변화에 흔들리지 않�
   const init = src.slice(src.indexOf('export function initTitleScreen('));
   assert.ok(/fonts\.ready\.then\(\(\) => fitTitleName\(\)\)/.test(init), '웹폰트 로딩 뒤 다시 맞춘다(폴백 글꼴 폭 보정)');
   assert.ok(init.includes("addEventListener('loadingdone'"), '웹폰트 loadingdone 에 다시 맞춘다');
-  assert.ok(/new ResizeObserver\(\(\) => \{ syncTitleScale\(\); fitTitleName\(\); \}\)\.observe\(screen\)/.test(init), '화면 폭·스크롤바 변화 뒤 다시 맞춘다');
+  assert.ok(/new ResizeObserver\(\(\) => \{ syncTitleScale\(\); fitTitleName\(\); fitPostmarkTitle\(\); \}\)\.observe\(screen\)/.test(init), '화면 폭·스크롤바 변화 뒤 다시 맞춘다');
 });
 
 test('computeTitleScale — 1280×720 → 1 · 1920×1080 → 1.5 · 844×390 → 0.5417 · 0 크기 → 1', () => {
@@ -844,7 +844,7 @@ test('연결 — renderTitleDispatch·initTitleScreen 이 fitPostmarkTitle 을 �
   assert.ok(init.includes("fonts.addEventListener('loadingdone', () => fitPostmarkTitle());"), 'loadingdone 소인 글자 다시 맞춤');
   assert.ok(init.includes('syncTitleScale();\n    fitTitleName();\n    fitPostmarkTitle();\n  });'), 'resize 때 소인 글자 다시 맞춤');
   assert.ok(init.includes('syncTitleScale();\n  fitTitleName();\n  fitPostmarkTitle();'), 'initTitleScreen 첫 반영');
-  assert.ok(!/new ResizeObserver\(\(\) => \{ syncTitleScale\(\); fitTitleName\(\); fitPostmarkTitle\(\); \}\)/.test(init) ? init.includes('new ResizeObserver(() => { syncTitleScale(); fitTitleName(); }).observe(screen)') : true, '기존 ResizeObserver 유지');
+  assert.ok(init.includes('new ResizeObserver(() => { syncTitleScale(); fitTitleName(); fitPostmarkTitle(); }).observe(screen)'), 'ResizeObserver 경로에서도 소인 글자 다시 맞춤');
   // 언어 전환 → setLocale 이 applyStaticI18n(textContent) 다음 tpo:localechange 를 쏘고,
   // GameScene.onLocaleChange → refreshTitleDispatch → renderTitleDispatch → fitPostmarkTitle 순서다
   const i18nSrc = read('src/i18n/index.ts');
