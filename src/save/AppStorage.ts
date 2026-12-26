@@ -22,13 +22,20 @@
  *  「큐에 넣고 true」인 `save.save()` 반환값만 보고 지급 완료를 확정하면, 앱이 바로 종료될 때
  *  주문은 완료인데 우표가 사라질 수 있다(환불 분쟁).
  *
- *  키 목록(`APP_STORAGE_KEYS`)은 e-tech-prep-plan §2 전수(본게임 19 + 벤치 전용 3 = 22개).
+ *  키 목록(`APP_STORAGE_KEYS`)은 본게임 21 + 벤치 전용 3 = 24키다 — e-tech-prep-plan §2 전수(본게임 17 + 벤치 3)에
+ *  이후 PR 들이 더한 analytics · quick_build · locale · 주문 원장(order ledger) 4키를 포함한다.
  *  새 저장 키를 추가하면 여기에도 넣어야 preloadAll 이 읽는다.
+ *
+ *  ── localStorage 흡수 후 원본 삭제(PR #135 사후 판정 Major 2) ──
+ *  토스 Storage 등 다른 백엔드로 교체된 첫 부팅에서 빈 키만 같은 origin localStorage 에서 흡수한다.
+ *  흡수한 키는 백엔드 기록(드레인 쓰기)이 성공하면 그때 localStorage 원본 키를 지운다
+ *  (`forgetAbsorbedKey`). 남겨 두면 백엔드에서 지운 체크포인트·세이브가 다음 부팅에 다시 흡수되어
+ *  되살아나기 때문이다. 백엔드 기록이 실패하면 원본을 그대로 남겨 유실을 막는다.
  */
 
 /** 저장 키 전수 — engine.json save.* · Stages.ts · RunCheckpoint.ts · DailyChallenge.ts · GameScene.ts 의 키와 1:1 */
 export const APP_STORAGE_KEYS: readonly string[] = Object.freeze([
-  // 본게임 20개
+  // 본게임 21개
   'time_post_office_save_v1',
   'time_post_office_save_v1_backup',
   'time_post_office_save_v1_corrupt_stash',
@@ -49,6 +56,7 @@ export const APP_STORAGE_KEYS: readonly string[] = Object.freeze([
   'time_post_office_analytics_v1', // 로컬 지표 로깅(src/analytics/Analytics.ts)
   'time_post_office_quick_build_v1', // 특급 시작 빌드 방향 선택
   'time_post_office_locale_v1', // i18n 표시 언어(src/i18n/index.ts — ko·en·zh-CN·ja·ru·es·pt-BR)
+  'time_post_office_orders_v1', // IAP 주문 원장(src/save/OrderLedger.ts — PR F)
   // 벤치 전용 3개(?bench=1 — 토스 번들에서는 BenchScene 자체가 빠진다)
   'time_post_office_bench_save_v1',
   'time_post_office_bench_save_v1_backup',
@@ -98,6 +106,8 @@ const pending = new Map<string, string | null>();
 let backend: StorageBackend = localStorageBackend;
 /** preload 완료 전에 쓴/지운 키 — 늦게 도착한 preload 값이 덮거나 되살리지 못하게 막는다(tombstone 포함). */
 const dirtyKeys = new Set<string>();
+/** 같은 origin localStorage 에서 흡수해 아직 백엔드 기록이 끝나지 않은 키 — 기록 성공 뒤 원본을 지운다(Major 2). */
+const absorbedKeys = new Set<string>();
 /** 진행 중인 preload(중복 호출 합류용) · 완료 여부 — 타임아웃 반환 뒤에도 같은 읽기를 이어 본다. */
 let preloadRun: Promise<void> | null = null;
 let preloadComplete = false;
@@ -259,6 +269,7 @@ export function resetForTests(): void {
   cache.clear();
   pending.clear();
   dirtyKeys.clear();
+  absorbedKeys.clear();
   preloadRun = null;
   preloadComplete = false;
   preloadStarted = false;
@@ -288,6 +299,7 @@ async function drainLoop(): Promise<boolean> {
     pending.delete(key);
     try {
       await applyWrite(key, value);
+      forgetAbsorbedKey(key);
     } catch (_) {
       allOk = false;
       if (!pending.has(key)) pending.set(key, value); // 그 사이 더 새 값이 들어왔으면 그대로 둔다
@@ -342,11 +354,28 @@ function absorbLocalStorage(): void {
       if (value === null) continue;
       cache.set(key, value);
       pending.set(key, value);
+      absorbedKeys.add(key);
       absorbed++;
     }
     if (absorbed > 0) ensureDrain();
   } catch (_) {
     /* localStorage 접근 불가 → 흡수 생략 */
+  }
+}
+
+/**
+ * 흡수한 키가 백엔드에 실제로 기록된 뒤(또는 백엔드에서 삭제된 뒤)에만 localStorage 원본을 지운다.
+ *  · 남겨 두면 백엔드에서 지운 체크포인트·세이브를 다음 부팅의 흡수가 다시 되살린다(PR #135 Major 2).
+ *  · 백엔드 기록이 실패하면 이 함수까지 오지 않아 원본이 남는다(유실 방지 — 다음 부팅에 재흡수).
+ *  · 삭제 실패는 무시한다 — 다음 부팅에는 백엔드 값이 이미 있어 흡수(cache.has)가 건너뛰어진다.
+ */
+function forgetAbsorbedKey(key: string): void {
+  if (!absorbedKeys.has(key)) return;
+  absorbedKeys.delete(key);
+  try {
+    if (typeof window !== 'undefined' && window.localStorage) window.localStorage.removeItem(key);
+  } catch (_) {
+    /* localStorage 삭제 불가 → 무시 */
   }
 }
 

@@ -7,6 +7,12 @@ import { createDefaultLetters, sanitizeLetters } from '../game/Letters';
 import { createDefaultMastery, sanitizeMastery } from '../game/Mastery';
 import { STAGES } from '../game/Stages';
 import { AppStorage } from './AppStorage';
+import { getIapSku, type IapSkuDefinition } from '../platform/iapCatalog';
+import { IAP_GRANT_TIMEOUT_MS, type IapCompletedOrRefundedOrder } from '../platform/iap';
+import {
+  activeEntitlements, cloneOrderLedger, hasAnyOrderHistory, loadOrderLedger, recordGrantedOrder,
+  recordRefundedOrder, restoreOrderLedger, saveOrderLedger, type OrderLedger,
+} from './OrderLedger';
 
 /* =========================================================================
    [MODULE: src/save/SaveManager.ts]
@@ -38,7 +44,11 @@ import { AppStorage } from './AppStorage';
      save() 의 bool 반환은 「큐에 넣음」까지다 — 실제 백엔드 기록 완료는 `await AppStorage.flush()` 로 확인한다
      (인앱결제 지급 경로는 flush() 가 true 일 때만 지급을 확정한다 — AppStorage.ts 머리말 계약 참고).
    - 저장 코드 가져오기(importCode) 보안 규칙: purchases(유료 권한)는 OR 합집합, 구매 기록이 있는
-     세이브를 가져올 때는 기념 우표 잔액을 덮어쓰지 않는다(유료 우표 복제 방지 — importCode 주석 참고).
+     세이브(또는 주문 원장 이력이 있는 기기)를 가질 때는 기념 우표 잔액을 덮어쓰지 않는다
+     (유료 우표 복제 방지 — importCode 주석 참고).
+   - v9 인앱결제(PR F): grantPurchase(지급→flush 성공 후에만 확정 · 실패 시 롤백) ·
+     revokePurchase(환불 회수: 보유분에서 차감·0에서 멈춤·주문당 1회) · reconcileOrders(완료/환불 주문 대조
+     — 재설치·기기 변경 재지급과 환불 회수). 주문 원장은 `time_post_office_orders_v1`(src/save/OrderLedger.ts).
    ========================================================================= */
 /** 런 중 기념 우표 지급을 묶어 저장하는 간격(ms) — 게임 수치가 아닌 저장 정책 상수 */
 const STAMP_SAVE_DEBOUNCE_MS = 800;
@@ -54,6 +64,8 @@ export class SaveManager {
   /** preload 미완료 상태에서 세이브가 아직 안 왔을 때 기본값으로 덮어쓰지 않게 잠근다. */
   private preloadWriteLocked = false;
   data: SaveData;
+  /** IAP 주문 원장 캐시 — 지연 로드(AppStorage time_post_office_orders_v1), grant/revoke/reconcile 이 함께 갱신 */
+  private orderLedger: OrderLedger | null = null;
   /** 묶어 저장(debounce) 대기 타이머 — null이면 대기 없음 */
   private saveTimer: ReturnType<typeof setTimeout> | null = null;
   private flushListenersBound = false;
@@ -524,6 +536,162 @@ export class SaveManager {
     return true;
   }
 
+  /* ---------------- v9 인앱결제 지급·환불 회수·대조 (PR F — 하크 Major 1·2·3) ---------------- */
+
+  /** 주문 원장(지연 로드) — 지급 확정·환불 회수 이력은 SaveData 밖의 별도 키에 둔다 */
+  getOrderLedger(): OrderLedger {
+    if (this.orderLedger === null) this.orderLedger = loadOrderLedger();
+    return this.orderLedger;
+  }
+
+  /** 지급·환불 직전 메모리 스냅샷 — flush 실패 시 되돌린다 */
+  private snapshotPurchaseState(): { stamps: number; purchases: SavePurchases | undefined; ledger: OrderLedger } {
+    return {
+      stamps: this.data.commemorativeStamps,
+      purchases: this.data.purchases ? { ...this.data.purchases } : undefined,
+      ledger: cloneOrderLedger(this.getOrderLedger()),
+    };
+  }
+
+  /** 스냅샷으로 메모리를 되돌리고, 큐에 남은 지급 직전 값을 되돌린 값으로 다시 쓴다 */
+  private rollbackPurchaseState(snapshot: { stamps: number; purchases: SavePurchases | undefined; ledger: OrderLedger }): void {
+    this.data.commemorativeStamps = snapshot.stamps;
+    if (snapshot.purchases) this.data.purchases = { ...snapshot.purchases };
+    else delete this.data.purchases;
+    restoreOrderLedger(this.getOrderLedger(), snapshot.ledger);
+    // 실패한 쓰기가 큐에 남아 있을 수 있다 — 지급 직전 값으로 덮어써야 뒤에 기록돼도 일관되다.
+    try { this.save(); } catch (_) { /* 무시 */ }
+    try { saveOrderLedger(this.getOrderLedger()); } catch (_) { /* 무시 */ }
+  }
+
+  /** 1차 5 SKU 지급 내용을 메모리에 반영한다(기념 우표 + 영구 권한) */
+  private applySkuGrant(def: IapSkuDefinition): void {
+    if (def.stamps > 0) {
+      this.data.commemorativeStamps = Math.min(1_000_000, Math.max(0, this.data.commemorativeStamps + def.stamps));
+    }
+    if (def.grantsAdFree || def.grantsStarterPack) {
+      const p = this.ensurePurchases();
+      if (def.grantsAdFree) p.adFree = true;
+      if (def.grantsStarterPack) p.starterPack = true;
+    }
+  }
+
+  /**
+   * 인앱결제 지급 — processProductGrant({ orderId }) 에서 부른다 (하크 Major 1 · iap-product-plan §5.3).
+   *  1) 메모리 지급(SKU별 우표·권한) + 주문 원장에 지급 확정 기록
+   *  2) save() + 원장 쓰기를 같은 AppStorage 쓰기 큐에 넣고 3) `await AppStorage.flush()` **성공 후에만** true
+   *  · flush 실패·시간 초과 → 메모리 지급을 되돌리고 false(미결 유지 — 다음 복구 흐름에서 재지급)
+   *  · 같은 orderId 로 두 번 불려도 한 번만 지급한다(processed 멱등) · 환불된 주문은 지급하지 않는다.
+   */
+  async grantPurchase(sku: string, orderId: string): Promise<boolean> {
+    const def = getIapSku(sku);
+    const id = typeof orderId === 'string' ? orderId.trim() : '';
+    if (!def || !id) return false;
+    const ledger = this.getOrderLedger();
+    if (ledger.refundedOrders.includes(id)) return false; // 환불된 주문 — 다시 지급하지 않는다
+    if (ledger.processed.includes(id)) return true; // 이미 지급 확정(멱등)
+    const snapshot = this.snapshotPurchaseState();
+    this.applySkuGrant(def);
+    recordGrantedOrder(ledger, id, def.sku, def.stamps);
+    if (!this.save()) {
+      this.rollbackPurchaseState(snapshot);
+      return false;
+    }
+    if (!saveOrderLedger(ledger)) {
+      this.rollbackPurchaseState(snapshot);
+      return false;
+    }
+    const persisted = await AppStorage.flush(IAP_GRANT_TIMEOUT_MS);
+    if (!persisted) {
+      this.rollbackPurchaseState(snapshot);
+      return false;
+    }
+    return true;
+  }
+
+  /**
+   * 환불 회수(하크 Major 3) — 그 주문으로 지급한 우표를 보유분에서 차감하고 영구 권한을 다시 계산한다.
+   *  · 보유분이 부족하면 0에서 멈춘다(음수 금지).
+   *  · refundedOrders 에 기록해 같은 주문은 한 번만 회수한다(중복 차감 금지).
+   *  · flush 성공 후에만 확정 — 실패하면 되돌리고 false(다음 대조에서 재시도).
+   */
+  async revokePurchase(orderId: string, sku: string): Promise<boolean> {
+    const id = typeof orderId === 'string' ? orderId.trim() : '';
+    if (!id) return false;
+    const ledger = this.getOrderLedger();
+    if (ledger.refundedOrders.includes(id)) return true; // 이미 회수 — 중복 차감하지 않는다
+    const def = getIapSku(sku);
+    const snapshot = this.snapshotPurchaseState();
+    // 그 주문으로 지급한 우표 — 원장 기록 우선. 기록이 없으면 지급 확정된 주문일 때만 SKU 정액.
+    let deduct = 0;
+    if (Object.prototype.hasOwnProperty.call(ledger.grantedByOrder, id)) {
+      deduct = ledger.grantedByOrder[id];
+    } else if (ledger.processed.includes(id) && def) {
+      deduct = def.stamps;
+    }
+    if (deduct > 0) {
+      this.data.commemorativeStamps = Math.max(0, this.data.commemorativeStamps - deduct);
+    }
+    recordRefundedOrder(ledger, id, def?.sku);
+    this.recomputePurchasesFromLedger(ledger);
+    if (!this.save()) {
+      this.rollbackPurchaseState(snapshot);
+      return false;
+    }
+    if (!saveOrderLedger(ledger)) {
+      this.rollbackPurchaseState(snapshot);
+      return false;
+    }
+    const persisted = await AppStorage.flush(IAP_GRANT_TIMEOUT_MS);
+    if (!persisted) {
+      this.rollbackPurchaseState(snapshot);
+      return false;
+    }
+    return true;
+  }
+
+  /** 영구 권한을 「남은 유효 주문(processed − refunded)」으로 다시 계산한다(stampBoost 는 2차 후보 — 보존) */
+  private recomputePurchasesFromLedger(ledger: OrderLedger): void {
+    const ent = activeEntitlements(ledger);
+    const p = this.ensurePurchases();
+    p.adFree = ent.adFree;
+    p.starterPack = ent.starterPack;
+  }
+
+  /**
+   * 완료·환불 주문 대조(getCompletedOrRefundedOrders 응답) — iap-product-plan §5.5.
+   *  · REFUNDED → 아직 회수하지 않은 주문만 환불 회수(우표 차감·권한 회수)
+   *  · COMPLETED → 환불된 주문·이미 지급 확정된 주문은 건너뛴다. 지급 기록이 없는 주문만 재지급
+   *    (기기 변경·재설치 복원 = 주문 단위 「원장 − 기지급분」 재지급).
+   *  · 끝나면 lastReconciledAtIso 기록.
+   */
+  async reconcileOrders(orders: readonly IapCompletedOrRefundedOrder[]): Promise<ReconcileSummary> {
+    const summary: ReconcileSummary = { granted: [], revoked: [], failed: [], skipped: 0 };
+    for (const order of Array.isArray(orders) ? orders : []) {
+      const orderId = typeof order?.orderId === 'string' ? order.orderId.trim() : '';
+      const sku = typeof order?.sku === 'string' ? order.sku.trim() : '';
+      const status = typeof order?.status === 'string' ? order.status.toUpperCase() : '';
+      if (!orderId || !sku) { summary.skipped++; continue; }
+      const ledger = this.getOrderLedger();
+      if (status === 'REFUNDED') {
+        if (ledger.refundedOrders.includes(orderId)) { summary.skipped++; continue; }
+        const ok = await this.revokePurchase(orderId, sku);
+        if (ok) summary.revoked.push(orderId); else summary.failed.push(orderId);
+        continue;
+      }
+      if (status !== 'COMPLETED') { summary.skipped++; continue; }
+      // 환불된 주문은 다시 지급하지 않는다 · 이미 지급 확정된 주문은 다시 지급하지 않는다(우표 무한 복제 방지)
+      if (ledger.refundedOrders.includes(orderId) || ledger.processed.includes(orderId)) { summary.skipped++; continue; }
+      if (!getIapSku(sku)) { summary.skipped++; continue; } // 모르는 sku(2차 후보 등 — 1차 5 SKU 만 지급)
+      const ok = await this.grantPurchase(sku, orderId);
+      if (ok) summary.granted.push(orderId); else summary.failed.push(orderId);
+    }
+    const ledger = this.getOrderLedger();
+    ledger.lastReconciledAtIso = new Date().toISOString();
+    if (saveOrderLedger(ledger)) await AppStorage.flush(IAP_GRANT_TIMEOUT_MS);
+    return summary;
+  }
+
   exportCode(): string {
     const jsonStr = JSON.stringify(this.data);
     const bytes = new TextEncoder().encode(jsonStr);
@@ -566,13 +734,16 @@ export class SaveManager {
     //     (다른 기기 코드를 반복 가져오기로 유료 우표를 불리거나 환불 회수를 우회하지 못하게.
     //      주문 원장 time_post_office_orders_v1 은 SaveData 밖의 별도 키라 importCode 가 건드리지 않는다.)
     //  ③ v8 이하의 순수 진행 데이터 코드(구매 기록 없음)는 종전과 동일하게 전체를 복원한다.
+    //  ④ 주문 원장에 지급·환불 이력이 있으면(유료 우표를 산 적 있는 기기) 구매 기록이 있는 세이브로 본다 —
+    //     우표 묶음만 산 사용자도 남의 코드로 잔액을 불릴 수 없게 한다.
     const merged = this.migrate(parsed);
     const currentPurchases = readPurchases(this.data);
     const incomingPurchases = readPurchases(parsed);
     // v9 세이브는 purchases 뼈대(모두 false)를 항상 들고 있어서 — 오브젝트 존재가 아니라
-    // 실제로 하나라도 true 인 유료 권한이 있을 때만 「구매 기록이 있는 세이브」로 본다.
+    // 실제로 하나라도 true 인 유료 권한이 있거나 주문 원장 이력이 있을 때만 「구매 기록이 있는 세이브」로 본다.
     // (v8 이하에서 purchases 오브젝트가 있으면 종전처럼 구매 기록으로 본다 — 호환 유지)
-    const hasPurchaseRecord = hasPaidEntitlement(currentPurchases) || hasPaidEntitlement(incomingPurchases);
+    const hasPurchaseRecord = hasPaidEntitlement(currentPurchases) || hasPaidEntitlement(incomingPurchases)
+      || hasAnyOrderHistory(this.getOrderLedger());
     if (hasPurchaseRecord) {
       // 가져온 코드의 purchases 는 신뢰하지 않는다(공유·위조로 유료 권한 획득 차단).
       // 현재 기기 보유분만 유지, 기기 변경 복원은 주문 원장 조회로 처리.
@@ -584,6 +755,14 @@ export class SaveManager {
     this.save();
     return { fromVersion, toVersion: this.data.version };
   }
+}
+
+/** 완료·환불 주문 대조 결과 — 지급·회수·실패한 orderId 목록 */
+export interface ReconcileSummary {
+  granted: string[];
+  revoked: string[];
+  failed: string[];
+  skipped: number;
 }
 
 /** v9 purchases 기본값 — 아직 아무 유료 권한도 없다 */

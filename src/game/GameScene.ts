@@ -6,6 +6,8 @@ import {
   AdController, computeBaseAward, doubleAwardBonus,
   AD_REVIVE_BULLET_CLEAR_RADIUS_PX, AD_REVIVE_ENEMY_KNOCK_RADIUS_PX, AD_REVIVE_ENEMY_KNOCK_DISTANCE_PX,
 } from './AdController';
+import { ShopController } from './ShopController';
+import { initShopScreen, type ShopScreenHandle } from '../ui/ShopScreen';
 import { AppStorage } from '../save/AppStorage';
 import { logEvent } from '../analytics/Analytics';
 import {
@@ -422,6 +424,10 @@ export class GameScene {
   private reviveUsed = false;
   /** 앱인토스 광고 컨트롤러 (PR E — E10) — 보상형 부활·결과 2배, 전면, 배너 정책 */
   private readonly ad: AdController;
+  /** 인앱결제 상점 흐름(PR F) — 웹·PC·라이브 아님 환경에서는 isSupported()=false 로 모든 기능이 no-op */
+  private readonly shop: ShopController;
+  /** 상점 화면 UI 핸들 — 상품 목록·결제 버튼(ShopScreen 이 DOM 을 그린다) */
+  private shopScreen: ShopScreenHandle | null = null;
   /** 광고 부활 모달(#ad-revive-modal)이 열려 있는지 — 닫을 수 없는 팝업 · 시뮬레이션 정지 */
   private adReviveOfferOpen = false;
   /** 결과 화면 이번 판 기본 정산 우표(2배 대상 — 일일 첫 클리어 +50 · 업적 보상 제외) */
@@ -1347,6 +1353,11 @@ export class GameScene {
         hideSlot: () => document.getElementById('toss-banner-menu')?.classList.add('hidden'),
       },
     });
+    // 인앱결제 상점 컨트롤러(PR F) — 지급·환불 회수·미결 복구는 SaveManager 가 flush 성공 후에만 확정한다.
+    // 보유 권한이 바뀌면 우표 pill·배너(광고 제거 패스)를 바로 다시 맞춘다.
+    this.shop = new ShopController(this.save, {
+      onChange: () => { this.syncStampsPill(); this.syncAdBanner(); },
+    });
     try {
       const rawUnlocks = AppStorage.getItem(STAGE_UNLOCK_STORAGE_KEY);
       if (rawUnlocks) {
@@ -1467,6 +1478,8 @@ export class GameScene {
     if (saveLoadRes.message) showToast(saveLoadRes.message, 1);
     // 첫 실행 1회 AI 고지 (E13) — settings.aiNoticeSeen 이 true 면 다시 뜨지 않는다
     this.maybeShowAiNotice();
+    // 인앱결제(IAP) 복구 — 미결 주문 지급·완료/환불 주문 대조는 메뉴 첫 화면이 뜬 뒤 한 번(PR F)
+    this.scheduleIapRecovery();
     // 앱인토스 배너 (E10) — 메뉴 화면에서만 부착(웹·브리지 없음은 no-op, 슬롯 숨김 유지)
     this.syncAdBanner();
     if (!AppStorage.isPreloadComplete()) {
@@ -2244,6 +2257,14 @@ export class GameScene {
     this.renderCodex();
     this.bindJournalUi();
     this.renderJournalScreen();
+    // 인앱결제 상점 화면(PR F) — 상점 버튼은 지원 환경(VITE_TOSS_IAP_LIVE + 브리지)에서만 보인다
+    this.shopScreen = initShopScreen({
+      controller: this.shop,
+      getStamps: () => this.save.data.commemorativeStamps,
+      // 결제 중에는 BGM 을 잠시 멈춘다(iap-product-plan §5.3 「결제 중 동작」) · 끝나면 원래 상태로 재개
+      onPurchaseStart: () => { this.audio.stopBgm(); },
+      onPurchaseEnd: () => { if (this.started && !this.paused && !this.over) this.startStageBgm(); },
+    });
     // 메뉴 요약 초기값 — DOM 렌더 뒤 실제 선택 상태에서 한 번 알린다.
     this.syncMenuSelection();
     // 뒤로가기 한 번 = 한 스텝 — 세부 지도에서는 전체 지도로만 물러난다(상단 ← 뒤로·ESC 공통)
@@ -5721,12 +5742,22 @@ export class GameScene {
     this.syncAdBanner();
   }
 
-  /** 메뉴 화면(타이틀·배달원·근무지·강화·도감·기록)이 보일 때만 배너를 붙인다 — 인게임·결과 화면 미표시 */
+  /** 메뉴 화면(타이틀·배달원·근무지·강화·도감·기록·상점)이 보일 때만 배너를 붙인다 — 인게임·결과 화면 미표시 */
   private syncAdBanner(): void {
     const startOverlay = document.getElementById('start-overlay');
     const menuVisible = !!startOverlay && !startOverlay.classList.contains('hidden');
     const wantBanner = menuVisible && !this.started && !this.over;
     this.ad.syncBanner(wantBanner);
+  }
+
+  /**
+   * 인앱결제(IAP) 복구 — 미결 주문 지급·완료/환불 주문 대조(PR F · iap-product-plan §5.4).
+   * 부팅 직후가 아니라 메뉴 첫 화면이 뜬 뒤 한 번 돌려 첫 화면 10초 제약을 방해하지 않는다.
+   * 지원 환경(VITE_TOSS_IAP_LIVE + 브리지)이 아니면 아무 것도 하지 않는다(웹·PC).
+   */
+  private scheduleIapRecovery(): void {
+    if (!this.shop.isSupported()) return;
+    window.setTimeout(() => { void this.shop.runRecovery(); }, 1200);
   }
 
   /* ---------------- 「이어서 배달」 체크포인트 ---------------- */
