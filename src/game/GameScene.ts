@@ -5481,7 +5481,7 @@ export class GameScene {
       this.metaAwarded = true;
       const meta = this.cfg.game.meta;
       const runQuick = this.quick();
-      // 2배 대상 baseAward — 클리어/사망 기본 + 사서 처치 + 야간 할증 + 명예 우표 + 특급 0.45 배율.
+      // 2배 대상 baseAward — 클리어/사망 기본 + 사서 처치 + 야간 할증 + 명예 우표 + 특급 배달 보상 배율(quickMode.rewardMultiplier).
       // 일일 첫 클리어 +50 · 업적 보상은 여기 포함되지 않는다 (PR E §6.3)
       baseAward = computeBaseAward({
         cleared: clearedFinal,

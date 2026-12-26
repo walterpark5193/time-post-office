@@ -336,6 +336,6 @@ export function initTitleScreen(): void {
   const screen = document.querySelector<HTMLElement>('#start-overlay [data-screen="title"]');
   if (screen && typeof ResizeObserver !== 'undefined') {
     // 화면 폭이 바뀌면(스크롤바 등장·소멸 포함) 제목이 차지할 수 있는 폭도 바뀐다 → 다시 맞춘다
-    new ResizeObserver(() => { syncTitleScale(); fitTitleName(); }).observe(screen);
+    new ResizeObserver(() => { syncTitleScale(); fitTitleName(); fitPostmarkTitle(); }).observe(screen);
   }
 }
