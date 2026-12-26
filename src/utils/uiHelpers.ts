@@ -100,7 +100,7 @@ const STAT_UNIT = '%p|%|\\/s|초|개|종|장|배|체|회(?!복)|명|단계|분|�
 const STAT_KEYWORD =
   '피해|받는 피해|최대 체력|체력|재사용|공격력|이동 속도|무기 쿨타임|공격 쿨타임|쿨타임|' +
   '치명타 확률|치명타 피해|자석 범위|방어력|재생|범위|확률|지속|경험치 획득량|획득량|밀어내기 거리|거리';
-/** 핵심 수치 패턴: '고유 특성:' 라벨 · Lv.N · 스탯+수치(+단위) · N분 M초 · 숫자+단위 */
+/** 핵심 수치 패턴: '고유 특성:' 라벨 · Lv.N · 스탯+수치(+단위) · N분 M초 · 숫자+단위 · 전→후 화살표 뒤 수치 */
 const STAT_HL_RE = new RegExp(
   [
     '고유\\s*(?:특성|규칙):',
@@ -108,9 +108,13 @@ const STAT_HL_RE = new RegExp(
     '(?:' + STAT_KEYWORD + ')\\s*[+-]?\\s?\\d+(?:\\.\\d+)?(?:\\s*(?:' + STAT_UNIT + '))?',
     '\\d+분(?:\\s*\\d+초)?',
     '[+-]?\\d+(?:[.,]\\d+)?\\s*(?:' + STAT_UNIT + ')',
+    // 레벨업 카드 전→후 미리보기 — '피해 14 → 16.1 · 재사용 1.5초 → 1.38초' 의 화살표 뒤 수치도 강조한다
+    '(?:→|->)\\s*[+-]?\\d+(?:\\.\\d+)?(?:\\s*(?:' + STAT_UNIT + '))?',
   ].join('|'),
   'g'
 );
+/** 화살표로 시작해 잡힌 매치에서 화살표 부분('→ ')은 본문으로 떼어 내고 수치만 강조한다 */
+const STAT_HL_ARROW_RE = /^(?:→|->)\s*/;
 
 /**
  * text를 parent 안에 안전하게 렌더링하되, 핵심 수치·스펙 패턴만 <strong class="stat-hl">로 강조한다.
@@ -121,12 +125,17 @@ export function appendHighlightedText(parent: HTMLElement, text: string): void {
   let last = 0;
   let m: RegExpExecArray | null;
   while ((m = STAT_HL_RE.exec(text)) !== null) {
-    if (m.index > last) parent.appendChild(document.createTextNode(text.slice(last, m.index)));
+    const whole = m[0];
+    // '→ 16.1' 처럼 화살표가 앞에 붙어 잡히면 화살표는 일반 텍스트로 두고 수치만 강조한다
+    const arrow = STAT_HL_ARROW_RE.exec(whole);
+    const lead = arrow ? arrow[0].length : 0;
+    const plainEnd = m.index + lead;
+    if (plainEnd > last) parent.appendChild(document.createTextNode(text.slice(last, plainEnd)));
     const strong = document.createElement('strong');
     strong.className = 'stat-hl';
-    strong.textContent = m[0];
+    strong.textContent = whole.slice(lead);
     parent.appendChild(strong);
-    last = m.index + m[0].length;
+    last = m.index + whole.length;
   }
   if (last < text.length) parent.appendChild(document.createTextNode(text.slice(last)));
 }

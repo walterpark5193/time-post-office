@@ -2,10 +2,12 @@
  * tests/levelup-codex.test.ts — 레벨업 카드 간소화 + 인게임 무기 도감 미니 팝업 회귀 검사 (2026-12-24).
  *
  * ① 레벨업 카드 문구 간소화 (levelUpPool):
- *   - 무기 카드 sub = `역할 · 피해 N · 재사용 N초` 1줄 — 진화·합체 힌트(evolutionHintForWeapon /
- *     fusionHintForWeapon) 호출·메서드 없음, 「(1레벨 기준)」 없음.
+ *   - 무기 카드 sub = 새 무기(lv 0)는 `역할 · 피해 N · 재사용 N초` 1줄, 보유 무기 강화(lv → lv+1)는
+ *     `역할 · 피해 A → B · 재사용 C초 → D초` 전→후 실수치(levelUpPreview.weaponChoiceSub, 2026-12-27).
+ *     진화·합체 힌트(evolutionHintForWeapon / fusionHintForWeapon) 호출·메서드 없음, 「(1레벨 기준)」 없음.
  *   - 합체 카드 sub = `f.desc` 1줄 — 「Lv.8 고정 · 진화 불가」·재료 나열·「추가 진화 불가」·「사라집니다」 없음 (2026-12-24 개편).
- *   - 보조 장비 카드 = p.desc 그대로, evoMats(「진화 재료」 아이콘 줄) 없음 — Choice·PopupGuard·CSS 에서 제거.
+ *   - 보조 장비 카드 = 새 장비(lv 0)는 p.desc 그대로, 강화(lv → lv+1)는 레벨당 수치를 현재 → 다음 레벨 총합으로
+ *     (`모든 무기 공격력 +20% → +30%`, levelUpPreview.passiveChoiceSub) — evoMats(「진화 재료」 아이콘 줄) 없음.
  * ② 인게임 무기 도감 미니 팝업 (#codex-quick-modal):
  *   - 레벨업 카드 3칸(.card-cell)에 44×44 도감 버튼(.card-codex-btn, aria-label "<이름> 도감 보기", title "도감 보기") —
  *     카드 <button> 바깥 형제라 카드 선택과 겹치지 않고, 클릭은 stopPropagation 으로 openQuickCodex 만 부른다.
@@ -45,10 +47,10 @@ const stripComments = (s: string): string => s.replace(/\/\/.*$/gm, '');
 const occurrences = (s: string, needle: string): number => s.split(needle).length - 1;
 
 /* ① 카드 문구 간소화 */
-test('레벨업 무기 카드 sub — 역할 · 피해 · 재사용 1줄, 진화/합체 힌트·(1레벨 기준) 없음', () => {
+test('레벨업 무기 카드 sub — 새 무기는 역할 · 피해 · 재사용 1줄, 보유 무기 강화는 전→후 수치(weaponChoiceSub), 진화/합체 힌트·(1레벨 기준) 없음', () => {
   const code = stripComments(methodBody(game, 'private levelUpPool(): Choice[] {'));
-  assert.ok(code.includes("sub: t(w.role) + ' · 피해 ' + w.damage + ' · 재사용 ' + w.cooldownSec + '초',"),
-    '무기 카드 sub 문구가 1줄 간소화 문구가 아니다');
+  assert.ok(code.includes('sub: weaponChoiceSub(t(w.role), w, g.growthDamage, g.growthCooldown, lv),'),
+    '무기 카드 sub 이 레벨별 전→후 수치 미리보기(weaponChoiceSub)를 쓰지 않는다');
   assert.ok(!code.includes('evolutionHintForWeapon'), '무기 카드에 진화 힌트 호출이 남아 있다');
   assert.ok(!code.includes('fusionHintForWeapon'), '무기 카드에 합체 힌트 호출이 남아 있다');
   assert.ok(!code.includes('(1레벨 기준)'), '「(1레벨 기준)」 문구가 남아 있다');
@@ -89,8 +91,8 @@ test('보조 장비 카드 evoMats 제거 — Choice·PopupGuard·CSS 에 「진
   const code = stripComments(methodBody(game, 'private levelUpPool(): Choice[] {'));
   assert.ok(!code.includes('evoMats'), 'levelUpPool 이 evoMats 를 싣고 있다');
   assert.ok(!code.includes('승급 재료'), '카드에 진화 재료 문구가 남아 있다');
-  // 보조 장비 카드 sub 은 p.desc 그대로
-  assert.ok(code.includes("name: t(p.name), sub: t(p.desc),"), '보조 장비 카드 sub 이 p.desc 가 아니다');
+  // 보조 장비 카드 sub 은 레벨당 수치를 현재 → 다음 레벨 총합으로 바꿔 보여 준다(passiveChoiceSub)
+  assert.ok(code.includes("name: t(p.name), sub: passiveChoiceSub(t(p.desc), p.perLevel, lv),"), '보조 장비 카드 sub 이 레벨 총합 미리보기(passiveChoiceSub)를 쓰지 않는다');
   // Choice 인터페이스에서 제거
   const choiceIface = game.slice(game.indexOf('interface Choice {'), game.indexOf('}', game.indexOf('interface Choice {')) + 1);
   assert.ok(!choiceIface.includes('evoMats'), 'Choice 인터페이스에 evoMats 가 남아 있다');

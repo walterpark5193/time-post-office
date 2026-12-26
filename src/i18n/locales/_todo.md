@@ -4,7 +4,7 @@
 
 - 사전 언어 6개 (en, zh-CN, ja, ru, es, pt-BR) · 번역된 키 **797개**
 - 사용 중인 키 213개 (index.html 정적 176 + t() 동적 42)
-- 남은 미번역 한국어 문자열 **1013개**(고유) / 파일 27개
+- 남은 미번역 한국어 문자열 **1017개**(고유) / 파일 28개
 
 ## 다음 번역 배치 방법
 
@@ -35,6 +35,7 @@
 | src/platform/screen.ts | 5 |
 | src/ui/stageMapArt.ts | 5 |
 | src/utils/uiHelpers.ts | 5 |
+| src/game/levelUpPreview.ts | 4 |
 | src/platform/ads.ts | 3 |
 | src/ui/mapIcons.ts | 3 |
 | src/render/ExpStampIcons.ts | 2 |
@@ -870,6 +871,15 @@ v1→v2 샘플
 고유\\s*(?:특성|규칙):
 치명타 확률|치명타 피해|자석 범위|방어력|재생|범위|확률|지속|경험치 획득량|획득량|밀어내기 거리|거리
 피해|받는 피해|최대 체력|체력|재사용|공격력|이동 속도|무기 쿨타임|공격 쿨타임|쿨타임|
+```
+
+### src/game/levelUpPreview.ts (4)
+
+```text
+· 재사용
+· 피해
+초
+초 →
 ```
 
 ### src/platform/ads.ts (3)

@@ -599,7 +599,7 @@
     "횡단 돌진"
   ],
   "remaining": {
-    "unique": 1013,
+    "unique": 1017,
     "byFile": {
       "src/game/GameScene.ts": 411,
       "src/config/loadConfig.ts": 140,
@@ -619,6 +619,7 @@
       "src/platform/screen.ts": 5,
       "src/ui/stageMapArt.ts": 5,
       "src/utils/uiHelpers.ts": 5,
+      "src/game/levelUpPreview.ts": 4,
       "src/platform/ads.ts": 3,
       "src/ui/mapIcons.ts": 3,
       "src/render/ExpStampIcons.ts": 2,
@@ -1662,6 +1663,12 @@
         "고유\\\\s*(?:특성|규칙):",
         "치명타 확률|치명타 피해|자석 범위|방어력|재생|범위|확률|지속|경험치 획득량|획득량|밀어내기 거리|거리",
         "피해|받는 피해|최대 체력|체력|재사용|공격력|이동 속도|무기 쿨타임|공격 쿨타임|쿨타임|"
+      ],
+      "src/game/levelUpPreview.ts": [
+        "· 재사용",
+        "· 피해",
+        "초",
+        "초 →"
       ],
       "src/platform/ads.ts": [
         "[ads] attachBanner 실패",
